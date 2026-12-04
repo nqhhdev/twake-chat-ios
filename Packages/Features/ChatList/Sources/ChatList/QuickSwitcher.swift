@@ -96,7 +96,7 @@ public final class QuickSwitcherViewModel: Identifiable {
     let matching = rooms.enumerated().filter { _, room in
       !room.isInvite && !room.isSpace
         && (term.isEmpty
-          || room.name.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
+          || TextMatch.contains(room.name, query: term))
     }
     let ranked = matching.sorted { first, second in
       let firstUnread = isUnread(first.element)

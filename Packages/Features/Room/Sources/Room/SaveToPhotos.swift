@@ -90,8 +90,8 @@ enum SaveToPhotosOutcome: Equatable {
     picture media: MediaReference, from repository: any MediaRepository,
     to library: any PhotoLibrarySaving
   ) async -> Self {
-    guard let url = try? await repository.file(media, filename: "image") else { return .failed }
-    return await saving([.picture(url)], to: library)
+    guard let file = try? await repository.file(media, filename: "image") else { return .failed }
+    return await saving([.picture(file.url)], to: library)
   }
 }
 
@@ -108,32 +108,26 @@ extension RoomViewModel {
       }
   }
 
-  /// Downloads the pictures and videos (every picture of an album) and adds them to Photos, as the Flutter message
-  /// menu's Save does. They download together, in the album's order, with Share's spinner. A toast says they were
-  /// saved; the error says why not. Nothing is added if one download fails.
   func saveToPhotos(
     _ messages: [TimelineMessage], library: any PhotoLibrarySaving = SystemPhotoLibrary()
   ) async {
     guard Self.canSaveToPhotos(messages), !isPreparingShare else { return }
     isPreparingShare = true
     defer { isPreparingShare = false }
-    let found = await withTaskGroup(of: (Int, PhotoLibraryItem?).self) { group in
-      for (index, message) in messages.enumerated() {
-        group.addTask {
-          (index, await self.file(of: message).flatMap { PhotoLibraryItem(message, file: $0) })
-        }
+    var found = await files(of: messages)
+    guard found.count == messages.count, found.allSatisfy({ $0 != nil }) else { return }
+    var saved = 0
+    for index in messages.indices {
+      guard let file = found[index], let item = PhotoLibraryItem(messages[index], file: file.url)
+      else { return }
+      let outcome = await SaveToPhotosOutcome.saving([item], to: library)
+      found[index] = nil
+      guard outcome.isSaved else {
+        errorMessage = outcome.text
+        return
       }
-      var items = [PhotoLibraryItem?](repeating: nil, count: messages.count)
-      for await (index, item) in group { items[index] = item }
-      return items
+      saved += 1
     }
-    let items = found.compactMap { $0 }
-    guard items.count == messages.count else { return }
-    let outcome = await SaveToPhotosOutcome.saving(items, to: library)
-    if outcome.isSaved {
-      showToast(outcome.text)
-    } else {
-      errorMessage = outcome.text
-    }
+    showToast(SaveToPhotosOutcome.saved(count: saved).text)
   }
 }

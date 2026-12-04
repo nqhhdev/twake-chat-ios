@@ -3124,6 +3124,38 @@
           }
         }
       }
+    },
+    "Hidden while the screen is recorded": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masqué pendant l'enregistrement de l'écran"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ẩn khi màn hình đang được ghi"
+          }
+        }
+      }
+    },
+    "Copied. It is removed from the clipboard in 1 minute.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copié. Il est retiré du presse-papiers dans 1 minute."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã sao chép. Khóa sẽ bị xóa khỏi bảng nhớ tạm sau 1 phút."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -21,10 +21,24 @@ extension RoomViewModel {
   /// Tells the room the user is typing while the draft has text, and stopped once it is empty.
   public func draftDidChange(from old: String, to new: String) async {
     if new.isEmpty { mentions = [] }
-    let wasTyping = !old.isEmpty
-    let isTyping = !new.isEmpty
-    guard wasTyping != isTyping else { return }
-    await repository.setTyping(isTyping)
+    await notices().draftChanged(to: new)
+  }
+
+  public func composerDidLeave() async {
+    await notices().stop()
+  }
+
+  func settleTyping() async {
+    await typingNotices?.settled()
+  }
+
+  private func notices() -> TypingNotices {
+    if let typingNotices { return typingNotices }
+    let created = TypingNotices(clock: typingClock) { [repository] isTyping in
+      await repository.setTyping(isTyping)
+    }
+    typingNotices = created
+    return created
   }
 
   /// Uploads and sends a picked picture, video or file, as a reply when the composer is replying. The file at
@@ -197,7 +211,7 @@ extension RoomViewModel {
     mentions = []
     sendCount += 1
     draft = ""
-    await repository.setTyping(false)
+    await notices().stop()
     composerMode = .new
     errorMessage = nil
     do {

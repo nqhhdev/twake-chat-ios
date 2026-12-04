@@ -49,6 +49,7 @@ struct AppComposition: Sendable {
     let recoveryVault = TomRecoveryVault(authentication: repository, capabilities: capabilities)
     let accountSettings = AccountSettingsProxy(
       authentication: repository, recoveryVault: recoveryVault, capabilities: capabilities)
+    let syncBroadcast = repository.syncStates
     let root = RootCoordinator(
       repository: repository, roomList: roomList, archive: roomList,
       publicRooms: PublicRoomsProxy(authentication: repository),
@@ -68,6 +69,7 @@ struct AppComposition: Sendable {
       media: MediaProxy(authentication: repository),
       roomDetails: RoomDetailsProxy(
         authentication: repository,
+        capabilities: capabilities,
         isActive: {
           let active = {
             MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
@@ -92,6 +94,7 @@ struct AppComposition: Sendable {
       verification: VerificationProxy(authentication: repository),
       devices: devices, chatDisplay: ChatDisplayDefaults(),
       appLock: appLock, sync: repository, sessionExpiry: repository,
+      syncStates: { syncBroadcast.states() },
       meetCalls: MeetCallProxy(authentication: repository, capabilities: capabilities),
       roomCalls: RecordedRoomCalls(
         base: ElementCallProxy(
@@ -106,7 +109,8 @@ struct AppComposition: Sendable {
         authentication: repository, capabilities: capabilities, secrets: driveSecrets),
       signInConfiguration: configuration, webAuthenticator: SystemWebAuthenticator(),
       capabilities: capabilities, accountDeletion: devices,
-      analytics: AnalyticsProxy(authentication: repository))
+      analytics: AnalyticsProxy(authentication: repository),
+      knockRequests: KnockRequestsProxy(authentication: repository))
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }
       badges.record(count, for: slot)

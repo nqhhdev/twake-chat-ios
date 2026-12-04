@@ -54,6 +54,7 @@ final class RootCoordinator {
   @ObservationIgnored private let drive: (any TwakeDriveRepository)?
   @ObservationIgnored let push: PushCenter
   @ObservationIgnored let lifecycle: AppLifecycle
+  @ObservationIgnored let syncStates: @Sendable () -> AsyncStream<SyncState>
   @ObservationIgnored private(set) var links: LinkRouter!
   @ObservationIgnored let shares: ShareCenter
   @ObservationIgnored let shareSuggestions = ShareSuggestions()
@@ -66,6 +67,7 @@ final class RootCoordinator {
   @ObservationIgnored let appLock: AppLock?
   @ObservationIgnored private let signInConfiguration: SignInConfiguration
   @ObservationIgnored private let webAuthenticator: any WebAuthenticator
+  @ObservationIgnored private let knockRequests: (any KnockRequestsRepository)?
 
   init(
     repository: any AuthenticationRepository, roomList: (any RoomListRepository)? = nil,
@@ -94,6 +96,7 @@ final class RootCoordinator {
     verification: (any VerificationRepository)? = nil, devices: (any DevicesRepository)? = nil,
     chatDisplay: (any ChatDisplaySettingsStore)? = nil, appLock: AppLock? = nil,
     sync: (any SyncLifecycle)? = nil, sessionExpiry: (any SessionExpiry)? = nil,
+    syncStates: @escaping @Sendable () -> AsyncStream<SyncState> = { AsyncStream { $0.finish() } },
     meetCalls: (any MeetCallRepository)? = nil, roomCalls: (any RoomCallRepository)? = nil,
     identity: (any IdentityRepository)? = nil, addressBook: (any AddressBook)? = nil,
     twakeContacts: (any TwakeContactsRepository)? = nil,
@@ -103,6 +106,7 @@ final class RootCoordinator {
     capabilities: (any ServerCapabilitiesRepository)? = nil,
     accountDeletion: (any AccountDeletionRepository)? = nil,
     analytics: (any AnalyticsRepository)? = nil,
+    knockRequests: (any KnockRequestsRepository)? = nil,
     shares: ShareCenter = ShareCenter()
   ) {
     self.shares = shares
@@ -118,6 +122,7 @@ final class RootCoordinator {
     self.sessionExpiry = sessionExpiry
     self.push = pushCenter
     self.lifecycle = AppLifecycle(sync: sync, push: pushCenter)
+    self.syncStates = syncStates
     self.verificationRepository = verification
     self.devicesRepository = devices
     self.chatDisplay = chatDisplay
@@ -144,6 +149,7 @@ final class RootCoordinator {
     self.people = people
     self.signInConfiguration = signInConfiguration
     self.webAuthenticator = webAuthenticator
+    self.knockRequests = knockRequests
     self.links = LinkRouter(rooms: roomLinks, openDirectChat: openDirectChat())
     pushCenter.startSession = { [weak self] in await self?.start() }
   }
@@ -200,7 +206,7 @@ final class RootCoordinator {
       saved: savedMessages,
       threadTimeline: { [makeThreadTimeline] root in makeThreadTimeline(summary.id, root) },
       threadPrefs: threadPrefs, scrollMemory: scrollMemory, gifs: gifs,
-      drive: driveAccess())
+      drive: driveAccess(), knockRequests: knockRequests)
     shareSuggestions.follow(room)
     return room
   }

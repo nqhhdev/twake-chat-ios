@@ -1,3 +1,4 @@
+import Domain
 import Foundation
 import os
 
@@ -13,6 +14,12 @@ enum DebugLog {
     #if DEBUG
       logger.error(
         "\(operation, privacy: .public) failed: \(String(reflecting: error), privacy: .public)")
+    #endif
+  }
+
+  static func syncState(_ state: SyncState) {
+    #if DEBUG
+      logger.debug("sync \(String(describing: state), privacy: .public)")
     #endif
   }
 }

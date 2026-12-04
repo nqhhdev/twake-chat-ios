@@ -91,10 +91,12 @@ struct RoomViewModelTests {
   @Test func sendingClearsTheDraftAndSendsTrimmedText() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
+    viewModel.typingClock = ManualTypingClock()
     viewModel.draft = "  hi there \n"
+    await viewModel.draftDidChange(from: "", to: viewModel.draft)
     #expect(viewModel.canSend)
     await viewModel.send()
-    #expect(repository.calls == [.typing(false), .send("hi there")])
+    #expect(repository.calls == [.typing(true), .typing(false), .send("hi there")])
     #expect(viewModel.draft.isEmpty)
   }
 
@@ -125,7 +127,7 @@ struct RoomViewModelTests {
       viewModel.composerMode == .reply(eventId: "$1", to: .init(senderName: "Bob", text: "hello")))
     viewModel.draft = "sure"
     await viewModel.send()
-    #expect(repository.calls == [.typing(false), .reply("sure", "$1")])
+    #expect(repository.calls == [.reply("sure", "$1")])
     #expect(viewModel.composerMode == .new)
   }
 
@@ -136,7 +138,7 @@ struct RoomViewModelTests {
     #expect(viewModel.draft == "typo")
     viewModel.draft = "fixed"
     await viewModel.send()
-    #expect(repository.calls == [.typing(false), .edit("$1", "fixed")])
+    #expect(repository.calls == [.edit("$1", "fixed")])
   }
 
   @Test func onlyOwnMessagesCanBeEditedOrDeleted() async {
@@ -744,7 +746,7 @@ struct RoomMediaTests {
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: FakeTimelineRepository(), media: media)
     let url = await viewModel.file(of: message(.file(name: "report.pdf")))
-    #expect(url?.lastPathComponent == "report.pdf")
+    #expect(url?.url.lastPathComponent == "report.pdf")
     #expect(media.fileNames == ["report.pdf"])
   }
 
@@ -774,6 +776,18 @@ struct RoomMediaTests {
     #expect(viewModel.sharedFiles?.urls.count == 3)
     #expect(media.fileNames == ["image", "image", "image"])
     #expect(!viewModel.isPreparingShare)
+  }
+
+  @Test func sharingTenItemsDownloadsTwoAtATime() async {
+    let media = FakeMediaRepository()
+    media.pairsDownloads = true
+    let viewModel = RoomViewModel(
+      roomId: "!r", roomName: "Team", repository: FakeTimelineRepository(), media: media)
+    let picture = message(.image(caption: nil))
+    await viewModel.share(Array(repeating: picture, count: 10))
+    #expect(media.maxInFlight == 2)
+    #expect(media.fileNames.count == 10)
+    #expect(viewModel.sharedFiles?.urls.count == 10)
   }
 
   @Test func aFailedShareOpensNoSheet() async {
@@ -870,13 +884,57 @@ struct RoomAttachmentAndTypingTests {
     #expect(viewModel.errorMessage == message)
   }
 
-  @Test func typingIsSentWhenTheDraftStartsAndStops() async {
+  @Test func typingIsRenewedOnEveryKeystrokeAndClearsWhenTheDraftIsEmpty() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
-    await viewModel.draftDidChange(from: "", to: "h")
-    await viewModel.draftDidChange(from: "h", to: "he")
-    await viewModel.draftDidChange(from: "he", to: "")
+    viewModel.typingClock = ManualTypingClock()
+    await viewModel.draftDidChange(from: "", to: "a")
+    await viewModel.draftDidChange(from: "a", to: "ab")
+    await viewModel.draftDidChange(from: "ab", to: "abc")
+    await viewModel.draftDidChange(from: "abc", to: "")
+    #expect(repository.calls == [.typing(true), .typing(true), .typing(true), .typing(false)])
+  }
+
+  @Test func typingStopsOnceAfterTheIdleLimit() async {
+    let repository = FakeTimelineRepository()
+    let clock = ManualTypingClock()
+    let viewModel = viewModel(repository)
+    viewModel.typingClock = clock
+    await viewModel.draftDidChange(from: "", to: "a")
+    await viewModel.draftDidChange(from: "a", to: "ab")
+    clock.advancePastIdle()
+    await viewModel.settleTyping()
+    clock.advancePastIdle()
+    await viewModel.settleTyping()
+    #expect(repository.calls == [.typing(true), .typing(true), .typing(false)])
+  }
+
+  @Test func leavingTheRoomStopsTyping() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    viewModel.typingClock = ManualTypingClock()
+    await viewModel.draftDidChange(from: "", to: "hello")
+    await viewModel.composerDidLeave()
     #expect(repository.calls == [.typing(true), .typing(false)])
+  }
+
+  @Test func aLateTypingNoticeCannotFollowStopped() async {
+    let repository = FakeTimelineRepository()
+    let hold = TypingHold()
+    repository.beforeTyping = { [repository] in
+      await hold.wait()
+      repository.beforeTyping = nil
+    }
+    let viewModel = viewModel(repository)
+    viewModel.typingClock = ManualTypingClock()
+    let typing = Task { await viewModel.draftDidChange(from: "", to: "a") }
+    await hold.untilWaiting(1)
+    let leaving = Task { await viewModel.composerDidLeave() }
+    await Task.yield()
+    hold.releaseAll()
+    await typing.value
+    await leaving.value
+    #expect(repository.calls.last == .typing(false))
   }
 
   @Test(.timeLimit(.minutes(1))) func theTypingTextNamesWhoIsTyping() async {
@@ -894,6 +952,54 @@ struct RoomAttachmentAndTypingTests {
     #expect(viewModel.typingText == "Alice and 2 others are typing…")
     repository.finish()
     await task.value
+  }
+}
+
+@MainActor
+final class ManualTypingClock: TypingClock {
+  private var fire: (@MainActor () -> Void)?
+
+  func armIdle(after duration: Duration, _ fire: @escaping @MainActor () -> Void) {
+    self.fire = fire
+  }
+
+  func disarm() { fire = nil }
+
+  func advancePastIdle() {
+    let fire = fire
+    self.fire = nil
+    fire?()
+  }
+}
+
+final class TypingHold: @unchecked Sendable {
+  private let lock = NSLock()
+  private var continuations: [CheckedContinuation<Void, Never>] = []
+
+  func wait() async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      lock.lock()
+      continuations.append(continuation)
+      lock.unlock()
+    }
+  }
+
+  func untilWaiting(_ count: Int) async {
+    while waitingCount() < count { await Task.yield() }
+  }
+
+  private func waitingCount() -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return continuations.count
+  }
+
+  func releaseAll() {
+    lock.lock()
+    let all = continuations
+    continuations = []
+    lock.unlock()
+    for continuation in all { continuation.resume() }
   }
 }
 

@@ -36,6 +36,19 @@ struct MatrixLinkTests {
         == .room(idOrAlias: "#team:example.org", eventId: nil, via: []))
   }
 
+  @Test func aLinksTwakeAppLinkInTheSharedFragmentForm() {
+    #expect(
+      link("https://links.twake.app/chat/#/!abc:example.org/$event1?via=example.org")
+        == .room(idOrAlias: "!abc:example.org", eventId: "$event1", via: ["example.org"]))
+    #expect(
+      link("https://links.twake.app/chat/#/%23team%3Aexample.org")
+        == .room(idOrAlias: "#team:example.org", eventId: nil, via: []))
+    #expect(
+      link("https://links.twake.app/chat#/@alice:example.org") == .user(id: "@alice:example.org"))
+    #expect(link("https://links.twake.app/chat/#/") == nil)
+    #expect(link("https://links.twake.app/chatroom/@alice:example.org") == nil)
+  }
+
   @Test func theAppSchemeIsReadAsMatrixTo() {
     #expect(
       link("twake.chat://chat/%23team:example.org")

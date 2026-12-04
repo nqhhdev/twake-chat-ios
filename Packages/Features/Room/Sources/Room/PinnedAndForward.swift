@@ -85,7 +85,7 @@ struct ForwardSheet: View {
   private var rooms: [RoomSummary] {
     let all = viewModel.forwardTargets()
     let text = query.trimmingCharacters(in: .whitespaces)
-    return text.isEmpty ? all : all.filter { $0.name.localizedCaseInsensitiveContains(text) }
+    return text.isEmpty ? all : all.filter { TextMatch.contains($0.name, query: text) }
   }
 
   var body: some View {

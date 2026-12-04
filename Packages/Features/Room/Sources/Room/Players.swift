@@ -37,25 +37,33 @@ struct AudioMessageRow: View {
   let message: TimelineMessage
   let viewModel: RoomViewModel
 
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.colorScheme) private var colorScheme
   @State private var player: AVAudioPlayer?
+  @State private var audioFile: DownloadedMedia?
   @State private var isLoading = false
   @State private var isPlaying = false
   @State private var progress: Double = 0
   @State private var duration: TimeInterval = 0
   private let speedSetting = PlaybackSpeedSetting.shared
+  private let bars: [CGFloat]
 
-  private var bars: [CGFloat] {
-    if let wave = message.voice?.bars(28), !wave.isEmpty {
-      return wave.map { 0.15 + CGFloat($0) * 0.85 }
-    }
-    var seed = UInt64(truncatingIfNeeded: (message.eventId ?? message.senderId).hashValue)
-    return (0..<28).map { _ in
-      seed = seed &* 6_364_136_223_846_793_005 &+ 1
-      return 0.25 + CGFloat(seed >> 33 % 1000) / 1000 * 0.75
-    }
+  init(message: TimelineMessage, viewModel: RoomViewModel) {
+    self.message = message
+    self.viewModel = viewModel
+    let seed = message.eventId ?? message.transactionId ?? message.senderId
+    bars = VoiceWaveformCache.shared.heights(seed: seed, waveform: message.voice?.waveform ?? [])
+      .map {
+        CGFloat($0)
+      }
   }
 
   private var length: TimeInterval { duration > 0 ? duration : message.voice?.duration ?? 0 }
+
+  private var waveformWidth: CGFloat {
+    guard bars.count > 1 else { return CGFloat(bars.count) * 3 }
+    return CGFloat(bars.count) * 3 + CGFloat(bars.count - 1) * 2
+  }
 
   var body: some View {
     HStack(spacing: 10) {
@@ -74,20 +82,33 @@ struct AudioMessageRow: View {
       .buttonStyle(PressScaleButtonStyle())
       .accessibilityLabel(isPlaying ? localized("Pause") : localized("Play"))
       VStack(alignment: .leading, spacing: 4) {
-        TimelineView(.animation(paused: !isPlaying)) { context in
-          HStack(spacing: 2) {
-            ForEach(bars.indices, id: \.self) { index in
-              let played = Double(index) / Double(bars.count) < progress
-              let wave =
-                isPlaying
-                ? 0.85 + 0.15 * sin(context.date.timeIntervalSinceReferenceDate * 8 + Double(index))
-                : 1
-              Capsule()
-                .fill(played ? SysColors.primary : SysColors.outline)
-                .frame(width: 3, height: 24 * bars[index] * wave)
+        TimelineView(.animation(paused: !isPlaying || reduceMotion)) { context in
+          Canvas { graphics, size in
+            let barWidth: CGFloat = 3
+            let gap: CGFloat = 2
+            for index in bars.indices {
+              let played = Double(index) / Double(max(bars.count, 1)) < progress
+              let scale = VoiceWaveformDisplay.amplitudeScale(
+                isPlaying: isPlaying,
+                reduceMotion: reduceMotion,
+                time: context.date.timeIntervalSinceReferenceDate,
+                index: index
+              )
+              let height = min(size.height, size.height * bars[index] * CGFloat(scale))
+              let rect = CGRect(
+                x: CGFloat(index) * (barWidth + gap),
+                y: (size.height - height) / 2,
+                width: barWidth,
+                height: max(height, 1)
+              )
+              let token = played ? SysColors.primary : SysColors.outline
+              graphics.fill(
+                Path(roundedRect: rect, cornerRadius: barWidth / 2),
+                with: .color(token.color(for: colorScheme))
+              )
             }
           }
-          .frame(height: 24)
+          .frame(width: waveformWidth, height: 24)
         }
         Text(Self.time(isPlaying || progress > 0 ? length * (1 - progress) : length))
           .textStyle(TextStyles.labelSmall)
@@ -134,7 +155,10 @@ struct AudioMessageRow: View {
         try? await Task.sleep(for: .milliseconds(50))
       }
     }
-    .onDisappear { player?.stop() }
+    .onDisappear {
+      player?.stop()
+      audioFile = nil
+    }
   }
 
   private func toggle() {
@@ -153,12 +177,13 @@ struct AudioMessageRow: View {
     Task {
       isLoading = true
       defer { isLoading = false }
-      guard let url = await viewModel.file(of: message),
-        let loaded = try? AVAudioPlayer(contentsOf: url)
+      guard let file = await viewModel.file(of: message),
+        let loaded = try? AVAudioPlayer(contentsOf: file.url)
       else { return }
       try? AVAudioSession.sharedInstance().setCategory(.playback)
       loaded.enableRate = true
       loaded.rate = speedSetting.speed.rawValue
+      audioFile = file
       player = loaded
       duration = loaded.duration
       loaded.play()

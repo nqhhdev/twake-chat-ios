@@ -1,6 +1,93 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld people want to join": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "%lld person wants to join" } },
+              "other": { "stringUnit": { "state": "translated", "value": "%lld people want to join" } }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "%lld personne veut rejoindre" } },
+              "other": { "stringUnit": { "state": "translated", "value": "%lld personnes veulent rejoindre" } }
+            }
+          }
+        },
+        "vi": {
+          "variations": {
+            "plural": {
+              "other": { "stringUnit": { "state": "translated", "value": "%lld người muốn tham gia" } }
+            }
+          }
+        }
+      }
+    },
+    "Accept": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Accepter" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chấp nhận" } }
+      }
+    },
+    "Accept %@": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Accepter %@" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chấp nhận %@" } }
+      }
+    },
+    "Could not answer the request. Please try again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de répondre à la demande. Veuillez réessayer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không trả lời được yêu cầu. Vui lòng thử lại." } }
+      }
+    },
+    "Decline": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Refuser" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ chối" } }
+      }
+    },
+    "Decline %@": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Refuser %@" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ chối %@" } }
+      }
+    },
+    "Decline and ban": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Refuser et bannir" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ chối và cấm" } }
+      }
+    },
+    "Decline and ban %@": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Refuser et bannir %@" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ chối và cấm %@" } }
+      }
+    },
+    "Decline and ban?": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Refuser et bannir ?" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ chối và cấm?" } }
+      }
+    },
+    "Requests to join": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Demandes pour rejoindre" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Yêu cầu tham gia" } }
+      }
+    },
+    "They will not be able to ask again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette personne ne pourra plus demander à rejoindre." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Họ sẽ không thể yêu cầu lại." } }
+      }
+    },
     "%@ (you)": {
       "localizations": {
         "fr": {

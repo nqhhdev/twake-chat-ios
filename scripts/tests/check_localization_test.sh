@@ -59,6 +59,7 @@ put clean-preview "$src" 'Text(localized("Save"))
 check clean-preview
 
 put clean-app TwakeChat/RootView.swift 'Text("The app target reads its own catalog")'
+mkdir -p "$work/clean-app/Packages"
 check clean-app
 
 put clean-tests Packages/Features/Demo/Tests/DemoTests/ViewTests.swift 'Text("Tests are not shipped")'
@@ -85,6 +86,44 @@ check bare-interpolated 1
 put bare-after-a-preview-file Packages/DesignSystem/Sources/DesignSystem/A.swift '#Preview { Text("Preview only") }'
 put bare-after-a-preview-file Packages/DesignSystem/Sources/DesignSystem/B.swift 'Text("Online")'
 check bare-after-a-preview-file 1
+
+put bare-after-preview "$src" '#Preview {
+  Text("Preview only")
+}
+Text("After the preview")'
+check bare-after-preview 4
+
+put bare-after-preview-with-brace-text "$src" '#Preview {
+  Text(verbatim: "{")
+}
+Text("After the preview")'
+check bare-after-preview-with-brace-text 4
+
+put bare-multiline "$src" 'Text(
+  "Save this"
+)'
+check bare-multiline 2
+
+put bare-triple "$src" 'Text("""
+Hello there
+""")'
+check bare-triple 1
+
+put bare-tab "$src" 'Tab("Chats", systemImage: "bubble") { EmptyView() }'
+check bare-tab 1
+
+put bare-subtitle "$src" 'Text(localized("Title"))
+  .navigationSubtitle("Room")'
+check bare-subtitle 2
+
+put bare-key "$src" 'let title = LocalizedStringKey("Chats")'
+check bare-key 1
+
+put clean-bundle "$src" 'Text("Save", bundle: .module)'
+check clean-bundle
+
+put clean-trailing-comment "$src" 'Text(localized("Save")) // Text("not shipped")'
+check clean-trailing-comment
 
 echo "$((cases - failures))/$cases checks passed."
 [ "$failures" -eq 0 ]

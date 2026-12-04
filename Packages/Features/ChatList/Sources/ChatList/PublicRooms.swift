@@ -120,6 +120,19 @@ public final class PublicRoomsViewModel {
       errorMessage = localized("\(room.name) needs an invitation.")
     }
   }
+
+  public func cancelRequest(roomId: String) async {
+    guard !working.contains(roomId) else { return }
+    working.insert(roomId)
+    defer { working.remove(roomId) }
+    errorMessage = nil
+    do {
+      try await repository.cancelJoinRequest(roomId: roomId)
+      requested.remove(roomId)
+    } catch {
+      errorMessage = localized("Could not cancel the request. Please try again.")
+    }
+  }
 }
 
 /// The public groups: the system search field, the groups as rows with their picture, name, description and size, and
@@ -190,7 +203,14 @@ struct PublicRoomsScreen: View {
     if viewModel.working.contains(room.id) {
       ProgressView()
     } else if viewModel.requested.contains(room.id) {
-      Text(localized("Requested")).font(.subheadline).foregroundStyle(SysColors.textSecondary)
+      VStack(alignment: .trailing, spacing: 4) {
+        Text(localized("Request sent"))
+          .font(.subheadline)
+          .foregroundStyle(SysColors.textSecondary)
+        Button(localized("Cancel")) { Task { await viewModel.cancelRequest(roomId: room.id) } }
+          .font(.caption)
+          .accessibilityLabel(localized("Cancel request to join"))
+      }
     } else {
       switch room.access {
       case .open:

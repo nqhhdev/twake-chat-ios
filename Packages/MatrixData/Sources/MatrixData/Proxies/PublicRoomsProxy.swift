@@ -77,6 +77,12 @@ public actor PublicRoomsProxy: PublicRoomsRepository {
     }
   }
 
+  public func cancelJoinRequest(roomId: String) async throws(PublicRoomsError) {
+    guard let client = await clientProxy()?.client else { throw .notSignedIn }
+    guard let room = try? client.getRoom(roomId: roomId) else { throw .requestFailed }
+    do { try await room.leave() } catch { throw .requestFailed }
+  }
+
   static func publicRoom(_ description: RoomDescription) -> PublicRoom {
     let access: PublicRoom.Access =
       switch description.joinRule {

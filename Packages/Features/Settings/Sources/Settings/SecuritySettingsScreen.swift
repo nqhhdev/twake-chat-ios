@@ -1,6 +1,8 @@
 import DesignSystem
 import Domain
 import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
 
 struct SecurityScreen: View {
   let viewModel: SettingsViewModel
@@ -182,6 +184,8 @@ struct SecurityScreen: View {
 public struct RecoveryKeySheet: View {
   let key: String
   let done: () -> Void
+  @State private var isCaptured = false
+  @State private var didCopy = false
 
   public init(key: String, done: @escaping () -> Void) {
     self.key = key
@@ -202,17 +206,46 @@ public struct RecoveryKeySheet: View {
       .multilineTextAlignment(.center)
       Text(key)
         .font(.system(.body, design: .monospaced))
-        .textSelection(.enabled)
+        .blur(radius: isCaptured ? 12 : 0)
+        .accessibilityHidden(isCaptured)
+        .overlay {
+          if isCaptured {
+            Text(localized("Hidden while the screen is recorded"))
+              .font(.footnote)
+              .multilineTextAlignment(.center)
+              .padding(.horizontal, 8)
+          }
+        }
         .padding(12)
         .frame(maxWidth: .infinity)
         .background(SysColors.surface, in: .rect(cornerRadius: 12))
       HStack {
-        Button(localized("Copy"), systemImage: "doc.on.doc") { UIPasteboard.general.string = key }
+        Button(localized("Copy"), systemImage: "doc.on.doc") {
+          let paste = SecretPasteboard.paste(for: key, now: .now)
+          UIPasteboard.general.setItems(
+            [[UTType.plainText.identifier: paste.text]],
+            options: [.localOnly: paste.localOnly, .expirationDate: paste.expirationDate])
+          didCopy = true
+          AccessibilityNotification.Announcement(
+            localized("Copied. It is removed from the clipboard in 1 minute.")
+          ).post()
+        }
         ShareLink(item: key)
       }
       .buttonStyle(.bordered)
       Button(localized("Done"), action: done).buttonStyle(.twakePrimary)
     }
+    .overlay(alignment: .top) {
+      if didCopy {
+        Text(localized("Copied. It is removed from the clipboard in 1 minute."))
+          .font(.footnote)
+          .padding(.horizontal, 12)
+          .padding(.vertical, 8)
+          .background(.thinMaterial, in: .capsule)
+          .padding(.top, 8)
+      }
+    }
+    .background { SceneCaptureReader(isCaptured: $isCaptured).frame(width: 0, height: 0) }
     .padding(24)
     .presentationDetents([.medium, .large])
     .interactiveDismissDisabled()

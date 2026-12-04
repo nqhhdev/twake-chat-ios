@@ -69,8 +69,6 @@ struct RoomListProxyTests {
     }
 
     try await repository.logout()
-    // Give a sync loop that was not stopped time to send its next request.
-    try await Task.sleep(for: .seconds(1))
 
     let requests = server.requests
     let logoutIndex = try #require(
@@ -107,7 +105,7 @@ struct RoomListProxyTests {
     _ = try await roomList.start()
     await roomList.stop()
     let syncCountAtStop = server.requests.filter { $0.contains("/sync") }.count
-    try await Task.sleep(for: .seconds(1))
+    await server.waitUntil { $0.filter { $0.contains("/sync") }.count > syncCountAtStop }
 
     let syncCount = server.requests.filter { $0.contains("/sync") }.count
     #expect(syncCount > syncCountAtStop, "no sync request after the room list stopped")

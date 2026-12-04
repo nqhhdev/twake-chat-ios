@@ -31,12 +31,12 @@ extension RoomViewModel {
   func transcribe(_ message: TimelineMessage) async {
     guard canTranscribe(message), let id = message.eventId else { return }
     transcriptions[id] = .transcribing
-    guard let url = await file(of: message) else {
+    guard let file = await file(of: message) else {
       transcriptions[id] = nil
       errorMessage = Self.transcriptionMessage(.failed)
       return
     }
-    switch await transcriber.transcribe(fileURL: url) {
+    switch await transcriber.transcribe(fileURL: file.url) {
     case .success(let text):
       let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
       transcriptions[id] = .transcribed(

@@ -120,12 +120,16 @@ public final class RoomContentViewModel {
   }
 
   /// Downloads an entry's file; `nil`, with an error message, when it fails.
-  func file(of entry: RoomContentEntry) async -> URL? {
-    guard let reference = entry.message.media else { return nil }
+  func file(of entry: RoomContentEntry) async -> DownloadedMedia? {
+    guard let reference = entry.message.media, !Task.isCancelled else { return nil }
     errorMessage = nil
     do {
-      return try await media.file(reference, filename: RoomViewModel.fileName(of: entry.message))
+      let file = try await media.file(
+        reference, filename: RoomViewModel.fileName(of: entry.message))
+      if Task.isCancelled { return nil }
+      return file
     } catch {
+      if Task.isCancelled { return nil }
       errorMessage = localized("Could not download the file.")
       return nil
     }
@@ -201,6 +205,7 @@ struct RoomContentScreen: View {
   @State private var video: DownloadedFile?
   @State private var downloaded: DownloadedFile?
   @State private var downloading: String?
+  @State private var downloadTask: Task<Void, Never>?
   @Environment(\.openURL) private var openURL
 
   init(viewModel: RoomContentViewModel) {
@@ -273,7 +278,7 @@ struct RoomContentScreen: View {
 
   private func mediaCell(_ entry: RoomContentEntry) -> some View {
     Button {
-      Task { await open(entry) }
+      open(entry)
     } label: {
       Color.clear
         .aspectRatio(1, contentMode: .fit)
@@ -318,7 +323,7 @@ struct RoomContentScreen: View {
 
   private func fileRow(_ entry: RoomContentEntry) -> some View {
     Button {
-      Task { await open(entry) }
+      open(entry)
     } label: {
       HStack(spacing: 12) {
         ZStack {
@@ -392,7 +397,7 @@ struct RoomContentScreen: View {
     if case .video = entry.message.body { true } else { false }
   }
 
-  private func open(_ entry: RoomContentEntry) async {
+  private func open(_ entry: RoomContentEntry) {
     switch entry.message.body {
     case .image:
       // The viewer gets the pictures loaded so far: older pages keep coming while it is open.
@@ -400,14 +405,24 @@ struct RoomContentScreen: View {
       guard let index = pictures.firstIndex(where: { $0.id == entry.id }) else { return }
       viewer = OpenedPictures(pictures: pictures.compactMap(\.message.media), index: index)
     case .video, .file:
+      if downloading == entry.id {
+        downloadTask?.cancel()
+        downloading = nil
+        return
+      }
       guard downloading == nil else { return }
       downloading = entry.id
-      defer { downloading = nil }
-      guard let url = await viewModel.file(of: entry) else { return }
-      if isVideo(entry) {
-        video = DownloadedFile(url: url)
-      } else {
-        downloaded = DownloadedFile(url: url)
+      downloadTask = Task {
+        defer {
+          downloading = nil
+          downloadTask = nil
+        }
+        guard let file = await viewModel.file(of: entry), !Task.isCancelled else { return }
+        if isVideo(entry) {
+          video = DownloadedFile(file: file)
+        } else {
+          downloaded = DownloadedFile(file: file)
+        }
       }
     default:
       break
