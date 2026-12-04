@@ -67,7 +67,16 @@ struct AppComposition: Sendable {
           capabilities: capabilities)
       },
       media: MediaProxy(authentication: repository),
-      roomDetails: RoomDetailsProxy(authentication: repository, capabilities: capabilities),
+      roomDetails: RoomDetailsProxy(
+        authentication: repository,
+        capabilities: capabilities,
+        isActive: {
+          let active = {
+            MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
+          }
+          if Thread.isMainThread { return active() }
+          return DispatchQueue.main.sync(execute: active)
+        }),
       roomSearch: RoomSearchProxy(authentication: repository, index: messageIndex),
       savedMessages: SavedMessagesProxy(authentication: repository),
       threadPrefs: ThreadPrefsProxy(authentication: repository, capabilities: capabilities),

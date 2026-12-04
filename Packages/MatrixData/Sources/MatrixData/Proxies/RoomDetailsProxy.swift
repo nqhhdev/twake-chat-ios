@@ -8,15 +8,32 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   static let chunkSize: UInt32 = 500
 
   private let clientProxy: @Sendable () async -> ClientProxy?
+  private let presenceStore: PresenceStore
   private let capabilities: (any ServerCapabilitiesRepository)?
   private let mutualRooms = MutualRoomsLookup()
 
   public init(
     authentication: MatrixAuthenticationRepository,
-    capabilities: (any ServerCapabilitiesRepository)? = nil
+    capabilities: (any ServerCapabilitiesRepository)? = nil,
+    isActive: @escaping @Sendable () -> Bool = { true }
   ) {
-    clientProxy = { await authentication.clientProxy }
+    let clientProxy: @Sendable () async -> ClientProxy? = { await authentication.clientProxy }
+    self.clientProxy = clientProxy
     self.capabilities = capabilities
+    presenceStore = PresenceStore(
+      read: { userId in await Self.readPresence(userId, clientProxy: clientProxy) },
+      isActive: isActive)
+  }
+
+  private static func readPresence(
+    _ userId: String, clientProxy: @Sendable () async -> ClientProxy?
+  ) async -> PresenceReading {
+    guard let client = await clientProxy(),
+      let request = ClientServerRequest.make(
+        client: client.client, path: "presence/\(ClientServerRequest.encode(userId))/status"),
+      let answer = await ClientServerRequest.answer(request)
+    else { return .unavailable }
+    return PresenceReading.parse(status: answer.0, body: answer.1)
   }
 
   public func channelSettings(roomId: String) async -> ChannelSettings? {
@@ -356,12 +373,11 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   }
 
   public func presence(of userId: String) async -> Presence? {
-    guard let client = await clientProxy(),
-      let request = ClientServerRequest.make(
-        client: client.client, path: "presence/\(ClientServerRequest.encode(userId))/status"),
-      let object = await ClientServerRequest.object(request)
-    else { return nil }
-    return Presence.from(object)
+    await presenceStore.presence(of: userId, freshness: PresenceStore.standardFreshness)
+  }
+
+  public func presence(of userId: String, freshness: Duration) async -> Presence? {
+    await presenceStore.presence(of: userId, freshness: freshness)
   }
 
   public func roomsInCommon(with userId: String) async -> [RoomInCommon] {

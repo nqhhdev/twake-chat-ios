@@ -50,6 +50,8 @@ struct MessageRow: View {
             }
             .task(id: message.senderId) {
               guard !isPreview else { return }
+              try? await Task.sleep(for: PresenceStore.visibleSettle)
+              guard !Task.isCancelled else { return }
               await viewModel.refreshPresence(of: message.senderId)
             }
           } else {

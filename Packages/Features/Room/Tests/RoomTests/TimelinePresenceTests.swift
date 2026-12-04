@@ -41,4 +41,29 @@ struct TimelinePresenceTests {
     await room.refreshPresence(of: "@bob:example.org")
     #expect(room.presenceDot(of: "@bob:example.org") == nil)
   }
+
+  @Test func closingAndReopeningWithinAMinuteSendsNoNewPresenceRequest() async {
+    let reads = Reads()
+    let store = PresenceStore { userId in
+      reads.add(userId)
+      return .presence(Presence(isOnline: true))
+    }
+    let details = FakeRoomDetailsRepository()
+    details.presenceStore = store
+    let first = viewModel(details)
+    await first.refreshPresence(of: "@bob:example.org")
+    let reopened = viewModel(details)
+    await reopened.refreshPresence(of: "@bob:example.org")
+    #expect(reads.userIds == ["@bob:example.org"])
+    #expect(reopened.presenceDot(of: "@bob:example.org") == .online)
+  }
+}
+
+private final class Reads: @unchecked Sendable {
+  private let lock = NSLock()
+  private var ids: [String] = []
+
+  func add(_ userId: String) { lock.withLock { ids.append(userId) } }
+
+  var userIds: [String] { lock.withLock { ids } }
 }

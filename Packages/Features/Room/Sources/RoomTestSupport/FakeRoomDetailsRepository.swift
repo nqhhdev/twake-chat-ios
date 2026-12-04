@@ -199,6 +199,7 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
 
   private var _presence: Presence?
   private var _presenceCalls: [String] = []
+  private var _presenceStore: PresenceStore?
 
   /// What `presence(of:)` answers.
   public var presence: Presence? {
@@ -209,7 +210,15 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
   /// User ids `presence(of:)` was called with, in order.
   public var presenceCalls: [String] { lock.withLock { _presenceCalls } }
 
+  public var presenceStore: PresenceStore? {
+    get { lock.withLock { _presenceStore } }
+    set { lock.withLock { _presenceStore = newValue } }
+  }
+
   public func presence(of userId: String) async -> Presence? {
+    if let store = lock.withLock({ _presenceStore }) {
+      return await store.presence(of: userId)
+    }
     lock.withLock { _presenceCalls.append(userId) }
     return presence
   }
