@@ -21,7 +21,6 @@ struct ChatListSections: Equatable {
 
   struct FoldedName: Equatable {
     var key: String
-    var ascii: Bool
   }
 
   struct RoomIndex: Equatable {
@@ -52,11 +51,8 @@ struct ChatListSections: Equatable {
     }
   }
 
-  static func matches(
-    name: String, folded: FoldedName, query: String, needle: String, queryASCII: Bool
-  ) -> Bool {
-    if folded.ascii, queryASCII { return folded.key.contains(needle) }
-    return name.localizedCaseInsensitiveContains(query)
+  static func matches(folded: FoldedName, needle: String) -> Bool {
+    needle.isEmpty || folded.key.contains(needle)
   }
 
   static func partition(
@@ -67,8 +63,7 @@ struct ChatListSections: Equatable {
   ) -> ChatListSections {
     let text = query.trimmingCharacters(in: .whitespaces)
     let filtering = !text.isEmpty
-    let needle = text.lowercased()
-    let queryASCII = needle.utf8.allSatisfy { $0 < 128 }
+    let needle = TextMatch.fold(text)
     let useFolds = foldedNames.count == rooms.count
     var matched: [RoomSummary] = []
     if filtering { matched.reserveCapacity(rooms.count) }
@@ -86,10 +81,8 @@ struct ChatListSections: Equatable {
       if filtering {
         let matches =
           useFolds
-          ? Self.matches(
-            name: room.name, folded: foldedNames[index], query: text, needle: needle,
-            queryASCII: queryASCII)
-          : room.name.localizedCaseInsensitiveContains(text)
+          ? Self.matches(folded: foldedNames[index], needle: needle)
+          : TextMatch.contains(room.name, query: text)
         guard matches else { continue }
         matched.append(room)
       }
@@ -130,7 +123,6 @@ struct ChatListSections: Equatable {
 
 extension ChatListSections.FoldedName {
   init(name: String) {
-    key = name.lowercased()
-    ascii = name.utf8.allSatisfy { $0 < 128 }
+    key = TextMatch.fold(name)
   }
 }

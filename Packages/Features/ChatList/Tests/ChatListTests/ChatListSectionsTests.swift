@@ -73,17 +73,14 @@ struct ChatListSectionsTests {
     await task.value
   }
 
-  @Test func foldedNamesMatchLocalizedCaseInsensitiveSearch() {
-    let names = ["Team", "équipe", "Straße", "ALPHA"]
-    let queries = ["team", "ÉQUIPE", "strasse", "alpha", "ss"]
+  @Test func foldedNamesMatchLikeTextMatch() {
+    let names = ["Team", "équipe", "Straße", "ALPHA", "Đội Hà Nội"]
+    let queries = ["team", "ÉQUIPE", "equipe", "strasse", "alpha", "ss", "doi", "ha noi"]
     for name in names {
       let folded = ChatListSections.FoldedName(name: name)
       for query in queries {
-        let needle = query.lowercased()
-        let queryASCII = needle.utf8.allSatisfy { $0 < 128 }
-        let matched = ChatListSections.matches(
-          name: name, folded: folded, query: query, needle: needle, queryASCII: queryASCII)
-        #expect(matched == name.localizedCaseInsensitiveContains(query), "\(name) / \(query)")
+        let matched = ChatListSections.matches(folded: folded, needle: TextMatch.fold(query))
+        #expect(matched == TextMatch.contains(name, query: query), "\(name) / \(query)")
       }
     }
   }

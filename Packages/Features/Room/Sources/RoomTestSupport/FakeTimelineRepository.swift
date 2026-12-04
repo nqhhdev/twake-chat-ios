@@ -222,7 +222,12 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     try actionResult.get()
   }
 
-  public func setTyping(_ isTyping: Bool) async { record(.typing(isTyping)) }
+  public var beforeTyping: (@Sendable () async -> Void)?
+
+  public func setTyping(_ isTyping: Bool) async {
+    await beforeTyping?()
+    record(.typing(isTyping))
+  }
 
   private var _pinned: [TimelineMessage] = []
 

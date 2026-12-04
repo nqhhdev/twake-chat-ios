@@ -37,8 +37,7 @@ public struct BroadcastDraft: Sendable, Equatable {
 
   /// The address a name gives: lowercase, accents dropped, every run of other characters one dash.
   public static func slug(from name: String) -> String {
-    let folded = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
-      .lowercased()
+    let folded = TextMatch.fold(name)
     var slug = ""
     for character in folded {
       if character.isASCII, character.isLetter || character.isNumber {

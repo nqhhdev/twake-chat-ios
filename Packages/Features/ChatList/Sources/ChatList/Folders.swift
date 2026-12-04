@@ -135,7 +135,7 @@ public final class FolderEditorViewModel: Identifiable {
   public var chats: [RoomSummary] {
     let text = query.trimmingCharacters(in: .whitespaces)
     guard !text.isEmpty else { return list.allChats }
-    return list.allChats.filter { $0.name.localizedCaseInsensitiveContains(text) }
+    return list.allChats.filter { TextMatch.contains($0.name, query: text) }
   }
 
   public var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
