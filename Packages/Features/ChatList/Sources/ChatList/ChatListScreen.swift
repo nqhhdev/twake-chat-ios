@@ -318,7 +318,7 @@ public struct ChatListScreen: View {
           .accessibilityIdentifier(A11yIdentifiers.chatList.list)
       }
     }
-    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.visibleRooms)
+    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.sectionsVersion)
   }
 
   /// A section title that stays at the top while its rows scroll. It fills its row with the screen's background: the
