@@ -746,7 +746,7 @@ struct RoomMediaTests {
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: FakeTimelineRepository(), media: media)
     let url = await viewModel.file(of: message(.file(name: "report.pdf")))
-    #expect(url?.lastPathComponent == "report.pdf")
+    #expect(url?.url.lastPathComponent == "report.pdf")
     #expect(media.fileNames == ["report.pdf"])
   }
 
@@ -776,6 +776,18 @@ struct RoomMediaTests {
     #expect(viewModel.sharedFiles?.urls.count == 3)
     #expect(media.fileNames == ["image", "image", "image"])
     #expect(!viewModel.isPreparingShare)
+  }
+
+  @Test func sharingTenItemsDownloadsTwoAtATime() async {
+    let media = FakeMediaRepository()
+    media.pairsDownloads = true
+    let viewModel = RoomViewModel(
+      roomId: "!r", roomName: "Team", repository: FakeTimelineRepository(), media: media)
+    let picture = message(.image(caption: nil))
+    await viewModel.share(Array(repeating: picture, count: 10))
+    #expect(media.maxInFlight == 2)
+    #expect(media.fileNames.count == 10)
+    #expect(viewModel.sharedFiles?.urls.count == 10)
   }
 
   @Test func aFailedShareOpensNoSheet() async {

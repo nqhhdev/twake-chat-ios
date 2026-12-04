@@ -15,9 +15,10 @@ struct MessageMediaView: View {
   @State private var isViewerShown = false
   @State private var downloaded: DownloadedFile?
   @State private var isDownloading = false
+  @State private var downloadTask: Task<Void, Never>?
   @State private var video: DownloadedFile?
   /// A downloaded file shown in Quick Look (PDF, documents, pictures), which also offers Share and Save to Files.
-  @State private var previewURL: URL?
+  @State private var previewFile: DownloadedMedia?
 
   var body: some View {
     switch message.body {
@@ -65,7 +66,11 @@ struct MessageMediaView: View {
       // The finger lifting after a long press must not open the picture under the actions layer.
       guard viewModel.focus == nil else { return }
       if case .video = message.body {
-        Task { await playVideo() }
+        if downloadTask != nil {
+          cancelDownload()
+        } else {
+          playVideo()
+        }
       } else {
         isViewerShown = true
       }
@@ -81,7 +86,12 @@ struct MessageMediaView: View {
           UploadProgressRing(progress: message.uploadProgress)
         } else if case .video = message.body {
           if isDownloading {
-            ProgressView().tint(.white).controlSize(.large)
+            VStack(spacing: 8) {
+              ProgressView().tint(.white).controlSize(.large)
+              if let size = RoomViewModel.sizeText(media.size) {
+                Text(size).textStyle(TextStyles.labelSmall).foregroundStyle(.white)
+              }
+            }
           } else {
             Image(systemName: "play.circle.fill")
               .font(.system(size: 44))
@@ -93,6 +103,11 @@ struct MessageMediaView: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(Self.accessibilityLabel(of: message.body))
+    .accessibilityActions {
+      if downloadTask != nil {
+        Button(localized("Cancel")) { cancelDownload() }
+      }
+    }
     .fullScreenCover(item: $video) { file in VideoPlayerScreen(url: file.url) }
     .fullScreenCover(isPresented: $isViewerShown) {
       ImageViewer(
@@ -108,7 +123,11 @@ struct MessageMediaView: View {
   private var fileRow: some View {
     Button {
       guard viewModel.focus == nil else { return }
-      Task { await download() }
+      if downloadTask != nil {
+        cancelDownload()
+      } else {
+        download()
+      }
     } label: {
       HStack(spacing: 12) {
         ZStack {
@@ -134,29 +153,53 @@ struct MessageMediaView: View {
       }
     }
     .buttonStyle(.plain)
-    .disabled(isDownloading)
-    .quickLookPreview($previewURL)
+    .accessibilityActions {
+      if downloadTask != nil {
+        Button(localized("Cancel")) { cancelDownload() }
+      }
+    }
+    .quickLookPreview(
+      Binding(
+        get: { previewFile?.url },
+        set: { if $0 == nil { previewFile = nil } }
+      )
+    )
     .sheet(item: $downloaded) { file in ShareSheetLink(url: file.url) }
   }
 
-  private func playVideo() async {
-    guard !isDownloading else { return }
-    isDownloading = true
-    defer { isDownloading = false }
-    video = await viewModel.file(of: message).map(DownloadedFile.init(url:))
+  private func playVideo() {
+    downloadTask = Task {
+      isDownloading = true
+      defer {
+        isDownloading = false
+        downloadTask = nil
+      }
+      let file = await viewModel.file(of: message)
+      guard !Task.isCancelled, let file else { return }
+      video = DownloadedFile(file: file)
+    }
   }
 
   /// Downloads the file, then shows it in Quick Look when it can, or offers to share it otherwise.
-  private func download() async {
-    guard !isDownloading else { return }
-    isDownloading = true
-    defer { isDownloading = false }
-    guard let url = await viewModel.file(of: message) else { return }
-    if QLPreviewController.canPreview(url as NSURL) {
-      previewURL = url
-    } else {
-      downloaded = DownloadedFile(url: url)
+  private func download() {
+    downloadTask = Task {
+      isDownloading = true
+      defer {
+        isDownloading = false
+        downloadTask = nil
+      }
+      guard let file = await viewModel.file(of: message), !Task.isCancelled else { return }
+      if QLPreviewController.canPreview(file.url as NSURL) {
+        previewFile = file
+      } else {
+        downloaded = DownloadedFile(file: file)
+      }
     }
+  }
+
+  private func cancelDownload() {
+    downloadTask?.cancel()
+    isDownloading = false
   }
 }
 
@@ -195,13 +238,15 @@ struct UploadProgressRing: View {
 
 /// A downloaded file, as the sheet that offers it needs it.
 struct DownloadedFile: Identifiable {
-  let url: URL
+  let file: DownloadedMedia
+  var url: URL { file.url }
   var id: URL { url }
 }
 
 /// Files downloaded for the share sheet: one, or every picture of an album.
 struct DownloadedFiles: Identifiable {
-  let urls: [URL]
+  let files: [DownloadedMedia]
+  var urls: [URL] { files.map(\.url) }
   let id = UUID()
 }
 

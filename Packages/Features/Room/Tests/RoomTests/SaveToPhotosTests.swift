@@ -53,7 +53,8 @@ struct SaveToPhotosTests {
       [message(.image(caption: nil)), message(.video(caption: nil))], library: library)
     #expect(
       library.added == [
-        [.picture(folder.appending(path: "image")), .video(folder.appending(path: "video"))]
+        [.picture(folder.appending(path: "image"))],
+        [.video(folder.appending(path: "video"))],
       ])
     #expect(viewModel.toast == "Saved 2 items to Photos")
     #expect(!viewModel.isPreparingShare)

@@ -40,6 +40,7 @@ struct AudioMessageRow: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var colorScheme
   @State private var player: AVAudioPlayer?
+  @State private var audioFile: DownloadedMedia?
   @State private var isLoading = false
   @State private var isPlaying = false
   @State private var progress: Double = 0
@@ -154,7 +155,10 @@ struct AudioMessageRow: View {
         try? await Task.sleep(for: .milliseconds(50))
       }
     }
-    .onDisappear { player?.stop() }
+    .onDisappear {
+      player?.stop()
+      audioFile = nil
+    }
   }
 
   private func toggle() {
@@ -173,12 +177,13 @@ struct AudioMessageRow: View {
     Task {
       isLoading = true
       defer { isLoading = false }
-      guard let url = await viewModel.file(of: message),
-        let loaded = try? AVAudioPlayer(contentsOf: url)
+      guard let file = await viewModel.file(of: message),
+        let loaded = try? AVAudioPlayer(contentsOf: file.url)
       else { return }
       try? AVAudioSession.sharedInstance().setCategory(.playback)
       loaded.enableRate = true
       loaded.rate = speedSetting.speed.rawValue
+      audioFile = file
       player = loaded
       duration = loaded.duration
       loaded.play()
