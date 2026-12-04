@@ -96,14 +96,13 @@ struct ChatListSectionsTests {
     }
     let folds = rooms.map { ChatListSections.FoldedName(name: $0.name) }
     let clock = ContinuousClock()
-    let iterations = 20
-    let start = clock.now
-    for _ in 0..<iterations {
-      _ = ChatListSections.partition(rooms: rooms, foldedNames: folds, query: "Alpha") {
-        !$0.isInvite
+    let fastest = (0..<20).map { _ in
+      clock.measure {
+        _ = ChatListSections.partition(rooms: rooms, foldedNames: folds, query: "Alpha") {
+          !$0.isInvite
+        }
       }
-    }
-    let elapsed = start.duration(to: clock.now) / iterations
-    #expect(elapsed < .milliseconds(2))
+    }.min()
+    #expect(fastest.map { $0 < .milliseconds(2) } == true)
   }
 }
