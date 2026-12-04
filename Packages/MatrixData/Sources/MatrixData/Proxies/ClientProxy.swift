@@ -1,4 +1,5 @@
 import AppShared
+import Domain
 import Foundation
 import MatrixRustSDK
 import os
@@ -13,12 +14,16 @@ import os
 /// (`KeychainClientSessionDelegate`), never re-creating a session that sign-out deleted.
 public final class ClientProxy: Sendable {
   let client: Client
-  private let sync = SyncServiceHolder()
+  private let sync: SyncServiceHolder
+  public let syncStates: AsyncStream<SyncState>
   /// Keeps the SDK's delegate registration alive for as long as this proxy lives.
   private let authErrorHandle = OSAllocatedUnfairLock<TaskHandle?>(initialState: nil)
 
   private init(client: Client) {
     self.client = client
+    let pipe = AsyncStream<SyncState>.makeStream(bufferingPolicy: .bufferingNewest(8))
+    syncStates = pipe.stream
+    sync = SyncServiceHolder(states: pipe.continuation)
     // Local echoes of pictures, videos and files then carry how much is uploaded, for the progress ring.
     client.enableSendQueueUploadProgress(enable: true)
   }
@@ -257,14 +262,51 @@ struct SyncBoundObjects: Sendable {
   }
 }
 
+private final class SyncStateBridge: SyncServiceStateObserver, @unchecked Sendable {
+  private let forward: @Sendable (SyncServiceState) -> Void
+
+  init(_ forward: @escaping @Sendable (SyncServiceState) -> Void) {
+    self.forward = forward
+  }
+
+  func onUpdate(state: SyncServiceState) {
+    forward(state)
+  }
+}
+
+private actor RestartHook {
+  private var action: @Sendable () async -> Void = {}
+
+  func set(_ action: @escaping @Sendable () async -> Void) {
+    self.action = action
+  }
+
+  func run() async {
+    await action()
+  }
+}
+
 /// Builds and starts at most one `SyncService` per client, also when two callers start it together, and stops it.
 /// Stopping first releases the objects kept with `keep(_:)`. Once closed (logout), it stops and never starts again.
 private actor SyncServiceHolder {
   private var running: Task<SyncService, any Error>?
   private var kept: [SyncBoundObjects] = []
   private var isClosed = false
+  private var acceptsRecovery = true
+  private var bridge: SyncStateBridge?
+  private var stateHandle: TaskHandle?
+  private let states: AsyncStream<SyncState>.Continuation
+  private let restart: RestartHook
+  private let recovery: SyncRecovery
 
   struct Closed: Error {}
+
+  init(states: AsyncStream<SyncState>.Continuation) {
+    self.states = states
+    let hook = RestartHook()
+    restart = hook
+    recovery = SyncRecovery(start: { await hook.run() })
+  }
 
   func keep(_ objects: SyncBoundObjects) -> Bool {
     guard running != nil else { return false }
@@ -280,10 +322,19 @@ private actor SyncServiceHolder {
 
   func start(client: Client) async throws -> SyncService {
     guard !isClosed else { throw Closed() }
+    await restart.set { [weak self] in
+      await self?.restartRunning()
+    }
     let task =
       running
       ?? Task {
-        let service = try await client.syncService().finish()
+        let service = try await client.syncService().withOfflineMode().finish()
+        let bridge = SyncStateBridge { [weak self = self] state in
+          guard let self else { return }
+          Task { await self.note(state) }
+        }
+        self.bridge = bridge
+        self.stateHandle = service.state(listener: bridge)
         await service.start()
         return service
       }
@@ -296,6 +347,19 @@ private actor SyncServiceHolder {
     }
   }
 
+  private func note(_ state: SyncServiceState) async {
+    let mapped = SyncStateMapping.domain(state)
+    DebugLog.syncState(mapped)
+    states.yield(mapped)
+    guard acceptsRecovery else { return }
+    await recovery.receive(mapped)
+  }
+
+  private func restartRunning() async {
+    guard acceptsRecovery, let task = running, let service = try? await task.value else { return }
+    await service.start()
+  }
+
   /// The running sync service, if any, for `Client.clearCaches(syncService:)`.
   func current() async -> SyncService? {
     guard let task = running else { return nil }
@@ -304,16 +368,25 @@ private actor SyncServiceHolder {
 
   /// Stops the SDK sync service but keeps it and what it feeds, so `resume` continues the same room lists and timelines.
   func pause() async {
+    acceptsRecovery = false
+    await recovery.cancelPending()
     guard let task = running, let service = try? await task.value else { return }
     await service.stop()
   }
 
   func resume() async {
-    guard !isClosed, let task = running, let service = try? await task.value else { return }
+    guard !isClosed else { return }
+    acceptsRecovery = true
+    guard let task = running, let service = try? await task.value else { return }
     await service.start()
   }
 
   func stop() async {
+    acceptsRecovery = false
+    await recovery.cancelPending()
+    stateHandle?.cancel()
+    stateHandle = nil
+    bridge = nil
     let released = kept
     kept = []
     for objects in released { await objects.cancelEntries() }

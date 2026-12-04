@@ -40,6 +40,7 @@ struct ChatShell: View {
   var roomCalls: (any RoomCallRepository)?
   var makePhoneContacts: (() -> PhoneContactsViewModel?)?
   var makeTwakeContacts: (() -> TwakeContactsViewModel?)?
+  var syncStates: @Sendable () -> AsyncStream<SyncState> = { AsyncStream { $0.finish() } }
 
   /// How the shell lays out a screen of `width` points (safe areas included, as Flutter measures).
   struct Layout: Equatable {
@@ -322,7 +323,7 @@ struct ChatShell: View {
     ChatListScreen(
       viewModel: chatList, selectedRoomId: isBesideChat ? room?.roomId : nil,
       onSelect: { open($0) },
-      onCompose: startNewChat, isBesideChat: isBesideChat
+      onCompose: startNewChat, isBesideChat: isBesideChat, syncStates: syncStates
     )
     .toolbar { ToolbarItem(placement: .topBarLeading) { AccountSwitcherMenu() } }
     // Beside the chat the list does not reach the trailing edge, yet it is handed the inset of the side strip and the

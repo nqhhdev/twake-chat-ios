@@ -49,6 +49,7 @@ struct AppComposition: Sendable {
     let recoveryVault = TomRecoveryVault(authentication: repository, capabilities: capabilities)
     let accountSettings = AccountSettingsProxy(
       authentication: repository, recoveryVault: recoveryVault, capabilities: capabilities)
+    let syncBroadcast = repository.syncStates
     let root = RootCoordinator(
       repository: repository, roomList: roomList, archive: roomList,
       publicRooms: PublicRoomsProxy(authentication: repository),
@@ -84,6 +85,7 @@ struct AppComposition: Sendable {
       verification: VerificationProxy(authentication: repository),
       devices: devices, chatDisplay: ChatDisplayDefaults(),
       appLock: appLock, sync: repository, sessionExpiry: repository,
+      syncStates: { syncBroadcast.states() },
       meetCalls: MeetCallProxy(authentication: repository, capabilities: capabilities),
       roomCalls: RecordedRoomCalls(
         base: ElementCallProxy(

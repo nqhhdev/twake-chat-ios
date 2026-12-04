@@ -51,7 +51,8 @@ struct RootView: View {
             checkSession: coordinator.sessionCheckAfterUnlock(),
             meetCalls: coordinator.meetCalls, roomCalls: coordinator.roomCalls,
             makePhoneContacts: coordinator.phoneContacts,
-            makeTwakeContacts: coordinator.twakeContacts
+            makeTwakeContacts: coordinator.twakeContacts,
+            syncStates: coordinator.syncStates
           )
           // Signed in: ask for notifications and register this device.
           .task { await coordinator.push.start() }

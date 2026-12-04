@@ -23,19 +23,21 @@ public struct ChatListScreen: View {
   @State private var newSpace: NewSpaceViewModel?
   @State private var folderEditor: FolderEditorViewModel?
   @State private var deletingFolder: Folder?
-  @State private var connectivity = Connectivity()
+  @State private var connectivity: Connectivity
   @Environment(\.scenePhase) private var scenePhase
 
   public init(
     viewModel: ChatListViewModel, selectedRoomId: String? = nil,
     onSelect: @escaping (RoomSummary) -> Void = { _ in }, onCompose: (() -> Void)? = nil,
-    isBesideChat: Bool = false
+    isBesideChat: Bool = false,
+    syncStates: @escaping @Sendable () -> AsyncStream<SyncState> = { AsyncStream { $0.finish() } }
   ) {
     self.isBesideChat = isBesideChat
     self.viewModel = viewModel
     self.selectedRoomId = selectedRoomId
     self.onSelect = onSelect
     self.onCompose = onCompose
+    _connectivity = State(initialValue: Connectivity(syncStates: syncStates))
   }
 
   public var body: some View {
@@ -57,6 +59,7 @@ public struct ChatListScreen: View {
         prompt: localized("Search chats and messages")
       )
       .task(id: viewModel.query) { await viewModel.searchMessages() }
+      .task { await connectivity.watch() }
       .task { await viewModel.refreshDoNotDisturb() }
       .task { await viewModel.loadFolders() }
       .onChange(of: scenePhase) { _, phase in
@@ -302,7 +305,8 @@ public struct ChatListScreen: View {
   /// on a wide screen.
   private var list: some View {
     VStack(spacing: 0) {
-      if connectivity.isOffline { OfflineBanner() }
+      if connectivity.banner == .offline { OfflineBanner() }
+      if connectivity.banner == .connecting { ConnectingBanner() }
       if viewModel.isDoNotDisturbOn {
         DoNotDisturbBanner { Task { await viewModel.turnOffDoNotDisturb() } }
       }
