@@ -31,6 +31,21 @@ struct LinkRouterTests {
     idOrAlias: "#public:example.org", name: "Public", topic: nil, memberCount: 3, avatar: nil,
     isPublic: true)
 
+  @Test func aUniversalLinkIsHandledAndAnotherPageIsOpenedOutside() {
+    let router = LinkRouter(rooms: Rooms(), openDirectChat: nil)
+    let chat = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+    chat.webpageURL = URL(string: "https://links.twake.app/chat/%23team%3Aexample.org")
+    var opened: [URL] = []
+    IncomingLink.deliver(chat, handle: { router.handle($0) }, open: { opened.append($0) })
+    #expect(opened.isEmpty)
+
+    let page = URL(string: "https://example.com/not-a-chat")!
+    let other = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+    other.webpageURL = page
+    IncomingLink.deliver(other, handle: { router.handle($0) }, open: { opened.append($0) })
+    #expect(opened == [page])
+  }
+
   @Test func otherLinksStayWithTheSystem() {
     let router = LinkRouter(rooms: Rooms(), openDirectChat: nil)
     #expect(router.handle(URL(string: "https://twake.app")!) == false)

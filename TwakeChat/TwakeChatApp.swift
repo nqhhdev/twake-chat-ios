@@ -46,6 +46,11 @@ struct TwakeChatApp: App {
             accounts.root.links.handle(url)
           }
         }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+          IncomingLink.deliver(activity, handle: { accounts.root.links.handle($0) }) { url in
+            UIApplication.shared.open(url)
+          }
+        }
     }
   }
 }
