@@ -352,6 +352,10 @@ final class FakeHomeserver: @unchecked Sendable {
 
   var requests: [String] { lock.withLock { recorded } }
 
+  func waitUntil(_ predicate: @Sendable ([String]) -> Bool) async {
+    while !predicate(requests) { await Task.yield() }
+  }
+
   /// The JSON body of the last request whose path ends with `suffix`.
   func lastBody(ofPathEndingWith suffix: String) -> [String: Any]? {
     let body = lock.withLock { recordedBodies.last { $0.request.hasSuffix(suffix) }?.body }
