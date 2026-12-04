@@ -19,10 +19,16 @@ extension RoomViewModel {
     let reference = MediaReference(source: source, mimeType: "image/*")
     guard
       let data = try? await media.thumbnail(
-        reference, width: Self.emotePixels, height: Self.emotePixels),
-      let image = await Task.detached(operation: { AnimatedImageDecoder.image(from: data) }).value
+        reference, width: Self.emotePixels, height: Self.emotePixels)
     else { return }
-    emoteImages[source] = image
+    EncodedImageCache.shared.store(data, for: source)
+    let pixels = Self.emotePixels
+    let still = await Task.detached {
+      AnimatedImageDecoder.frame(from: data, maxPixelSize: pixels, index: 0).map {
+        UIImage(cgImage: $0)
+      }
+    }.value
+    emoteImages[source] = still
   }
 
   static func emoteSources(in text: AttributedString) -> [String] {
@@ -38,8 +44,10 @@ struct EmoteImage: View {
 
   var body: some View {
     Group {
-      if let image = viewModel.emoteImage(source) {
-        AnimatedImageView(image: image, contentMode: .scaleAspectFit)
+      if viewModel.emoteImage(source) != nil,
+        let data = EncodedImageCache.shared.data(for: source)
+      {
+        AnimatedImagePlayerRepresentable(data: data, contentMode: .scaleAspectFit)
       } else {
         Color.clear
       }
