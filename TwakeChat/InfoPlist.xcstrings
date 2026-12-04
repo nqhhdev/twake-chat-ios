@@ -18,15 +18,15 @@
     "NSCameraUsageDescription": {
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Twake Chat uses the camera to take pictures and videos you send in a chat, and to scan QR codes." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat utilise l’appareil photo pour prendre des photos et des vidéos que vous envoyez dans une discussion, et pour scanner des QR codes." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat dùng camera để chụp ảnh và video bạn gửi trong cuộc trò chuyện, và để quét mã QR." } }
+        "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat utilise l’appareil photo pour prendre des photos et des vidéos que vous envoyez dans une discussion, et pour scanner des codes QR." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat dùng camera để chụp ảnh và quay video bạn gửi trong cuộc trò chuyện, và để quét mã QR." } }
       }
     },
     "NSSpeechRecognitionUsageDescription": {
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Twake Chat turns voice messages into text on this device when you ask it to transcribe one." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat transforme les messages vocaux en texte sur cet appareil lorsque vous demandez une transcription." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat chuyển tin nhắn thoại thành chữ trên máy này khi bạn yêu cầu chép lời." } }
+        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat chuyển tin nhắn thoại thành văn bản ngay trên thiết bị này khi bạn yêu cầu chép lời." } }
       }
     },
     "NSMicrophoneUsageDescription": {
@@ -40,14 +40,14 @@
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Twake Chat checks your contacts' e-mails and phone numbers, in hashed form, with your server's identity service to show who you can chat with. Contacts are never stored or shared otherwise." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat compare les e-mails et numéros de vos contacts, sous forme d’empreinte, avec le service d’identité de votre serveur pour montrer qui vous pouvez contacter. Les contacts ne sont jamais enregistrés ni partagés autrement." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat đối chiếu email và số điện thoại trong danh bạ, dưới dạng mã băm, với dịch vụ danh tính của máy chủ để hiện những người bạn có thể nhắn tin. Danh bạ không được lưu hay chia sẻ theo cách khác." } }
+        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat đối chiếu email và số điện thoại trong danh bạ, dưới dạng mã băm, với dịch vụ danh tính của máy chủ để hiển thị những người bạn có thể nhắn tin. Danh bạ không được lưu hay chia sẻ theo cách khác." } }
       }
     },
     "NSPhotoLibraryAddUsageDescription": {
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Twake Chat saves the pictures and videos you choose to Photos." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat enregistre dans Photos les images et vidéos que vous choisissez." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat lưu vào Ảnh những hình và video bạn chọn." } }
+        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat lưu ảnh và video bạn chọn vào ứng dụng Ảnh." } }
       }
     }
   },
