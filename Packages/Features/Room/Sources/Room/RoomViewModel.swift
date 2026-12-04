@@ -167,6 +167,8 @@ public final class RoomViewModel {
   @ObservationIgnored let rejoinRoom: (@MainActor () async -> Bool)?
   public internal(set) var isRejoining = false
   @ObservationIgnored private var startCount = 0
+  @ObservationIgnored var typingClock: any TypingClock = SleepTypingClock()
+  @ObservationIgnored var typingNotices: TypingNotices?
 
   /// The quick reactions of the Flutter message menu.
   public static let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🙏"]

@@ -211,8 +211,11 @@ public struct RoomScreen: View {
       if phase == ScenePhase.active {
         Task { await viewModel.refreshSessionWarning() }
         Task { await viewModel.retryDecryption() }
+      } else {
+        Task { await viewModel.composerDidLeave() }
       }
     }
+    .onDisappear { Task { await viewModel.composerDidLeave() } }
     .onReceive(NotificationCenter.default.publisher(for: .encryptionKeysImported)) { _ in
       Task { await viewModel.retryDecryption() }
     }
