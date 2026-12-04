@@ -170,12 +170,6 @@ findings="$(perl -e '
     my $preview = 0;
     while ($i < $n) {
       my $c = substr($src, $i, 1);
-      if ($preview) {
-        if ($c eq "{") { $preview++; }
-        elsif ($c eq "}") { $preview--; }
-        $i++;
-        next;
-      }
       if (substr($src, $i, 2) eq "//") {
         $i += 2;
         $i++ while $i < $n && substr($src, $i, 1) ne "\n";
@@ -187,7 +181,13 @@ findings="$(perl -e '
         $i += 2 if $i < $n;
         next;
       }
-      if (substr($src, $i, 8) eq "#Preview") {
+      if ($preview && substr($src, $i, 3) ne q{"""} && $c ne q{"}) {
+        if ($c eq "{") { $preview++; }
+        elsif ($c eq "}") { $preview--; }
+        $i++;
+        next;
+      }
+      if (!$preview && substr($src, $i, 8) eq "#Preview") {
         $i += 8;
         $i++ while $i < $n && substr($src, $i, 1) ne "{";
         $preview = 1;
@@ -199,7 +199,7 @@ findings="$(perl -e '
         my $name = call_name($src, $i);
         my $at = $i;
         my ($next, $body) = skip_string($src, $i, $quote);
-        if ($name && words_left($body) && !has_bundle_argument($src, $next)) {
+        if (!$preview && $name && words_left($body) && !has_bundle_argument($src, $next)) {
           my $line = line_of($src, $at);
           $body =~ s/\n/ /g;
           print "Localization (#90): $path:$line: \"$body\"\n";

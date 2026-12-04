@@ -93,6 +93,12 @@ put bare-after-preview "$src" '#Preview {
 Text("After the preview")'
 check bare-after-preview 4
 
+put bare-after-preview-with-brace-text "$src" '#Preview {
+  Text(verbatim: "{")
+}
+Text("After the preview")'
+check bare-after-preview-with-brace-text 4
+
 put bare-multiline "$src" 'Text(
   "Save this"
 )'
