@@ -3,6 +3,14 @@ import Domain
 import Observation
 import SwiftUI
 
+enum IncomingLink {
+  static func deliver(_ activity: NSUserActivity, handle: (URL) -> Bool, open: (URL) -> Void) {
+    guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL
+    else { return }
+    if !handle(url) { open(url) }
+  }
+}
+
 /// Opens Matrix links in the app (Flutter `UrlLauncher.openMatrixToUrl`): a link tapped in a message, or one the system
 /// hands the app (`twake.chat://`, `matrix:`). A room the user is in opens, on the linked message when there is one;
 /// another room shows its preview to join; a person offers a direct chat. Other links are not the router's.
