@@ -79,10 +79,22 @@ extension ButtonStyle where Self == TwakeSecondaryButtonStyle {
 private struct ButtonsPreview: View {
   var body: some View {
     VStack(spacing: 16) {
-      Button {} label: { Text(verbatim: "Sign in") }.buttonStyle(.twakePrimary)
-      Button {} label: { Text(verbatim: "Sign in") }.buttonStyle(.twakePrimary).disabled(true)
-      Button {} label: { Text(verbatim: "Use another server") }.buttonStyle(.twakeSecondary)
-      Button {} label: { Text(verbatim: "Cancel") }.buttonStyle(.twakeText)
+      Button {
+      } label: {
+        Text(verbatim: "Sign in")
+      }.buttonStyle(.twakePrimary)
+      Button {
+      } label: {
+        Text(verbatim: "Sign in")
+      }.buttonStyle(.twakePrimary).disabled(true)
+      Button {
+      } label: {
+        Text(verbatim: "Use another server")
+      }.buttonStyle(.twakeSecondary)
+      Button {
+      } label: {
+        Text(verbatim: "Cancel")
+      }.buttonStyle(.twakeText)
     }
     .padding()
     .background(SysColors.background)
