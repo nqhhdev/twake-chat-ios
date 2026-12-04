@@ -52,15 +52,19 @@ struct ChatListSectionsTests {
     _ = viewModel.visibleRooms
     _ = viewModel.hasActivity
     _ = viewModel.mentionTotal
-    _ = viewModel.room(of: RoomSearchResult(
-      eventId: "$e", senderId: "@a:b", senderName: "A", date: .now, text: "hi", roomId: "!a"))
+    _ = viewModel.room(
+      of: RoomSearchResult(
+        eventId: "$e", senderId: "@a:b", senderName: "A", date: .now, text: "hi", roomId: "!a"))
     #expect(viewModel.sectionBuilds == before + 1)
     #expect(viewModel.otherRooms.map(\.id) == ["!a", "!b"])
     #expect(viewModel.hasActivity)
     #expect(viewModel.mentionTotal == 2)
-    #expect(viewModel.room(of: RoomSearchResult(
-      eventId: "$e", senderId: "@a:b", senderName: "A", date: .now, text: "hi", roomId: "!a"))?.name
-      == "Alpha")
+    #expect(
+      viewModel.room(
+        of: RoomSearchResult(
+          eventId: "$e", senderId: "@a:b", senderName: "A", date: .now, text: "hi", roomId: "!a"))?
+        .name
+        == "Alpha")
     viewModel.query = "alpha"
     #expect(viewModel.sectionBuilds == before + 2)
     #expect(viewModel.visibleRooms.map(\.id) == ["!a"])
