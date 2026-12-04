@@ -69,7 +69,9 @@ struct AppComposition: Sendable {
       roomDetails: RoomDetailsProxy(
         authentication: repository,
         isActive: {
-          let active = { UIApplication.shared.applicationState == .active }
+          let active = {
+            MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
+          }
           if Thread.isMainThread { return active() }
           return DispatchQueue.main.sync(execute: active)
         }),
