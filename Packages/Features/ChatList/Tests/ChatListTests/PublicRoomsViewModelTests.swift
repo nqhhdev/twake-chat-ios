@@ -11,6 +11,7 @@ struct PublicRoomsViewModelTests {
     private(set) var searches: [String?] = []
     private(set) var joined: [String] = []
     private(set) var requested: [String] = []
+    private(set) var cancelled: [String] = []
     private var continuation: AsyncStream<[PublicRoom]>.Continuation?
     var rooms: [PublicRoom] = []
 
@@ -36,6 +37,10 @@ struct PublicRoomsViewModelTests {
 
     func requestToJoin(roomId: String) async throws(PublicRoomsError) {
       requested.append(roomId)
+    }
+
+    func cancelJoinRequest(roomId: String) async throws(PublicRoomsError) {
+      cancelled.append(roomId)
     }
   }
 
@@ -80,6 +85,9 @@ struct PublicRoomsViewModelTests {
     await viewModel.open(sales)
     #expect(await directory.requested == ["!b"])
     #expect(viewModel.requested == ["!b"])
+    await viewModel.cancelRequest(roomId: "!b")
+    #expect(await directory.cancelled == ["!b"])
+    #expect(viewModel.requested.isEmpty)
   }
 
   @Test func anInviteOnlyGroupSaysSo() async {

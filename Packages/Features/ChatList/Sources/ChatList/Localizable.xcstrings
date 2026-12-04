@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Cancel request to join": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Annuler la demande" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hủy yêu cầu tham gia" } }
+      }
+    },
+    "Could not cancel the request. Please try again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible d'annuler la demande. Veuillez réessayer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không hủy được yêu cầu. Vui lòng thử lại." } }
+      }
+    },
+    "Request sent": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Demande envoyée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã gửi yêu cầu" } }
+      }
+    },
     "%@ needs an invitation.": {
       "localizations": {
         "fr": {

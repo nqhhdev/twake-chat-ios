@@ -55,6 +55,7 @@ public struct RoomDetailsScreen: View {
       }
       .task { await viewModel.load() }
       .task { await viewModel.followChanges() }
+      .task { viewModel.joinRequests?.start() }
   }
 
   @ViewBuilder private var content: some View {
@@ -126,6 +127,18 @@ public struct RoomDetailsScreen: View {
             if details.isEncrypted, rule != .public {
               Text(localized("An encrypted chat cannot be opened to anyone."))
             }
+          }
+        }
+        if let joinRequests = viewModel.joinRequests, joinRequests.showsBanner {
+          Section {
+            NavigationLink {
+              JoinRequestsScreen(viewModel: joinRequests)
+            } label: {
+              LabeledContent(
+                localized("Requests to join"), value: "\(joinRequests.requests.count)")
+            }
+            .accessibilityLabel(localized("Requests to join"))
+            .accessibilityValue(localized("\(joinRequests.requests.count) people want to join"))
           }
         }
         if details.canBan {

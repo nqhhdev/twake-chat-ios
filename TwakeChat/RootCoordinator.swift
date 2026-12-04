@@ -66,6 +66,7 @@ final class RootCoordinator {
   @ObservationIgnored let appLock: AppLock?
   @ObservationIgnored private let signInConfiguration: SignInConfiguration
   @ObservationIgnored private let webAuthenticator: any WebAuthenticator
+  @ObservationIgnored private let knockRequests: (any KnockRequestsRepository)?
 
   init(
     repository: any AuthenticationRepository, roomList: (any RoomListRepository)? = nil,
@@ -103,6 +104,7 @@ final class RootCoordinator {
     capabilities: (any ServerCapabilitiesRepository)? = nil,
     accountDeletion: (any AccountDeletionRepository)? = nil,
     analytics: (any AnalyticsRepository)? = nil,
+    knockRequests: (any KnockRequestsRepository)? = nil,
     shares: ShareCenter = ShareCenter()
   ) {
     self.shares = shares
@@ -144,6 +146,7 @@ final class RootCoordinator {
     self.people = people
     self.signInConfiguration = signInConfiguration
     self.webAuthenticator = webAuthenticator
+    self.knockRequests = knockRequests
     self.links = LinkRouter(rooms: roomLinks, openDirectChat: openDirectChat())
     pushCenter.startSession = { [weak self] in await self?.start() }
   }
@@ -199,8 +202,8 @@ final class RootCoordinator {
       checkSession: sessionCheck(), display: displaySettings(), blocking: blocking(),
       saved: savedMessages,
       threadTimeline: { [makeThreadTimeline] root in makeThreadTimeline(summary.id, root) },
-      threadPrefs: threadPrefs, scrollMemory: scrollMemory, gifs: gifs,
-      drive: driveAccess())
+      threadPrefs: threadPrefs, scrollMemory: scrollMemory,       gifs: gifs,
+      drive: driveAccess(), knockRequests: knockRequests)
     shareSuggestions.follow(room)
     return room
   }

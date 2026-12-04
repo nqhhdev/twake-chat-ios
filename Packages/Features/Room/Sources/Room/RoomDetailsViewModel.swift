@@ -58,7 +58,8 @@ public final class RoomDetailsViewModel {
     invitePeople: InvitePeople? = nil, media: (any MediaRepository)? = nil,
     contentTimeline: ContentTimeline? = nil,
     openDirectChat: (@MainActor (String) async -> Bool)? = nil,
-    block: (@MainActor (String) async -> Bool)? = nil
+    block: (@MainActor (String) async -> Bool)? = nil,
+    joinRequests: JoinRequestsViewModel? = nil
   ) {
     self.openDirectChat = openDirectChat
     self.blockUser = block
@@ -68,7 +69,10 @@ public final class RoomDetailsViewModel {
     self.invitePeople = invitePeople
     self.media = media
     self.contentTimeline = contentTimeline
+    self.joinRequests = joinRequests
   }
+
+  public let joinRequests: JoinRequestsViewModel?
 
   /// Whether the Media, Files and Links tabs show.
   public var hasContentTabs: Bool { contentTimeline != nil && media != nil }
