@@ -11,12 +11,23 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private let discovery: HomeserverDiscovery
   private var proxy: ClientProxy? {
     didSet {
+      syncForwarding?.cancel()
+      syncForwarding = nil
       guard let proxy else { return }
       proxy.onSessionExpired { [weak self, weak proxy] in
         Task { await self?.sessionExpired(on: proxy) }
       }
+      let states = proxy.syncStates
+      let broadcast = syncStates
+      syncForwarding = Task {
+        for await state in states {
+          broadcast.send(state)
+        }
+      }
     }
   }
+  private var syncForwarding: Task<Void, Never>?
+  public nonisolated let syncStates = SyncStateBroadcast()
   private var isLoggingOut = false
   private let expirations = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
   private let signsOutWithoutStore: Bool

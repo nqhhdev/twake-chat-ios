@@ -54,6 +54,7 @@ final class RootCoordinator {
   @ObservationIgnored private let drive: (any TwakeDriveRepository)?
   @ObservationIgnored let push: PushCenter
   @ObservationIgnored let lifecycle: AppLifecycle
+  @ObservationIgnored let syncStates: @Sendable () -> AsyncStream<SyncState>
   @ObservationIgnored private(set) var links: LinkRouter!
   @ObservationIgnored let shares: ShareCenter
   @ObservationIgnored let shareSuggestions = ShareSuggestions()
@@ -95,6 +96,7 @@ final class RootCoordinator {
     verification: (any VerificationRepository)? = nil, devices: (any DevicesRepository)? = nil,
     chatDisplay: (any ChatDisplaySettingsStore)? = nil, appLock: AppLock? = nil,
     sync: (any SyncLifecycle)? = nil, sessionExpiry: (any SessionExpiry)? = nil,
+    syncStates: @escaping @Sendable () -> AsyncStream<SyncState> = { AsyncStream { $0.finish() } },
     meetCalls: (any MeetCallRepository)? = nil, roomCalls: (any RoomCallRepository)? = nil,
     identity: (any IdentityRepository)? = nil, addressBook: (any AddressBook)? = nil,
     twakeContacts: (any TwakeContactsRepository)? = nil,
@@ -120,6 +122,7 @@ final class RootCoordinator {
     self.sessionExpiry = sessionExpiry
     self.push = pushCenter
     self.lifecycle = AppLifecycle(sync: sync, push: pushCenter)
+    self.syncStates = syncStates
     self.verificationRepository = verification
     self.devicesRepository = devices
     self.chatDisplay = chatDisplay
