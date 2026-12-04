@@ -193,7 +193,8 @@ public final class RoomViewModel {
     threadPrefs: (any ThreadPrefsRepository)? = nil,
     scrollMemory: TimelineScrollMemory? = nil,
     gifs: (any GifRepository)? = nil,
-    drive: DriveAccess? = nil
+    drive: DriveAccess? = nil,
+    knockRequests: (any KnockRequestsRepository)? = nil
   ) {
     self.gifs = gifs
     self.drive = drive
@@ -220,7 +221,13 @@ public final class RoomViewModel {
     self.media = media
     self.detailsRepository = details
     self.onLeft = onLeft
+    if threadRootId == nil, let knockRequests {
+      joinRequests = JoinRequestsViewModel(
+        roomId: roomId, repository: knockRequests, media: media)
+    }
   }
+
+  public private(set) var joinRequests: JoinRequestsViewModel?
 
   var hasThreadTimelines: Bool { threadTimeline != nil }
 
@@ -235,7 +242,7 @@ public final class RoomViewModel {
       openDirectChat: openDirectChat, search: nil, isArchived: isArchived, rejoin: nil,
       linkPreviews: linkPreviews, checkSession: nil, display: display, blocking: blocking,
       saved: saved, threadTimeline: nil, threadRootId: eventId, threadPrefs: threadPrefs,
-      gifs: gifs, drive: drive)
+      gifs: gifs, drive: drive, knockRequests: nil)
   }
 
   /// The details page of this room, or `nil` when the app gave no details repository.
@@ -251,7 +258,7 @@ public final class RoomViewModel {
           } catch {
             return false
           }
-        })
+        }, joinRequests: joinRequests)
     }
     .map { details in
       details.onGifsChanged = { [weak self] enabled in

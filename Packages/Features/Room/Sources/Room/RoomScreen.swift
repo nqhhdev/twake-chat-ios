@@ -14,6 +14,7 @@ public struct RoomScreen: View {
   @State private var pickedDate = Date()
   @State private var forwarding: ForwardItem?
   @State private var showsPinnedList = false
+  @State private var showsJoinRequests = false
   @State private var showsThreads = false
   @State private var reporting: TimelineMessage?
   @State private var reportReason = ""
@@ -54,6 +55,9 @@ public struct RoomScreen: View {
         {
           ActiveCallBanner(calls: roomCall, title: viewModel.roomName)
             .transition(.move(edge: .top).combined(with: .opacity))
+        }
+        if let joinRequests = viewModel.joinRequests {
+          JoinRequestsBanner(viewModel: joinRequests) { showsJoinRequests = true }
         }
         if viewModel.threadRootId == nil {
           PinnedBanner(viewModel: viewModel)
@@ -197,6 +201,12 @@ public struct RoomScreen: View {
     .animation(.spring(response: 0.4, dampingFraction: 0.8), value: viewModel.toast)
     .animation(.spring(response: 0.4, dampingFraction: 0.85), value: viewModel.pinned)
     .task { await viewModel.refreshSessionWarning() }
+    .task { viewModel.joinRequests?.start() }
+    .navigationDestination(isPresented: $showsJoinRequests) {
+      if let joinRequests = viewModel.joinRequests {
+        JoinRequestsScreen(viewModel: joinRequests)
+      }
+    }
     .onChange(of: scenePhase) { _, phase in
       if phase == ScenePhase.active {
         Task { await viewModel.refreshSessionWarning() }

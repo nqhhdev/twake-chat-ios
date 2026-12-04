@@ -51,4 +51,11 @@ public protocol PublicRoomsRepository: Sendable {
   func join(roomId: String) async throws(PublicRoomsError) -> String
   /// Asks to join a room that takes requests.
   func requestToJoin(roomId: String) async throws(PublicRoomsError)
+  func cancelJoinRequest(roomId: String) async throws(PublicRoomsError)
+}
+
+extension PublicRoomsRepository {
+  public func cancelJoinRequest(roomId: String) async throws(PublicRoomsError) {
+    throw .requestFailed
+  }
 }
