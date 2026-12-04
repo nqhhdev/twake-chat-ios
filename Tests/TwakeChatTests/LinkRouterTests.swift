@@ -34,7 +34,7 @@ struct LinkRouterTests {
   @Test func aUniversalLinkIsHandledAndAnotherPageIsOpenedOutside() {
     let router = LinkRouter(rooms: Rooms(), openDirectChat: nil)
     let chat = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
-    chat.webpageURL = URL(string: "https://links.twake.app/chat/%23team%3Aexample.org")
+    chat.webpageURL = URL(string: "https://links.twake.app/chat/#/%23team%3Aexample.org")
     var opened: [URL] = []
     IncomingLink.deliver(chat, handle: { router.handle($0) }, open: { opened.append($0) })
     #expect(opened.isEmpty)

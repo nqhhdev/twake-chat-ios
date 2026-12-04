@@ -13,6 +13,7 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:links.twake.app</string>
+		<string>webcredentials:links.twake.app</string>
 	</array>
 	<key>keychain-access-groups</key>
 	<array>
