@@ -69,7 +69,6 @@ struct RoomListProxyTests {
     }
 
     try await repository.logout()
-    await server.waitUntil { $0.contains { $0.hasPrefix("POST ") && $0.hasSuffix("/logout") } }
 
     let requests = server.requests
     let logoutIndex = try #require(

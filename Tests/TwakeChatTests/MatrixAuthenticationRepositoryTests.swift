@@ -353,7 +353,7 @@ final class FakeHomeserver: @unchecked Sendable {
   var requests: [String] { lock.withLock { recorded } }
 
   func waitUntil(_ predicate: @Sendable ([String]) -> Bool) async {
-    while !predicate(requests) { await Task.yield() }
+    while !predicate(requests), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
   }
 
   /// The JSON body of the last request whose path ends with `suffix`.
