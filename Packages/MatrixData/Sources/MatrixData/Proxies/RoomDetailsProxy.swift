@@ -8,9 +8,15 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   static let chunkSize: UInt32 = 500
 
   private let clientProxy: @Sendable () async -> ClientProxy?
+  private let capabilities: (any ServerCapabilitiesRepository)?
+  private let mutualRooms = MutualRoomsLookup()
 
-  public init(authentication: MatrixAuthenticationRepository) {
+  public init(
+    authentication: MatrixAuthenticationRepository,
+    capabilities: (any ServerCapabilitiesRepository)? = nil
+  ) {
     clientProxy = { await authentication.clientProxy }
+    self.capabilities = capabilities
   }
 
   public func channelSettings(roomId: String) async -> ChannelSettings? {
@@ -358,21 +364,91 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     return Presence.from(object)
   }
 
-  /// Reads each joined group's member from the local store; at most `limit` rooms, so a huge account stays quick.
   public func roomsInCommon(with userId: String) async -> [RoomInCommon] {
     guard let client = await clientProxy() else { return [] }
-    var found: [RoomInCommon] = []
-    for room in client.client.rooms().prefix(300) where room.membership() == .joined {
-      guard !(await room.isDirect()), !room.isSpace(),
-        let member = try? await room.member(userId: userId), member.membership == .join
-      else { continue }
+    let joined = client.client.rooms().filter { $0.membership() == .joined }.map { $0.id() }
+    let endpoint = MutualRoomsEndpoint.advertised(
+      in: await capabilities?.current().unstableFeatures ?? [])
+    return await mutualRooms.rooms(
+      with: userId, joined: joined, supported: endpoint != nil,
+      request: { await self.mutualRooms(of: userId, client: client, endpoint: endpoint) },
+      scan: { await self.scanRoomsInCommon(with: userId, client: client) })
+  }
+
+  private func mutualRooms(
+    of userId: String, client: ClientProxy, endpoint: MutualRoomsEndpoint?
+  ) async -> [RoomInCommon]? {
+    guard let endpoint,
+      let ids = await mutualRoomIds(of: userId, client: client, endpoint: endpoint)
+    else { return nil }
+    var candidates: [MutualRoomCandidate] = []
+    for id in ids {
+      guard let room = try? client.client.getRoom(roomId: id) else { continue }
       let info = try? await room.roomInfo()
-      found.append(
-        RoomInCommon(
-          id: room.id(), name: room.displayName() ?? room.id(),
-          avatar: info.flatMap(RoomSummaryMapper.avatar(of:))))
+      let isDirect = await room.isDirect()
+      candidates.append(
+        MutualRoomCandidate(
+          room: RoomInCommon(
+            id: id, name: room.displayName() ?? id,
+            avatar: info.flatMap(RoomSummaryMapper.avatar(of:))),
+          isDirect: isDirect, isSpace: room.isSpace(), isJoined: room.membership() == .joined,
+          memberJoined: true))
     }
-    return found.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    return MutualRoomScan.common(candidates)
+  }
+
+  private func mutualRoomIds(
+    of userId: String, client: ClientProxy, endpoint: MutualRoomsEndpoint
+  ) async -> [String]? {
+    var ids: [String] = []
+    var from: String?
+    repeat {
+      let query =
+        "user_id=\(ClientServerRequest.encode(userId))"
+        + (from.map { "&from=\(ClientServerRequest.encode($0))" } ?? "")
+      guard
+        let request = ClientServerRequest.make(
+          client: client.client, path: endpoint.path + "?" + query, version: endpoint.version),
+        let (status, data) = await ClientServerRequest.answer(request), status == 200,
+        let page = MutualRoomsResponse.roomIds(in: data)
+      else { return nil }
+      ids += page
+      let next = MutualRoomsResponse.nextBatch(in: data)
+      from = next == from ? nil : next
+    } while from != nil
+    return ids
+  }
+
+  private func scanRoomsInCommon(with userId: String, client: ClientProxy) async -> [RoomInCommon] {
+    let rooms = client.client.rooms().filter { $0.membership() == .joined }
+    return await withTaskGroup(of: RoomInCommon?.self) { group in
+      var index = 0
+      while index < min(MutualRoomsLookup.scanWidth, rooms.count) {
+        let room = rooms[index]
+        index += 1
+        group.addTask { await self.roomInCommon(room, userId: userId) }
+      }
+      var found: [RoomInCommon] = []
+      for await match in group {
+        if let match { found.append(match) }
+        if index < rooms.count {
+          let room = rooms[index]
+          index += 1
+          group.addTask { await self.roomInCommon(room, userId: userId) }
+        }
+      }
+      return found.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+  }
+
+  private func roomInCommon(_ room: Room, userId: String) async -> RoomInCommon? {
+    guard !(await room.isDirect()), !room.isSpace(),
+      let member = try? await room.member(userId: userId), member.membership == .join
+    else { return nil }
+    let info = try? await room.roomInfo()
+    return RoomInCommon(
+      id: room.id(), name: room.displayName() ?? room.id(),
+      avatar: info.flatMap(RoomSummaryMapper.avatar(of:)))
   }
 
   /// The SDK reports a new room info for each change of the room's state, members included (twake-on-matrix #2233,
