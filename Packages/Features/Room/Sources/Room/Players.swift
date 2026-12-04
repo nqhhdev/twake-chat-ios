@@ -51,9 +51,10 @@ struct AudioMessageRow: View {
     self.message = message
     self.viewModel = viewModel
     let seed = message.eventId ?? message.transactionId ?? message.senderId
-    bars = VoiceWaveformCache.shared.heights(seed: seed, waveform: message.voice?.waveform ?? []).map {
-      CGFloat($0)
-    }
+    bars = VoiceWaveformCache.shared.heights(seed: seed, waveform: message.voice?.waveform ?? [])
+      .map {
+        CGFloat($0)
+      }
   }
 
   private var length: TimeInterval { duration > 0 ? duration : message.voice?.duration ?? 0 }

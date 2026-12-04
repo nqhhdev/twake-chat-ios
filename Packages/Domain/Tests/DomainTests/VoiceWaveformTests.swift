@@ -52,13 +52,16 @@ struct VoiceWaveformTests {
 
   @Test func reduceMotionKeepsBarsStill() {
     #expect(
-      VoiceWaveformDisplay.amplitudeScale(isPlaying: true, reduceMotion: true, time: 0.4, index: 2) == 1
+      VoiceWaveformDisplay.amplitudeScale(isPlaying: true, reduceMotion: true, time: 0.4, index: 2)
+        == 1
     )
     #expect(
-      VoiceWaveformDisplay.amplitudeScale(isPlaying: false, reduceMotion: false, time: 0.4, index: 2) == 1
+      VoiceWaveformDisplay.amplitudeScale(
+        isPlaying: false, reduceMotion: false, time: 0.4, index: 2) == 1
     )
     #expect(
-      VoiceWaveformDisplay.amplitudeScale(isPlaying: true, reduceMotion: false, time: 0, index: 2) != 1
+      VoiceWaveformDisplay.amplitudeScale(isPlaying: true, reduceMotion: false, time: 0, index: 2)
+        != 1
     )
   }
 }

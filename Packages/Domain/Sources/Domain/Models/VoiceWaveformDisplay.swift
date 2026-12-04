@@ -64,7 +64,8 @@ public final class VoiceWaveformCache: @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
     if let cached = values[key] { return cached }
-    let made = VoiceWaveformDisplay.render(waveform: waveform, seed: seed, count: count) { barCount in
+    let made = VoiceWaveformDisplay.render(waveform: waveform, seed: seed, count: count) {
+      barCount in
       resamples += 1
       return TimelineMessage.Voice(duration: nil, waveform: waveform).bars(barCount)
     }
