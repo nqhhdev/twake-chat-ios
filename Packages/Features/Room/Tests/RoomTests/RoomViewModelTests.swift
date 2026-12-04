@@ -1298,4 +1298,25 @@ struct RoomThreadTests {
     _ = await task.result
   }
 
+  @Test func presenceIsNotReadWhileTheAppIsInactive() async {
+    let details = FakeRoomDetailsRepository()
+    details.detailsResult = .success(
+      RoomDetails(
+        id: "!dm:example.org", name: "Bob", topic: nil, alias: nil, isDirect: true,
+        isEncrypted: true, isPublic: false, joinedMemberCount: 2,
+        directUserId: "@bob:example.org"))
+    details.presence = Presence(isOnline: true)
+    let viewModel = RoomViewModel(
+      roomId: "!dm:example.org", roomName: "Bob", repository: FakeTimelineRepository(),
+      media: FakeMediaRepository(), details: details)
+    await viewModel.loadRoomState()
+    let task = Task {
+      await viewModel.watchPresence(every: .milliseconds(20), isActive: { false })
+    }
+    try? await Task.sleep(for: .milliseconds(70))
+    #expect(details.presenceCalls.isEmpty)
+    task.cancel()
+    _ = await task.result
+  }
+
 }

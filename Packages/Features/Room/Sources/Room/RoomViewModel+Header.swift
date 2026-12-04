@@ -21,18 +21,24 @@ extension RoomViewModel {
 
   public func watchPresence(
     every interval: Duration = .seconds(15), lowPower lowPowerInterval: Duration = .seconds(60),
-    isLowPower: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled }
+    isLowPower: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
+    isActive: @escaping @Sendable () -> Bool = { true }
   ) async {
     guard threadRootId == nil, let detailsRepository else { return }
     var waits = 0
     while !Task.isCancelled {
+      guard isActive() else {
+        try? await Task.sleep(for: isLowPower() ? lowPowerInterval : interval)
+        continue
+      }
       guard let userId = directUserId else {
         waits += 1
         guard waits <= 10 else { return }
         try? await Task.sleep(for: .seconds(1))
         continue
       }
-      let line = await detailsRepository.presence(of: userId)?.line
+      let line = await detailsRepository.presence(
+        of: userId, freshness: PresenceStore.openDirectFreshness)?.line
       if line != presenceLine {
         withAnimation(.easeInOut(duration: 0.25)) { presenceLine = line }
       }

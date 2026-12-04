@@ -209,6 +209,7 @@ public protocol RoomDetailsRepository: Sendable {
   /// Whether `userId` is online, when they were last active, and their status (`GET /presence/{userId}/status`); `nil`
   /// when the server keeps no presence.
   func presence(of userId: String) async -> Presence?
+  func presence(of userId: String, freshness: Duration) async -> Presence?
 }
 
 extension RoomDetailsRepository {
@@ -219,6 +220,9 @@ extension RoomDetailsRepository {
   public func roomsInCommon(with userId: String) async -> [RoomInCommon] { [] }
   public func statusMessage(of userId: String) async -> String? { nil }
   public func presence(of userId: String) async -> Presence? { nil }
+  public func presence(of userId: String, freshness _: Duration) async -> Presence? {
+    await presence(of: userId)
+  }
 }
 
 /// What a direct chat's header says about the other person (Matrix presence).

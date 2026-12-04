@@ -21,7 +21,12 @@ struct ChatListRow: View {
             .offset(x: 3, y: 3)
           }
         }
-        .task(id: room.directUserId) { await viewModel.refreshPresence(of: room) }
+        .task(id: room.directUserId) {
+          guard room.isDirect, room.directUserId != nil else { return }
+          try? await Task.sleep(for: PresenceStore.visibleSettle)
+          guard !Task.isCancelled else { return }
+          await viewModel.refreshPresence(of: room)
+        }
       VStack(alignment: .leading, spacing: 2) {
         HStack(alignment: .firstTextBaseline) {
           Text(room.name)
