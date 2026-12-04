@@ -26,25 +26,6 @@ final class SleepTypingClock: TypingClock {
 }
 
 @MainActor
-final class ManualTypingClock: TypingClock {
-  private var fire: (@MainActor () -> Void)?
-
-  func armIdle(after duration: Duration, _ fire: @escaping @MainActor () -> Void) {
-    self.fire = fire
-  }
-
-  func disarm() { fire = nil }
-
-  func advancePastIdle() {
-    let fire = fire
-    self.fire = nil
-    fire?()
-  }
-}
-
-/// Renews the room typing notice on each non-empty draft change and clears it when the draft is empty, the user
-/// leaves, or the idle limit passes. One chain applies the notices, so an older "typing" cannot land after "stopped".
-@MainActor
 final class TypingNotices {
   static let idle = Duration.seconds(5)
 

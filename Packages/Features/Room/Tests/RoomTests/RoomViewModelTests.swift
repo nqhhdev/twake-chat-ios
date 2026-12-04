@@ -91,10 +91,12 @@ struct RoomViewModelTests {
   @Test func sendingClearsTheDraftAndSendsTrimmedText() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
+    viewModel.typingClock = ManualTypingClock()
     viewModel.draft = "  hi there \n"
+    await viewModel.draftDidChange(from: "", to: viewModel.draft)
     #expect(viewModel.canSend)
     await viewModel.send()
-    #expect(repository.calls == [.typing(false), .send("hi there")])
+    #expect(repository.calls == [.typing(true), .typing(false), .send("hi there")])
     #expect(viewModel.draft.isEmpty)
   }
 
@@ -125,7 +127,7 @@ struct RoomViewModelTests {
       viewModel.composerMode == .reply(eventId: "$1", to: .init(senderName: "Bob", text: "hello")))
     viewModel.draft = "sure"
     await viewModel.send()
-    #expect(repository.calls == [.typing(false), .reply("sure", "$1")])
+    #expect(repository.calls == [.reply("sure", "$1")])
     #expect(viewModel.composerMode == .new)
   }
 
@@ -136,7 +138,7 @@ struct RoomViewModelTests {
     #expect(viewModel.draft == "typo")
     viewModel.draft = "fixed"
     await viewModel.send()
-    #expect(repository.calls == [.typing(false), .edit("$1", "fixed")])
+    #expect(repository.calls == [.edit("$1", "fixed")])
   }
 
   @Test func onlyOwnMessagesCanBeEditedOrDeleted() async {
@@ -938,6 +940,23 @@ struct RoomAttachmentAndTypingTests {
     #expect(viewModel.typingText == "Alice and 2 others are typing…")
     repository.finish()
     await task.value
+  }
+}
+
+@MainActor
+final class ManualTypingClock: TypingClock {
+  private var fire: (@MainActor () -> Void)?
+
+  func armIdle(after duration: Duration, _ fire: @escaping @MainActor () -> Void) {
+    self.fire = fire
+  }
+
+  func disarm() { fire = nil }
+
+  func advancePastIdle() {
+    let fire = fire
+    self.fire = nil
+    fire?()
   }
 }
 
