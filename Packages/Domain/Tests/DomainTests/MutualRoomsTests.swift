@@ -94,4 +94,39 @@ struct MutualRoomsTests {
     #expect(MutualRoomsResponse.roomIds(in: body) == ["!a:example.org", "!b:example.org"])
     #expect(MutualRoomsResponse.roomIds(in: Data(#"{"errcode":"M_UNRECOGNIZED"}"#.utf8)) == nil)
   }
+
+  @Test func aPagedMutualRoomsBodyNamesTheNextBatch() {
+    let body = Data(#"{"joined":["!a:example.org"],"next_batch":"IWE","count":101}"#.utf8)
+    #expect(MutualRoomsResponse.roomIds(in: body) == ["!a:example.org"])
+    #expect(MutualRoomsResponse.nextBatch(in: body) == "IWE")
+    #expect(MutualRoomsResponse.nextBatch(in: Data(#"{"joined":[]}"#.utf8)) == nil)
+  }
+
+  @Test func theStableEndpointIsPreferredAndTheBareMSCFlagIsNotEnough() {
+    let both: Set = [MutualRoomsEndpoint.stableFeature, MutualRoomsEndpoint.unstableFeature]
+    #expect(MutualRoomsEndpoint.advertised(in: both) == .stable)
+    #expect(MutualRoomsEndpoint.stable.version == "v1")
+    #expect(MutualRoomsEndpoint.stable.path == "mutual_rooms")
+    #expect(MutualRoomsEndpoint.advertised(in: [MutualRoomsEndpoint.unstableFeature]) == .unstable)
+    #expect(MutualRoomsEndpoint.unstable.path == "uk.half-shot.msc2666/user/mutual_rooms")
+    #expect(MutualRoomsEndpoint.advertised(in: ["uk.half-shot.msc2666"]) == nil)
+  }
+
+  @Test func directChatsSpacesAndLeftRoomsAreNotChatsInCommon() {
+    func candidate(
+      _ id: String, isDirect: Bool = false, isSpace: Bool = false, isJoined: Bool = true
+    )
+      -> MutualRoomCandidate
+    {
+      MutualRoomCandidate(
+        room: RoomInCommon(id: id, name: id), isDirect: isDirect, isSpace: isSpace,
+        isJoined: isJoined, memberJoined: true)
+    }
+    let found = MutualRoomScan.common([
+      candidate("!group:example.org"), candidate("!dm:example.org", isDirect: true),
+      candidate("!space:example.org", isSpace: true),
+      candidate("!left:example.org", isJoined: false),
+    ])
+    #expect(found.map(\.id) == ["!group:example.org"])
+  }
 }

@@ -367,37 +367,56 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   public func roomsInCommon(with userId: String) async -> [RoomInCommon] {
     guard let client = await clientProxy() else { return [] }
     let joined = client.client.rooms().filter { $0.membership() == .joined }.map { $0.id() }
-    let supported = await capabilities?.current().supports(MutualRoomsLookup.feature) ?? false
+    let endpoint = MutualRoomsEndpoint.advertised(
+      in: await capabilities?.current().unstableFeatures ?? [])
     return await mutualRooms.rooms(
-      with: userId, joined: joined, supported: supported,
-      request: { await self.mutualRooms(of: userId, client: client) },
+      with: userId, joined: joined, supported: endpoint != nil,
+      request: { await self.mutualRooms(of: userId, client: client, endpoint: endpoint) },
       scan: { await self.scanRoomsInCommon(with: userId, client: client) })
   }
 
-  private func mutualRooms(of userId: String, client: ClientProxy) async -> [RoomInCommon]? {
-    guard
-      let request = ClientServerRequest.make(
-        client: client.client,
-        path:
-          "uk.half-shot.msc2666/user/mutual_rooms?user_id=\(ClientServerRequest.encode(userId))",
-        version: "unstable"),
-      let (status, data) = await ClientServerRequest.answer(request), status == 200,
-      let ids = MutualRoomsResponse.roomIds(in: data)
+  private func mutualRooms(
+    of userId: String, client: ClientProxy, endpoint: MutualRoomsEndpoint?
+  ) async -> [RoomInCommon]? {
+    guard let endpoint,
+      let ids = await mutualRoomIds(of: userId, client: client, endpoint: endpoint)
     else { return nil }
-    var found: [RoomInCommon] = []
+    var candidates: [MutualRoomCandidate] = []
     for id in ids {
-      guard let room = try? client.client.getRoom(roomId: id) else {
-        found.append(RoomInCommon(id: id, name: id))
-        continue
-      }
+      guard let room = try? client.client.getRoom(roomId: id) else { continue }
       let info = try? await room.roomInfo()
-      found.append(
-        RoomInCommon(
-          id: id, name: room.displayName() ?? id,
-          avatar: info.flatMap(RoomSummaryMapper.avatar(of:))
-        ))
+      let isDirect = await room.isDirect()
+      candidates.append(
+        MutualRoomCandidate(
+          room: RoomInCommon(
+            id: id, name: room.displayName() ?? id,
+            avatar: info.flatMap(RoomSummaryMapper.avatar(of:))),
+          isDirect: isDirect, isSpace: room.isSpace(), isJoined: room.membership() == .joined,
+          memberJoined: true))
     }
-    return found.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    return MutualRoomScan.common(candidates)
+  }
+
+  private func mutualRoomIds(
+    of userId: String, client: ClientProxy, endpoint: MutualRoomsEndpoint
+  ) async -> [String]? {
+    var ids: [String] = []
+    var from: String?
+    repeat {
+      let query =
+        "user_id=\(ClientServerRequest.encode(userId))"
+        + (from.map { "&from=\(ClientServerRequest.encode($0))" } ?? "")
+      guard
+        let request = ClientServerRequest.make(
+          client: client.client, path: endpoint.path + "?" + query, version: endpoint.version),
+        let (status, data) = await ClientServerRequest.answer(request), status == 200,
+        let page = MutualRoomsResponse.roomIds(in: data)
+      else { return nil }
+      ids += page
+      let next = MutualRoomsResponse.nextBatch(in: data)
+      from = next == from ? nil : next
+    } while from != nil
+    return ids
   }
 
   private func scanRoomsInCommon(with userId: String, client: ClientProxy) async -> [RoomInCommon] {
