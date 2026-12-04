@@ -162,6 +162,7 @@ struct MessageVersionTests {
 @Suite struct BroadcastDraftTests {
   @Test func aNameGivesALowercaseAddressWithDashes() {
     #expect(BroadcastDraft.slug(from: "Équipe Produit — 2026!") == "equipe-produit-2026")
+    #expect(BroadcastDraft.slug(from: "Đà Nẵng") == "da-nang")
     #expect(BroadcastDraft.slug(from: "  ") == "")
   }
 
