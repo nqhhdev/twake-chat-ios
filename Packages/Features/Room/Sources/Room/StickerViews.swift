@@ -1,7 +1,6 @@
 import DesignSystem
 import Domain
 import SwiftUI
-import UIKit
 
 struct StickerPickerSheet: View {
   let packs: [StickerPack]
@@ -55,22 +54,14 @@ struct StickerPickerSheet: View {
 struct StickerImage: View {
   let media: MediaReference
   let repository: any MediaRepository
-  @State private var image: UIImage?
+  @State private var data: Data?
 
   var body: some View {
     ZStack {
-      if let image {
-        AnimatedImageView(image: image, contentMode: .scaleAspectFit)
-          .transition(.opacity)
-      } else {
-        ProgressView()
-      }
+      if data == nil { ProgressView() }
+      AnimatedImagePlayerRepresentable(data: data, contentMode: .scaleAspectFit)
     }
-    .task(id: media) {
-      guard let data = try? await repository.content(media) else { return }
-      let decoded = await Task.detached { AnimatedImageDecoder.image(from: data) }.value
-      withAnimation(.easeOut(duration: 0.15)) { image = decoded }
-    }
+    .task(id: media) { data = await StickerMedia.bytes(media, repository: repository) }
   }
 }
 

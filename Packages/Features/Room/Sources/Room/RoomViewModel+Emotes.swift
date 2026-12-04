@@ -13,16 +13,26 @@ extension RoomViewModel {
     emoteImages[source]
   }
 
+  static func emoteCacheKey(_ source: String) -> String {
+    "emote:\(emotePixels):" + source
+  }
+
   func loadEmoteImage(_ source: String) async {
     guard emoteImages[source] == nil, emoteLoads.insert(source).inserted else { return }
     defer { emoteLoads.remove(source) }
     let reference = MediaReference(source: source, mimeType: "image/*")
     guard
       let data = try? await media.thumbnail(
-        reference, width: Self.emotePixels, height: Self.emotePixels),
-      let image = await Task.detached(operation: { AnimatedImageDecoder.image(from: data) }).value
+        reference, width: Self.emotePixels, height: Self.emotePixels)
     else { return }
-    emoteImages[source] = image
+    EncodedImageCache.shared.store(data, for: Self.emoteCacheKey(source))
+    let pixels = Self.emotePixels
+    let still = await Task.detached {
+      AnimatedImageDecoder.frame(from: data, maxPixelSize: pixels, index: 0).map {
+        UIImage(cgImage: $0)
+      }
+    }.value
+    emoteImages[source] = still
   }
 
   static func emoteSources(in text: AttributedString) -> [String] {
@@ -39,7 +49,11 @@ struct EmoteImage: View {
   var body: some View {
     Group {
       if let image = viewModel.emoteImage(source) {
-        AnimatedImageView(image: image, contentMode: .scaleAspectFit)
+        if let data = EncodedImageCache.shared.data(for: RoomViewModel.emoteCacheKey(source)) {
+          AnimatedImagePlayerRepresentable(data: data, contentMode: .scaleAspectFit)
+        } else {
+          Image(uiImage: image).resizable().scaledToFit()
+        }
       } else {
         Color.clear
       }
