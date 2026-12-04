@@ -26,7 +26,7 @@ struct SyncRecoveryTests {
     func release() {
       let pending = continuations
       continuations.removeAll()
-      pending.forEach { $0.resume() }
+      for waiter in pending { waiter.resume() }
     }
   }
 
@@ -39,7 +39,8 @@ struct SyncRecoveryTests {
 
   @Test func errorRestartsAfterTheBackoff() async {
     let recorder = Recorder()
-    let recovery = SyncRecovery(start: { await recorder.start() }, sleep: { await recorder.note($0) })
+    let recovery = SyncRecovery(
+      start: { await recorder.start() }, sleep: { await recorder.note($0) })
     await recovery.receive(.error)
     await until { await recorder.starts == 1 }
     #expect(await recorder.delays == [.seconds(1)])
@@ -48,17 +49,20 @@ struct SyncRecoveryTests {
 
   @Test func laterErrorsWaitLongerThenStayAtThirtySeconds() async {
     let recorder = Recorder()
-    let recovery = SyncRecovery(start: { await recorder.start() }, sleep: { await recorder.note($0) })
+    let recovery = SyncRecovery(
+      start: { await recorder.start() }, sleep: { await recorder.note($0) })
     for expected in 1...5 {
       await recovery.receive(.error)
       await until { await recorder.starts == expected }
     }
-    #expect(await recorder.delays == [.seconds(1), .seconds(2), .seconds(5), .seconds(30), .seconds(30)])
+    #expect(
+      await recorder.delays == [.seconds(1), .seconds(2), .seconds(5), .seconds(30), .seconds(30)])
   }
 
   @Test func runningResetsTheBackoff() async {
     let recorder = Recorder()
-    let recovery = SyncRecovery(start: { await recorder.start() }, sleep: { await recorder.note($0) })
+    let recovery = SyncRecovery(
+      start: { await recorder.start() }, sleep: { await recorder.note($0) })
     await recovery.receive(.error)
     await until { await recorder.starts == 1 }
     await recovery.receive(.running)
@@ -69,7 +73,8 @@ struct SyncRecoveryTests {
 
   @Test func terminatedDoesNotRestart() async {
     let recorder = Recorder()
-    let recovery = SyncRecovery(start: { await recorder.start() }, sleep: { await recorder.note($0) })
+    let recovery = SyncRecovery(
+      start: { await recorder.start() }, sleep: { await recorder.note($0) })
     await recovery.receive(.terminated)
     await Task.yield()
     #expect(await recorder.starts == 0)
@@ -78,7 +83,8 @@ struct SyncRecoveryTests {
 
   @Test func offlineDoesNotRestart() async {
     let recorder = Recorder()
-    let recovery = SyncRecovery(start: { await recorder.start() }, sleep: { await recorder.note($0) })
+    let recovery = SyncRecovery(
+      start: { await recorder.start() }, sleep: { await recorder.note($0) })
     await recovery.receive(.offline)
     await Task.yield()
     #expect(await recorder.starts == 0)

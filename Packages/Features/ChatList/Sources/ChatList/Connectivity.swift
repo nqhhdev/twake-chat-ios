@@ -4,8 +4,6 @@ import Network
 import Observation
 import SwiftUI
 
-/// The offline or connecting banner. The path comes from `NWPathMonitor` unless a test supplies one, merged with the
-/// sync state. It starts online and hidden, and a gap shorter than `ConnectionBanner.revealDelay` stays hidden.
 @MainActor @Observable
 final class Connectivity {
   private(set) var banner: ConnectionBanner = .hidden
@@ -139,7 +137,6 @@ struct DoNotDisturbBanner: View {
   }
 }
 
-/// The bar under the title while sync is recovering and the path is still up.
 struct ConnectingBanner: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

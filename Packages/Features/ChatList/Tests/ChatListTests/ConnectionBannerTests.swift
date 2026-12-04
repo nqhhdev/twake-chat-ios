@@ -36,7 +36,7 @@ struct ConnectionBannerTests {
       let pending = waiters
       waiters.removeAll()
       lock.unlock()
-      pending.forEach { $0.resume() }
+      for waiter in pending { waiter.resume() }
     }
   }
 
@@ -75,7 +75,8 @@ struct ConnectionBannerTests {
     let clock = Clock()
     let sleeps = Sleeps()
     let connectivity = Connectivity(
-      paths: AsyncStream { $0.finish() }, clock: { clock.now }, sleep: { try await sleeps.sleep($0) })
+      paths: AsyncStream { $0.finish() }, clock: { clock.now },
+      sleep: { try await sleeps.sleep($0) })
     connectivity.setSync(.running)
     connectivity.setSync(.error)
     await until { sleeps.waits() == 1 }
@@ -90,7 +91,8 @@ struct ConnectionBannerTests {
     let clock = Clock()
     let sleeps = Sleeps()
     let connectivity = Connectivity(
-      paths: AsyncStream { $0.finish() }, clock: { clock.now }, sleep: { try await sleeps.sleep($0) })
+      paths: AsyncStream { $0.finish() }, clock: { clock.now },
+      sleep: { try await sleeps.sleep($0) })
     connectivity.setSync(.running)
     connectivity.setPathOffline(true)
     clock.advance(ConnectionBanner.revealDelay)
