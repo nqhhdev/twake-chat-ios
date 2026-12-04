@@ -39,14 +39,26 @@ public enum MediaError: Error, Sendable, Equatable {
   case downloadFailed
 }
 
+/// A media file on disk. Dropping it removes the file. Callers keep it while a viewer, Quick Look or the share sheet
+/// still needs the file.
+public final class DownloadedMedia: @unchecked Sendable {
+  public let url: URL
+  private let retain: (any Sendable)?
+
+  public init(url: URL, retain: (any Sendable)? = nil) {
+    self.url = url
+    self.retain = retain
+  }
+}
+
 /// Loads a message's media from the homeserver (and decrypts it in an encrypted room). Implemented in MatrixData.
 public protocol MediaRepository: Sendable {
   /// A thumbnail at least `width` × `height` points, from the server or the sender's own thumbnail.
   func thumbnail(_ media: MediaReference, width: Int, height: Int) async throws(MediaError) -> Data
   /// The whole media.
   func content(_ media: MediaReference) async throws(MediaError) -> Data
-  /// The media saved as a file named `filename` in a temporary folder, to open or share it.
-  func file(_ media: MediaReference, filename: String) async throws(MediaError) -> URL
+  /// The media streamed to a file named `filename`, to open or share it.
+  func file(_ media: MediaReference, filename: String) async throws(MediaError) -> DownloadedMedia
   /// The largest file the homeserver accepts, in bytes (`/_matrix/client/v1/media/config`); `nil` when unknown.
   func maxUploadSize() async -> Int?
 }

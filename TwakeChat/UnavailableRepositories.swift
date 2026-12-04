@@ -44,7 +44,7 @@ struct UnavailableMedia: MediaRepository {
     throw .notSignedIn
   }
   func content(_ media: MediaReference) async throws(MediaError) -> Data { throw .notSignedIn }
-  func file(_ media: MediaReference, filename: String) async throws(MediaError) -> URL {
+  func file(_ media: MediaReference, filename: String) async throws(MediaError) -> DownloadedMedia {
     throw .notSignedIn
   }
 }

@@ -244,34 +244,57 @@ extension RoomViewModel {
     }
   }
 
-  /// Saves a message's file in a temporary folder to open or share it; `nil` (with a message) when it cannot be loaded.
-  public func file(of message: TimelineMessage) async -> URL? {
-    guard let reference = message.media else { return nil }
+  /// Saves a message's file to open or share it; `nil` (with a message) when it cannot be loaded.
+  public func file(of message: TimelineMessage) async -> DownloadedMedia? {
+    guard let reference = message.media, !Task.isCancelled else { return nil }
     do {
-      return try await media.file(reference, filename: Self.fileName(of: message))
+      let file = try await media.file(reference, filename: Self.fileName(of: message))
+      if Task.isCancelled { return nil }
+      return file
     } catch {
+      if Task.isCancelled { return nil }
       errorMessage = localized("Could not download the file.")
       return nil
     }
   }
 
+  /// At most this many album items download at once, so a large share cannot fill memory.
+  static let simultaneousDownloads = 2
+
+  func files(of messages: [TimelineMessage]) async -> [DownloadedMedia?] {
+    await withTaskGroup(of: (Int, DownloadedMedia?).self) { group in
+      var next = 0
+      let start = min(Self.simultaneousDownloads, messages.count)
+      for _ in 0..<start {
+        let index = next
+        let message = messages[index]
+        next += 1
+        group.addTask { (index, await self.file(of: message)) }
+      }
+      var files = [DownloadedMedia?](repeating: nil, count: messages.count)
+      for await (index, file) in group {
+        files[index] = file
+        if next < messages.count {
+          let index = next
+          let message = messages[index]
+          next += 1
+          group.addTask { (index, await self.file(of: message)) }
+        }
+      }
+      return files
+    }
+  }
+
   /// Downloads the messages' pictures, videos or files (every picture of an album) for the share sheet, as the Flutter
-  /// message menu's Share and Save do. They download together and keep the album's order. Nothing is offered if one
+  /// message menu's Share and Save do. At most two download at once, in the album's order. Nothing is offered if one
   /// download fails; the error says so.
   func share(_ messages: [TimelineMessage]) async {
     guard !messages.isEmpty, !isPreparingShare else { return }
     isPreparingShare = true
     defer { isPreparingShare = false }
-    let found = await withTaskGroup(of: (Int, URL?).self) { group in
-      for (index, message) in messages.enumerated() {
-        group.addTask { (index, await self.file(of: message)) }
-      }
-      var urls = [URL?](repeating: nil, count: messages.count)
-      for await (index, url) in group { urls[index] = url }
-      return urls
-    }
-    let urls = found.compactMap { $0 }
-    if urls.count == messages.count { sharedFiles = DownloadedFiles(urls: urls) }
+    let found = await files(of: messages)
+    let files = found.compactMap { $0 }
+    if files.count == messages.count { sharedFiles = DownloadedFiles(files: files) }
   }
 
   /// The name a message's file is saved under.
