@@ -62,6 +62,16 @@ struct JoinRequestsViewModelTests {
     #expect(!viewModel.showsBanner)
   }
 
+  @Test func aFailedAnswerKeepsTheRowAndShowsAnError() async {
+    let knocks = Knocks()
+    knocks.acceptFails = true
+    let viewModel = viewModel(knocks, requests: [ada])
+    while viewModel.requests.isEmpty { await Task.yield() }
+    await viewModel.accept(ada)
+    #expect(viewModel.requests.map(\.id) == ["$a"])
+    #expect(viewModel.errorMessage != nil)
+  }
+
   @Test func declineAndBanWaitsForConfirmation() async {
     let knocks = Knocks()
     let viewModel = viewModel(knocks, requests: [ada])

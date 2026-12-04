@@ -202,7 +202,7 @@ final class RootCoordinator {
       checkSession: sessionCheck(), display: displaySettings(), blocking: blocking(),
       saved: savedMessages,
       threadTimeline: { [makeThreadTimeline] root in makeThreadTimeline(summary.id, root) },
-      threadPrefs: threadPrefs, scrollMemory: scrollMemory,       gifs: gifs,
+      threadPrefs: threadPrefs, scrollMemory: scrollMemory, gifs: gifs,
       drive: driveAccess(), knockRequests: knockRequests)
     shareSuggestions.follow(room)
     return room

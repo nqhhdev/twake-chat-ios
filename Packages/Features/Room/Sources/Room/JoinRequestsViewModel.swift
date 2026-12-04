@@ -30,15 +30,18 @@ public final class JoinRequestsViewModel {
 
   public func start() {
     guard following == nil else { return }
-    following = Task { [weak self] in
-      guard let self else { return }
-      canReview = await repository.canReview(roomId: roomId)
-      let stream = await repository.requests(roomId: roomId)
-      for await next in stream {
-        if Task.isCancelled { return }
-        requests = next
+    following = Task { [weak self, repository, roomId] in
+      let canReview = await repository.canReview(roomId: roomId)
+      self?.canReview = canReview
+      for await next in await repository.requests(roomId: roomId) {
+        guard let self else { return }
+        self.requests = next
       }
     }
+  }
+
+  isolated deinit {
+    following?.cancel()
   }
 
   public func accept(_ request: JoinRequest) async {

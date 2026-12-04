@@ -29,7 +29,6 @@ protocol KnockFeed: Sendable {
 public actor KnockRequestsProxy: KnockRequestsRepository {
   private let connect: @Sendable (String) async -> (any KnockFeed)?
   private var feeds: [String: any KnockFeed] = [:]
-  private var streams: [String: AsyncStream<[JoinRequest]>.Continuation] = [:]
 
   public init(authentication: MatrixAuthenticationRepository) {
     connect = { roomId in
@@ -52,15 +51,13 @@ public actor KnockRequestsProxy: KnockRequestsRepository {
       return stream
     }
     feeds[roomId] = feed
-    streams[roomId] = continuation
     do {
-      let subscription = try await feed.subscribe { [weak self] notices in
-        Task { await self?.publish(roomId, notices) }
+      let subscription = try await feed.subscribe { notices in
+        continuation.yield(notices.map(Self.joinRequest))
       }
       continuation.onTermination = { _ in subscription.cancel() }
     } catch {
       feeds[roomId] = nil
-      streams[roomId] = nil
       continuation.finish()
     }
     return stream
@@ -94,10 +91,6 @@ public actor KnockRequestsProxy: KnockRequestsRepository {
   ) async throws(KnockRequestsError) {
     guard let feed = feeds[roomId] else { throw .requestFailed }
     do { try await call(feed) } catch { throw .requestFailed }
-  }
-
-  private func publish(_ roomId: String, _ notices: [KnockNotice]) {
-    streams[roomId]?.yield(notices.map(Self.joinRequest))
   }
 
   static func joinRequest(_ notice: KnockNotice) -> JoinRequest {
@@ -148,7 +141,9 @@ private final class SDKKnockFeed: KnockFeed, @unchecked Sendable {
   }
 
   private func action(_ id: String) throws -> KnockRequestActions {
-    guard let action = lock.withLock({ actions[id] }) else { throw KnockRequestsError.requestFailed }
+    guard let action = lock.withLock({ actions[id] }) else {
+      throw KnockRequestsError.requestFailed
+    }
     return action
   }
 

@@ -221,14 +221,12 @@ public final class RoomViewModel {
     self.media = media
     self.detailsRepository = details
     self.onLeft = onLeft
-    self.knockRequests = knockRequests
     if threadRootId == nil, let knockRequests {
       joinRequests = JoinRequestsViewModel(
         roomId: roomId, repository: knockRequests, media: media)
     }
   }
 
-  @ObservationIgnored private let knockRequests: (any KnockRequestsRepository)?
   public private(set) var joinRequests: JoinRequestsViewModel?
 
   var hasThreadTimelines: Bool { threadTimeline != nil }
