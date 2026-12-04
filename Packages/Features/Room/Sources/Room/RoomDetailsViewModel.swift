@@ -208,8 +208,7 @@ public final class RoomDetailsViewModel {
     let query = memberQuery.trimmingCharacters(in: .whitespaces)
     guard !query.isEmpty else { return members }
     return members.filter {
-      $0.name.localizedCaseInsensitiveContains(query)
-        || $0.id.localizedCaseInsensitiveContains(query)
+      TextMatch.contains($0.name, query: query) || TextMatch.contains($0.id, query: query)
     }
   }
 

@@ -112,7 +112,7 @@ struct ShareTargetSheet: View {
   private var filtered: [RoomSummary] {
     let text = query.trimmingCharacters(in: .whitespaces)
     guard !text.isEmpty else { return rooms }
-    return rooms.filter { $0.name.localizedCaseInsensitiveContains(text) }
+    return rooms.filter { TextMatch.contains($0.name, query: text) }
   }
 
   /// "2 pictures, 1 file" and the start of the text.

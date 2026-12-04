@@ -442,7 +442,7 @@ public final class ChatListViewModel {
     guard case .loaded(let rooms) = state else { return [] }
     let text = query.trimmingCharacters(in: .whitespaces)
     guard !text.isEmpty else { return rooms }
-    return rooms.filter { $0.name.localizedCaseInsensitiveContains(text) }
+    return rooms.filter { TextMatch.contains($0.name, query: text) }
   }
 
   /// Every loaded room, ignoring the list's search and filter, so a notification can find its room.

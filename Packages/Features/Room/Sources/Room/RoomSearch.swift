@@ -218,7 +218,7 @@ public final class RoomSearchViewModel {
   /// Whether every word is in the text, ignoring case and accents.
   static func matches(_ text: String, words: [String]) -> Bool {
     words.allSatisfy {
-      text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+      TextMatch.contains(text, query: $0)
     }
   }
 
