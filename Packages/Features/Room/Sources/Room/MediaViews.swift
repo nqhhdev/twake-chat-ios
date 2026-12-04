@@ -103,7 +103,11 @@ struct MessageMediaView: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(Self.accessibilityLabel(of: message.body))
-    .accessibilityAction(named: Text(localized("Cancel"))) { cancelDownload() }
+    .accessibilityActions {
+      if downloadTask != nil {
+        Button(localized("Cancel")) { cancelDownload() }
+      }
+    }
     .fullScreenCover(item: $video) { file in VideoPlayerScreen(url: file.url) }
     .fullScreenCover(isPresented: $isViewerShown) {
       ImageViewer(
@@ -149,7 +153,11 @@ struct MessageMediaView: View {
       }
     }
     .buttonStyle(.plain)
-    .accessibilityAction(named: Text(localized("Cancel"))) { cancelDownload() }
+    .accessibilityActions {
+      if downloadTask != nil {
+        Button(localized("Cancel")) { cancelDownload() }
+      }
+    }
     .quickLookPreview(
       Binding(
         get: { previewFile?.url },

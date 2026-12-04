@@ -127,7 +127,8 @@ public actor MediaProxy: MediaRepository {
     let name = Self.fileName(filename, mimeType: media.mimeType)
     do {
       return try await files.getMediaFile(
-        source: media.source, filename: name, mimeType: media.mimeType ?? "application/octet-stream",
+        source: media.source, filename: name,
+        mimeType: media.mimeType ?? "application/octet-stream",
         useCache: Self.cachesFile(ofSize: media.size), tempDir: nil)
     } catch {
       throw .downloadFailed

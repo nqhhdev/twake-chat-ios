@@ -244,7 +244,6 @@ extension RoomViewModel {
     }
   }
 
-  /// Saves a message's file to open or share it; `nil` (with a message) when it cannot be loaded.
   public func file(of message: TimelineMessage) async -> DownloadedMedia? {
     guard let reference = message.media, !Task.isCancelled else { return nil }
     do {
@@ -258,7 +257,6 @@ extension RoomViewModel {
     }
   }
 
-  /// At most this many album items download at once, so a large share cannot fill memory.
   static let simultaneousDownloads = 2
 
   func files(of messages: [TimelineMessage]) async -> [DownloadedMedia?] {
@@ -285,9 +283,6 @@ extension RoomViewModel {
     }
   }
 
-  /// Downloads the messages' pictures, videos or files (every picture of an album) for the share sheet, as the Flutter
-  /// message menu's Share and Save do. At most two download at once, in the album's order. Nothing is offered if one
-  /// download fails; the error says so.
   func share(_ messages: [TimelineMessage]) async {
     guard !messages.isEmpty, !isPreparingShare else { return }
     isPreparingShare = true

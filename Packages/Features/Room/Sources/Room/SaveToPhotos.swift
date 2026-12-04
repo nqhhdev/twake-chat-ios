@@ -108,9 +108,6 @@ extension RoomViewModel {
       }
   }
 
-  /// Downloads the pictures and videos (every picture of an album) and adds them to Photos, as the Flutter message
-  /// menu's Save does. At most two download at once, then each is written on its own, in the album's order. A toast
-  /// says they were saved; the error says why not. Nothing is added if one download fails.
   func saveToPhotos(
     _ messages: [TimelineMessage], library: any PhotoLibrarySaving = SystemPhotoLibrary()
   ) async {

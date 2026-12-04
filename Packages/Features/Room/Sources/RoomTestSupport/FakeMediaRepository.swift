@@ -20,7 +20,6 @@ public final class FakeMediaRepository: MediaRepository, @unchecked Sendable {
 
   public var fileNames: [String] { lock.withLock { _fileNames } }
 
-  /// When set, each download waits until another one is in flight, so a test can see the overlap.
   public var pairsDownloads = false
 
   public var maxInFlight: Int { lock.withLock { _maxInFlight } }
@@ -60,7 +59,7 @@ public final class FakeMediaRepository: MediaRepository, @unchecked Sendable {
         waiting = []
         return ready
       }
-      ready.forEach { $0.resume() }
+      for waiter in ready { waiter.resume() }
     }
   }
 }
