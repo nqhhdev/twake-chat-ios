@@ -82,6 +82,12 @@ jobs:
       - name: Localization check tests
         run: scripts/tests/check_localization_test.sh
 
+      - name: Usage description translations (#326)
+        run: scripts/check-usage-descriptions.sh
+
+      - name: Usage description check tests
+        run: scripts/tests/check_usage_descriptions_test.sh
+
   build:
     name: build
     runs-on: macos-26
