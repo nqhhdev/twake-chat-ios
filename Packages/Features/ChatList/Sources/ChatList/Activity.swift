@@ -4,22 +4,16 @@ import SwiftUI
 
 extension ChatListViewModel {
   /// The rooms with something unread, the most recent first: the activity's inbox (web D57).
-  public var inbox: [RoomSummary] {
-    joinedRooms.filter { $0.isUnread && !$0.isSpace }
-  }
+  public var inbox: [RoomSummary] { sections.inbox }
 
   /// The rooms where someone mentioned the user and it is not read yet.
-  public var mentioned: [RoomSummary] {
-    joinedRooms.filter { $0.mentionCount > 0 }
-  }
+  public var mentioned: [RoomSummary] { sections.mentioned }
 
   /// Something waits in the activity's inbox: the bell shows its badge, also without a mention.
-  public var hasActivity: Bool { !inbox.isEmpty }
+  public var hasActivity: Bool { sections.hasActivity }
 
   /// The mentions not read yet, read out with the bell.
-  public var mentionTotal: Int {
-    joinedRooms.reduce(0) { $0 + $1.mentionCount }
-  }
+  public var mentionTotal: Int { sections.mentionTotal }
 
   /// Loads the threads the user follows by choice (follow or mute), shared with the web app. Threads followed only by
   /// taking part are not listed: the SDK gives no list of them across rooms.

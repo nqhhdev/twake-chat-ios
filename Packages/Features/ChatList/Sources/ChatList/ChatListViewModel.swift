@@ -17,11 +17,17 @@ public final class ChatListViewModel {
     case failed(String)
   }
 
-  public private(set) var state: State = .loading
+  public private(set) var state: State = .loading {
+    didSet { if state != oldValue { rebuildSections(refreshFolds: true) } }
+  }
   /// The search field's text; it filters the rooms by name.
-  public var query = ""
+  public var query = "" {
+    didSet { if query != oldValue { rebuildSections(refreshFolds: false) } }
+  }
   /// Which chats the list shows, as the filter chips under the search field choose.
-  public var filter = Filter.all
+  public var filter = Filter.all {
+    didSet { if filter != oldValue { rebuildSections(refreshFolds: false) } }
+  }
   /// The chats picked in select mode.
   public var selection = Set<String>()
 
@@ -123,8 +129,17 @@ public final class ChatListViewModel {
   public private(set) var peopleResults: [Person] = []
   @ObservationIgnored let presence: (@Sendable (String) async -> Presence?)?
   @ObservationIgnored let foldersRepository: (any FoldersRepository)?
-  public internal(set) var folderState = FolderState()
-  public internal(set) var selectedFolderId: String?
+  public internal(set) var folderState = FolderState() {
+    didSet { if folderState != oldValue { rebuildSections(refreshFolds: false) } }
+  }
+  public internal(set) var selectedFolderId: String? {
+    didSet { if selectedFolderId != oldValue { rebuildSections(refreshFolds: false) } }
+  }
+  var sections = ChatListSections()
+  @ObservationIgnored private var roomIndex = ChatListSections.RoomIndex()
+  @ObservationIgnored private var sectionIdentity: [String] = []
+  private(set) var sectionBuilds = 0
+  public private(set) var sectionsVersion = 0
   var presenceDots: [String: Presence.Dot] = [:]
   @ObservationIgnored var presenceFetchedAt: [String: ContinuousClock.Instant] = [:]
 
@@ -211,14 +226,12 @@ public final class ChatListViewModel {
   }
 
   /// Every loaded room the user is in, whatever the search text and filter: what the app icon badge counts.
-  public var allJoinedRooms: [RoomSummary] {
-    guard case .loaded(let rooms) = state else { return [] }
-    return rooms.filter { !$0.isInvite }
-  }
+  public var allJoinedRooms: [RoomSummary] { sections.allJoinedRooms }
 
   /// The room a message result belongs to.
   public func room(of result: RoomSearchResult) -> RoomSummary? {
-    allJoinedRooms.first { $0.id == result.roomId }
+    guard let roomId = result.roomId else { return nil }
+    return sections.roomsById[roomId]
   }
 
   public var hasSpaces: Bool { spaces != nil }
@@ -325,25 +338,40 @@ public final class ChatListViewModel {
   }
 
   /// The loaded rooms whose name contains the search text, all of them when it is empty.
+  public var visibleRooms: [RoomSummary] { sections.visibleRooms }
+
   /// The invitations among the visible rooms; the list groups them in their own section.
-  public var invites: [RoomSummary] { visibleRooms.filter(\.isInvite) }
+  public var invites: [RoomSummary] { sections.invites }
 
   /// The joined rooms among the visible rooms.
-  public var joinedRooms: [RoomSummary] {
-    visibleRooms.filter { !$0.isInvite && filter.includes($0) && isInSelectedFolder($0) }
-  }
+  public var joinedRooms: [RoomSummary] { sections.joinedRooms }
 
   /// The joined favourites, shown first.
-  public var favouriteRooms: [RoomSummary] { joinedRooms.filter(\.isFavourite) }
+  public var favouriteRooms: [RoomSummary] { sections.favouriteRooms }
 
   /// The joined rooms that are neither favourites nor low priority.
-  public var otherRooms: [RoomSummary] {
-    joinedRooms.filter { !$0.isFavourite && !$0.isLowPriority }
-  }
+  public var otherRooms: [RoomSummary] { sections.otherRooms }
 
   /// The joined rooms put in low priority, shown last (a favourite stays with the favourites).
-  public var lowPriorityRooms: [RoomSummary] {
-    joinedRooms.filter { $0.isLowPriority && !$0.isFavourite }
+  public var lowPriorityRooms: [RoomSummary] { sections.lowPriorityRooms }
+
+  private func rebuildSections(refreshFolds: Bool) {
+    sectionBuilds += 1
+    if refreshFolds { roomIndex = ChatListSections.RoomIndex.make(state: state) }
+    var built = ChatListSections.partition(
+      rooms: roomIndex.rooms, foldedNames: roomIndex.foldedNames, query: query
+    ) { room in
+      filter.includes(room) && isInSelectedFolder(room)
+    }
+    built.allJoinedRooms = roomIndex.allJoinedRooms
+    built.roomsById = roomIndex.roomsById
+    built.spaceUnreadById = roomIndex.spaceUnreadById
+    let identity = built.identity
+    if identity != sectionIdentity {
+      sectionIdentity = identity
+      sectionsVersion += 1
+    }
+    sections = built
   }
 
   /// Puts a room in low priority, or takes it out.
@@ -436,13 +464,6 @@ public final class ChatListViewModel {
     let undecrypted = loadedRooms.filter { $0.lastMessageKind == .encrypted }.map(\.id)
     guard !undecrypted.isEmpty else { return }
     await repository.retryDecryption(roomIds: undecrypted)
-  }
-
-  public var visibleRooms: [RoomSummary] {
-    guard case .loaded(let rooms) = state else { return [] }
-    let text = query.trimmingCharacters(in: .whitespaces)
-    guard !text.isEmpty else { return rooms }
-    return rooms.filter { TextMatch.contains($0.name, query: text) }
   }
 
   /// Every loaded room, ignoring the list's search and filter, so a notification can find its room.
