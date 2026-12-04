@@ -12,19 +12,11 @@ public struct SecretPaste: Equatable, Sendable {
   }
 }
 
-public protocol SecretPasteboardWriting: Sendable {
-  func write(_ paste: SecretPaste)
-}
-
 public enum SecretPasteboard {
   public static let lifetime: TimeInterval = 60
 
   public static func paste(for secret: String, now: Date) -> SecretPaste {
     SecretPaste(
       text: secret, localOnly: true, expirationDate: now.addingTimeInterval(lifetime))
-  }
-
-  public static func copy(_ secret: String, now: Date, to writer: any SecretPasteboardWriting) {
-    writer.write(paste(for: secret, now: now))
   }
 }
