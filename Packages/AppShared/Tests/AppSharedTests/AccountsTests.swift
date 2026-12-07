@@ -259,4 +259,20 @@ struct AccountsTests {
     calls.forget(.legacy)
     #expect(!calls.isAvailable(for: .legacy))
   }
+
+  @Test func anUnknownDiscoveryLeavesTheStoredAvailability() throws {
+    let suite = "AccountsTests-\(UUID().uuidString)"
+    defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+    let calls = try #require(AccountCallAvailability(suiteName: suite))
+    calls.record(true, for: .legacy)
+    calls.recordKnown(nil, for: .legacy)
+    #expect(calls.isAvailable(for: .legacy))
+    calls.recordKnown(false, for: .legacy)
+    #expect(!calls.isAvailable(for: .legacy))
+    #expect(UserDefaults.standard.object(forKey: "calls.legacy") == nil)
+  }
+
+  @Test func aMissingSuiteIsRefused() {
+    #expect(AccountCallAvailability(suiteName: "missing", open: { _ in nil }) == nil)
+  }
 }

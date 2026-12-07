@@ -425,6 +425,9 @@ final class RootCoordinator {
     state = .restored(session)
     authentication = makeAuthentication(session: session)
     watchSessionExpiry()
+    if session != nil {
+      _ = await roomCalls?.availability()
+    }
   }
 
   private func watchSessionExpiry() {

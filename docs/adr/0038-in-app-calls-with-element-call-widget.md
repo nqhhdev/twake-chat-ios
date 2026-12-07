@@ -67,8 +67,11 @@ and `twake.app` list only `livekit_base_url` (Meet), which is not a token servic
   Service Extension decrypts it like any message. No VoIP push is sent by any server.
   - The extension turns it into a `CallRing` (room, event, room name, voice or video, expiry, account) when the ring
     has not expired (and expires within 90 s) and the account's server offers calls: the app records, per account,
-    whether its well-known has a token service (`AccountCallAvailability`, the App Group's `UserDefaults`). A server
-    without one never rings; the push shows as "Incoming video call".
+    whether its well-known has a token service (`AccountCallAvailability`, the App Group's `UserDefaults`). It asks
+    again for every signed-in account at launch and when the app returns to the foreground, including accounts that
+    are not on screen. A discovery that fails (the device is offline) leaves the stored value unchanged: available,
+    unavailable, or not yet known. A missing suite fails instead of writing to `UserDefaults.standard`, which the
+    extension cannot read. A server without a token service never rings; the push shows as "Incoming video call".
   - The extension hands the ring to the app with `CXProvider.reportNewIncomingVoIPPushPayload` (iOS 14.5, Apple's
     "Sending end-to-end encrypted VoIP calls", the path Element X takes) and shows nothing. The app, started or woken
     in the background, receives it in `PKPushRegistry`'s `didReceiveIncomingPushWith` (PushKit registered for
@@ -84,8 +87,9 @@ and `twake.app` list only `livekit_base_url` (Meet), which is not a token servic
   - Answer: the app switches to the ring's account, opens the room and joins the call (`CallCenter.pendingJoinRoomId`,
     joined with `CallIntent.join`), and the CallKit call it answered becomes the call's (`CallIdentities`), so the
     system shows one call. A call not joined within 30 s is ended. Decline: `Room.declineCall` with the ring's event
-    (MSC4310), on the account on screen; a ring of another account is only dismissed. An unanswered ring stops at its
-    expiry (`.unanswered`).
+    (MSC4310). The account on screen declines on its own client. A ring of another signed-in account is declined from
+    that account's session, restored headless with the store lock (`lockHolderName: "decline"`, ADR 0007) and released
+    afterwards, without switching the account on screen. An unanswered ring stops at its expiry (`.unanswered`).
 - **Leaving.** Hanging up in Element Call (`im.vector.hangup` or `io.element.close`), the red Leave button, or ending
   from CallKit closes the call and stops the driver. Element Call leaves the call itself through a delayed event,
   so a closed app is removed from the call by the server.

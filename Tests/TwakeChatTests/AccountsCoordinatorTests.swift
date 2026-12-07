@@ -10,6 +10,23 @@ import UserNotifications
 
 @testable import TwakeChat
 
+private final class ScriptedAvailability: CallAvailabilitySource, @unchecked Sendable {
+  let answers: [String: CallAvailability]
+  init(_ answers: [String: CallAvailability]) { self.answers = answers }
+  func availability(forUserId userId: String) async -> CallAvailability {
+    answers[userId] ?? .unknown
+  }
+}
+
+private final class ScriptedDecliner: CallDeclining, @unchecked Sendable {
+  private let lock = NSLock()
+  private var recorded: [(roomId: String, eventId: String, accountSlot: String)] = []
+  var calls: [(roomId: String, eventId: String, accountSlot: String)] { lock.withLock { recorded } }
+  func decline(roomId: String, eventId: String, accountSlot: String) async {
+    lock.withLock { recorded.append((roomId, eventId, accountSlot)) }
+  }
+}
+
 @MainActor
 struct AccountsCoordinatorTests {
   @MainActor
@@ -65,12 +82,15 @@ struct AccountsCoordinatorTests {
     return (accounts, slot)
   }
 
-  private func coordinator(_ roots: Roots, legacyUserId: String? = "@alice:a")
-    -> AccountsCoordinator
-  {
+  private func coordinator(
+    _ roots: Roots, legacyUserId: String? = "@alice:a",
+    calls: AccountCallAvailability? = nil,
+    callAvailability: (any CallAvailabilitySource)? = nil,
+    callDeclining: (any CallDeclining)? = nil
+  ) -> AccountsCoordinator {
     AccountsCoordinator(
-      registry: registry, legacyUserId: legacyUserId, badges: badges,
-      inbox: inbox,
+      registry: registry, legacyUserId: legacyUserId, badges: badges, calls: calls,
+      callAvailability: callAvailability, callDeclining: callDeclining, inbox: inbox,
       makeRoot: roots.make)
   }
 
@@ -312,5 +332,45 @@ struct AccountsCoordinatorTests {
     #expect(accounts.activeUserId == "@alice:a")
     #expect(CallCenter.shared.pendingJoinRoomId == "!call:a")
     CallCenter.shared.pendingJoinRoomId = nil
+  }
+
+  @Test func aSecondaryAccountIsRecordedAvailableWithoutLeavingTheScreen() async throws {
+    defer { cleanUp() }
+    let stored = try #require(AccountCallAvailability(suiteName: suite))
+    let roots = Roots(inbox: inbox)
+    let accounts = coordinator(
+      roots, calls: stored,
+      callAvailability: ScriptedAvailability(["@alice:a": .available, "@bob:b": .unknown]))
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    stored.record(true, for: slot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    let root = accounts.root
+    await accounts.refreshCallAvailability()
+    #expect(stored.isAvailable(for: .legacy))
+    #expect(stored.isAvailable(for: slot))
+    #expect(accounts.root === root)
+    #expect(accounts.activeUserId == "@bob:b")
+  }
+
+  @Test func decliningAnotherAccountsRingUsesThatSessionAndStays() async throws {
+    defer { cleanUp() }
+    let decliner = ScriptedDecliner()
+    let roots = Roots(inbox: inbox)
+    let accounts = coordinator(roots, callDeclining: decliner)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    let root = accounts.root
+    await accounts.decline(ring(account: "@alice:a"))
+    #expect(accounts.root === root)
+    #expect(accounts.rootSlot == slot)
+    #expect(decliner.calls.count == 1)
+    #expect(decliner.calls.first?.roomId == "!call:a")
+    #expect(decliner.calls.first?.eventId == "$ring")
+    #expect(decliner.calls.first?.accountSlot == AccountSlot.legacy.id)
+    await accounts.decline(ring(account: "@bob:b"))
+    #expect(decliner.calls.count == 1)
+    #expect(accounts.root === root)
   }
 }

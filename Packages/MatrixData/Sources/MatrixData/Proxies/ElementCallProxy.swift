@@ -17,13 +17,22 @@ public actor ElementCallProxy: RoomCallRepository {
   }
 
   public func isAvailable() async -> Bool {
-    guard let client = await clientProxy() else { return false }
-    return await callURL(client) != nil
+    await availability() == .available
+  }
+
+  public func availability() async -> CallAvailability {
+    guard let client = await clientProxy() else { return .unknown }
+    return switch await services(for: client) {
+    case .failed: .unknown
+    case .absent: .unavailable
+    case .value(let services): services.livekitService == nil ? .unavailable : .available
+    }
   }
 
   public func decline(roomId: String, notificationEventId: String) async {
-    guard let client = await clientProxy(), let room = try? client.client.getRoom(roomId: roomId)
-    else { return }
+    guard let client = await clientProxy(), let room = try? await client.room(id: roomId) else {
+      return
+    }
     do {
       try await room.declineCall(rtcNotificationEventId: notificationEventId)
     } catch {
@@ -99,17 +108,21 @@ public actor ElementCallProxy: RoomCallRepository {
   }
 
   private func callURL(_ client: ClientProxy) async -> URL? {
-    guard let userId = try? client.userId else { return nil }
-    let services: ElementCallDiscovery.Services
-    if let found, found.userId == userId {
-      services = found.services
-    } else {
-      guard let fresh = await discovery.services(forUserId: userId) else { return nil }
-      found = (userId, fresh)
-      services = fresh
-    }
-    guard services.livekitService != nil else { return nil }
+    guard case .value(let services) = await services(for: client), services.livekitService != nil
+    else { return nil }
     return services.widgetURL ?? fallbackURL
+  }
+
+  private func services(for client: ClientProxy) async
+    -> ElementCallDiscovery.Load<
+      ElementCallDiscovery.Services
+    >
+  {
+    guard let userId = try? client.userId else { return .failed }
+    if let found, found.userId == userId { return .value(found.services) }
+    let loaded = await discovery.load(forUserId: userId)
+    if case .value(let services) = loaded { found = (userId, services) }
+    return loaded
   }
 }
 

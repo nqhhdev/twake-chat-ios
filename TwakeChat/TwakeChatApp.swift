@@ -29,6 +29,8 @@ struct TwakeChatApp: App {
         registry: registry,
         legacyUserId: try? composition.sessionStore(.legacy).load()?.userId,
         badges: composition.badges, calls: composition.calls,
+        callAvailability: composition.callAvailability(),
+        callDeclining: composition.callDecliner(),
         makeRoot: composition.root(for:onSessionChange:)))
   }
 
@@ -38,6 +40,9 @@ struct TwakeChatApp: App {
         .onChange(of: scenePhase) { _, phase in accounts.root.lifecycle.phaseChanged(to: phase) }
         .onChange(of: scenePhase, initial: true) { _, phase in
           accounts.root.appLock?.phaseChanged(to: phase)
+          if phase == .active {
+            Task { await accounts.refreshCallAvailability() }
+          }
         }
         .onOpenURL { url in
           if url == SharedInbox.openURL {

@@ -34,12 +34,41 @@ public protocol CallWidgetSession: Sendable {
   func end() async
 }
 
+public enum CallAvailability: Sendable, Equatable {
+  case available
+  case unavailable
+  case unknown
+
+  public var knownAvailable: Bool? {
+    switch self {
+    case .available: true
+    case .unavailable: false
+    case .unknown: nil
+    }
+  }
+}
+
+public protocol CallAvailabilitySource: Sendable {
+  func availability(forUserId userId: String) async -> CallAvailability
+}
+
+public protocol CallDeclining: Sendable {
+  func decline(roomId: String, eventId: String, accountSlot: String) async
+}
+
 public protocol RoomCallRepository: Sendable {
   func isAvailable() async -> Bool
+  func availability() async -> CallAvailability
   func decline(roomId: String, notificationEventId: String) async
   func callStates(roomId: String) async -> AsyncStream<RoomCallState>
   func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
     -> any CallWidgetSession
+}
+
+extension RoomCallRepository {
+  public func availability() async -> CallAvailability {
+    await isAvailable() ? .available : .unavailable
+  }
 }
 
 extension RoomCallRepository {

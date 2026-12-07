@@ -36,11 +36,16 @@ final class AccountsCoordinator {
   @ObservationIgnored private let relay: SessionRelay
   @ObservationIgnored private let badges: AccountBadges?
   @ObservationIgnored private let calls: AccountCallAvailability?
+  @ObservationIgnored private let callAvailability: (any CallAvailabilitySource)?
+  @ObservationIgnored private let callDeclining: (any CallDeclining)?
   @ObservationIgnored private let inbox: SharedInbox?
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
-    calls: AccountCallAvailability? = nil, inbox: SharedInbox? = SharedInbox.inAppGroup(),
+    calls: AccountCallAvailability? = nil,
+    callAvailability: (any CallAvailabilitySource)? = nil,
+    callDeclining: (any CallDeclining)? = nil,
+    inbox: SharedInbox? = SharedInbox.inAppGroup(),
     makeRoot: @escaping MakeRoot
   ) {
     let list = registry.migrate(legacyUserId: legacyUserId)
@@ -51,6 +56,8 @@ final class AccountsCoordinator {
     self.relay = relay
     self.badges = badges
     self.calls = calls
+    self.callAvailability = callAvailability
+    self.callDeclining = callDeclining
     self.inbox = inbox
     self.list = list
     rootSlot = slot
@@ -106,8 +113,21 @@ final class AccountsCoordinator {
   static let answerTimeout: Duration = .seconds(30)
 
   func decline(_ ring: CallRing) async {
-    if let userId = ring.accountUserId, userId != activeUserId { return }
+    if let userId = ring.accountUserId, userId != activeUserId {
+      guard let slot = list.account(userId: userId)?.slot else { return }
+      await callDeclining?.decline(
+        roomId: ring.roomId, eventId: ring.eventId, accountSlot: slot.id)
+      return
+    }
     await root.roomCalls?.decline(roomId: ring.roomId, notificationEventId: ring.eventId)
+  }
+
+  func refreshCallAvailability() async {
+    guard let calls, let callAvailability else { return }
+    for account in list.accounts {
+      let value = await callAvailability.availability(forUserId: account.userId)
+      calls.recordKnown(value.knownAvailable, for: account.slot)
+    }
   }
 
   func openShare() {

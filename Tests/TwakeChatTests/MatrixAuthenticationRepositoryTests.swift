@@ -354,7 +354,15 @@ final class FakeHomeserver: @unchecked Sendable {
 
   /// The JSON body of the last request whose path ends with `suffix`.
   func lastBody(ofPathEndingWith suffix: String) -> [String: Any]? {
-    let body = lock.withLock { recordedBodies.last { $0.request.hasSuffix(suffix) }?.body }
+    body { $0.hasSuffix(suffix) }
+  }
+
+  func body(containing fragment: String) -> [String: Any]? {
+    body { $0.contains(fragment) }
+  }
+
+  private func body(matching predicate: (String) -> Bool) -> [String: Any]? {
+    let body = lock.withLock { recordedBodies.last { predicate($0.request) }?.body }
     return body.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
   }
 

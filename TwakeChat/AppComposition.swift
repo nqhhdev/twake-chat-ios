@@ -18,6 +18,22 @@ struct AppComposition: Sendable {
       service: "app.twake.ios.chat", accessGroup: accessGroup, account: slot.keychainAccount)
   }
 
+  func callAvailability() -> ElementCallAvailability {
+    ElementCallAvailability()
+  }
+
+  func callDecliner() -> AccountCallDecliner {
+    let registry = registry
+    let accessGroup = accessGroup
+    return AccountCallDecliner { slotId in
+      let slot = AccountSlot(id: slotId)
+      return AccountCallDecliner.SessionLocation(
+        storeDirectory: registry.storeDirectory(for: slot),
+        sessionStore: KeychainSessionStore(
+          service: "app.twake.ios.chat", accessGroup: accessGroup, account: slot.keychainAccount))
+    }
+  }
+
   @MainActor
   func root(
     for slot: AccountSlot, onSessionChange: @escaping @Sendable (SessionChange) -> Void
@@ -89,7 +105,7 @@ struct AppComposition: Sendable {
         base: ElementCallProxy(
           authentication: repository, fallbackURL: url("ElementCallURL"),
           clientId: Bundle.main.bundleIdentifier ?? "app.twake.ios.chat"),
-        record: { [calls] in calls?.record($0, for: slot) }),
+        record: { [calls] in calls?.recordKnown($0, for: slot) }),
       identity: IdentityServerProxy(authentication: repository, capabilities: capabilities),
       addressBook: SystemAddressBook(),
       twakeContacts: TomContactsProxy(authentication: repository, capabilities: capabilities),
@@ -110,12 +126,16 @@ struct AppComposition: Sendable {
 
 struct RecordedRoomCalls: RoomCallRepository {
   let base: any RoomCallRepository
-  let record: @Sendable (Bool) -> Void
+  let record: @Sendable (Bool?) -> Void
+
+  func availability() async -> CallAvailability {
+    let value = await base.availability()
+    record(value.knownAvailable)
+    return value
+  }
 
   func isAvailable() async -> Bool {
-    let available = await base.isAvailable()
-    record(available)
-    return available
+    await availability() == .available
   }
 
   func decline(roomId: String, notificationEventId: String) async {

@@ -232,11 +232,22 @@ public enum AccountLabel {
 }
 
 public struct AccountCallAvailability: Sendable {
+  private final class SuiteOpener: @unchecked Sendable {
+    let open: (String) -> UserDefaults?
+    init(_ open: @escaping (String) -> UserDefaults?) { self.open = open }
+  }
+
   private let suiteName: String
+  private let opener: SuiteOpener
 
   public init?(suiteName: String) {
-    guard UserDefaults(suiteName: suiteName) != nil else { return nil }
+    self.init(suiteName: suiteName, open: { UserDefaults(suiteName: $0) })
+  }
+
+  init?(suiteName: String, open: @escaping (String) -> UserDefaults?) {
+    guard open(suiteName) != nil else { return nil }
     self.suiteName = suiteName
+    self.opener = SuiteOpener(open)
   }
 
   public static func inAppGroup() -> AccountCallAvailability? {
@@ -244,13 +255,21 @@ public struct AccountCallAvailability: Sendable {
   }
 
   private var defaults: UserDefaults {
-    UserDefaults(suiteName: suiteName) ?? .standard
+    guard let defaults = opener.open(suiteName) else {
+      preconditionFailure("Call availability suite \(suiteName) is missing")
+    }
+    return defaults
   }
 
   static func key(_ slot: AccountSlot) -> String { "calls.\(slot.id)" }
 
   public func record(_ available: Bool, for slot: AccountSlot) {
     defaults.set(available, forKey: Self.key(slot))
+  }
+
+  public func recordKnown(_ available: Bool?, for slot: AccountSlot) {
+    guard let available else { return }
+    record(available, for: slot)
   }
 
   public func isAvailable(for slot: AccountSlot) -> Bool {
