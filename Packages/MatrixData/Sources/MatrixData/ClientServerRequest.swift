@@ -12,6 +12,15 @@ enum ClientServerRequest {
     guard let session = try? client.session(), let base = URL(string: session.homeserverUrl) else {
       return nil
     }
+    return make(
+      homeserver: base, accessToken: session.accessToken, path: path, method: method, json: json,
+      version: version)
+  }
+
+  static func make(
+    homeserver base: URL, accessToken: String, path: String, method: String = "GET",
+    json: [String: Any]? = nil, version: String = "v3"
+  ) -> URLRequest? {
     let root =
       base.absoluteString.hasSuffix("/")
       ? String(base.absoluteString.dropLast()) : base.absoluteString
@@ -19,7 +28,7 @@ enum ClientServerRequest {
     guard let url = URL(string: root + "/_matrix/client/\(version)" + suffix) else { return nil }
     var request = URLRequest(url: url)
     request.httpMethod = method
-    request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+    request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
     if let json, let body = try? JSONSerialization.data(withJSONObject: json) {
       request.httpBody = body
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
