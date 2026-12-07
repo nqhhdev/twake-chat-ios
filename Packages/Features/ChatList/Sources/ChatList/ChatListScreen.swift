@@ -418,8 +418,9 @@ public struct ChatListScreen: View {
 
   @ViewBuilder private func row(_ room: RoomSummary) -> some View {
     if isSelecting {
-      // In Select mode the list itself picks the row and draws the check.
-      ChatListRow(room: room, viewModel: viewModel).tag(room.id)
+      ChatListRow(room: room, viewModel: viewModel)
+        .tag(room.id)
+        .onAppear { viewModel.loadMoreIfLast(room) }
     } else {
       roomButton(room)
     }
@@ -446,6 +447,7 @@ public struct ChatListScreen: View {
       Rectangle().fill(
         room.id == selectedRoomId ? SysColors.secondaryContainer : ColorToken(0x0000_0000))
     )
+    .onAppear { viewModel.loadMoreIfLast(room) }
     .swipeActions(edge: .leading, allowsFullSwipe: true) {
       readButton(room).tint(SysColors.primary)
     }

@@ -79,6 +79,31 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     lock.withLock { _retriedDecryption.append(roomIds) }
   }
 
+  private var _loadMoreCount = 0
+  private var _nameFilters: [String?] = []
+  private var _summaries: [String: RoomSummary] = [:]
+
+  public var loadMoreCount: Int { lock.withLock { _loadMoreCount } }
+  public var nameFilters: [String?] { lock.withLock { _nameFilters } }
+
+  public func setSummary(_ summary: RoomSummary?, roomId: String) {
+    lock.withLock {
+      if let summary { _summaries[roomId] = summary } else { _summaries.removeValue(forKey: roomId) }
+    }
+  }
+
+  public func loadMoreRooms() async {
+    lock.withLock { _loadMoreCount += 1 }
+  }
+
+  public func setNameFilter(_ query: String?) async {
+    lock.withLock { _nameFilters.append(query) }
+  }
+
+  public func summary(roomId: String) async -> RoomSummary? {
+    lock.withLock { _summaries[roomId] }
+  }
+
   public func start() async throws(RoomListError) -> AsyncStream<[RoomSummary]> {
     let error = lock.withLock {
       _startCallCount += 1

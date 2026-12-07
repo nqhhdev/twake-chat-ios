@@ -514,19 +514,35 @@ struct ChatListSearchTests {
     await task.value
   }
 
-  @Test func summaryWaitsUntilTheRoomAppears() async {
+  @Test func summaryResolvesAnUnknownRoomAtOnce() async {
     let repository = FakeRoomListRepository()
     let viewModel = ChatListViewModel(repository: repository, logOut: { true })
     let team = RoomSummary(
       id: "!team:example.org", name: "Team", lastMessageText: "Hello", lastMessageSender: "Alice",
       lastActivity: Date(timeIntervalSince1970: 10))
+    repository.setSummary(team, roomId: team.id)
+    let started = ContinuousClock.now
+    let found = await viewModel.summary(for: team.id, waitingUpTo: .seconds(10))
+    #expect(found == team)
+    #expect(ContinuousClock.now - started < .seconds(1))
+  }
+
+  @Test func theLastRowAsksForAnotherPageAndAQuerySetsTheNameFilter() async {
+    let repository = FakeRoomListRepository()
+    let viewModel = ChatListViewModel(repository: repository, logOut: { true })
+    let older = RoomSummary(
+      id: "!old:example.org", name: "Archive", lastMessageText: nil, lastMessageSender: nil,
+      lastActivity: nil)
     let task = Task { await viewModel.start() }
     while !repository.isStarted { await Task.yield() }
-    let waiting = Task { await viewModel.summary(for: team.id, waitingUpTo: .seconds(2)) }
-    try? await Task.sleep(for: .milliseconds(20))
-    repository.send([team])
-    let found = await waiting.value
-    #expect(found == team)
+    repository.send([older])
+    while viewModel.state != .loaded([older]) { await Task.yield() }
+    viewModel.loadMoreIfLast(older)
+    while repository.loadMoreCount < 1 { await Task.yield() }
+    viewModel.query = "archive"
+    viewModel.query = ""
+    while repository.nameFilters.count < 2 { await Task.yield() }
+    #expect(repository.nameFilters == ["archive", nil])
     repository.finish()
     await task.value
   }

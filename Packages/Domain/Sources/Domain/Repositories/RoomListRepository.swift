@@ -33,6 +33,12 @@ public protocol RoomListRepository: Sendable {
   func stop() async
 
   func retryDecryption(roomIds: [String]) async
+
+  func loadMoreRooms() async
+
+  func setNameFilter(_ query: String?) async
+
+  func summary(roomId: String) async -> RoomSummary?
 }
 
 extension RoomListRepository {
@@ -42,4 +48,10 @@ extension RoomListRepository {
   }
 
   public func retryDecryption(roomIds: [String]) async {}
+
+  public func loadMoreRooms() async {}
+
+  public func setNameFilter(_ query: String?) async {}
+
+  public func summary(roomId: String) async -> RoomSummary? { nil }
 }

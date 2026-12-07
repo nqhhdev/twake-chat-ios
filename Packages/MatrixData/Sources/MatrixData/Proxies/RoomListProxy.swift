@@ -7,15 +7,21 @@ import MatrixRustSDK
 /// publishes the list as Domain `RoomSummary` values, in the SDK's order (most recent activity first). Only the rooms an
 /// update carries are mapped again. Nothing here logs: the summaries hold message content (ADR 0009).
 public actor RoomListProxy: RoomListRepository {
-  /// One page large enough for the first version's room list; paging further is not part of this card.
   static let pageSize: UInt32 = 200
 
   let clientProxy: @Sendable () async -> ClientProxy?
   private var subscription: Subscription?
+  private var paging: (any RoomListPaging)?
+  private var nameFilter: String?
 
   /// - Parameter authentication: Gives the signed-in client; the room list starts only after login or restore.
   public init(authentication: MatrixAuthenticationRepository) {
     clientProxy = { await authentication.clientProxy }
+  }
+
+  init(paging: any RoomListPaging) {
+    clientProxy = { nil }
+    self.paging = paging
   }
 
   public func start() async throws(Domain.RoomListError) -> AsyncStream<[RoomSummary]> {
@@ -79,9 +85,9 @@ public actor RoomListProxy: RoomListRepository {
     let result = roomList.entriesWithDynamicAdapters(
       pageSize: Self.pageSize, listener: EntriesListener(updatesContinuation))
     let controller = result.controller()
-    // The dynamic adapters publish nothing until a filter is set.
-    // Joined rooms and invitations, as the Flutter chat list shows them.
-    _ = controller.setFilter(kind: .nonLeft)
+    let paging = SDKRoomListPaging(controller)
+    self.paging = paging
+    applyNameFilter(reset: false)
     let entries = result.entriesStream()
     // The client keeps the SDK list, controller and handle and releases them when sync stops, on logout before the
     // client signs out: freed after the client, they abort the process.
@@ -89,6 +95,7 @@ public actor RoomListProxy: RoomListRepository {
     let objects = SyncBoundObjects(entries: entries, objects: [roomList, controller, result])
     let kept = await client.keepWhileSyncing(objects)
     guard kept else {
+      paging = nil
       await objects.cancelEntries()
       updatesContinuation.finish()
       applying.cancel()
@@ -215,10 +222,39 @@ public actor RoomListProxy: RoomListRepository {
     do { try await room.leave() } catch { throw .requestFailed }
   }
 
+  public func loadMoreRooms() async {
+    guard nameFilter == nil else { return }
+    paging?.addOnePage()
+  }
+
+  public func setNameFilter(_ query: String?) async {
+    let text = query?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let next = text?.isEmpty == false ? text : nil
+    let clearing = nameFilter != nil && next == nil
+    nameFilter = next
+    applyNameFilter(reset: clearing)
+  }
+
+  public func summary(roomId: String) async -> RoomSummary? {
+    guard let room = try? await clientProxy()?.client.getRoom(roomId: roomId) else { return nil }
+    return await RoomSummaryMapper.summary(for: room)
+  }
+
+  private func applyNameFilter(reset: Bool) {
+    guard let paging else { return }
+    if let nameFilter {
+      paging.apply(.name(nameFilter))
+    } else {
+      if reset { paging.resetToOnePage() }
+      paging.apply(.joinedAndInvited)
+    }
+  }
+
   /// Stops following the room list and releases the SDK list. Sync keeps running: a chat opened over the chat list
   /// lives on it, and only sign-out stops it. Safe after logout and when not started.
   public func stop() async {
     guard let subscription else { return }
+    paging = nil
     self.subscription = nil
     subscription.updates.finish()
     subscription.applying.cancel()

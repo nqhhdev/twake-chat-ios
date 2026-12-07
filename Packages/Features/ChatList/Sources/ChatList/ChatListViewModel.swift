@@ -19,7 +19,13 @@ public final class ChatListViewModel {
 
   public private(set) var state: State = .loading
   /// The search field's text; it filters the rooms by name.
-  public var query = ""
+  public var query = "" {
+    didSet {
+      guard query != oldValue else { return }
+      let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+      Task { await repository.setNameFilter(text.isEmpty ? nil : text) }
+    }
+  }
   /// Which chats the list shows, as the filter chips under the search field choose.
   public var filter = Filter.all
   /// The chats picked in select mode.
@@ -453,18 +459,17 @@ public final class ChatListViewModel {
     }
   }
 
-  /// The room `roomId` once it appears in the loaded list, or `nil` if it is still unknown after `limit`.
-  public func summary(for roomId: String, waitingUpTo limit: Duration = .seconds(10)) async
+  public func summary(for roomId: String, waitingUpTo _: Duration = .seconds(10)) async
     -> RoomSummary?
   {
     if let found = loadedRooms.first(where: { $0.id == roomId }) { return found }
-    let deadline = ContinuousClock.now + limit
-    while ContinuousClock.now < deadline {
-      if Task.isCancelled { return nil }
-      if let found = loadedRooms.first(where: { $0.id == roomId }) { return found }
-      try? await Task.sleep(for: .milliseconds(50))
-    }
-    return loadedRooms.first(where: { $0.id == roomId })
+    return await repository.summary(roomId: roomId)
+  }
+
+  public func loadMoreIfLast(_ room: RoomSummary) {
+    guard query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    guard case .loaded(let rooms) = state, rooms.last?.id == room.id else { return }
+    Task { await repository.loadMoreRooms() }
   }
 
   /// The row's preview: "sender: text", or the text alone when the sender is unknown; `nil` without a text message.
