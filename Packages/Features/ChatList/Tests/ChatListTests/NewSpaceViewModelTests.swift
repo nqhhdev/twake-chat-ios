@@ -68,7 +68,7 @@ struct NewSpaceViewModelTests {
       space: RoomSummary(
         id: "!parent:example.org", name: "Parent", lastMessageText: nil, lastMessageSender: nil,
         lastActivity: nil, isSpace: true),
-      repository: spaces, picture: { _ in nil }, onOpen: { _ in })
+      repository: spaces, picture: { _, _ in nil }, onOpen: { _ in })
     #expect(space.makeNewSubspace {} == nil)
     await space.load()
     var closed = 0

@@ -15,7 +15,7 @@ public final class SpaceViewModel {
 
   @ObservationIgnored private let repository: any SpacesRepository
   @ObservationIgnored private let onOpen: @MainActor (RoomSummary) -> Void
-  @ObservationIgnored let picture: @Sendable (MediaReference) async -> Data?
+  @ObservationIgnored let picture: @Sendable (MediaReference, Int) async -> Data?
   /// Marks one room read; `nil` hides "Mark All as Read".
   @ObservationIgnored let markRead: (@MainActor (String) async -> Void)?
   public private(set) var isMarkingRead = false
@@ -29,7 +29,7 @@ public final class SpaceViewModel {
 
   public init(
     space: RoomSummary, repository: any SpacesRepository,
-    picture: @escaping @Sendable (MediaReference) async -> Data?,
+    picture: @escaping @Sendable (MediaReference, Int) async -> Data?,
     onOpen: @escaping @MainActor (RoomSummary) -> Void,
     markRead: (@MainActor (String) async -> Void)? = nil
   ) {
@@ -205,7 +205,9 @@ struct SpaceScreen: View {
           TwakeAvatar(
             name: viewModel.space.name, size: 72, pictureID: viewModel.space.avatar?.source,
             load: viewModel.space.avatar.map { reference in
-              { @Sendable [picture = viewModel.picture] in await picture(reference) }
+              { @Sendable [picture = viewModel.picture] pixels in
+                await picture(reference, pixels)
+              }
             }
           )
           .pageAccentRing(viewModel.pageStyle, size: 72)
@@ -302,7 +304,7 @@ struct SpaceScreen: View {
       TwakeAvatar(
         name: child.name, size: 40, pictureID: child.avatar?.source,
         load: child.avatar.map { reference in
-          { @Sendable [picture = viewModel.picture] in await picture(reference) }
+          { @Sendable [picture = viewModel.picture] pixels in await picture(reference, pixels) }
         }
       )
       .pageAccentRing(viewModel.childStyles[child.id], size: 40)

@@ -222,7 +222,9 @@ public struct QuickSwitcherScreen: View {
       TwakeAvatar(
         name: room.name, size: 52, pictureID: room.avatar?.source,
         load: room.avatar.map { reference in
-          { @Sendable [list = viewModel.list] in await list.picture(reference) }
+          { @Sendable [list = viewModel.list] pixels in
+            await list.picture(reference, pixels: pixels)
+          }
         })
       VStack(alignment: .leading, spacing: 2) {
         Text(room.name).font(.headline).foregroundStyle(SysColors.onSurface).lineLimit(1)

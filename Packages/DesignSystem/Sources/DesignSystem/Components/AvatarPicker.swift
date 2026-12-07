@@ -21,7 +21,7 @@ public struct PreparedPicture: Equatable, Sendable {
 public struct AvatarPicker: View {
   private let name: String
   private let pictureID: String?
-  private let load: (@Sendable () async -> Data?)?
+  private let load: (@Sendable (Int) async -> Data?)?
   private let isWorking: Bool
   private let previewJPEG: Data?
   private let onRemove: (() -> Void)?
@@ -32,7 +32,7 @@ public struct AvatarPicker: View {
   ///   - isPickerShown: Set to `true` when Choose Photo is tapped; the feature presents the photo library.
   ///   - onRemove: Removes the picture; `nil` hides Remove Photo (there is none).
   public init(
-    name: String, pictureID: String?, load: (@Sendable () async -> Data?)?, isWorking: Bool,
+    name: String, pictureID: String?, load: (@Sendable (Int) async -> Data?)?, isWorking: Bool,
     previewJPEG: Data?, isPickerShown: Binding<Bool>, onRemove: (() -> Void)?
   ) {
     self.name = name

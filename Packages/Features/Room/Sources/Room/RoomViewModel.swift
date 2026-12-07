@@ -397,8 +397,9 @@ public final class RoomViewModel {
   }
 
   /// Loads a picture (an avatar) as data; `nil` when it fails.
-  public func picture(_ reference: MediaReference) async -> Data? {
-    try? await media.thumbnail(reference, width: 96, height: 96)
+  public func picture(_ reference: MediaReference, pixels: Int) async -> Data? {
+    let edge = AvatarPixels.nearest(pixels: pixels)
+    return try? await media.thumbnail(reference, width: edge, height: edge)
   }
 
   /// The rows the screen draws: messages grouped by sender, pictures sent together as albums, without the room events

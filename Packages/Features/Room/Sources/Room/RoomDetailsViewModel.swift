@@ -80,8 +80,9 @@ public final class RoomDetailsViewModel {
   }
 
   /// Loads a picture as data, for an avatar.
-  func picture(_ reference: MediaReference) async -> Data? {
-    try? await media?.thumbnail(reference, width: 192, height: 192)
+  func picture(_ reference: MediaReference, pixels: Int) async -> Data? {
+    let edge = AvatarPixels.nearest(pixels: pixels)
+    return try? await media?.thumbnail(reference, width: edge, height: edge)
   }
 
   /// The room's picture as last loaded, or `nil`.

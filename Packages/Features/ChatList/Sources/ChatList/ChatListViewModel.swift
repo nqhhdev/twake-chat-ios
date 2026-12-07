@@ -233,7 +233,9 @@ public final class ChatListViewModel {
     guard let spaces, space.isSpace else { return nil }
     return SpaceViewModel(
       space: space, repository: spaces,
-      picture: { @Sendable [weak self] reference in await self?.picture(reference) },
+      picture: { @Sendable [weak self] reference, pixels in
+        await self?.picture(reference, pixels: pixels)
+      },
       onOpen: onOpen,
       markRead: { [repository] roomId in try? await repository.setUnread(false, roomId: roomId) })
   }
@@ -290,8 +292,9 @@ public final class ChatListViewModel {
   }
 
   /// Loads a room's picture as data, for the avatar.
-  public func picture(_ reference: MediaReference) async -> Data? {
-    try? await media?.thumbnail(reference, width: 112, height: 112)
+  public func picture(_ reference: MediaReference, pixels: Int) async -> Data? {
+    let edge = AvatarPixels.nearest(pixels: pixels)
+    return try? await media?.thumbnail(reference, width: edge, height: edge)
   }
 
   /// Starts the room list and follows its updates until the calling task is cancelled (the screen goes away) or the

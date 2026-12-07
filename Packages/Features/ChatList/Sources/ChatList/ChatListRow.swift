@@ -152,7 +152,7 @@ struct RoomAvatar: View {
     TwakeAvatar(
       name: room.name, size: size, pictureID: reference?.source,
       load: reference.map { reference in
-        { @Sendable [viewModel] in await viewModel.picture(reference) }
+        { @Sendable [viewModel] pixels in await viewModel.picture(reference, pixels: pixels) }
       })
   }
 }

@@ -43,7 +43,7 @@ struct MemberProfileScreen: View {
           TwakeAvatar(
             name: member.name, size: 104, pictureID: member.avatar?.source,
             load: member.avatar.map { reference in
-              { @Sendable [viewModel] in await viewModel.picture(reference) }
+              { @Sendable [viewModel] pixels in await viewModel.picture(reference, pixels: pixels) }
             })
           Text(member.name)
             .font(.title2.weight(.semibold))

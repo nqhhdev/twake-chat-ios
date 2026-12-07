@@ -64,7 +64,7 @@ struct SpaceViewModelTests {
     ])
     await spaces.setStyles(["!space": cover, "!news": accent, "!chat": accent])
     let viewModel = SpaceViewModel(
-      space: space, repository: spaces, picture: { _ in nil }, onOpen: { _ in })
+      space: space, repository: spaces, picture: { _, _ in nil }, onOpen: { _ in })
     await viewModel.load()
     #expect(viewModel.pageStyle == cover)
     #expect(viewModel.childStyles == ["!news": accent])
@@ -75,7 +75,7 @@ struct SpaceViewModelTests {
     let spaces = Spaces()
     await spaces.set([child("!a", "Alpha", joined: true)])
     let viewModel = SpaceViewModel(
-      space: space, repository: spaces, picture: { _ in nil }, onOpen: { _ in })
+      space: space, repository: spaces, picture: { _, _ in nil }, onOpen: { _ in })
     await viewModel.load()
     #expect(viewModel.pageStyle == nil)
     #expect(viewModel.childStyles.isEmpty)
@@ -88,7 +88,7 @@ struct SpaceViewModelTests {
       child("!s", "Sub", joined: true, space: true), child("!c", "Charlie", joined: true),
     ])
     let viewModel = SpaceViewModel(
-      space: space, repository: spaces, picture: { _ in nil }, onOpen: { _ in })
+      space: space, repository: spaces, picture: { _, _ in nil }, onOpen: { _ in })
     await viewModel.load()
     #expect(viewModel.children?.map(\.id) == ["!s", "!a", "!c", "!b"])
   }
@@ -97,7 +97,7 @@ struct SpaceViewModelTests {
     var opened: [String] = []
     let spaces = Spaces()
     let viewModel = SpaceViewModel(
-      space: space, repository: spaces, picture: { _ in nil }, onOpen: { opened.append($0.id) })
+      space: space, repository: spaces, picture: { _, _ in nil }, onOpen: { opened.append($0.id) })
     await viewModel.open(child("!a", "Alpha", joined: true))
     #expect(opened == ["!a"])
     #expect(await spaces.joined.isEmpty)
@@ -109,7 +109,7 @@ struct SpaceViewModelTests {
     let beta = child("!b", "Beta", joined: false)
     await spaces.set([beta])
     let viewModel = SpaceViewModel(
-      space: space, repository: spaces, picture: { _ in nil }, onOpen: { opened.append($0.id) })
+      space: space, repository: spaces, picture: { _, _ in nil }, onOpen: { opened.append($0.id) })
     await viewModel.load()
     await viewModel.open(beta)
     #expect(await spaces.joined == ["!b"])
@@ -123,7 +123,7 @@ struct SpaceViewModelTests {
     let sub = child("!sub", "Design", joined: false, space: true)
     await spaces.set([sub])
     let viewModel = SpaceViewModel(
-      space: space, repository: spaces, picture: { _ in nil }, onOpen: { opened.append($0.id) })
+      space: space, repository: spaces, picture: { _, _ in nil }, onOpen: { opened.append($0.id) })
     await viewModel.load()
     await viewModel.join(subspace: sub)
     #expect(await spaces.joined == ["!sub"])
@@ -136,7 +136,7 @@ struct SpaceViewModelTests {
     let spaces = Spaces()
     await spaces.failJoins()
     let viewModel = SpaceViewModel(
-      space: space, repository: spaces, picture: { _ in nil }, onOpen: { _ in })
+      space: space, repository: spaces, picture: { _, _ in nil }, onOpen: { _ in })
     await viewModel.open(child("!b", "Beta", joined: false))
     #expect(viewModel.errorMessage == "Could not join Beta. It may need an invitation.")
   }
@@ -155,7 +155,8 @@ struct SpaceViewModelTests {
     let spaces = Spaces()
     let opened = OpenedRooms()
     let viewModel = SpaceViewModel(
-      space: space, repository: spaces, picture: { _ in nil }, onOpen: { opened.ids.append($0.id) })
+      space: space, repository: spaces, picture: { _, _ in nil },
+      onOpen: { opened.ids.append($0.id) })
     await viewModel.load()
     #expect(viewModel.canAddChannel)
     await viewModel.createChannel(named: "  Design ")
@@ -171,7 +172,7 @@ struct SpaceViewModelTests {
     ])
     let marked = MarkedRooms()
     let viewModel = SpaceViewModel(
-      space: space, repository: spaces, picture: { _ in nil }, onOpen: { _ in },
+      space: space, repository: spaces, picture: { _, _ in nil }, onOpen: { _ in },
       markRead: { marked.ids.append($0) })
     await viewModel.load()
     await viewModel.markAllRead()

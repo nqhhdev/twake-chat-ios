@@ -7,16 +7,18 @@ public struct TwakeAvatar: View {
   private let name: String
   private let size: CGFloat
   private let pictureID: String?
-  private let load: (@Sendable () async -> Data?)?
+  private let load: (@Sendable (Int) async -> Data?)?
 
-  @State private var picture: UIImage?
+  @Environment(\.displayScale) private var displayScale
+  @State private var loaded: UIImage?
+  @State private var loadedKey: String?
 
   /// - Parameters:
   ///   - pictureID: Names the picture, so the avatar reloads when it changes; `nil` shows the initial only.
   ///   - load: Loads the picture; until it arrives, and when it fails, the initial shows.
   public init(
     name: String, size: CGFloat = 48, pictureID: String? = nil,
-    load: (@Sendable () async -> Data?)? = nil
+    load: (@Sendable (Int) async -> Data?)? = nil
   ) {
     self.name = name
     self.size = size
@@ -31,25 +33,52 @@ public struct TwakeAvatar: View {
         .foregroundStyle(.white)
         .frame(width: size, height: size)
         .background(Self.color(for: name), in: Circle())
-      if let picture {
-        Image(uiImage: picture)
+      if let shown {
+        Image(uiImage: shown)
           .resizable()
           .scaledToFill()
           .frame(width: size, height: size)
           .clipShape(Circle())
-          .transition(.opacity)
       }
     }
     .accessibilityHidden(true)
-    .task(id: pictureID) {
-      guard pictureID != nil, let load else {
-        picture = nil
+    .task(id: taskKey) {
+      let edge = pixels
+      guard let pictureID, let load else {
+        loaded = nil
+        loadedKey = nil
         return
       }
-      if let data = await load(), let image = UIImage(data: data) {
-        withAnimation(.easeIn(duration: 0.2)) { picture = image }
+      let key = "\(pictureID)|\(edge)"
+      if let cached = AvatarImageCache.shared.image(source: pictureID, pixels: edge) {
+        loaded = cached
+        loadedKey = key
+        return
       }
+      guard let data = await load(edge) else { return }
+      let image = await Task.detached { AvatarImageCache.decoded(data, pixels: edge) }.value
+      guard !Task.isCancelled, let image else { return }
+      AvatarImageCache.shared.store(image, source: pictureID, pixels: edge)
+      loaded = image
+      loadedKey = key
     }
+  }
+
+  private var pixels: Int { Self.pixels(points: size, scale: displayScale) }
+
+  private var taskKey: String {
+    "\(pictureID ?? "")|\(pixels)"
+  }
+
+  private var shown: UIImage? {
+    guard let pictureID else { return nil }
+    let key = "\(pictureID)|\(pixels)"
+    if loadedKey == key { return loaded }
+    return AvatarImageCache.shared.image(source: pictureID, pixels: pixels)
+  }
+
+  private static func pixels(points: CGFloat, scale: CGFloat) -> Int {
+    AvatarImageCache.pixels(points: points, scale: scale)
   }
 
   /// The first letter or digit of the name, upper-cased; a Matrix id's sigil is skipped.

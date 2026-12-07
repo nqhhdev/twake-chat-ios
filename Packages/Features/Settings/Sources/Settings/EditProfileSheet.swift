@@ -16,7 +16,7 @@ struct EditProfileSheet: View {
           PhotosAvatarPicker(
             name: viewModel.displayName, pictureID: viewModel.avatar?.source,
             load: viewModel.avatar.map { reference in
-              { @Sendable [viewModel] in await viewModel.picture(reference) }
+              { @Sendable [viewModel] pixels in await viewModel.picture(reference, pixels: pixels) }
             },
             isWorking: viewModel.isUpdatingPicture,
             onPick: { picture in Task { await viewModel.setPicture(picture) } },

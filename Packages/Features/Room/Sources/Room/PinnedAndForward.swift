@@ -136,7 +136,7 @@ struct PeopleListSheet: View {
           TwakeAvatar(
             name: member?.name ?? userId, size: 36, pictureID: member?.avatar?.source,
             load: member?.avatar.map { reference in
-              { @Sendable [viewModel] in await viewModel.picture(reference) }
+              { @Sendable [viewModel] pixels in await viewModel.picture(reference, pixels: pixels) }
             })
           VStack(alignment: .leading, spacing: 0) {
             Text(member?.name ?? userId).lineLimit(1)

@@ -70,7 +70,8 @@ public struct RoomDetailsScreen: View {
             TwakeAvatar(
               name: details.name, size: 96, pictureID: details.avatar?.source,
               load: details.avatar.map { reference in
-                { @Sendable [viewModel] in await viewModel.picture(reference) }
+                { @Sendable [viewModel] pixels in await viewModel.picture(reference, pixels: pixels)
+                }
               })
             Text(details.name).textStyle(TextStyles.headlineSmall).multilineTextAlignment(.center)
             if let topic = details.topic {
@@ -222,7 +223,7 @@ extension RoomDetailsScreen {
       TwakeAvatar(
         name: member.name, size: 40, pictureID: member.avatar?.source,
         load: member.avatar.map { reference in
-          { @Sendable [viewModel] in await viewModel.picture(reference) }
+          { @Sendable [viewModel] pixels in await viewModel.picture(reference, pixels: pixels) }
         })
       VStack(alignment: .leading, spacing: 0) {
         Text(member.isOwn ? localized("\(member.name) (you)") : member.name)
@@ -265,7 +266,7 @@ struct EditRoomSheet: View {
           PhotosAvatarPicker(
             name: name.isEmpty ? "?" : name, pictureID: avatar?.source,
             load: avatar.map { reference in
-              { @Sendable [viewModel] in await viewModel.picture(reference) }
+              { @Sendable [viewModel] pixels in await viewModel.picture(reference, pixels: pixels) }
             },
             isWorking: viewModel.isUpdatingPicture,
             onPick: { picture in Task { await viewModel.setPicture(picture) } },
@@ -320,7 +321,9 @@ struct BannedMembersScreen: View {
                 TwakeAvatar(
                   name: member.name, size: 40, pictureID: member.avatar?.source,
                   load: member.avatar.map { reference in
-                    { @Sendable [viewModel] in await viewModel.picture(reference) }
+                    { @Sendable [viewModel] pixels in
+                      await viewModel.picture(reference, pixels: pixels)
+                    }
                   })
                 VStack(alignment: .leading, spacing: 0) {
                   Text(member.name).lineLimit(1)

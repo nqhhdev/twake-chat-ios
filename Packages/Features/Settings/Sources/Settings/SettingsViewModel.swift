@@ -69,8 +69,9 @@ public final class SettingsViewModel {
   public var hasChatPage: Bool { chatDisplayStore != nil }
 
   /// Loads the user's picture as data, for the avatar.
-  public func picture(_ reference: MediaReference) async -> Data? {
-    try? await media?.thumbnail(reference, width: 192, height: 192)
+  public func picture(_ reference: MediaReference, pixels: Int) async -> Data? {
+    let edge = AvatarPixels.nearest(pixels: pixels)
+    return try? await media?.thumbnail(reference, width: edge, height: edge)
   }
 
   /// The pauses before each new try when the profile cannot be read; the user id's localpart is shown meanwhile.

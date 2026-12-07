@@ -14,7 +14,7 @@ extension PageStyle {
 /// when there is no picture or until it loads.
 struct PageCover: View {
   let style: PageStyle
-  let picture: @Sendable (MediaReference) async -> Data?
+  let picture: @Sendable (MediaReference, Int) async -> Data?
   @State private var image: UIImage?
 
   var body: some View {
@@ -30,7 +30,9 @@ struct PageCover: View {
       .accessibilityHidden(true)
       .task(id: style.cover?.source) {
         image = nil
-        guard let cover = style.cover, let data = await picture(cover) else { return }
+        guard let cover = style.cover,
+          let data = await picture(cover, AvatarPixels.nearest(points: 120, scale: 3))
+        else { return }
         image = UIImage(data: data)
       }
   }

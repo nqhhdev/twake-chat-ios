@@ -244,7 +244,9 @@ public struct RoomScreen: View {
               TwakeAvatar(
                 name: viewModel.roomName, size: 32, pictureID: viewModel.roomAvatar?.source,
                 load: viewModel.roomAvatar.map { reference in
-                  { @Sendable [viewModel] in await viewModel.picture(reference) }
+                  { @Sendable [viewModel] pixels in
+                    await viewModel.picture(reference, pixels: pixels)
+                  }
                 })
               VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {

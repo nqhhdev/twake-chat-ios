@@ -19,7 +19,7 @@ struct PersonalQRScreen: View {
           TwakeAvatar(
             name: settings.displayName, size: 72, pictureID: settings.avatar?.source,
             load: settings.avatar.map { reference in
-              { @Sendable [settings] in await settings.picture(reference) }
+              { @Sendable [settings] pixels in await settings.picture(reference, pixels: pixels) }
             }
           )
           .overlay(Circle().stroke(Color.white, lineWidth: 3))

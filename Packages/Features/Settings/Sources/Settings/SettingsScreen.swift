@@ -76,7 +76,7 @@ public struct SettingsScreen: View {
           TwakeAvatar(
             name: viewModel.displayName, size: 64, pictureID: viewModel.avatar?.source,
             load: viewModel.avatar.map { reference in
-              { @Sendable [viewModel] in await viewModel.picture(reference) }
+              { @Sendable [viewModel] pixels in await viewModel.picture(reference, pixels: pixels) }
             })
           VStack(alignment: .leading, spacing: 2) {
             Text(viewModel.displayName)

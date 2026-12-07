@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import ImageIO
 import MatrixRustSDK
 import UniformTypeIdentifiers
 
@@ -21,6 +22,8 @@ public actor MediaProxy: MediaRepository {
   /// Thumbnails loading at once. A screen of pictures asked for all of them together, and while they waited every
   /// other request of the app (sync, history, sending) timed out behind them.
   static let concurrentThumbnails = 2
+  static let avatarEdge = AvatarPixels.large
+  static let avatarFallbackMaxBytes = 2 * 1024 * 1024
 
   /// The size asked of the server: the wanted size, scaled down to fit `largestThumbnail` with its shape kept.
   static func serverSize(width: Int, height: Int) -> (width: Int, height: Int) {
@@ -75,10 +78,47 @@ public actor MediaProxy: MediaRepository {
       thumbnails.setObject(data as NSData, forKey: key, cost: data.count)
       return data
     } catch {
-      // The server cannot thumbnail every type (or an encrypted file): fall back to the whole media for pictures.
-      if media.mimeType?.hasPrefix("image/") == true { return try await content(media) }
+      if media.mimeType?.hasPrefix("image/") == true {
+        let full = try await content(media)
+        guard let stored = Self.avatarFallback(full, width: width, height: height) else {
+          throw .downloadFailed
+        }
+        if max(width, height) <= Self.avatarEdge {
+          thumbnails.setObject(stored as NSData, forKey: key, cost: stored.count)
+        }
+        return stored
+      }
       throw .downloadFailed
     }
+  }
+
+  static func avatarFallback(_ data: Data, width: Int, height: Int) -> Data? {
+    let edge = max(width, height)
+    guard edge <= avatarEdge else { return data }
+    guard data.count <= avatarFallbackMaxBytes else { return nil }
+    return downsampledAvatar(data, edge: edge)
+  }
+
+  static func downsampledAvatar(_ data: Data, edge: Int) -> Data? {
+    guard edge > 0, let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+      return nil
+    }
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: edge,
+    ]
+    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    else { return nil }
+    let out = NSMutableData()
+    guard
+      let destination = CGImageDestinationCreateWithData(
+        out, UTType.jpeg.identifier as CFString, 1, nil)
+    else { return nil }
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else { return nil }
+    return out as Data
   }
 
   static func mediaSource(_ source: String) throws -> MediaSource {

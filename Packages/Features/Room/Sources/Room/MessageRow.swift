@@ -37,7 +37,8 @@ struct MessageRow: View {
               name: message.senderName, size: RoomMetrics.avatarSize,
               pictureID: message.senderAvatar?.source,
               load: message.senderAvatar.map { reference in
-                { @Sendable [viewModel] in await viewModel.picture(reference) }
+                { @Sendable [viewModel] pixels in await viewModel.picture(reference, pixels: pixels)
+                }
               }
             )
             .overlay(alignment: .bottomTrailing) {

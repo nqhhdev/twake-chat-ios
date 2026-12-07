@@ -6,7 +6,7 @@ import SwiftUI
 struct PhotosAvatarPicker: View {
   private let name: String
   private let pictureID: String?
-  private let load: (@Sendable () async -> Data?)?
+  private let load: (@Sendable (Int) async -> Data?)?
   private let isWorking: Bool
   private let onPick: (PreparedPicture) -> Void
   private let onRemove: (() -> Void)?
@@ -18,7 +18,7 @@ struct PhotosAvatarPicker: View {
   /// - Parameters:
   ///   - onRemove: Removes the picture; `nil` hides Remove Photo (there is none).
   init(
-    name: String, pictureID: String?, load: (@Sendable () async -> Data?)?, isWorking: Bool,
+    name: String, pictureID: String?, load: (@Sendable (Int) async -> Data?)?, isWorking: Bool,
     onPick: @escaping (PreparedPicture) -> Void, onRemove: (() -> Void)?
   ) {
     self.name = name
