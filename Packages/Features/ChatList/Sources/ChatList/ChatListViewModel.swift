@@ -134,6 +134,7 @@ public final class ChatListViewModel {
   @ObservationIgnored let activityReactions: (any ActivityReactionsRepository)?
   /// The reactions of other people on the user's messages, for the Activity (`Activity.swift`).
   public internal(set) var reactions: [ActivityReaction] = []
+  var activityPlan = ActivityPlan()
   @ObservationIgnored private let people: (any PeopleRepository)?
   @ObservationIgnored private let openPerson: (@MainActor (String) async -> Bool)?
   /// The people the search text finds (the user directory and ToM contacts), for the global search.
@@ -390,6 +391,7 @@ public final class ChatListViewModel {
     }
     for await list in rooms where thisStart == startCount {
       state = list.isEmpty ? .empty : .loaded(list)
+      if activityPlan.appeared { await loadActivity(full: false) }
     }
     if thisStart == startCount { await repository.stop() }
   }
