@@ -19,9 +19,13 @@ public final class ChatListViewModel {
 
   public private(set) var state: State = .loading
   /// The search field's text; it filters the rooms by name.
-  public var query = ""
+  public var query = "" {
+    didSet { updateInboxCounts() }
+  }
   /// Which chats the list shows, as the filter chips under the search field choose.
-  public var filter = Filter.all
+  public var filter = Filter.all {
+    didSet { updateInboxCounts() }
+  }
   /// The chats picked in select mode.
   public var selection = Set<String>()
 
@@ -117,6 +121,9 @@ public final class ChatListViewModel {
   @ObservationIgnored let activityReactions: (any ActivityReactionsRepository)?
   /// The reactions of other people on the user's messages, for the Activity (`Activity.swift`).
   public internal(set) var reactions: [ActivityReaction] = []
+  var activityPlan = ActivityPlan()
+  public internal(set) var hasActivity = false
+  public internal(set) var mentionTotal = 0
   @ObservationIgnored private let people: (any PeopleRepository)?
   @ObservationIgnored private let openPerson: (@MainActor (String) async -> Bool)?
   /// The people the search text finds (the user directory and ToM contacts), for the global search.
@@ -124,7 +131,9 @@ public final class ChatListViewModel {
   @ObservationIgnored let presence: (@Sendable (String) async -> Presence?)?
   @ObservationIgnored let foldersRepository: (any FoldersRepository)?
   public internal(set) var folderState = FolderState()
-  public internal(set) var selectedFolderId: String?
+  public internal(set) var selectedFolderId: String? {
+    didSet { updateInboxCounts() }
+  }
   var presenceDots: [String: Presence.Dot] = [:]
   @ObservationIgnored var presenceFetchedAt: [String: ContinuousClock.Instant] = [:]
 
@@ -310,6 +319,8 @@ public final class ChatListViewModel {
     }
     for await list in rooms where thisStart == startCount {
       state = list.isEmpty ? .empty : .loaded(list)
+      updateInboxCounts()
+      if activityPlan.appeared { await loadActivity(full: false) }
     }
     if thisStart == startCount { await repository.stop() }
   }

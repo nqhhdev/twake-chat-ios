@@ -20,18 +20,10 @@ public actor ActivityReactionsProxy: ActivityReactionsRepository {
       return []
     }
     let client = clientProxy.client
-    var found: [ActivityReaction] = []
-    for chunk in stride(from: 0, to: roomIds.count, by: 8) {
-      await withTaskGroup(of: [ActivityReaction].self) { group in
-        for roomId in roomIds[chunk..<min(chunk + 8, roomIds.count)] {
-          group.addTask {
-            await Self.reactions(roomId: roomId, ownUserId: ownUserId, client: client)
-          }
-        }
-        for await reactions in group { found += reactions }
-      }
+    let found = await ConcurrentRoomWork.collect(roomIds) { roomId in
+      await Self.reactions(roomId: roomId, ownUserId: ownUserId, client: client)
     }
-    return ActivityReactions.newest(found, ownUserId: ownUserId)
+    return ActivityReactions.newest(found.flatMap { $0 }, ownUserId: ownUserId)
   }
 
   /// The reactions on the user's messages among the room's cached items; none when the room is not joined here.

@@ -2,6 +2,32 @@ import DesignSystem
 import Domain
 import SwiftUI
 
+struct ActivityPlan {
+  var appeared = false
+  private var stamps: [String: Stamp] = [:]
+
+  struct Stamp: Equatable {
+    var lastActivity: Date?
+    var unreadCount: Int
+    var mentionCount: Int
+  }
+
+  func ids(in rooms: [RoomSummary], full: Bool) -> [String] {
+    if full || stamps.isEmpty { return rooms.map(\.id) }
+    return rooms.filter { stamps[$0.id] != Self.stamp($0) }.map(\.id)
+  }
+
+  mutating func remember(_ rooms: [RoomSummary]) {
+    for room in rooms { stamps[room.id] = Self.stamp(room) }
+  }
+
+  private static func stamp(_ room: RoomSummary) -> Stamp {
+    Stamp(
+      lastActivity: room.lastActivity, unreadCount: room.unreadCount,
+      mentionCount: room.mentionCount)
+  }
+}
+
 extension ChatListViewModel {
   /// The rooms with something unread, the most recent first: the activity's inbox (web D57).
   public var inbox: [RoomSummary] {
@@ -13,22 +39,26 @@ extension ChatListViewModel {
     joinedRooms.filter { $0.mentionCount > 0 }
   }
 
-  /// Something waits in the activity's inbox: the bell shows its badge, also without a mention.
-  public var hasActivity: Bool { !inbox.isEmpty }
-
-  /// The mentions not read yet, read out with the bell.
-  public var mentionTotal: Int {
-    joinedRooms.reduce(0) { $0 + $1.mentionCount }
-  }
-
   /// Loads the threads the user follows by choice (follow or mute), shared with the web app. Threads followed only by
   /// taking part are not listed: the SDK gives no list of them across rooms.
   public func loadFollowedThreads() async {
+    await loadFollowedThreads(roomIds: activityRoomIds, replacing: true)
+  }
+
+  func loadFollowedThreads(roomIds: [String], replacing: Bool) async {
     guard let threadPrefs else { return }
-    let roomIds = joinedRooms.filter { !$0.isSpace }.prefix(Self.reactionRoomLimit).map(\.id)
     async let followed = threadPrefs.followedThreads()
-    async let active = threadPrefs.activeThreads(inRooms: Array(roomIds))
-    followedThreads = FollowedThread.merged(followed: await followed, active: await active)
+    async let active = threadPrefs.activeThreads(inRooms: roomIds)
+    let followedList = await followed
+    let activeList = await active
+    guard !Task.isCancelled else { return }
+    if replacing {
+      followedThreads = FollowedThread.merged(followed: followedList, active: activeList)
+    } else {
+      let dropped = Set(roomIds)
+      let kept = followedThreads.filter { !dropped.contains($0.entry.roomId) }
+      followedThreads = FollowedThread.merged(followed: kept, active: activeList)
+    }
   }
 
   /// How many of the most recent chats the Activity reads reactions from: each one opens a timeline from the cache.
@@ -37,16 +67,51 @@ extension ChatListViewModel {
   /// Loads the reactions of other people on the user's messages in the most recent chats (web D58), from the history
   /// this device holds.
   public func loadReactions() async {
-    guard let activityReactions else { return }
-    let roomIds = joinedRooms.filter { !$0.isSpace }.prefix(Self.reactionRoomLimit).map(\.id)
-    reactions = await activityReactions.reactions(inRooms: Array(roomIds))
+    await loadReactions(roomIds: activityRoomIds, replacing: true)
   }
 
-  /// What the Activity loads besides the room list: the followed threads and the reactions, side by side.
-  public func loadActivity() async {
-    async let threads: Void = loadFollowedThreads()
-    async let reactions: Void = loadReactions()
-    _ = await (threads, reactions)
+  func loadReactions(roomIds: [String], replacing: Bool) async {
+    guard let activityReactions else { return }
+    let fresh = await activityReactions.reactions(inRooms: roomIds)
+    guard !Task.isCancelled else { return }
+    if replacing {
+      reactions = fresh
+    } else {
+      let dropped = Set(roomIds)
+      reactions = reactions.filter { !dropped.contains($0.roomId) } + fresh
+    }
+  }
+
+  var activityRoomIds: [String] {
+    Array(joinedRooms.filter { !$0.isSpace }.prefix(Self.reactionRoomLimit).map(\.id))
+  }
+
+  func updateInboxCounts() {
+    let joined = joinedRooms
+    hasActivity = joined.contains { $0.isUnread && !$0.isSpace }
+    mentionTotal = joined.reduce(0) { $0 + $1.mentionCount }
+  }
+
+  public func activityAppeared() async {
+    guard !activityPlan.appeared else { return }
+    await loadActivity(full: true)
+    if !Task.isCancelled { activityPlan.appeared = true }
+  }
+
+  public func refreshActivity() async {
+    activityPlan.appeared = true
+    await loadActivity(full: true)
+  }
+
+  func loadActivity(full: Bool) async {
+    let rooms = Array(joinedRooms.filter { !$0.isSpace }.prefix(Self.reactionRoomLimit))
+    let ids = activityPlan.ids(in: rooms, full: full)
+    if full || !ids.isEmpty {
+      async let threads: Void = loadFollowedThreads(roomIds: ids, replacing: full)
+      async let reactions: Void = loadReactions(roomIds: ids, replacing: full)
+      _ = await (threads, reactions)
+    }
+    if !Task.isCancelled { activityPlan.remember(rooms) }
   }
 
   /// "Sender reacted 👍 to your message", as the web's activity row says it.
@@ -124,8 +189,8 @@ struct ActivityScreen: View {
     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.inbox)
     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.followedThreads)
     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.reactions)
-    .task { await viewModel.loadActivity() }
-    .refreshable { await viewModel.loadActivity() }
+    .task { await viewModel.activityAppeared() }
+    .refreshable { await viewModel.refreshActivity() }
   }
 
   /// A reaction to one of the user's messages: who and which emoji, the message, its chat. A tap opens the chat at the

@@ -130,14 +130,12 @@ public actor ThreadPrefsProxy: ThreadPrefsRepository {
     let rooms = roomIds.prefix(Self.activeRoomLimit).compactMap {
       try? client.getRoom(roomId: $0)
     }
-    return await withTaskGroup(of: [FollowedThread].self) { group in
-      for room in rooms where room.membership() == .joined {
-        group.addTask { await Self.activeThreads(in: room, entries: entries) }
-      }
-      var all: [FollowedThread] = []
-      for await threads in group { all += threads }
-      return all
+    let joined = rooms.filter { $0.membership() == .joined }
+    let pages = await ConcurrentRoomWork.collect(joined.map { $0.id() }) { id in
+      guard let room = joined.first(where: { $0.id() == id }) else { return [] }
+      return await Self.activeThreads(in: room, entries: entries)
     }
+    return pages.flatMap { $0 }
   }
 
   private static func activeThreads(in room: Room, entries: [ThreadPrefEntry]) async
