@@ -48,6 +48,11 @@ jobs:
       - name: Set up Docker (Colima)
         uses: docker/setup-docker-action@v5
 
+      - name: Set up Node for the crypto peer
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
       - name: Run E2E suite
         run: scripts/e2e.sh all
         env:
@@ -61,5 +66,6 @@ jobs:
           path: |
             build/e2e.xcresult
             build/e2e.log
+            build/e2e-peer.log
           if-no-files-found: warn
           retention-days: 7

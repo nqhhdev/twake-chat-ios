@@ -15,3 +15,5 @@ xcuserdata/
 
 # Local Synapse data for the bundled E2E stack.
 e2e/.data/
+
+e2e/driver/node_modules/

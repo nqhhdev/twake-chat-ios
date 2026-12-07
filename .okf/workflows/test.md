@@ -48,7 +48,8 @@ takes no DerivedData path to cache. The staging integration suites (`Authenticat
 `RoomListIntegrationTests`, `NotificationContentIntegrationTests`) run in the plan and skip, because CI has neither
 the variables nor the env file. Snapshot tests and the iOS 18.0 deployment-target build do not run in CI. The E2E
 suite (XCUITest against a local Synapse, `scripts/e2e.sh`, [docs/e2e.md](../../docs/e2e.md)) runs in its own
-workflow, `.github/workflows/e2e.yml`, on dispatch and every Monday; it is not a required check of `main`.
+workflow, `.github/workflows/e2e.yml`, on dispatch and every Monday; it is not a required check of `main`. Its E2EE flow
+needs Node 22 for the crypto peer (`e2e/driver/peer.mjs`); without Node it skips.
 
 ## Test targets
 | Target | Lives in | Runs with |

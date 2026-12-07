@@ -3,7 +3,8 @@
 #
 #   scripts/e2e.sh up       boot Synapse, check sliding sync, register the test users and seed the rooms.
 #                           Uses twake-space-chat/e2e when that repo is checked out, otherwise e2e/ in this repo.
-#   scripts/e2e.sh test     run the E2E test plan on the simulator ($SIMULATOR_NAME, default "iPhone 16e")
+#   scripts/e2e.sh test     run the E2E test plan on the simulator ($SIMULATOR_NAME, default "iPhone 16e"), with the
+#                           crypto peer (e2e/driver/peer.mjs, Node 22) answering in "E2E Encrypted"
 #   scripts/e2e.sh down     stop the stack and remove its volumes
 #   scripts/e2e.sh all      up, test, down (down runs even when a test fails)
 #   scripts/e2e.sh staging  run the E2E plan against staging (ADR 0020), credentials from
@@ -156,19 +157,101 @@ seed() {
         "{\"msgtype\":\"m.text\",\"body\":\"History $i\"}" >/dev/null
     done
   fi
-  log "seeded: E2E Chat, E2E History (300 messages)"
+  local encrypted
+  encrypted=$(seed_room "$alice" "E2E Encrypted" \
+    ',"initial_state":[{"type":"m.room.encryption","state_key":"","content":{"algorithm":"m.megolm.v1.aes-sha2"}}]')
+  api "$alice" POST "/rooms/$encrypted/invite" '{"user_id":"@ios-bob:localhost"}' >/dev/null || true
+  api "$bob" POST "/join/$encrypted" '{}' >/dev/null
+  seed_layout "$alice" "$bob"
+  log "seeded: E2E Chat, E2E History (300 messages), E2E Encrypted, E2E Layout"
 }
 
-seed_room() { # token name -> room id (reuses a joined room of that name)
-  local token=$1 name=$2 rooms id
+seed_layout() { # alice bob: the room of RoomLayoutStabilityFlowTests, with wide pictures, a long link, a reply and code
+  local room
+  room=$(seed_room "$1" "E2E Layout")
+  api "$1" POST "/rooms/$room/invite" '{"user_id":"@ios-bob:localhost"}' >/dev/null || true
+  api "$2" POST "/join/$room" '{}' >/dev/null
+  api "$1" GET "/rooms/$room/messages?dir=b&limit=5" | grep -q 'et la chute de mes tokens' && return 0
+  python3 - "$HS" "$room" "$1" "$2" <<'PY'
+import json, struct, sys, urllib.request, uuid, zlib
+hs, room, alice, bob = sys.argv[1:5]
+def call(method, path, token, body=None, raw=None, ctype="application/json"):
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    request = urllib.request.Request(hs + path, data=data, method=method)
+    request.add_header("Authorization", "Bearer " + token)
+    if data is not None:
+        request.add_header("Content-Type", ctype)
+    with urllib.request.urlopen(request) as response:
+        return json.loads(response.read() or b"{}")
+def png(width, height):
+    rows = b"".join(b"\x00" + bytes([40, 120, 200]) * width for _ in range(height))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+def send(token, content, kind="m.room.message"):
+    return call("PUT", f"/_matrix/client/v3/rooms/{room}/send/{kind}/{uuid.uuid4().hex}", token, content)["event_id"]
+def picture(name, width, height, info):
+    upload = call("POST", f"/_matrix/media/v3/upload?filename={name}", bob, raw=png(width, height), ctype="image/png")
+    content = {"msgtype": "m.image", "body": name, "url": upload["content_uri"]}
+    if info:
+        content["info"] = {"w": width, "h": height, "mimetype": "image/png"}
+    send(bob, content)
+for i in range(40):
+    send(bob if i % 2 else alice, {"msgtype": "m.text", "body": f"Layout filler {i}"})
+first = send(bob, {"msgtype": "m.text", "body": "I'm not worry, we will improve it ;)"})
+send(alice, {"m.relates_to": {"rel_type": "m.annotation", "event_id": first, "key": "💜"}}, "m.reaction")
+picture("shot.png", 1179, 700, False)
+picture("wide.png", 1600, 500, True)
+link = send(bob, {"msgtype": "m.text", "body": "I'll let you guess which one I prefer ;p (ios vs chat-ng) https://example.com/" + "averyveryverylongpathwithoutanybreakopportunity" * 3})
+send(alice, {"msgtype": "m.text", "body": "j'ai pensé à ça cette nuit, je vais ajouter un hook ou un skill pour faire en sorte que à chaque fois que je demande une modif sur NG que ça se repercute aussi sur Flutter", "m.relates_to": {"m.in_reply_to": {"event_id": link}}})
+send(bob, {"msgtype": "m.text", "format": "org.matrix.custom.html", "body": "code", "formatted_body": "<pre><code>let averyveryverylongidentifier = somethingThatDoesNotWrapAtAllBecauseItIsCode(withArguments: 1, 2, 3)</code></pre>"})
+send(bob, {"msgtype": "m.text", "body": "et la chute de mes tokens"})
+PY
+}
+
+seed_room() { # token name [extra createRoom fields] -> room id (reuses a joined room of that name)
+  local token=$1 name=$2 extra=${3:-} rooms id
   rooms=$(api "$token" GET /joined_rooms | grep -o '![^"]*' || true)
   for id in $rooms; do
     if api "$token" GET "/rooms/$id/state/m.room.name" 2>/dev/null | grep -q "\"name\":\"$name\""; then
       echo "$id"; return
     fi
   done
-  api "$token" POST /createRoom "{\"name\":\"$name\",\"preset\":\"private_chat\"}" |
+  api "$token" POST /createRoom "{\"name\":\"$name\",\"preset\":\"private_chat\"$extra}" |
     sed -n 's/.*"room_id":"\([^"]*\)".*/\1/p'
+}
+
+PEER_PID=""
+
+start_peer() { # starts the crypto peer of the E2EE flow; without Node the flow skips
+  command -v node >/dev/null 2>&1 || { log "crypto peer: no Node, the E2EE flow skips"; return 0; }
+  local driver="$ROOT/e2e/driver" alice room
+  [ -d "$driver/node_modules" ] || npm ci --prefix "$driver" --no-audit --no-fund --silent ||
+    { log "crypto peer: npm ci failed, the E2EE flow skips"; return 0; }
+  alice=$(login_token ios-alice "$PASSWORD")
+  room=$(seed_room "$alice" "E2E Encrypted")
+  api "$alice" POST /logout '{}' >/dev/null 2>&1 || true
+  mkdir -p "$(dirname "$RESULTS")"
+  node "$driver/peer.mjs" "$HS" ios-bob "$PASSWORD" "$room" >"$RESULTS-peer.log" 2>&1 &
+  PEER_PID=$!
+  for _ in $(seq 1 60); do
+    if grep -q '^peer ready$' "$RESULTS-peer.log"; then
+      export TEST_RUNNER_E2E_CRYPTO_PEER=1
+      log "crypto peer: ready in $room"
+      return 0
+    fi
+    kill -0 "$PEER_PID" 2>/dev/null || break
+    sleep 1
+  done
+  log "crypto peer: not ready, the E2EE flow skips ($RESULTS-peer.log)"
+  stop_peer
+}
+
+stop_peer() {
+  [ -n "$PEER_PID" ] || return 0
+  kill "$PEER_PID" 2>/dev/null || true
+  wait "$PEER_PID" 2>/dev/null || true
+  PEER_PID=""
 }
 
 pick_simulator() {
@@ -265,13 +348,22 @@ case "${1:-all}" in
   up) up ;;
   seed) seed ;;
   check) check_server ;;
-  test) check_server && run_tests "$HS" ios-alice "$PASSWORD" "@ios-bob:localhost" ;;
+  test)
+    check_server
+    start_peer
+    status=0
+    run_tests "$HS" ios-alice "$PASSWORD" "@ios-bob:localhost" || status=$?
+    stop_peer
+    exit "$status"
+    ;;
   down) down ;;
   cold-start) check_server && cold_start ;;
   all)
     up
+    start_peer
     status=0
     run_tests "$HS" ios-alice "$PASSWORD" "@ios-bob:localhost" || status=$?
+    stop_peer
     down
     exit "$status"
     ;;
@@ -282,5 +374,5 @@ case "${1:-all}" in
     HS="$MATRIX_HOMESERVER" check_server
     run_tests "$MATRIX_HOMESERVER" "$MATRIX_USER" "$MATRIX_PASSWORD"
     ;;
-  *) sed -n '2,13p' "$0"; exit 2 ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

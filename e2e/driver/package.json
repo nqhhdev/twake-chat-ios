@@ -1,0 +1,11 @@
+{
+  "name": "twake-chat-ios-e2e-driver",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "matrix-js-sdk": "43.0.0"
+  }
+}

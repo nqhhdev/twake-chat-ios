@@ -16,12 +16,12 @@ Tracking issue: #83.
 scripts/e2e.sh all          # up + test + down; down runs even when a test fails
 # or step by step
 scripts/e2e.sh up           # Docker stack, sliding-sync check, users and rooms
-scripts/e2e.sh test         # xcodebuild test -testPlan E2E on "iPhone 16e"
+scripts/e2e.sh test         # crypto peer + xcodebuild test -testPlan E2E on "iPhone 16e"
 scripts/e2e.sh down         # docker compose down -v
 scripts/e2e.sh cold-start   # after up: kill the app, simctl push, tap the banner; a new room and a chat opened before (#84, #119)
 ```
 
-Needs Docker (Docker Desktop locally, or Colima on GitHub Actions). When
+Needs Docker (Docker Desktop locally, or Colima on GitHub Actions) and, for the E2EE flow, Node 22. When
 `~/Documents/Linagora/twake-space-chat/e2e` is present it is used (set `WEB_E2E` to override); otherwise the bundled
 Synapse in `e2e/` of this repo starts. Results: `build/e2e.xcresult` (screenshots kept for every test) and
 `build/e2e.log`. `SIMULATOR_NAME` picks another simulator; if that name is missing the script takes a present iPhone.
@@ -39,7 +39,10 @@ Synapse in `e2e/` of this repo starts. Results: `build/e2e.xcresult` (screenshot
 4. Registers the admin `e2eadmin` with `register_new_matrix_user`, then with the admin API the users `ios-alice`
    (display name "Alice E2E") and `ios-bob`, password `password`.
 5. Seeds, as ios-bob: room "E2E Chat" with "Hello from Bob", room "E2E History" with 300 messages
-   ("History 1"…"History 300"); both users joined. Rooms are unencrypted.
+   ("History 1"…"History 300"); both users joined; both rooms are unencrypted. Room "E2E Encrypted", created by
+   ios-alice with `m.room.encryption` (`m.megolm.v1.aes-sha2`) in its initial state, ios-bob joined. Room "E2E
+   Layout": 40 short messages, a reaction, two wide pictures, a long unbroken link, a reply to it, a code block and
+   "et la chute de mes tokens" last.
 
 ### Staging fallback (ADR 0020)
 
@@ -74,6 +77,8 @@ password login answered `403 M_FORBIDDEN`, so this path is not usable yet.
 | Folders | `SpacesFoldersFlowTests.testCreateUseAndDeleteAFolder` | + chip → name, pick "E2E Chat" → the chip filters to it → delete from the chip menu |
 | Pagination | `PaginationFlowTests` | idle on "E2E History" stays at the bottom; one scroll up keeps the message on screen (#80) |
 | Profile | `ProfileFlowTests` | Settings shows "Alice E2E" |
+| Room layout | `RoomLayoutStabilityFlowTests` | opening "E2E History" keeps the messages in place; in "E2E Layout" every row keeps the same leading inset on open, after paging up and back down (#233) |
+| Encryption | `EncryptionFlowTests` | in "E2E Encrypted", the app sends `e2ee ping <marker>`; the crypto peer decrypts it and answers `e2ee pong <marker>`, encrypted; the answer shows in the app |
 
 Each test signs in on a fresh session, so every run leaves new devices, groups, spaces and messages on the account;
 names carry a random marker. Rows are found through the chat list's search when they are not on screen, since the
@@ -88,8 +93,15 @@ Settings. It taps:
 - The app's "Unlock your encrypted messages" prompt (`Later`). The account has cross-signing from earlier runs, so
   each new device is unverified; the app asks 3 or 13 seconds after the chat list shows.
 
-An E2EE group-decrypt flow is not in this target: it needs a second crypto-capable client, which this Synapse-only
-harness does not provide (#79, #81).
+### Crypto peer
+
+The E2EE flow needs a second device that encrypts and decrypts. `scripts/e2e.sh test` and `all` run
+`e2e/driver/peer.mjs` (matrix-js-sdk 43 with its Rust crypto, pinned by `e2e/driver/package-lock.json`, installed
+with `npm ci` the first time) in the background: it signs in as ios-bob on a device of its own, waits for its first
+sync, prints `peer ready`, and answers each new `e2ee ping <marker>` it decrypts in "E2E Encrypted". The script
+then sets `TEST_RUNNER_E2E_CRYPTO_PEER=1`; without it (no Node, a failed install, `staging`, a plain `xcodebuild`
+run) `EncryptionFlowTests` skips. The peer signs out when the tests end. Its log is `build/e2e-peer.log`: it names
+the markers it decrypted and the events it could not decrypt, never message text.
 
 ### CI
 
