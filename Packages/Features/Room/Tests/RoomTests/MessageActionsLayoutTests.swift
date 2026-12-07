@@ -27,6 +27,12 @@ struct MessageActionsLayoutTests {
     #expect(layout.top + total <= height - 8 + 0.5)
   }
 
+  @Test func aFullPageFitsAnIPhoneSEWithoutScrolling() {
+    let layout = MessageActionsOverlay.layout(
+      rowTop: 300, rowHeight: 60, screenHeight: 667, actionCount: 7)
+    #expect(!layout.scrollsMenu)
+  }
+
   @Test func manyActionsScrollInsideTheMenu() {
     let layout = MessageActionsOverlay.layout(
       rowTop: 300, rowHeight: 60, screenHeight: height, actionCount: 12)

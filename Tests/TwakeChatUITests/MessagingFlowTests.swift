@@ -17,7 +17,16 @@ final class MessagingFlowTests: XCTestCase {
       message(app, containing: original).waitForExistence(timeout: Self.timeout), "Sent")
 
     openActions(app, on: original)
-    tapAction(app, "Reply")
+    tapAction(app, "more")
+    XCTAssertTrue(
+      app.buttons[A11yIdentifiers.room.action("edit")].waitForExistence(timeout: Self.timeout),
+      "Page 2")
+    var wraps = 0
+    while !app.buttons[A11yIdentifiers.room.action("reply")].exists, wraps < 4 {
+      tapAction(app, "more")
+      wraps += 1
+    }
+    tapAction(app, "reply")
     let reply = "e2e \(marker) reply"
     send(app, reply)
     XCTAssertTrue(

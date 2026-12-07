@@ -3945,6 +3945,22 @@
         }
       }
     },
+    "More actions, page %lld of %lld": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus d’actions, page %lld sur %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm thao tác, trang %lld trên %lld"
+          }
+        }
+      }
+    },
     "More reactions": {
       "localizations": {
         "fr": {
