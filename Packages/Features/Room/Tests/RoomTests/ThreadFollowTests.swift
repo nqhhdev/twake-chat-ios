@@ -79,7 +79,7 @@ struct ThreadFollowTests {
     let viewModel = thread(FakeThreadPrefs(), repository: repository)
     #expect(!viewModel.threadFollow.isFollowing)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     let items = [message("$root", own: false), message("$reply", own: true)]
     repository.publish(items)
     while viewModel.state != .loaded(items) { await Task.yield() }

@@ -77,7 +77,7 @@ struct RoomLayoutStabilityTests {
       roomId: "!room:example.org", roomName: "Team", repository: repository,
       media: FakeMediaRepository())
     let first = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     let shown = [item("1"), item("2")]
     repository.publish(shown)
     while viewModel.state != .loaded(shown) { await Task.yield() }
@@ -105,7 +105,7 @@ struct RoomLayoutStabilityTests {
       roomId: "!room:example.org", roomName: "Team", repository: repository,
       media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     #expect(viewModel.state == .loading)
     repository.publish([])
     while viewModel.state != .loaded([]) { await Task.yield() }

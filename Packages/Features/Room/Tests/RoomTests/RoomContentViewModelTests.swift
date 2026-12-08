@@ -100,6 +100,7 @@ struct RoomContentViewModelTests {
     repository.publish([])
     while repository.calls.filter({ $0 == .loadOlder }).count < 2 {
       await viewModel.loadOlderWhileVisible()
+      await Task.yield()
     }
     #expect(repository.calls.filter { $0 == .loadOlder }.count == 2)
     repository.finish()

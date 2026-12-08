@@ -30,7 +30,7 @@ struct TimelineScrollMemoryTests {
       scrollMemory: memory)
     viewModel.pendingEventId = pendingEventId
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     repository.publish(items)
     while viewModel.state != .loaded(items) { await Task.yield() }
     return (viewModel, repository, task)

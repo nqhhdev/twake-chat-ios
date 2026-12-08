@@ -26,7 +26,7 @@ struct RoomViewModelTests {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     let item = TimelineItem(id: "1", kind: .message(message("$1")))
     repository.publish([item])
     while viewModel.state != .loaded([item]) { await Task.yield() }
@@ -51,7 +51,7 @@ struct RoomViewModelTests {
     let viewModel = viewModel(repository)
     viewModel.openRetryDelays = [.zero]
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while repository.calls.filter({ $0 == .open }).count < 2 { await Task.yield() }
     let item = TimelineItem(id: "1", kind: .message(message("$1")))
     repository.publish([item])
     while viewModel.state != .loaded([item]) { await Task.yield() }
@@ -249,7 +249,7 @@ struct RoomViewModelTests {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     let calendar = Calendar(identifier: .gregorian)
     let older = TimelineMessage(
       eventId: "$old", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
@@ -276,7 +276,7 @@ struct RoomViewModelTests {
     repository.reachesStart = true
     let viewModel = viewModel(repository)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     let first = TimelineMessage(
       eventId: "$first", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
       date: date.addingTimeInterval(-86_400), body: .text("first"))
@@ -401,7 +401,7 @@ struct RoomViewModelTests {
     repository.draft = "half a thought"
     let viewModel = viewModel(repository)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while viewModel.draft != "half a thought" { await Task.yield() }
     #expect(viewModel.draft == "half a thought")
     viewModel.draft = "a whole thought"
     repository.finish()
@@ -413,7 +413,7 @@ struct RoomViewModelTests {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     viewModel.edit(message("$1", own: true, text: "typo"))
     repository.finish()
     await task.value
@@ -545,7 +545,7 @@ struct RoomViewModelTests {
     #expect(viewModel.placeholder == nil)
 
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     repository.publish([])
     while viewModel.state != .loaded([]) { await Task.yield() }
     #expect(viewModel.placeholder == .loading)
@@ -564,7 +564,7 @@ struct RoomViewModelTests {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     let message = TimelineMessage(
       eventId: "$1", senderId: "@bob:example.org", senderName: "Bob", isOwn: false, date: date,
       body: .text("hello"))
@@ -589,7 +589,7 @@ struct RoomViewModelTests {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     let item = TimelineItem(id: "row1", kind: .message(message("$1")))
     repository.publish([item])
     while viewModel.state != .loaded([item]) { await Task.yield() }
@@ -604,7 +604,7 @@ struct RoomViewModelTests {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     let newer = TimelineItem(id: "row2", kind: .message(message("$2")))
     repository.publish([newer])
     while viewModel.state != .loaded([newer]) { await Task.yield() }
@@ -625,7 +625,7 @@ struct RoomViewModelTests {
     repository.reachesStart = true
     let viewModel = viewModel(repository)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     await viewModel.jump(toEvent: "$missing")
     #expect(viewModel.scrollTarget == nil)
     #expect(viewModel.toast == "Could not find that message")
@@ -953,7 +953,7 @@ struct RoomAttachmentAndTypingTests {
     #expect(viewModel.typingText == nil)
     let task = Task { await viewModel.start() }
     for _ in 0..<200 {
-      if repository.calls.contains(.markAsRead) { break }
+      if repository.isFollowingTyping { break }
       try? await Task.sleep(for: .milliseconds(10))
     }
     #expect(repository.isFollowingTyping)
@@ -1270,7 +1270,7 @@ struct TimelineRowBuildTests {
       return TimelineRows.rows(from: items, gifsOff: gifsOff)
     }
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     #expect(count.value == 0)
 
     let item = TimelineItem(id: "1", kind: .message(message("$1")))
@@ -1323,7 +1323,7 @@ struct ChatDisplayRowsTests {
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository(),
       display: { choice.settings })
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     repository.publish([
       TimelineItem(id: "joined", kind: .stateNotice("Bob joined")),
       TimelineItem(
