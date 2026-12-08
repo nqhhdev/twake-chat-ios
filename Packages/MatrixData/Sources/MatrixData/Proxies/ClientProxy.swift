@@ -226,7 +226,8 @@ public final class ClientProxy: Sendable {
     }
     let flags = ClientBuildFlagsFactory.flags(mode: mode, storedIsNative: storedIsNative)
     let delegate = KeychainClientSessionDelegate(sessionStore: sessionStore)
-    var builder = builder
+    var builder =
+      builder
       .sessionPaths(
         dataPath: dataDirectory.path(percentEncoded: false),
         cachePath: cacheDirectory.path(percentEncoded: false)
