@@ -155,18 +155,7 @@ public struct RoomScreen: View {
       }
     }
     .animation(.easeOut(duration: 0.2), value: viewModel.isPreparingShare)
-    .sheet(
-      item: Binding(
-        get: { viewModel.sharedFiles },
-        set: { newValue in
-          if newValue == nil {
-            viewModel.closeShare()
-          } else {
-            viewModel.sharedFiles = newValue
-          }
-        }
-      )
-    ) { files in ShareSheetLink(urls: files.urls) }
+    .sheet(item: sharedFileSheet) { files in ShareSheetLink(urls: files.urls) }
     .sheet(item: $viewModel.peopleSheet) { sheet in
       PeopleListSheet(sheet: sheet, viewModel: viewModel)
     }
@@ -382,6 +371,18 @@ public struct RoomScreen: View {
   private var isSceneActive: Bool { scenePhase == ScenePhase.active }
 
   private var presenceTaskID: String { "\(viewModel.roomId)-\(isSceneActive)" }
+
+  private var sharedFileSheet: Binding<DownloadedFiles?> {
+    Binding(
+      get: { viewModel.sharedFiles },
+      set: { newValue in
+        if newValue == nil {
+          viewModel.closeShare()
+        } else {
+          viewModel.sharedFiles = newValue
+        }
+      })
+  }
 
   @ViewBuilder private func timeline(screenWidth: CGFloat) -> some View {
     let bubbleWidth = RoomMetrics.bubbleWidth(screenWidth: screenWidth)
