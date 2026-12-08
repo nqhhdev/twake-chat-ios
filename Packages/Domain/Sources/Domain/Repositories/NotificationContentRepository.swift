@@ -34,9 +34,40 @@ public struct NotificationContent: Sendable, Equatable {
   }
 }
 
+public enum NotificationClearance: Sendable, Equatable {
+  case none
+  case event(String)
+  case pushedEvent
+  case room
+
+  public static func parsed(from rawEvent: String) -> NotificationClearance {
+    guard
+      let event = try? JSONSerialization.jsonObject(with: Data(rawEvent.utf8)) as? [String: Any],
+      let type = event["type"] as? String
+    else { return .none }
+    switch type {
+    case "m.receipt":
+      return .room
+    case "m.room.redaction":
+      if let id = nonEmpty(event["redacts"]) { return .event(id) }
+      if let content = event["content"] as? [String: Any], let id = nonEmpty(content["redacts"]) {
+        return .event(id)
+      }
+      return .pushedEvent
+    default:
+      return .none
+    }
+  }
+
+  private static func nonEmpty(_ value: Any?) -> String? {
+    guard let text = value as? String, !text.isEmpty else { return nil }
+    return text
+  }
+}
+
 public enum NotificationOutcome: Sendable, Equatable {
   case show(NotificationContent)
-  case hide
+  case hide(NotificationClearance)
   case generic
 }
 

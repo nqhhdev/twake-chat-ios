@@ -26,7 +26,10 @@ status: draft
 3. Asks the SDK's notification client for that event, which fetches and decrypts it.
 4. Rewrites the notification title and body. If it cannot decrypt in time, it shows a generic text.
 5. Shows nothing for an event that does not notify: an edit, a reaction, a redaction, a deleted message, or one the
-   user's push rules filter out (`NotificationContentProxy`).
+   user's push rules filter out (`NotificationContentProxy`). A redaction also removes the delivered notification
+   whose `event_id` is the redacted event. A read receipt, or a count-only push whose `unread_count` is 0, removes
+   that room's delivered notifications, or that account's when the push names no room. The same room match runs when
+   this device marks the room read or opens it (`NotificationCleanup`).
 6. Sets the app icon badge to the push's `unread_count`, the homeserver's count, when the push has one.
 7. Shows nothing for the user's own message (a defensive check: the homeserver does not push one).
 8. Groups notifications by room (`threadIdentifier` is the room id) and writes the Matrix thread root, if any, under
