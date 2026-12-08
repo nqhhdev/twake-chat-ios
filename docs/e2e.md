@@ -12,6 +12,8 @@ Tracking issue: #83.
 
 ## Run it
 
+Run `scripts/e2e.sh all` on this machine before dispatching `.github/workflows/e2e.yml`.
+
 ```sh
 scripts/e2e.sh all          # up + test + down; down runs even when a test fails
 # or step by step
@@ -93,9 +95,10 @@ harness does not provide (#79, #81).
 
 ### CI
 
-`.github/workflows/e2e.yml` runs on `workflow_dispatch` and once a week (Monday 03:00 UTC). It is not a required
-check of `main`. It uses `macos-15-intel` with Colima so Docker Synapse and the simulator share
-`http://localhost:8008`, and uploads `build/e2e.xcresult` and `build/e2e.log`.
+`.github/workflows/e2e.yml` is manual only (`workflow_dispatch`). It is not a required check of `main`. Run
+`scripts/e2e.sh all` locally before dispatching it. The job uses `macos-15-intel` with Colima so Docker Synapse and
+the simulator share `http://localhost:8008`, sets `SIMULATOR_NAME` to iPhone 17, stops at 15 minutes (Colima at 12),
+tries the suite 3 times, and uploads `build/e2e.xcresult` and `build/e2e.log`.
 
 ## Borrowed from element-x-ios
 

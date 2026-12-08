@@ -148,4 +148,5 @@
 
 ## 2026-12-09
 * **Change**: #316. A deleted message removes the delivered notification with that event id, and a room read on another device (a receipt, or a count-only push with `unread_count` 0) removes that room's notifications. Mark as read and opening the room use the same match. A device check is still open.
+* **Change**: #300. The E2E workflow stays `workflow_dispatch` only. The job times out at 15 minutes, Colima at 12, Compose is checked before the suite, and the suite runs on iPhone 17 up to 3 times. Test records that it is manual and that `scripts/e2e.sh all` runs locally first.
 
