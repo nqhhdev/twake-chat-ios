@@ -46,9 +46,16 @@ public final class RoomViewModel {
     items, gifsOff in
     TimelineRows.rows(from: items, gifsOff: gifsOff)
   }
-  public var isFollowingLive = true
-  public var isSceneActive = true
+  public var isFollowingLive = true {
+    didSet { updateMarkReadScheduling(wasEligible: oldValue && isSceneActive) }
+  }
+  public var isSceneActive = true {
+    didSet { updateMarkReadScheduling(wasEligible: isFollowingLive && oldValue) }
+  }
   public var markReadDelay: Duration = .seconds(1)
+  @ObservationIgnored var waitForMarkRead: (Duration) async -> Void = { delay in
+    try? await Task.sleep(for: delay)
+  }
   @ObservationIgnored private var markReadTask: Task<Void, Never>?
   @ObservationIgnored private var rowsWaiters: [CheckedContinuation<Void, Never>] = []
   public var draft = ""
@@ -368,8 +375,6 @@ public final class RoomViewModel {
     defer { identities.cancel() }
     // The draft left in this room, here or on another device, comes back in the composer.
     if draft.isEmpty, let saved = await repository.loadDraft() { draft = saved }
-    await repository.markAsRead()
-    scheduleMarkRead()
     // What decorates the room loads beside the timeline, so the messages show without waiting for it (one of these
     // asks the server).
     let extras = Task { [weak self] in
@@ -409,6 +414,7 @@ public final class RoomViewModel {
       }
     }
     if thisStart == startCount {
+      await markReadOnClose()
       // An edit in progress is not a draft; a new message or a reply is kept for the next visit.
       if case .edit = composerMode {} else { await repository.saveDraft(draft) }
       await repository.close()
@@ -475,12 +481,32 @@ public final class RoomViewModel {
   func scheduleMarkRead() {
     guard isFollowingLive, isSceneActive else { return }
     markReadTask?.cancel()
+    let delay = markReadDelay
     markReadTask = Task { [weak self] in
       guard let self else { return }
-      try? await Task.sleep(for: self.markReadDelay)
+      await self.waitForMarkRead(delay)
       guard !Task.isCancelled, self.isFollowingLive, self.isSceneActive else { return }
       await self.repository.markAsRead()
     }
+  }
+
+  private func updateMarkReadScheduling(wasEligible: Bool) {
+    let eligible = isFollowingLive && isSceneActive
+    guard eligible != wasEligible else { return }
+    if eligible {
+      scheduleMarkRead()
+    } else {
+      markReadTask?.cancel()
+    }
+  }
+
+  private func markReadOnClose() async {
+    let pending = markReadTask
+    markReadTask?.cancel()
+    markReadTask = nil
+    await pending?.value
+    guard isFollowingLive, isSceneActive else { return }
+    await repository.markAsRead()
   }
 
   /// Counts sent messages, so the send button and haptics react to each send.

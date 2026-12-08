@@ -395,7 +395,8 @@ public actor TimelineProxy: TimelineRepository {
   }
 
   public func markAsRead() async {
-    try? await opened?.timeline.markAsRead(receiptType: .read)
+    guard let opened else { return }
+    await TimelineRead.acknowledge(OpenedRead(room: opened.room, timeline: opened.timeline))
   }
 
   /// Stops following the timeline and releases the SDK room and timeline while the client is alive.
@@ -439,5 +440,27 @@ public actor TimelineProxy: TimelineRepository {
     let diffs: AsyncStream<[TimelineDiff]>.Continuation
     let applying: Task<Void, Never>
     let sendHandles: SendHandles
+  }
+}
+
+private struct OpenedRead: TimelineReadTarget, Sendable {
+  let room: Room
+  let timeline: Timeline
+
+  func send(_ receipt: TimelineRead.Receipt) async {
+    let type: ReceiptType =
+      switch receipt {
+      case .read: .read
+      case .fullyRead: .fullyRead
+      }
+    try? await timeline.markAsRead(receiptType: type)
+  }
+
+  func isMarkedUnread() async -> Bool {
+    (try? await room.roomInfo())?.isMarkedUnread == true
+  }
+
+  func clearUnreadFlag() async {
+    try? await room.setUnreadFlag(newValue: false)
   }
 }

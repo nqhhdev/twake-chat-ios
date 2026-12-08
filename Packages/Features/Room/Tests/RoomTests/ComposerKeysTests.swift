@@ -29,7 +29,7 @@ struct ComposerKeysTests {
       roomId: "!room:example.org", roomName: "Team", repository: repository,
       media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    while !repository.calls.contains(.open) { await Task.yield() }
     repository.publish(items)
     while viewModel.state != .loaded(items) { await Task.yield() }
     return (viewModel, repository, task)

@@ -194,14 +194,18 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
 
   public func open() async throws(TimelineError) -> AsyncStream<[TimelineItem]> {
-    record(.open)
     let queued: Result<Void, TimelineError>? = lock.withLock {
       guard !_openResults.isEmpty else { return nil }
       return _openResults.removeFirst()
     }
-    try (queued ?? openResult).get()
+    let outcome = queued ?? openResult
+    if case .failure(let error) = outcome {
+      record(.open)
+      throw error
+    }
     let (stream, continuation) = AsyncStream<[TimelineItem]>.makeStream()
     lock.withLock { self.continuation = continuation }
+    record(.open)
     return stream
   }
 
