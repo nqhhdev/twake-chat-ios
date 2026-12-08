@@ -1343,6 +1343,7 @@ struct TimelineRowBuildTests {
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository(),
       display: { choice.settings })
+    viewModel.reusesUnchangedRows = false
     viewModel.makeRows = { items, gifsOff in
       count.value += 1
       return TimelineRows.rows(from: items, gifsOff: gifsOff)
@@ -1381,6 +1382,40 @@ struct TimelineRowBuildTests {
     _ = viewModel.rows
     #expect(count.value == 3)
 
+    repository.finish()
+    await task.value
+  }
+
+  @Test func appendingOneItemKeepsEarlierRowIdentities() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomViewModel(
+      roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
+    let task = Task { await viewModel.start() }
+    while !repository.calls.contains(.open) { await Task.yield() }
+    let items = (0..<20).map { index in
+      TimelineItem(
+        id: "\(index)",
+        kind: .message(
+          TimelineMessage(
+            eventId: "$\(index)", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+            date: date.addingTimeInterval(Double(index) * 600), body: .text("hello"))))
+    }
+    repository.publish(items)
+    while viewModel.rows.count != items.count { await Task.yield() }
+    let kept = viewModel.rows
+    repository.publish(
+      items + [
+        TimelineItem(
+          id: "new",
+          kind: .message(
+            TimelineMessage(
+              eventId: "$new", senderId: "@ada:example.org", senderName: "Ada", isOwn: false,
+              date: date.addingTimeInterval(20 * 600), body: .text("hello"))))
+      ])
+    while viewModel.rows.count != items.count + 1 { await Task.yield() }
+    #expect(viewModel.rowSnapshot?.preservedRowCount == kept.count)
+    #expect(viewModel.rowSnapshot?.rebuiltItemCount == 1)
+    #expect(Array(viewModel.rows.prefix(kept.count)) == kept)
     repository.finish()
     await task.value
   }
