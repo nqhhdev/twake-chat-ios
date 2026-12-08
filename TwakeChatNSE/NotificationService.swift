@@ -169,7 +169,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
   private static func makeRepository(registry: AccountRegistry, slot: AccountSlot)
     -> NotificationContentProxy?
   {
-    MatrixPlatform.setUp()
+    NotificationProcess.prepare()
     guard
       let accessGroup = Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String
     else { return nil }

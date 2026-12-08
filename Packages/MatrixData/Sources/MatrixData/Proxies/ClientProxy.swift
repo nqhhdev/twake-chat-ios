@@ -25,7 +25,9 @@ public final class ClientProxy: Sendable {
     let pipe = AsyncStream<SyncState>.makeStream(bufferingPolicy: .bufferingNewest(8))
     syncStates = pipe.stream
     sync = SyncServiceHolder(states: pipe.continuation)
-    client.enableSendQueueUploadProgress(enable: true)
+    if watchesSendQueue {
+      client.enableSendQueueUploadProgress(enable: true)
+    }
     sendQueues = watchesSendQueue ? SendQueueDriver(client: client) : nil
   }
 
@@ -59,9 +61,9 @@ public final class ClientProxy: Sendable {
   ) async throws -> (ClientProxy, Session) {
     let builder = ClientBuilder()
       .serverNameOrHomeserverUrl(serverNameOrUrl: homeserver.absoluteString)
-    let client = try await build(
+    let client = try await makeClient(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-      lockHolderName: lockHolderName, mode: .signIn)
+      lockHolderName: lockHolderName, signingIn: true)
     try await client.login(
       username: username, password: password, initialDeviceName: initialDeviceName, deviceId: nil)
     return (ClientProxy(client: client, watchesSendQueue: true), try client.session())
@@ -75,9 +77,9 @@ public final class ClientProxy: Sendable {
   ) async throws -> PendingSSOLogin {
     let builder = ClientBuilder()
       .serverNameOrHomeserverUrl(serverNameOrUrl: homeserver.absoluteString)
-    let client = try await build(
+    let client = try await makeClient(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-      lockHolderName: lockHolderName, mode: .signIn)
+      lockHolderName: lockHolderName, signingIn: true)
     let handler = try await client.startSsoLogin(
       redirectUrl: redirectURL.absoluteString, idpId: identityProviderId)
     return PendingSSOLogin(client: client, handler: handler)
@@ -100,10 +102,9 @@ public final class ClientProxy: Sendable {
     lockHolderName: String
   ) async throws -> ClientProxy {
     let builder = ClientBuilder().homeserverUrl(url: session.homeserverUrl)
-    let client = try await build(
+    let client = try await makeClient(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-      lockHolderName: lockHolderName,
-      mode: .restore(lockHolderName == "nse" ? .notificationExtension : .app),
+      lockHolderName: lockHolderName, signingIn: false,
       storedIsNative: session.slidingSyncVersion != .none)
     try await client.restoreSession(session: session)
     return ClientProxy(client: client, watchesSendQueue: lockHolderName != "nse")
@@ -226,30 +227,78 @@ public final class ClientProxy: Sendable {
     sendQueues?.setForeground(active)
   }
 
+  private static func makeClient(
+    _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
+    lockHolderName: String, signingIn: Bool, storedIsNative: Bool = true
+  ) async throws -> Client {
+    switch ClientBuildFlagsFactory.route(lockHolderName: lockHolderName, signingIn: signingIn) {
+    case .signInBuild:
+      return try await build(
+        builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
+        lockHolderName: lockHolderName, mode: .signIn, storedIsNative: storedIsNative)
+    case .appRestoreBuild:
+      return try await build(
+        builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
+        lockHolderName: lockHolderName, mode: .restore(.app), storedIsNative: storedIsNative)
+    case .notificationConstrainedBuild:
+      return try await buildNotification(
+        builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
+        lockHolderName: lockHolderName, storedIsNative: storedIsNative)
+    }
+  }
+
   private static func build(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
     lockHolderName: String, mode: ClientSessionMode,
     storedIsNative: Bool = true
   ) async throws -> Client {
+    let flags = ClientBuildFlagsFactory.flags(mode: mode, storedIsNative: storedIsNative)
+    return try await finish(
+      try rooted(
+        builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
+        lockHolderName: lockHolderName),
+      flags: flags)
+  }
+
+  private static func buildNotification(
+    _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
+    lockHolderName: String, storedIsNative: Bool
+  ) async throws -> Client {
+    let flags = ClientBuildFlagsFactory.flags(
+      mode: .restore(.notificationExtension), storedIsNative: storedIsNative)
+    return try await finish(
+      try rooted(
+        builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
+        lockHolderName: lockHolderName),
+      flags: flags)
+  }
+
+  private static func rooted(
+    _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
+    lockHolderName: String
+  ) throws -> ClientBuilder {
     let dataDirectory = storeDirectory.appending(path: "data", directoryHint: .isDirectory)
     let cacheDirectory = storeDirectory.appending(path: "cache", directoryHint: .isDirectory)
     for directory in [dataDirectory, cacheDirectory] {
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
-    let flags = ClientBuildFlagsFactory.flags(mode: mode, storedIsNative: storedIsNative)
     let delegate = KeychainClientSessionDelegate(sessionStore: sessionStore)
-    var builder =
+    return
       builder
       .sessionPaths(
         dataPath: dataDirectory.path(percentEncoded: false),
         cachePath: cacheDirectory.path(percentEncoded: false)
       )
-      .slidingSyncVersionBuilder(
-        versionBuilder: ClientBuildFlagsFactory.versionBuilder(flags.slidingSync)
-      )
       .threadsEnabled(enabled: true, threadSubscriptions: false)
       .crossProcessLockConfig(crossProcessLockConfig: .multiProcess(holderName: lockHolderName))
       .setSessionDelegate(sessionDelegate: delegate)
+  }
+
+  private static func finish(_ builder: ClientBuilder, flags: ClientBuildFlags) async throws
+    -> Client
+  {
+    var builder = builder.slidingSyncVersionBuilder(
+      versionBuilder: ClientBuildFlagsFactory.versionBuilder(flags.slidingSync))
     if flags.memoryConstrained {
       builder = builder.systemIsMemoryConstrained()
     }
