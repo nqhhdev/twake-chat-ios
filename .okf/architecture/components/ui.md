@@ -96,7 +96,7 @@ slides up, pictures fade in, and a button returns to the newest message. Picture
 stickers show a thumbnail at their aspect ratio (at most the bubble width and 300 pt tall); a tap on a picture opens
 it full screen with pinch to zoom and Share. Voice messages and files show their name and size; a tap downloads them
 (`MediaRepository`, `MediaProxy` in MatrixData) and offers to share or open them. Voice messages and audio play in the bubble (play/pause,
-bars that fill and move, time left); videos play full screen with the system player after they download. Holding
+bars that fill and move, time left). `VoicePlaybackAudioSession` records the audio-session category and options before playback and puts them back when playback finishes, the row goes away, or the system interrupts it, so Music and Podcasts can resume. Videos play full screen with the system player after they download. Holding
 the composer's mic records a voice message (slide left to cancel, release to send, with its waveform), sent as a
 Matrix voice message; the app asks for the microphone the first time. The composer's "+" (Flutter `PickerType`) sends pictures and videos from the photo library (several at once
 arrive as an album) and documents from the Files app, which lists iCloud Drive, Google Drive and any other installed

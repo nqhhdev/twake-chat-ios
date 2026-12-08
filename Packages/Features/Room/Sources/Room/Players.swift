@@ -44,6 +44,7 @@ struct AudioMessageRow: View {
   @State private var audioFile: DownloadedMedia?
   @State private var isLoading = false
   @State private var isPlaying = false
+  @State private var holdsAudioSession = false
   @State private var progress: Double = 0
   @State private var duration: TimeInterval = 0
   private let speedSetting = PlaybackSpeedSetting.shared
@@ -152,13 +153,24 @@ struct AudioMessageRow: View {
         if !player.isPlaying {
           isPlaying = false
           progress = 0
+          releaseAudioSession()
         }
         try? await Task.sleep(for: .milliseconds(50))
       }
     }
+    .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) {
+      notification in
+      guard Self.interruptionBegan(notification) else { return }
+      if isPlaying {
+        player?.pause()
+        isPlaying = false
+      }
+      releaseAudioSession(interrupted: true)
+    }
     .onDisappear {
       player?.stop()
       audioFile = nil
+      releaseAudioSession()
     }
   }
 
@@ -167,8 +179,10 @@ struct AudioMessageRow: View {
       if player.isPlaying {
         player.pause()
         isPlaying = false
+        releaseAudioSession()
       } else {
         // Another message may have changed the speed since this one paused.
+        claimAudioSession()
         player.rate = speedSetting.speed.rawValue
         player.play()
         isPlaying = true
@@ -181,9 +195,7 @@ struct AudioMessageRow: View {
       guard let file = await viewModel.file(of: message),
         let loaded = try? AVAudioPlayer(contentsOf: file.url)
       else { return }
-      if callCenter.call == nil {
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-      }
+      claimAudioSession()
       loaded.enableRate = true
       loaded.rate = speedSetting.speed.rawValue
       audioFile = file
@@ -192,6 +204,28 @@ struct AudioMessageRow: View {
       loaded.play()
       isPlaying = true
     }
+  }
+
+  private func claimAudioSession() {
+    guard !holdsAudioSession, callCenter.call == nil else { return }
+    VoicePlaybackAudioSession.shared.begin()
+    holdsAudioSession = true
+  }
+
+  private func releaseAudioSession(interrupted: Bool = false) {
+    guard holdsAudioSession else { return }
+    holdsAudioSession = false
+    if interrupted {
+      VoicePlaybackAudioSession.shared.interrupted()
+    } else {
+      VoicePlaybackAudioSession.shared.end(restore: callCenter.call == nil)
+    }
+  }
+
+  private static func interruptionBegan(_ notification: Notification) -> Bool {
+    let value = notification.userInfo?[AVAudioSessionInterruptionTypeKey]
+    let raw = (value as? NSNumber)?.uintValue ?? (value as? UInt)
+    return raw == AVAudioSession.InterruptionType.began.rawValue
   }
 
   private func turnSpeed() {
