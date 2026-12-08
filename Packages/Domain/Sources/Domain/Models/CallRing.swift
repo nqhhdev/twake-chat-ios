@@ -32,7 +32,8 @@ public struct CallRing: Sendable, Equatable {
   }
 
   public func isRinging(at now: Date = Date()) -> Bool {
-    now < expiresAt && expiresAt.timeIntervalSince(now) <= Self.maximumRingTime
+    let remaining = expiresAt.timeIntervalSince(now)
+    return remaining > -60 && remaining <= Self.maximumRingTime + 120
   }
 
   public func with(accountUserId: String?) -> CallRing {

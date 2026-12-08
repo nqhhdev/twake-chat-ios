@@ -3,6 +3,7 @@ import CallKit
 import Domain
 import Foundation
 import MatrixData
+import os
 @preconcurrency import UserNotifications
 
 final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
@@ -76,6 +77,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         let empty = UNMutableNotificationContent()
         if let badge { empty.badge = NSNumber(value: badge) }
         lock.withLock { pending = empty }
+        await Self.removeDelivered(roomId: roomId, eventId: eventId)
       case .generic:
         break
       }
@@ -130,6 +132,21 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     return badges.total(for: accounts, including: slot)
   }
 
+  private static func removeDelivered(roomId: String, eventId: String) async {
+    let center = UNUserNotificationCenter.current()
+    let delivered = await center.deliveredNotifications()
+    let ids = delivered.filter {
+      $0.request.content.threadIdentifier == roomId
+        || PushPayload.eventId(in: $0.request.content.userInfo) == eventId
+        || PushPayload.roomId(in: $0.request.content.userInfo) == roomId
+          && PushPayload.unreadCount(in: $0.request.content.userInfo) == 0
+    }.map(\.request.identifier)
+    if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+  }
+
+  private static let repositories = OSAllocatedUnfairLock<[String: MatrixAuthenticationRepository]>(
+    initialState: [:])
+
   private static func makeRepository(registry: AccountRegistry, slot: AccountSlot)
     -> NotificationContentProxy?
   {
@@ -137,11 +154,16 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     guard
       let accessGroup = Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String
     else { return nil }
-    let authentication = MatrixAuthenticationRepository(
-      storeDirectory: registry.storeDirectory(for: slot),
-      sessionStore: KeychainSessionStore(
-        service: "app.twake.ios.chat", accessGroup: accessGroup, account: slot.keychainAccount),
-      lockHolderName: "nse")
+    let authentication = repositories.withLock { stored in
+      if let existing = stored[slot.keychainAccount] { return existing }
+      let created = MatrixAuthenticationRepository(
+        storeDirectory: registry.storeDirectory(for: slot),
+        sessionStore: KeychainSessionStore(
+          service: "app.twake.ios.chat", accessGroup: accessGroup, account: slot.keychainAccount),
+        lockHolderName: "nse")
+      stored[slot.keychainAccount] = created
+      return created
+    }
     return NotificationContentProxy(authentication: authentication)
   }
 }

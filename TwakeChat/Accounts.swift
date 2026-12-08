@@ -106,7 +106,10 @@ final class AccountsCoordinator {
   static let answerTimeout: Duration = .seconds(30)
 
   func decline(_ ring: CallRing) async {
-    if let userId = ring.accountUserId, userId != activeUserId { return }
+    if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
+    {
+      switchTo(userId: userId)
+    }
     await root.roomCalls?.decline(roomId: ring.roomId, notificationEventId: ring.eventId)
   }
 

@@ -47,6 +47,15 @@ struct CallEventsTests {
     #expect(!CallEvents.isCallEvent("m.room.member"))
   }
 
+  @Test func callEventsReadAsStartedOrLeft() {
+    #expect(
+      CallEvents.notice("org.matrix.msc4075.call.notify", sender: "Alice")
+        == "Alice started a call")
+    #expect(
+      CallEvents.notice("org.matrix.msc3401.call.member", sender: "Alice")
+        == "Alice left the call")
+  }
+
   @Test func aCallMessageCarriesTheLinkInItsTextAndUnderCallURL() throws {
     let link = URL(string: "https://meet.example.org/abc-defg-hij")!
     let content = CallEvents.messageContent(text: "Has started a video call", link: link)

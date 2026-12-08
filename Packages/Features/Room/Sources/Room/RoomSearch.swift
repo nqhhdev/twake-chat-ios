@@ -108,21 +108,15 @@ public final class RoomSearchViewModel {
     }
   }
 
-  /// On the device, loads older messages while the calling task runs (the end of the results is on screen).
   public func loadOlderWhileVisible() async {
-    while mode == .onDevice, hasMore, !Task.isCancelled {
-      var loaded = true
-      if isOpen, !isLoadingOlder, let textTimeline {
-        isLoadingOlder = true
-        do {
-          if try await textTimeline.loadOlder() { reachedStart = true }
-        } catch {
-          loaded = false
-        }
-        isLoadingOlder = false
-      }
-      try? await Task.sleep(for: loaded ? .milliseconds(250) : .seconds(3))
-    }
+    guard mode == .onDevice, hasMore, !Task.isCancelled, isOpen, !isLoadingOlder,
+      let textTimeline
+    else { return }
+    isLoadingOlder = true
+    defer { isLoadingOlder = false }
+    do {
+      if try await textTimeline.loadOlder() { reachedStart = true }
+    } catch {}
   }
 
   private func queryChanged() {

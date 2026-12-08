@@ -6,7 +6,8 @@ extension TimelineProxy {
   public func reply(text: String, to eventId: String) async throws(TimelineError) {
     let timeline = try openedTimeline()
     do {
-      try await timeline.sendReply(msg: Self.content(text, emotes: knownEmotes), eventId: eventId)
+      _ = try await timeline.sendReply(
+        msg: Self.content(text, emotes: knownEmotes), eventId: eventId)
     } catch {
       throw Self.failure("reply", error)
     }
@@ -97,7 +98,8 @@ extension TimelineProxy {
       content["m.new_content"] = nil
       MediaBatch.remove(from: &content)
       let body = try JSONSerialization.data(withJSONObject: content)
-      try await target.sendRaw(eventType: type, content: String(decoding: body, as: UTF8.self))
+      _ = try await target.sendRaw(
+        eventType: type, content: String(decoding: body, as: UTF8.self))
     } catch {
       throw Self.failure("forward", error)
     }

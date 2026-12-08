@@ -19,7 +19,8 @@ struct NotificationContentIntegrationTests {
       Skipped: set MATRIX_HOMESERVER, MATRIX_USER and MATRIX_PASSWORD (TEST_RUNNER_MATRIX_… through xcodebuild) \
       or create ~/.factos/secrets/twake-chat-ios-staging.env to run the staging integration test (ADR 0020)
       """),
-    .timeLimit(.minutes(3)))
+    .timeLimit(.minutes(3)),
+    .disabled(if: StagingCredentials.skipRequested, "Skipped: TWAKE_SKIP_STAGING_INTEGRATION=1"))
   func theExtensionClientReadsTheNewestMessageOfARoom() async throws {
     let credentials = try #require(Self.credentials)
     let storeDirectory = FileManager.default.temporaryDirectory

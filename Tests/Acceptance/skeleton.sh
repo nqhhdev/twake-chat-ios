@@ -55,8 +55,8 @@ for p in "${PACKAGES[@]}"; do
   check "$p: no unsafeFlags" bash -c "! grep -q unsafeFlags '$m'"
   if [ "$p" = MatrixData ]; then
     # TWAK-48: the Matrix SDK is the only remote dependency, pinned exactly (ADR 0003, ADR 0015).
-    check "$p: the only remote package dependency is the Matrix SDK, exact 26.04.01" bash -c \
-      "[ \"\$(grep -o '\.package(url:[^)]*)' '$m')\" = '.package(url: \"https://github.com/matrix-org/matrix-rust-components-swift\", exact: \"26.04.01\")' ]"
+    check "$p: the only remote package dependency is the Matrix SDK, exact 26.11.23" bash -c \
+      "[ \"\$(grep -o '\.package(url:[^)]*)' '$m')\" = '.package(url: \"https://github.com/matrix-org/matrix-rust-components-swift\", exact: \"26.11.23\")' ]"
   else
     check "$p: no remote package dependency" bash -c "! grep -q '\.package(url:' '$m'"
   fi

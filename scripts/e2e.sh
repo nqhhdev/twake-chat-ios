@@ -61,7 +61,13 @@ check_server() {
 }
 
 up() {
-  docker info >/dev/null 2>&1 || die "Docker is not running (open -a Docker, or use the CI Colima setup)"
+  python3 - <<'PY' || die "Docker did not become ready in 120s (Colima hang)"
+import subprocess, sys
+try:
+    subprocess.run(["docker", "info"], check=True, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+except Exception:
+    sys.exit(1)
+PY
   [ -f "$WEB_E2E/docker/docker-compose.yaml" ] || die "e2e compose not found at $WEB_E2E/docker (set WEB_E2E)"
   export E2E_UID="$(id -u)" E2E_GID="$(id -g)"
   if [ -d "$WEB_E2E/docker/synapse" ]; then

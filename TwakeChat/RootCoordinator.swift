@@ -424,9 +424,13 @@ final class RootCoordinator {
     do {
       session = try await repository.restoreSession()
     } catch {
-      state = .restoreFailed
-      started = false
-      return
+      if error == .serverUnreachable, let cached = await repository.peekStoredSession() {
+        session = cached
+      } else {
+        state = .restoreFailed
+        started = false
+        return
+      }
     }
     state = .restored(session)
     authentication = makeAuthentication(session: session)

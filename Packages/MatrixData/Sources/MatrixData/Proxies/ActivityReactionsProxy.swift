@@ -102,10 +102,10 @@ public actor ActivityReactionsProxy: ActivityReactionsRepository {
 
   static func ownReactions(on event: EventTimelineItem, ownUserId: String) -> [Found] {
     guard event.isOwn, case .eventId(let eventId) = event.eventOrTransactionId,
-      case .msgLike(let content) = event.content
+      case .msgLike = event.content
     else { return [] }
     let text = TimelineItemMapper.line(of: event.content)
-    return content.reactions.flatMap { reaction in
+    return event.reactions.flatMap { reaction in
       reaction.senders.filter { $0.senderId != ownUserId }.map { sender in
         Found(
           eventId: eventId, key: reaction.key, senderId: sender.senderId,

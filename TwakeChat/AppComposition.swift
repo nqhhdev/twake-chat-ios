@@ -126,7 +126,7 @@ struct RecordedRoomCalls: RoomCallRepository {
 
   func isAvailable() async -> Bool {
     let available = await base.isAvailable()
-    record(available)
+    if available { record(true) }
     return available
   }
 

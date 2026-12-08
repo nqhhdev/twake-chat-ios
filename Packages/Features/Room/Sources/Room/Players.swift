@@ -180,7 +180,9 @@ struct AudioMessageRow: View {
       guard let file = await viewModel.file(of: message),
         let loaded = try? AVAudioPlayer(contentsOf: file.url)
       else { return }
-      try? AVAudioSession.sharedInstance().setCategory(.playback)
+      if CallCenter.shared.call == nil {
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+      }
       loaded.enableRate = true
       loaded.rate = speedSetting.speed.rawValue
       audioFile = file
@@ -227,7 +229,9 @@ struct VideoPlayerScreen: View {
       .padding(16)
     }
     .onAppear {
-      try? AVAudioSession.sharedInstance().setCategory(.playback)
+      if CallCenter.shared.call == nil {
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+      }
       let player = AVPlayer(url: url)
       self.player = player
       player.play()

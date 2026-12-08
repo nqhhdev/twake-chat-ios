@@ -158,7 +158,11 @@ struct RoomSearchViewModelTests {
     while viewModel.mode != .onDevice { await Task.yield() }
     viewModel.query = "lunch"
     #expect(viewModel.hasMore)
-    await viewModel.loadOlderWhileVisible()
+    for _ in 0..<200 {
+      await viewModel.loadOlderWhileVisible()
+      if timeline.calls.contains(.loadOlder) { break }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
     #expect(viewModel.reachedStart)
     #expect(viewModel.hasMore == false)
     timeline.finish()

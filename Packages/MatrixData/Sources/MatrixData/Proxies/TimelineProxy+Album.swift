@@ -50,7 +50,7 @@ extension TimelineProxy {
       let content = AlbumItemContent.content(
         item, batchId: batchId, replyTo: attachment.replyTo, threadRoot: threadRoot)
       let json = try JSONSerialization.data(withJSONObject: content)
-      try await opened.room.sendRaw(
+      _ = try await opened.room.sendRaw(
         eventType: "m.room.message", content: String(decoding: json, as: UTF8.self))
     } catch {
       throw Self.failure("sendAlbumItem", error)

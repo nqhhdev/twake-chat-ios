@@ -365,6 +365,11 @@ public struct ChatListScreen: View {
     Section {
       ForEach(viewModel.filter == .favourites ? favourites : viewModel.otherRooms) { room in
         row(room)
+          .onAppear {
+            if room.id == viewModel.otherRooms.last?.id {
+              Task { await viewModel.loadMore() }
+            }
+          }
       }
     } header: {
       if !favourites.isEmpty, viewModel.filter != .favourites { sectionHeader(localized("Chats")) }

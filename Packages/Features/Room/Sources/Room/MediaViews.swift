@@ -309,19 +309,24 @@ struct RemoteImage: View {
     .task(id: media.source) {
       if image == nil { placeholder = media.blurhash.flatMap { BlurHashImage.image(from: $0) } }
       let pixels = CGSize(width: size.width * scale, height: size.height * scale)
-      if prefersOriginal, let data = try? await repository.content(media),
-        let original = UIImage(data: data)
-      {
-        let scaled = await original.byPreparingThumbnail(ofSize: Self.fill(original.size, pixels))
-        withAnimation(.easeIn(duration: 0.25)) { image = scaled ?? original }
-        failed = false
-        return
+      if prefersOriginal, let data = try? await repository.content(media) {
+        let decoded = await Task.detached(priority: .userInitiated) {
+          guard let original = UIImage(data: data) else { return nil as UIImage? }
+          return await original.byPreparingThumbnail(ofSize: Self.fill(original.size, pixels))
+            ?? original
+        }.value
+        if let decoded {
+          withAnimation(.easeIn(duration: 0.25)) { image = decoded }
+          failed = false
+          return
+        }
       }
       do {
         let data = try await repository.thumbnail(
           media, width: Int(pixels.width), height: Int(pixels.height))
-        withAnimation(.easeIn(duration: 0.25)) { image = UIImage(data: data) }
-        failed = image == nil
+        let decoded = await Task.detached(priority: .userInitiated) { UIImage(data: data) }.value
+        withAnimation(.easeIn(duration: 0.25)) { image = decoded }
+        failed = decoded == nil
       } catch {
         failed = true
       }
@@ -378,8 +383,14 @@ struct ImageViewer: View {
       ScrollView(.horizontal) {
         LazyHStack(spacing: 0) {
           ForEach(pictures.indices, id: \.self) { position in
-            ZoomablePicture(media: pictures[position], repository: repository) {
-              images[position] = $0
+            ZoomablePicture(
+              media: pictures[position], repository: repository,
+              load: AlbumPages.nearby(index: currentIndex, count: pictures.count).contains(
+                position)
+            ) {
+              if AlbumPages.nearby(index: currentIndex, count: pictures.count).contains(position) {
+                images[position] = $0
+              }
             }
             .containerRelativeFrame([.horizontal, .vertical])
             .id(position)
@@ -390,7 +401,10 @@ struct ImageViewer: View {
       .scrollTargetBehavior(.paging)
       .scrollIndicators(.hidden)
       .scrollPosition(id: $index)
-      // The next picture must not show through the Duo's side status area.
+      .onChange(of: currentIndex) { _, idx in
+        let keep = AlbumPages.nearby(index: idx, count: pictures.count)
+        images = images.filter { keep.contains($0.key) }
+      }
       .clipped()
       .background(Color.black.ignoresSafeArea())
       .navigationTitle(pictures.count > 1 ? "\(currentIndex + 1) / \(pictures.count)" : title)
@@ -451,9 +465,16 @@ struct ImageViewer: View {
 }
 
 /// One picture of the viewer: it loads, fades in, and zooms with a pinch or a double tap.
+enum AlbumPages {
+  static func nearby(index: Int, count: Int) -> Set<Int> {
+    Set((index - 1)...(index + 1)).filter { $0 >= 0 && $0 < count }
+  }
+}
+
 struct ZoomablePicture: View {
   let media: MediaReference
   let repository: any MediaRepository
+  let load: Bool
   let onLoad: (UIImage) -> Void
 
   @State private var image: UIImage?
@@ -491,9 +512,15 @@ struct ZoomablePicture: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .task(id: media.source) {
+    .task(id: "\(media.source)-\(load)") {
+      guard load else {
+        image = nil
+        failed = false
+        return
+      }
       do {
-        let loaded = UIImage(data: try await repository.content(media))
+        let data = try await repository.content(media)
+        let loaded = await Task.detached(priority: .userInitiated) { UIImage(data: data) }.value
         withAnimation(.easeOut(duration: 0.25)) { image = loaded }
         failed = loaded == nil
         if let loaded { onLoad(loaded) }

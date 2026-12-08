@@ -254,7 +254,8 @@ public struct AccountCallAvailability: Sendable {
   }
 
   public func isAvailable(for slot: AccountSlot) -> Bool {
-    defaults.bool(forKey: Self.key(slot))
+    if defaults.object(forKey: Self.key(slot)) == nil { return true }
+    return defaults.bool(forKey: Self.key(slot))
   }
 
   public func forget(_ slot: AccountSlot) {

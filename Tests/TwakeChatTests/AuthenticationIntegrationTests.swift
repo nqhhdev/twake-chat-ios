@@ -30,6 +30,12 @@ struct StagingCredentials {
     return StagingCredentials(homeserver: homeserver, user: user, password: password)
   }
 
+  static var skipRequested: Bool {
+    ["TWAKE_SKIP_STAGING_INTEGRATION", "TEST_RUNNER_TWAKE_SKIP_STAGING_INTEGRATION"].contains {
+      ProcessInfo.processInfo.environment[$0] == "1"
+    }
+  }
+
   /// `KEY=value` lines of the env file; `export`, blank lines, comments and quotes are allowed.
   private static func fileValues(environment: [String: String]) -> [String: String] {
     // In the simulator `HOME` is the simulated device's home; the host's is in SIMULATOR_HOST_HOME.
@@ -103,7 +109,8 @@ struct AuthenticationIntegrationTests {
       Skipped: set MATRIX_HOMESERVER, MATRIX_USER and MATRIX_PASSWORD (TEST_RUNNER_MATRIX_… through xcodebuild) \
       or create ~/.factos/secrets/twake-chat-ios-staging.env to run the staging integration test (ADR 0020)
       """),
-    .timeLimit(.minutes(2)))
+    .timeLimit(.minutes(2)),
+    .disabled(if: StagingCredentials.skipRequested, "Skipped: TWAKE_SKIP_STAGING_INTEGRATION=1"))
   func loginRestoreLogout() async throws {
     let credentials = try #require(Self.credentials)
     let storeDirectory = FileManager.default.temporaryDirectory

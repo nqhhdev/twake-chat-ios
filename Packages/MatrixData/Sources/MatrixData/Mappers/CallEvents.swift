@@ -14,9 +14,13 @@ enum CallEvents {
   ]
   private static let prefixes = ["m.call.", "org.matrix.call.", "com.famedly.call."]
 
-  /// Call signalling and MatrixRTC events, legacy ones included, which the room never shows.
   static func isCallEvent(_ type: String) -> Bool {
     type == memberType || notifyTypes.contains(type) || prefixes.contains { type.hasPrefix($0) }
+  }
+
+  static func notice(_ type: String, sender: String) -> String {
+    if type == memberType { return "\(sender) left the call" }
+    return "\(sender) started a call"
   }
 
   /// The call mark of a text message, from its original JSON (`EventTimelineItemDebugInfo.originalJson`); `nil` for

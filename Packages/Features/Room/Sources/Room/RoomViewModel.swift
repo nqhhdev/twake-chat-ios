@@ -30,7 +30,20 @@ public final class RoomViewModel {
   @ObservationIgnored private let threadTimeline: ThreadTimeline?
   /// The room's picture, or `nil` when it has none.
   public private(set) var roomAvatar: MediaReference?
-  public private(set) var state: State = .loading
+  public private(set) var state: State = .loading {
+    didSet { rebuildRows() }
+  }
+  public var rows: [ChatRow] {
+    if display() != lastDisplay { rebuildRows() }
+    return cachedRows
+  }
+  @ObservationIgnored private var cachedRows: [ChatRow] = []
+  @ObservationIgnored private var lastDisplay: ChatDisplaySettings?
+  public var isFollowingLive = true
+  public var isSceneActive = true
+  public var markReadDelay: Duration = .seconds(1)
+  @ObservationIgnored private var markReadTask: Task<Void, Never>?
+  @ObservationIgnored private var rowsWaiters: [CheckedContinuation<Void, Never>] = []
   public var draft = ""
   /// The people picked from the @ suggestions, by the name the draft shows; sending turns each into a mention.
   public internal(set) var mentions: [RoomMember] = []
@@ -66,7 +79,9 @@ public final class RoomViewModel {
   public private(set) var botCommands: [BotCommand] = []
   @ObservationIgnored let gifs: (any GifRepository)?
   public internal(set) var gifsAvailable = false
-  public internal(set) var gifsOff = false
+  public internal(set) var gifsOff = false {
+    didSet { if gifsOff != oldValue { rebuildRows() } }
+  }
   @ObservationIgnored let drive: DriveAccess?
   public internal(set) var driveAvailable = false
   public internal(set) var isOpeningDrive = false
@@ -347,6 +362,7 @@ public final class RoomViewModel {
     // The draft left in this room, here or on another device, comes back in the composer.
     if draft.isEmpty, let saved = await repository.loadDraft() { draft = saved }
     await repository.markAsRead()
+    scheduleMarkRead()
     // What decorates the room loads beside the timeline, so the messages show without waiting for it (one of these
     // asks the server).
     let extras = Task { [weak self] in
@@ -375,6 +391,7 @@ public final class RoomViewModel {
       state = .loaded(list)
       noteStart(in: list)
       restoreScroll(in: list)
+      scheduleMarkRead()
       if let target = pendingEventId, !list.isEmpty {
         pendingEventId = nil
         Task { await jump(toEvent: target, maxPages: 50) }
@@ -410,11 +427,42 @@ public final class RoomViewModel {
     try? await media.thumbnail(reference, width: 96, height: 96)
   }
 
-  /// The rows the screen draws: messages grouped by sender, pictures sent together as albums, without the room events
-  /// the chat settings hide.
-  public var rows: [ChatRow] {
-    guard case .loaded(let items) = state else { return [] }
-    return TimelineRows.rows(from: display().visible(items), gifsOff: gifsOff)
+  func rebuildRows() {
+    let settings = display()
+    lastDisplay = settings
+    if case .loaded(let items) = state {
+      cachedRows = TimelineRows.rows(from: settings.visible(items), gifsOff: gifsOff)
+    } else {
+      cachedRows = []
+    }
+    resumeRowWaiters()
+  }
+
+  func waitForRowsUpdate() async {
+    await withCheckedContinuation { continuation in
+      rowsWaiters.append(continuation)
+      Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(250))
+        self?.resumeRowWaiters()
+      }
+    }
+  }
+
+  private func resumeRowWaiters() {
+    let waiters = rowsWaiters
+    rowsWaiters = []
+    for waiter in waiters { waiter.resume() }
+  }
+
+  func scheduleMarkRead() {
+    guard isFollowingLive, isSceneActive else { return }
+    markReadTask?.cancel()
+    markReadTask = Task { [weak self] in
+      guard let self else { return }
+      try? await Task.sleep(for: self.markReadDelay)
+      guard !Task.isCancelled, self.isFollowingLive, self.isSceneActive else { return }
+      await self.repository.markAsRead()
+    }
   }
 
   /// Counts sent messages, so the send button and haptics react to each send.

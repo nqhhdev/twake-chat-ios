@@ -8,6 +8,11 @@ public protocol CallSystemReporting: AnyObject {
   func reportStarted(_ id: UUID, title: String) async
   func reportConnected(_ id: UUID)
   func reportEnded(_ id: UUID) async
+  func endIncoming(roomId: String)
+}
+
+extension CallSystemReporting {
+  public func endIncoming(roomId: String) {}
 }
 
 enum CallWidgetAction {
@@ -101,6 +106,7 @@ public final class RoomCallViewModel {
   public func watch() async {
     for await next in await repository.callStates(roomId: roomId) {
       state = next
+      if !next.isActive { system?.endIncoming(roomId: roomId) }
     }
   }
 

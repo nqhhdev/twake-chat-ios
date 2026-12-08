@@ -19,8 +19,16 @@ enum AttachmentLoader {
     let size: Int?
   }
 
-  /// A picture or a video from the photo library, typed by its bytes rather than by the first type the picker lists.
   static func load(_ item: PhotosPickerItem) async -> Loaded? {
+    if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }),
+      let movie = try? await item.loadTransferable(type: PickedMovie.self)
+    {
+      let type = AttachmentType.of(file: movie.url) ?? .mpeg4Movie
+      let size = (try? movie.url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+      return Loaded(
+        kind: .video(width: nil, height: nil, duration: nil), fileURL: movie.url,
+        mimeType: type.preferredMIMEType, size: size)
+    }
     guard let data = try? await item.loadTransferable(type: Data.self) else { return nil }
     let type = AttachmentType.of(data: data, offered: item.supportedContentTypes)
     let isVideo = type.conforms(to: .movie)
@@ -95,6 +103,26 @@ enum AttachmentLoader {
 }
 
 /// The type of a picked file, from which its MIME type, extension and kind of message follow.
+private struct PickedMovie: Transferable {
+  let url: URL
+
+  static var transferRepresentation: some TransferRepresentation {
+    FileRepresentation(contentType: .movie) { movie in
+      SentTransferredFile(movie.url)
+    } importing: { received in
+      let folder = FileManager.default.temporaryDirectory.appending(
+        path: "outgoing/\(UUID().uuidString)")
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let dest = folder.appending(path: received.file.lastPathComponent)
+      if FileManager.default.fileExists(atPath: dest.path) {
+        try FileManager.default.removeItem(at: dest)
+      }
+      try FileManager.default.copyItem(at: received.file, to: dest)
+      return Self(url: dest)
+    }
+  }
+}
+
 enum AttachmentType {
   /// What picked bytes are: the first listed type that is a picture or a video, else the first listed type, else
   /// JPEG; for a picture, the format its bytes hold wins (the picker may list a type it did not hand over). A video's

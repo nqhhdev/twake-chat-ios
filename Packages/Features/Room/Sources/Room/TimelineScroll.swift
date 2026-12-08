@@ -112,6 +112,7 @@ struct TimelineScroll: View {
     } action: { _, geometry in
       lastSeenRowId = geometry.isAtBottom ? nil : viewModel.rows.last?.id
       withAnimation(.easeOut(duration: 0.2)) { isAtBottom = geometry.isAtBottom }
+      viewModel.isFollowingLive = geometry.isAtBottom
       if geometry.isShort, !viewModel.reachedStart, viewModel.placeholder == nil {
         Task { await viewModel.loadOlderWhileVisible() }
       } else if !geometry.isShort {

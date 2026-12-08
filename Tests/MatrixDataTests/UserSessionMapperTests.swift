@@ -46,10 +46,10 @@ struct UserSessionMapperTests {
     #expect(UserSessionMapper.slidingSyncName(none.slidingSyncVersion) == "none")
   }
 
-  @Test func recordWithoutSlidingSyncVersionRestoresWithNone() {
+  @Test func recordWithoutSlidingSyncVersionRestoresWithNative() {
     let session = UserSessionMapper.sdkSession(
       from: stored(refreshToken: nil, slidingSyncVersion: nil))
-    #expect(UserSessionMapper.slidingSyncName(session.slidingSyncVersion) == "none")
+    #expect(UserSessionMapper.slidingSyncName(session.slidingSyncVersion) == "native")
   }
 
   /// The SSO issuer of a token sign-in, which the SDK session does not hold, goes into the record and back out.

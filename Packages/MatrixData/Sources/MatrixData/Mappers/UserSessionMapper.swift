@@ -43,14 +43,14 @@ enum UserSessionMapper {
   static func sdkSession(from stored: StoredSession) -> Session {
     Session(
       accessToken: stored.accessToken, refreshToken: stored.refreshToken, userId: stored.userId,
-      deviceId: stored.deviceId, homeserverUrl: stored.homeserverURL.absoluteString, oidcData: nil,
-      slidingSyncVersion: stored.slidingSyncVersion == slidingSyncNative ? .native : .none)
+      deviceId: stored.deviceId, homeserverUrl: stored.homeserverURL.absoluteString, oauthData: nil,
+      slidingSyncVersion: stored.slidingSyncVersion == slidingSyncNone ? .none : .stable)
   }
 
   static func slidingSyncName(_ version: SlidingSyncVersion) -> String {
     switch version {
-    case .native: slidingSyncNative
     case .none: slidingSyncNone
+    case .stable, .unstable: slidingSyncNative
     }
   }
 
@@ -77,13 +77,14 @@ enum UserSessionMapper {
     case .MatrixApi(kind: .connectionFailed, _, _, _),
       .MatrixApi(kind: .connectionTimeout, _, _, _):
       .serverUnreachable
-    case .MatrixApi, .Generic: .unknown
+    case .MatrixApi, .Generic, .ContentScanner: .unknown
     }
   }
 
   static func authenticationError(from error: ClientBuildError) -> AuthenticationError {
     switch error {
-    case .InvalidServerName, .WellKnownLookupFailed, .WellKnownDeserializationError:
+    case .InvalidServerName, .WellKnownLookupFailed, .WellKnownDeserializationError,
+      .WellKnownLookupDisabled:
       .invalidHomeserverURL
     case .ServerUnreachable: .serverUnreachable
     case .SlidingSync, .SlidingSyncVersion, .Sdk, .EventCache, .Generic: .unknown

@@ -4368,6 +4368,22 @@
         }
       }
     },
+    "Waiting for network": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente du réseau"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ mạng"
+          }
+        }
+      }
+    },
     "Not sent, tap to retry": {
       "localizations": {
         "fr": {

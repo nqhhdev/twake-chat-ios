@@ -9,6 +9,7 @@ private let closeMessage = #"{"api":"fromWidget","action":"io.element.close","da
 private let joinedMessage = #"{"api":"fromWidget","action":"io.element.join","data":{}}"#
 
 @MainActor
+@Suite(.serialized)
 struct RoomCallViewModelTests {
   private final class FakeSession: CallWidgetSession, @unchecked Sendable {
     let url = URL(string: "https://call.example.org/room")!
@@ -60,6 +61,7 @@ struct RoomCallViewModelTests {
     func reportStarted(_ id: UUID, title: String) async { events.append("started \(title)") }
     func reportConnected(_ id: UUID) { events.append("connected") }
     func reportEnded(_ id: UUID) async { events.append("ended") }
+    func endIncoming(roomId: String) { events.append("endIncoming \(roomId)") }
   }
 
   private static let active = RoomCallState(isActive: true, participants: ["@bob:example.org"])
@@ -139,7 +141,10 @@ struct RoomCallViewModelTests {
       return
     }
     system.onEndedBySystem?(id)
-    while !calls.session.ended || system.events.last != "ended" { await Task.yield() }
+    for _ in 0..<200 {
+      if calls.session.ended, system.events.last == "ended" { break }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
     #expect(viewModel.activeCall == nil)
     #expect(system.events == ["started Room", "ended"])
   }
@@ -251,6 +256,14 @@ struct RoomCallViewModelTests {
     await room.joinIfAnswered(title: "Room")
     #expect(await calls.opened.isEmpty)
     #expect(center.pendingJoinRoomId == "!other")
+  }
+
+  @Test func aCallThatEndsStopsIncomingRinging() async {
+    let system = FakeSystem()
+    let room = RoomCallViewModel(
+      roomId: "!r", repository: FakeCalls(states: [.idle]), system: system, center: CallCenter())
+    await room.watch()
+    #expect(system.events == ["endIncoming !r"])
   }
 
   @Test func anAnsweredRingWaitsWhileCallsAreUnavailable() async {

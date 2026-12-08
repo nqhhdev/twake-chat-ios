@@ -230,6 +230,10 @@ public final class FakeAuthenticationRepository: AuthenticationRepository, @unch
     return try restoreResult.get()
   }
 
+  public func peekStoredSession() async -> UserSession? {
+    savedSession
+  }
+
   public func logout() async throws(AuthenticationError) {
     let holds = lock.withLock {
       _logoutCallCount += 1
