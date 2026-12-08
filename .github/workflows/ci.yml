@@ -88,6 +88,15 @@ jobs:
       - name: Usage description check tests
         run: scripts/tests/check_usage_descriptions_test.sh
 
+      - name: Privacy manifests (#317)
+        run: scripts/check-privacy-manifest.sh
+
+      - name: ADR status vs index (#301)
+        run: scripts/check-adr-status.sh
+
+      - name: ADR status check tests
+        run: scripts/tests/check_adr_status_test.sh
+
   build:
     name: build
     runs-on: macos-26

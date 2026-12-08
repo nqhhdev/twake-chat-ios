@@ -51,11 +51,11 @@ bad += report(modes in (None, ["6"]), f"package language modes are Swift 6 only 
 got_deps = sorted(next(iter(d.values()))[0]["identity"] for d in m["dependencies"])
 bad += report(got_deps == deps[name], f"package dependencies {got_deps} match ADR 0005 {deps[name]}")
 # TWAK-48: the only remote dependency is the Matrix SDK, in MatrixData alone, pinned exactly (ADR 0003, ADR 0015).
-# SwiftPM evaluates the tag 26.04.01 as the version 26.4.1.
+# SwiftPM evaluates the tag 26.11.23 as the version 26.11.23.
 remote = [d for d in m["dependencies"] if "fileSystem" not in d]
 want_remote = ([{"identity": "matrix-rust-components-swift",
                  "url": "https://github.com/matrix-org/matrix-rust-components-swift",
-                 "requirement": {"exact": ["26.4.1"]}}] if name == "MatrixData" else [])
+                 "requirement": {"exact": ["26.11.23"]}}] if name == "MatrixData" else [])
 got_remote = [{"identity": d["sourceControl"][0]["identity"],
                "url": d["sourceControl"][0]["location"]["remote"][0]["urlString"],
                "requirement": d["sourceControl"][0]["requirement"]} if "sourceControl" in d else d for d in remote]

@@ -6,30 +6,42 @@ import MatrixRustSDK
 /// come from each room's event cache, or the server. Nothing here logs: the previews are message content (ADR 0009).
 public actor SavedMessagesProxy: SavedMessagesRepository {
   private let clientProxy: @Sendable () async -> ClientProxy?
+  private var cachedRefs: [SavedRef]?
+  private var writeTail: Task<Void, Never>?
 
   public init(authentication: MatrixAuthenticationRepository) {
     clientProxy = { await authentication.clientProxy }
   }
 
   public func savedRefs() async -> [SavedRef] {
+    if let cachedRefs { return cachedRefs }
     guard let client = await clientProxy()?.client,
       let json = try? await client.accountData(eventType: SavedMessages.accountDataType)
     else { return [] }
-    return SavedMessages.refs(fromJSON: Data(json.utf8))
+    let refs = SavedMessages.refs(fromJSON: Data(json.utf8))
+    cachedRefs = refs
+    return refs
   }
 
   public func setSaved(_ saved: Bool, roomId: String, eventId: String) async throws(TimelineError) {
     guard let client = await clientProxy()?.client else { throw .notSignedIn }
-    let refs = SavedMessages.with(
-      await savedRefs(), roomId: roomId, eventId: eventId, saved: saved)
-    guard let data = SavedMessages.json(refs), let content = String(data: data, encoding: .utf8)
-    else { throw .requestFailed }
-    do {
-      try await client.setAccountData(eventType: SavedMessages.accountDataType, content: content)
-    } catch {
-      DebugLog.failure("setSavedMessages", error)
-      throw .requestFailed
+    let previous = writeTail
+    let task = Task {
+      await previous?.value
+      let refs = SavedMessages.with(
+        await savedRefs(), roomId: roomId, eventId: eventId, saved: saved)
+      cachedRefs = refs
+      guard let data = SavedMessages.json(refs), let content = String(data: data, encoding: .utf8)
+      else { return }
+      do {
+        try await client.setAccountData(eventType: SavedMessages.accountDataType, content: content)
+      } catch {
+        DebugLog.failure("setSavedMessages", error)
+      }
     }
+    writeTail = task
+    await task.value
+    if cachedRefs == nil { throw .requestFailed }
   }
 
   /// Loads the previews eight at a time (each may ask the server), keeping the saved order.

@@ -253,6 +253,8 @@ struct MessageRow: View {
               .foregroundStyle(SysColors.error)
           }
           .buttonStyle(.plain)
+        } else if message.isOwn, message.sendState == .waitingForNetwork, !isPreview {
+          Label(localized("Waiting for network"), systemImage: "clock")
         } else if message.isOwn {
           sendStateIcon.animation(
             .spring(response: 0.3, dampingFraction: 0.7), value: isRead)
@@ -308,7 +310,7 @@ struct MessageRow: View {
       let symbol =
         switch message.sendState {
         case .sent: "checkmark"
-        case .sending: "clock"
+        case .sending, .waitingForNetwork: "clock"
         case .failed: "exclamationmark.circle"
         }
       Image(systemName: symbol)

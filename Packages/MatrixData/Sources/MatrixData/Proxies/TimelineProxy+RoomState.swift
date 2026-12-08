@@ -3,7 +3,8 @@ import Foundation
 import MatrixRustSDK
 
 extension TimelineProxy {
-  public func botCommands() async -> [BotCommand] {
+  func roomStateEvents() async -> [[String: Any]] {
+    if let cachedRoomState { return cachedRoomState }
     guard let opened,
       let request = ClientServerRequest.make(
         client: opened.client.client, path: "rooms/\(ClientServerRequest.encode(roomId))/state"),
@@ -11,13 +12,20 @@ extension TimelineProxy {
       (response as? HTTPURLResponse)?.statusCode == 200,
       let events = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
     else { return [] }
+    cachedRoomState = events
+    return events
+  }
+
+  public func botCommands() async -> [BotCommand] {
+    let events = await roomStateEvents()
+    guard !events.isEmpty else { return [] }
     var commands: [BotCommand] = []
     for event in events {
       guard let type = event["type"] as? String,
         type == "org.matrix.msc4332.commands" || type == "m.bot.commands",
         let bot = event["state_key"] as? String, !bot.isEmpty,
         let content = event["content"] as? [String: Any],
-        let member = try? await opened.room.member(userId: bot), member.membership == .join
+        let member = try? await opened?.room.member(userId: bot), member.membership == .join
       else { continue }
       commands += BotCommand.commands(botUserId: bot, content: content)
     }

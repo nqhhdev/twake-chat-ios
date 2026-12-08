@@ -18,6 +18,7 @@ struct AccountsCoordinatorTests {
       [(slot: AccountSlot, root: RootCoordinator, repository: FakeAuthenticationRepository)] =
         []
     let inbox: SharedInbox
+    var roomCalls: (any RoomCallRepository)?
 
     init(inbox: SharedInbox) {
       self.inbox = inbox
@@ -28,7 +29,7 @@ struct AccountsCoordinatorTests {
     {
       let repository = FakeAuthenticationRepository()
       let root = RootCoordinator(
-        repository: repository,
+        repository: repository, roomCalls: roomCalls,
         signInConfiguration: SignInConfiguration(
           registrationURL: nil, workplaceHomeserver: nil, defaultHomeserver: nil,
           privacyURL: URL(string: "https://twake.app/policy")!),
@@ -300,6 +301,20 @@ struct AccountsCoordinatorTests {
     #expect(center.pendingJoinRoomId == "!call:a")
   }
 
+  @Test func decliningARingOfAnotherAccountSwitchesAndDeclines() async throws {
+    defer { cleanUp() }
+    let calls = RecordingRoomCalls()
+    let roots = Roots(inbox: inbox)
+    roots.roomCalls = calls
+    let (accounts, _) = try await twoAccounts(roots)
+    await accounts.decline(ring(account: "@alice:a"))
+    #expect(accounts.activeUserId == "@alice:a")
+    let declined = await calls.declined
+    #expect(declined.count == 1)
+    #expect(declined.first?.0 == "!call:a")
+    #expect(declined.first?.1 == "$ring")
+  }
+
   @Test func tappingARingingNotificationAnswersIt() async throws {
     defer { cleanUp() }
     let (accounts, _) = try await twoAccounts(Roots(inbox: inbox))
@@ -312,5 +327,25 @@ struct AccountsCoordinatorTests {
     #expect(accounts.activeUserId == "@alice:a")
     #expect(CallCenter.shared.pendingJoinRoomId == "!call:a")
     CallCenter.shared.pendingJoinRoomId = nil
+  }
+}
+
+private actor RecordingRoomCalls: RoomCallRepository {
+  var declined: [(String, String)] = []
+
+  func isAvailable() async -> Bool { true }
+
+  func decline(roomId: String, notificationEventId: String) async {
+    declined.append((roomId, notificationEventId))
+  }
+
+  func callStates(roomId: String) async -> AsyncStream<RoomCallState> {
+    AsyncStream { $0.finish() }
+  }
+
+  func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
+    -> any CallWidgetSession
+  {
+    throw .failed
   }
 }

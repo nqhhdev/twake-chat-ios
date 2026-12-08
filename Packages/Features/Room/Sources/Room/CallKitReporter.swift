@@ -16,13 +16,13 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   private var incoming: [UUID: CallRing] = [:]
   private var identities = CallIdentities()
 
-  override private init() {
+  public override init() {
     let configuration = CXProviderConfiguration()
     configuration.supportsVideo = true
     configuration.maximumCallGroups = 1
     configuration.maximumCallsPerCallGroup = 1
     configuration.supportedHandleTypes = [.generic]
-    configuration.includesCallsInRecents = false
+    configuration.includesCallsInRecents = true
     provider = CXProvider(configuration: configuration)
     super.init()
     provider.setDelegate(self, queue: nil)
@@ -30,10 +30,12 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   @discardableResult
   public func reportIncoming(_ ring: CallRing) async -> Bool {
-    guard !incoming.values.contains(where: { $0.eventId == ring.eventId }) else { return false }
+    guard
+      !incoming.values.contains(where: { $0.eventId == ring.eventId || $0.roomId == ring.roomId })
+    else { return false }
     let id = UUID()
     let update = CXCallUpdate()
-    update.remoteHandle = CXHandle(type: .generic, value: ring.roomName)
+    update.remoteHandle = CXHandle(type: .generic, value: ring.roomId)
     update.localizedCallerName = ring.roomName
     update.hasVideo = !ring.isVoice
     update.supportsHolding = false
@@ -63,6 +65,13 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public func endPendingAnswer() {
     guard let id = identities.takeAnswer() else { return }
     provider.reportCall(with: id, endedAt: Date(), reason: .failed)
+  }
+
+  public func endIncoming(roomId: String) {
+    for (id, ring) in incoming where ring.roomId == roomId {
+      incoming.removeValue(forKey: id)
+      provider.reportCall(with: id, endedAt: Date(), reason: .remoteEnded)
+    }
   }
 
   private func stopRinging(_ id: UUID) {
@@ -151,7 +160,7 @@ extension CallKitReporter: CXProviderDelegate {
   }
 
   nonisolated public func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
-    action.fail()
+    action.fulfill()
   }
 
   nonisolated public func provider(_ provider: CXProvider, perform action: CXSetHeldCallAction) {

@@ -32,7 +32,8 @@ struct RoomSummaryMapperTests {
       id: id, displayName: "Team",
       latestEvent: .remote(
         timestamp: millis, sender: "@bob:example.org", isOwn: false,
-        profile: .ready(displayName: "Bob", displayNameAmbiguous: false, avatarUrl: nil),
+        profile: .ready(
+          displayName: "Bob", displayNameAmbiguous: false, avatarUrl: nil, status: nil, call: nil),
         content: .callInvite))
     #expect(
       summary
@@ -47,8 +48,12 @@ struct RoomSummaryMapperTests {
       latestEvent: .local(
         timestamp: millis, sender: "@me:example.org",
         profile: ready
-          ? .ready(displayName: nil, displayNameAmbiguous: false, avatarUrl: nil) : .unavailable,
-        content: .rtcNotification, state: .isSending))
+          ? .ready(
+            displayName: nil, displayNameAmbiguous: false, avatarUrl: nil, status: nil, call: nil)
+          : .unavailable,
+        content: .rtcNotification(
+          callIntent: nil, declinedBy: [], activeMembers: [], callStartTsMillis: nil,
+          isJoined: false), state: .isSending))
     #expect(summary.lastMessageSender == "@me:example.org")
     #expect(summary.lastActivity == date)
   }
@@ -73,7 +78,8 @@ struct RoomSummaryMapperTests {
       id: id, displayName: "Team",
       latestEvent: .remote(
         timestamp: millis, sender: "@bob:example.org", isOwn: false,
-        profile: .ready(displayName: "", displayNameAmbiguous: false, avatarUrl: nil),
+        profile: .ready(
+          displayName: "", displayNameAmbiguous: false, avatarUrl: nil, status: nil, call: nil),
         content: .callInvite))
     #expect(summary.lastMessageSender == "@bob:example.org")
   }

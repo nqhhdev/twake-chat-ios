@@ -124,9 +124,8 @@ extension RoomViewModel {
         return
       }
       pages += 1
-      // The page reaches `rows` through the timeline stream, a moment after `loadOlder` returns.
-      for _ in 0..<20 where rowId(containingEvent: eventId) == nil {
-        try? await Task.sleep(for: .milliseconds(50))
+      if rowId(containingEvent: eventId) == nil {
+        await waitForRowsUpdate()
       }
     }
     guard let id = rowId(containingEvent: eventId) else { return }

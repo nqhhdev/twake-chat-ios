@@ -27,7 +27,7 @@ public struct RoomScreen: View {
 
   public init(
     viewModel: RoomViewModel, meetCalls: (any MeetCallRepository)? = nil,
-    roomCalls: (any RoomCallRepository)? = nil
+    roomCalls: (any RoomCallRepository)? = nil, callSystem: (any CallSystemReporting)? = nil
   ) {
     self.viewModel = viewModel
     self.meetCalls = meetCalls
@@ -36,7 +36,8 @@ public struct RoomScreen: View {
     _roomCall = State(
       initialValue: roomCalls.map {
         RoomCallViewModel(
-          roomId: viewModel.roomId, repository: $0, system: CallKitReporter.shared)
+          roomId: viewModel.roomId, repository: $0,
+          system: callSystem ?? CallKitReporter.shared)
       })
   }
 
@@ -208,9 +209,11 @@ public struct RoomScreen: View {
       }
     }
     .onChange(of: scenePhase) { _, phase in
+      viewModel.isSceneActive = phase == ScenePhase.active
       if phase == ScenePhase.active {
         Task { await viewModel.refreshSessionWarning() }
         Task { await viewModel.retryDecryption() }
+        viewModel.scheduleMarkRead()
       } else {
         Task { await viewModel.composerDidLeave() }
       }

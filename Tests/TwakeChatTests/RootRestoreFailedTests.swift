@@ -21,7 +21,7 @@ struct RootRestoreFailedTests {
   @Test func aRetryThatFailsAgainStaysOnTheRestoreFailedScreen() async {
     let repository = FakeAuthenticationRepository()
     repository.savedSession = session
-    repository.restoreResult = .failure(.serverUnreachable)
+    repository.restoreResult = .failure(.unknown)
     let root = RootCoordinator(repository: repository, defaultHomeserver: homeserver)
     await root.start()
     await root.start()
@@ -74,7 +74,7 @@ struct RootRestoreFailedTests {
   @Test func logOutDuringARetryThatIsStillRunningDoesNothing() async {
     let repository = FakeAuthenticationRepository()
     repository.savedSession = session
-    repository.restoreResult = .failure(.serverUnreachable)
+    repository.restoreResult = .failure(.unknown)
     let root = RootCoordinator(repository: repository, defaultHomeserver: homeserver)
     await root.start()
     #expect(root.state == .restoreFailed)
@@ -97,7 +97,7 @@ struct RootRestoreFailedTests {
   @Test func retryDuringALogOutThatIsStillRunningDoesNothing() async {
     let repository = FakeAuthenticationRepository()
     repository.savedSession = session
-    repository.restoreResult = .failure(.serverUnreachable)
+    repository.restoreResult = .failure(.unknown)
     let root = RootCoordinator(repository: repository, defaultHomeserver: homeserver)
     await root.start()
 

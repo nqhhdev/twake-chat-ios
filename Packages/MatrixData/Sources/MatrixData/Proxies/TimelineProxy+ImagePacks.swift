@@ -42,11 +42,8 @@ extension TimelineProxy {
     {
       packs.append(PackContent(id: "user", content: user, fallbackName: localized("My stickers")))
     }
-    let room = ClientServerRequest.encode(roomId)
-    if let request = ClientServerRequest.make(client: client, path: "rooms/\(room)/state"),
-      let data = await Self.data(request),
-      let events = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-    {
+    let events = await roomStateEvents()
+    if !events.isEmpty {
       for event in events where event["type"] as? String == ImagePackMapper.roomPackType {
         guard let key = event["state_key"] as? String,
           let content = event["content"] as? [String: Any]
@@ -83,7 +80,7 @@ extension TimelineProxy {
       let json = String(data: data, encoding: .utf8)
     else { throw .requestFailed }
     do {
-      try await room.sendRaw(eventType: "m.sticker", content: json)
+      _ = try await room.sendRaw(eventType: "m.sticker", content: json)
     } catch {
       throw Self.failure("sendSticker", error)
     }

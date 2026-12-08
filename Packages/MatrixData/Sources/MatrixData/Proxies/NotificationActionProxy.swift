@@ -19,7 +19,7 @@ public actor NotificationActionProxy: NotificationActionRepository {
     }
     let room = try await room(roomId)
     do {
-      try await room.sendRaw(eventType: "m.room.message", content: content)
+      _ = try await room.sendRaw(eventType: "m.room.message", content: content)
     } catch {
       throw .requestFailed
     }

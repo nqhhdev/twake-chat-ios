@@ -245,18 +245,18 @@ struct AccountsTests {
     #expect(badges.total(for: AccountList(), including: .legacy) == 5)
   }
 
-  @Test func callsAreOffUntilTheAppFindsThemAvailable() throws {
+  @Test func callsStayOnUntilTheAppRecordsThemOff() throws {
     let suite = "AccountsTests-\(UUID().uuidString)"
     defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
     let calls = try #require(AccountCallAvailability(suiteName: suite))
-    #expect(!calls.isAvailable(for: .legacy))
+    #expect(calls.isAvailable(for: .legacy))
     calls.record(true, for: .legacy)
     #expect(calls.isAvailable(for: .legacy))
-    #expect(!calls.isAvailable(for: AccountSlot(id: "b")))
+    #expect(calls.isAvailable(for: AccountSlot(id: "b")))
     calls.record(false, for: .legacy)
     #expect(!calls.isAvailable(for: .legacy))
     calls.record(true, for: .legacy)
     calls.forget(.legacy)
-    #expect(!calls.isAvailable(for: .legacy))
+    #expect(calls.isAvailable(for: .legacy))
   }
 }

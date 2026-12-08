@@ -17,18 +17,17 @@ struct ActivityReactionsProxyTests {
         sender: isOwn ? "@me:x" : "@a:x", senderProfile: .unavailable, forwarder: nil,
         forwarderProfile: nil, isOwn: isOwn, isEditable: isOwn,
         content: .msgLike(
-          content: .init(
-            kind: .redacted,
-            reactions: [
-              .init(
-                key: "👍",
-                senders: [
-                  .init(senderId: "@a:x", timestamp: 2_000),
-                  .init(senderId: "@me:x", timestamp: 3_000),
-                ])
-            ], inReplyTo: nil, threadRoot: nil, threadSummary: nil)),
-        timestamp: 0, localSendState: nil, localCreatedAt: nil, readReceipts: [:], origin: nil,
-        canBeRepliedTo: true, lazyProvider: .init(noHandle: .init())),
+          content: .init(kind: .redacted, inReplyTo: nil, threadRoot: nil, threadSummary: nil)),
+        reactions: [
+          .init(
+            key: "👍",
+            senders: [
+              .init(senderId: "@a:x", timestamp: 2_000, sendState: nil),
+              .init(senderId: "@me:x", timestamp: 3_000, sendState: nil),
+            ])
+        ], eventTypeRaw: "m.room.message", timestamp: 0, localSendState: nil, editSendState: nil,
+        redactionSendState: nil, redactionReason: nil, localCreatedAt: nil, readReceipts: [:],
+        origin: nil, canBeRepliedTo: true, lazyProvider: .init(noHandle: .init())),
       ownUserId: "@me:x")
   }
 

@@ -7,7 +7,7 @@ status: draft
 ---
 # ADR 0015: Pin matrix-rust-components-swift at exactly 26.04.01
 
-**Status:** Accepted by the project owner, 2026-11-12 (TWAK-38). The answer date is not recorded anywhere, so this is the date it was written down.
+**Status:** Superseded by ADR 0043. Accepted by the project owner, 2026-11-12 (TWAK-38).
 
 ## Context
 [ADR 0003](0003-matrix-rust-sdk.md) says the app uses `matrix-rust-components-swift` pinned to an exact version, but

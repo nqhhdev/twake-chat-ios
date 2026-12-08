@@ -73,13 +73,9 @@ public final class RoomContentViewModel {
     await repository.close()
   }
 
-  /// Loads older pages until the start of the room, while the calling task runs (the end of the tab is on screen). A
-  /// failed page waits longer before the next try.
   public func loadOlderWhileVisible() async {
-    while !reachedStart, !Task.isCancelled {
-      let loaded = await loadOlder()
-      try? await Task.sleep(for: loaded ? .milliseconds(250) : .seconds(3))
-    }
+    guard !reachedStart, !Task.isCancelled else { return }
+    _ = await loadOlder()
   }
 
   /// Loads one older page; `false` only when the page failed. Before the timeline is open, it does nothing.

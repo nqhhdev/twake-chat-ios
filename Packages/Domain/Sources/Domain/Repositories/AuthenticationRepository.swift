@@ -27,6 +27,12 @@ public protocol AuthenticationRepository: Sendable {
   /// The saved session, or `nil` when nobody is signed in.
   func restoreSession() async throws(AuthenticationError) -> UserSession?
 
+  func peekStoredSession() async -> UserSession?
+
   /// Signs out and removes the saved session (ADR 0007).
   func logout() async throws(AuthenticationError)
+}
+
+extension AuthenticationRepository {
+  public func peekStoredSession() async -> UserSession? { nil }
 }

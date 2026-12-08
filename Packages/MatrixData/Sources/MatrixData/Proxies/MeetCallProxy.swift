@@ -42,7 +42,7 @@ public actor MeetCallProxy: MeetCallRepository {
       let content = String(data: data, encoding: .utf8)
     else { throw .failed }
     do {
-      try await room.sendRaw(eventType: "m.room.message", content: content)
+      _ = try await room.sendRaw(eventType: "m.room.message", content: content)
     } catch {
       throw .failed
     }

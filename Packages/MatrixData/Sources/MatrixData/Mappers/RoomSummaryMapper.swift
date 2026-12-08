@@ -131,7 +131,9 @@ enum RoomSummaryMapper {
   }
 
   private static func senderName(_ sender: String, _ profile: ProfileDetails) -> String {
-    if case .ready(let displayName?, _, _) = profile, !displayName.isEmpty { return displayName }
+    if case .ready(let displayName?, _, _, _, _) = profile, !displayName.isEmpty {
+      return displayName
+    }
     return sender
   }
 

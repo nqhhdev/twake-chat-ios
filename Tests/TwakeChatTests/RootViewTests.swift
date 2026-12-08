@@ -64,8 +64,12 @@ struct RootViewTests {
     #expect(repository.restoreCallCount == 1)
     #expect(repository.logoutCallCount == 0)
     #expect(repository.savedSession == session)
-    #expect(root.state == .restoreFailed)
-    #expect(root.authentication == nil)
+    if error == .serverUnreachable {
+      #expect(root.state == .restored(session))
+    } else {
+      #expect(root.state == .restoreFailed)
+      #expect(root.authentication == nil)
+    }
   }
 
   /// Hosted in the Debug app: the build configuration's staging sign-in URLs (twake-on-matrix `config.json`) reach the

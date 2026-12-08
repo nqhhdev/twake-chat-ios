@@ -19,6 +19,7 @@ public actor TimelineProxy: TimelineRepository {
   var opened: Opened?
   var knownEmotes: [String: String] = [:]
   var delayedEventsSupported: Bool?
+  var cachedRoomState: [[String: Any]]?
   let capabilities: (any ServerCapabilitiesRepository)?
 
   /// - Parameters:
@@ -83,6 +84,7 @@ public actor TimelineProxy: TimelineRepository {
     let recorder = await room.isEncrypted() ? index.map { IndexRecorder(index: $0) } : nil
     let applying = Task { [client, roomId] in
       var mapped: [Domain.TimelineItem?] = []
+      var published: [Domain.TimelineItem] = []
       for await batch in diffs {
         guard !Task.isCancelled else { continue }
         for diff in batch {
@@ -92,8 +94,11 @@ public actor TimelineProxy: TimelineRepository {
           }.apply(to: &mapped)
         }
         let items = mapped.compactMap { $0 }
-        itemsContinuation.yield(items)
-        await recorder?.record(roomId: roomId, items: items)
+        if items != published {
+          published = items
+          itemsContinuation.yield(items)
+        }
+        await recorder?.record(roomId: roomId, items: items, onlyChanged: true)
       }
       itemsContinuation.finish()
       withExtendedLifetime(client) {}
@@ -346,7 +351,7 @@ public actor TimelineProxy: TimelineRepository {
       let content = String(data: data, encoding: .utf8)
     else { throw .requestFailed }
     do {
-      try await room.sendRaw(eventType: "m.room.message", content: content)
+      _ = try await room.sendRaw(eventType: "m.room.message", content: content)
     } catch {
       throw Self.failure("sendCommand", error)
     }
@@ -405,6 +410,7 @@ public actor TimelineProxy: TimelineRepository {
     typingHandles = []
     guard let opened else { return }
     self.opened = nil
+    cachedRoomState = nil
     opened.diffs.finish()
     opened.applying.cancel()
     await opened.client.release(opened.objects.id)

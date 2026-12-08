@@ -15,7 +15,7 @@ enum TimelineItemMapper {
   }
 
   private static func senderAvatar(_ profile: ProfileDetails) -> MediaReference? {
-    guard case .ready(_, _, let url) = profile else { return nil }
+    guard case .ready(_, _, let url, _, _) = profile else { return nil }
     return RoomSummaryMapper.avatar(url)
   }
 
@@ -59,16 +59,17 @@ enum TimelineItemMapper {
       }
       return nil
     case .callInvite:
-      // The call of Element before MatrixRTC: one line, as the Flutter app shows it.
       return .init(id: id, kind: .stateNotice("\(sender) started a call"))
     case .state(_, .custom(let eventType)) where CallEvents.isCallEvent(eventType):
-      return nil
+      return .init(id: id, kind: .stateNotice(CallEvents.notice(eventType, sender: sender)))
     case .state(_, let content):
       return state(content, sender: sender).map {
         .init(id: id, kind: .stateNotice($0.text), visibility: $0.visibility)
       }
     case .failedToParseMessageLike(let eventType, _), .failedToParseState(let eventType, _, _):
-      if CallEvents.isCallEvent(eventType) { return nil }
+      if CallEvents.isCallEvent(eventType) {
+        return .init(id: id, kind: .stateNotice(CallEvents.notice(eventType, sender: sender)))
+      }
       return .init(id: id, kind: .stateNotice(unknown(eventType)), visibility: .unknown)
     default:
       return nil
@@ -109,7 +110,7 @@ enum TimelineItemMapper {
     case .unableToDecrypt(let encrypted): body = .unableToDecrypt(undecryptableReason(encrypted))
     default: body = .unsupported
     }
-    let reactions = content.reactions.map { reaction in
+    let reactions = event.reactions.map { reaction in
       TimelineMessage.Reaction(
         key: reaction.key, count: reaction.senders.count,
         includesOwn: reaction.senders.contains { $0.senderId == ownUserId },
@@ -338,7 +339,6 @@ enum TimelineItemMapper {
     case .policyRuleRoom: (unknown("m.policy.rule.room"), .unknown)
     case .policyRuleServer: (unknown("m.policy.rule.server"), .unknown)
     case .policyRuleUser: (unknown("m.policy.rule.user"), .unknown)
-    case .roomAliases: (unknown("m.room.aliases"), .unknown)
     case .roomThirdPartyInvite: (unknown("m.room.third_party_invite"), .unknown)
     case .roomTombstone: (localized("This chat has been upgraded"), .always)
     case .spaceChild: (unknown("m.space.child"), .unknown)
@@ -372,7 +372,9 @@ enum TimelineItemMapper {
   }
 
   static func name(_ userId: String, _ profile: ProfileDetails) -> String {
-    if case .ready(let displayName?, _, _) = profile, !displayName.isEmpty { return displayName }
+    if case .ready(let displayName?, _, _, _, _) = profile, !displayName.isEmpty {
+      return displayName
+    }
     return userId
   }
 
@@ -386,7 +388,7 @@ enum TimelineItemMapper {
     case .verificationViolation, .unsignedDevice, .unknownDevice: .untrustedSender
     case .historicalMessageAndBackupIsDisabled: .historical
     case .historicalMessageAndDeviceIsUnverified: .historicalUnverified
-    case .unknown: .unknown
+    case .unknown, .malformed: .unknown
     }
   }
 
@@ -394,7 +396,8 @@ enum TimelineItemMapper {
     switch state {
     case nil, .sent: .sent
     case .notSentYet: .sending
-    case .sendingFailed: .failed
+    case .sendingFailed(_, let isRecoverable):
+      isRecoverable ? .waitingForNetwork : .failed
     @unknown default: .sent
     }
   }

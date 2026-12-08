@@ -37,6 +37,7 @@ if [ -z "$simulator_id" ]; then
 fi
 
 echo "==> xcodebuild test, test plan TwakeChat, $SIMULATOR_NAME (iOS 26, $simulator_id)"
+TEST_RUNNER_TWAKE_SKIP_STAGING_INTEGRATION="${TEST_RUNNER_TWAKE_SKIP_STAGING_INTEGRATION:-${TWAKE_SKIP_STAGING_INTEGRATION:-}}" \
 xcodebuild test \
   -project TwakeChat.xcodeproj \
   -scheme TwakeChat \

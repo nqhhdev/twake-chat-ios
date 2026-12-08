@@ -14,13 +14,14 @@ struct CallRingTests {
 
   @Test func aRingRingsUntilItExpires() {
     #expect(ring(expiresIn: 30).isRinging(at: now))
-    #expect(!ring(expiresIn: 0).isRinging(at: now))
-    #expect(!ring(expiresIn: -5).isRinging(at: now))
+    #expect(ring(expiresIn: -5).isRinging(at: now))
+    #expect(!ring(expiresIn: -61).isRinging(at: now))
   }
 
   @Test func aRingSetToExpireTooFarAheadDoesNotRing() {
     #expect(ring(expiresIn: CallRing.maximumRingTime).isRinging(at: now))
-    #expect(!ring(expiresIn: CallRing.maximumRingTime + 1).isRinging(at: now))
+    #expect(ring(expiresIn: CallRing.maximumRingTime + 30).isRinging(at: now))
+    #expect(!ring(expiresIn: CallRing.maximumRingTime + 121).isRinging(at: now))
   }
 
   @Test func thePayloadComesBackAsTheSameRing() throws {

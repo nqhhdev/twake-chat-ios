@@ -172,7 +172,7 @@ public actor ThreadPrefsProxy: ThreadPrefsRepository {
   }
 
   private static func name(of event: ThreadListItemEvent) -> String {
-    if case .ready(let displayName, _, _) = event.senderProfile, let displayName,
+    if case .ready(let displayName, _, _, _, _) = event.senderProfile, let displayName,
       !displayName.isEmpty
     {
       return displayName

@@ -22,7 +22,7 @@ public actor SpacesProxy: SpacesRepository {
         if case .idle(let endReached) = list.paginationState(), endReached { break }
         try await list.paginate()
       }
-      return list.rooms().filter { $0.roomId != spaceId }.map(Self.child)
+      return await list.rooms().filter { $0.roomId != spaceId }.map(Self.child)
     } catch {
       throw .requestFailed
     }

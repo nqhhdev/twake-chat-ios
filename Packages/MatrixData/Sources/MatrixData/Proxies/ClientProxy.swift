@@ -56,7 +56,7 @@ public final class ClientProxy: Sendable {
       .serverNameOrHomeserverUrl(serverNameOrUrl: homeserver.absoluteString)
     let client = try await build(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-      lockHolderName: lockHolderName)
+      lockHolderName: lockHolderName, mode: .signIn)
     try await client.login(
       username: username, password: password, initialDeviceName: initialDeviceName, deviceId: nil)
     return (ClientProxy(client: client), try client.session())
@@ -72,7 +72,7 @@ public final class ClientProxy: Sendable {
       .serverNameOrHomeserverUrl(serverNameOrUrl: homeserver.absoluteString)
     let client = try await build(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-      lockHolderName: lockHolderName)
+      lockHolderName: lockHolderName, mode: .signIn)
     let handler = try await client.startSsoLogin(
       redirectUrl: redirectURL.absoluteString, idpId: identityProviderId)
     return PendingSSOLogin(client: client, handler: handler)
@@ -95,7 +95,9 @@ public final class ClientProxy: Sendable {
     let builder = ClientBuilder().homeserverUrl(url: session.homeserverUrl)
     let client = try await build(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-      lockHolderName: lockHolderName)
+      lockHolderName: lockHolderName,
+      mode: .restore(memoryConstrained: lockHolderName == "nse"),
+      storedIsNative: session.slidingSyncVersion != .none)
     try await client.restoreSession(session: session)
     return ClientProxy(client: client)
   }
@@ -208,28 +210,37 @@ public final class ClientProxy: Sendable {
     }
   }
 
+  func enableSendQueues() async {
+    await client.enableAllSendQueues(enable: true)
+  }
+
   private static func build(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
-    lockHolderName: String
+    lockHolderName: String, mode: ClientSessionMode,
+    storedIsNative: Bool = true
   ) async throws -> Client {
     let dataDirectory = storeDirectory.appending(path: "data", directoryHint: .isDirectory)
     let cacheDirectory = storeDirectory.appending(path: "cache", directoryHint: .isDirectory)
     for directory in [dataDirectory, cacheDirectory] {
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
+    let flags = ClientBuildFlagsFactory.flags(mode: mode, storedIsNative: storedIsNative)
     let delegate = KeychainClientSessionDelegate(sessionStore: sessionStore)
-    return
-      try await builder
+    var builder = builder
       .sessionPaths(
         dataPath: dataDirectory.path(percentEncoded: false),
         cachePath: cacheDirectory.path(percentEncoded: false)
       )
-      .slidingSyncVersionBuilder(versionBuilder: .discoverNative)
-      // Threads (`m.thread`): the main timeline hides their replies and shows a summary on each root.
+      .slidingSyncVersionBuilder(
+        versionBuilder: ClientBuildFlagsFactory.versionBuilder(flags.slidingSync)
+      )
       .threadsEnabled(enabled: true, threadSubscriptions: false)
       .crossProcessLockConfig(crossProcessLockConfig: .multiProcess(holderName: lockHolderName))
       .setSessionDelegate(sessionDelegate: delegate)
-      .build()
+    if flags.memoryConstrained {
+      builder = builder.systemIsMemoryConstrained()
+    }
+    return try await builder.build()
   }
 }
 

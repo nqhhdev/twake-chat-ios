@@ -156,10 +156,15 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       proxy = try await ClientProxy.restore(
         session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
         sessionStore: sessionStore, lockHolderName: lockHolderName)
+      await proxy?.enableSendQueues()
       return UserSessionMapper.userSession(from: stored)
     } catch {
       throw UserSessionMapper.authenticationError(from: error)
     }
+  }
+
+  public func peekStoredSession() async -> UserSession? {
+    (try? sessionStore.load()).map(UserSessionMapper.userSession(from:))
   }
 
   public func logout() async throws(AuthenticationError) {
@@ -186,7 +191,10 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     }
     do {
       try sessionStore.delete()
-      if let signedOutUserId { onSessionChange(.signedOut(userId: signedOutUserId)) }
+      if let signedOutUserId {
+        try? TemporaryFiles().removeAll(for: signedOutUserId)
+        onSessionChange(.signedOut(userId: signedOutUserId))
+      }
     } catch {
       localError = localError ?? error
     }

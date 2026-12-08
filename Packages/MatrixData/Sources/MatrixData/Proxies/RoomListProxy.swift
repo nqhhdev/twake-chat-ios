@@ -59,7 +59,7 @@ public actor RoomListProxy: RoomListRepository {
           let missing = Self.roomsMissingPreview(in: summaries, alreadyAsked: askedPreviews)
           if !missing.isEmpty {
             askedPreviews.formUnion(missing)
-            try? await service.subscribeToRooms(roomIds: missing)
+            try? await service.resetAndAddRoomSubscriptions(roomIds: Array(askedPreviews))
           }
         case .typing(let roomId, let names):
           typing.names[roomId] = names
@@ -79,8 +79,6 @@ public actor RoomListProxy: RoomListRepository {
     let result = roomList.entriesWithDynamicAdapters(
       pageSize: Self.pageSize, listener: EntriesListener(updatesContinuation))
     let controller = result.controller()
-    // The dynamic adapters publish nothing until a filter is set.
-    // Joined rooms and invitations, as the Flutter chat list shows them.
     _ = controller.setFilter(kind: .nonLeft)
     let entries = result.entriesStream()
     // The client keeps the SDK list, controller and handle and releases them when sync stops, on logout before the
@@ -95,7 +93,8 @@ public actor RoomListProxy: RoomListRepository {
       throw .syncUnavailable
     }
     subscription = Subscription(
-      client: client, kept: objects.id, updates: updatesContinuation, applying: applying)
+      client: client, kept: objects.id, updates: updatesContinuation, applying: applying,
+      pages: controller)
     roomsContinuation.onTermination = { _ in updatesContinuation.finish() }
     return rooms
   }
@@ -198,6 +197,10 @@ public actor RoomListProxy: RoomListRepository {
     return room
   }
 
+  public func loadMore() async {
+    subscription?.pages.addOnePage()
+  }
+
   public func retryDecryption(roomIds: [String]) async {
     guard let client = await clientProxy()?.client else { return }
     for roomId in roomIds.prefix(Self.previewBatch) {
@@ -233,6 +236,7 @@ public actor RoomListProxy: RoomListRepository {
     let kept: UUID
     let updates: AsyncStream<RoomListEvent>.Continuation
     let applying: Task<Void, Never>
+    let pages: RoomListDynamicEntriesController
   }
 }
 

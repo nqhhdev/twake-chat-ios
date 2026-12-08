@@ -11,6 +11,7 @@ public final class CallCenter {
   public var pendingJoinRoomId: String?
 
   @ObservationIgnored private var system: (any CallSystemReporting)?
+  @ObservationIgnored private var generation = 0
 
   public init() {}
 
@@ -19,16 +20,21 @@ public final class CallCenter {
   }
 
   func start(_ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?) async {
-    await end()
+    await endUnlocked()
+    generation += 1
+    let token = generation
     self.call = call
     self.roomId = roomId
     self.system = system
     isMinimized = false
-    system?.onEndedBySystem = { [weak self] id in
-      guard let self, self.call?.id == id else { return }
+    system?.onEndedBySystem = { id in
+      guard self.call?.id == id else { return }
       Task { await self.end() }
     }
     await system?.reportStarted(call.id, title: call.title)
+    if generation != token {
+      await call.session.end()
+    }
   }
 
   public func takePendingJoin(roomId: String) -> Bool {
@@ -57,7 +63,12 @@ public final class CallCenter {
   }
 
   public func end() async {
+    await endUnlocked()
+  }
+
+  private func endUnlocked() async {
     guard let call else { return }
+    let token = generation
     let system = self.system
     self.call = nil
     roomId = nil
@@ -65,6 +76,7 @@ public final class CallCenter {
     isMinimized = false
     call.markEnded()
     await call.session.end()
+    guard generation == token else { return }
     await system?.reportEnded(call.id)
   }
 }

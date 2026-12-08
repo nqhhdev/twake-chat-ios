@@ -69,7 +69,7 @@ public actor ElementCallProxy: RoomCallRepository {
     let config = VirtualElementCallWidgetConfig(
       intent: Self.widgetIntent(intent, isDirect: isDirect), skipLobby: nil, header: .appBar,
       hideHeader: nil, preload: nil, appPrompt: false, confineToRoom: true,
-      hideScreensharing: true, controlledAudioDevices: false,
+      hideScreensharing: true, controlledAudioDevices: true,
       sendNotificationType: intent == .start ? .ring : nil)
     do {
       let settings = try newVirtualElementCallWidget(props: props, config: config)
@@ -144,7 +144,7 @@ final class ElementCallSession: CallWidgetSession {
   }
 
   func receiveFromWidget(_ message: String) async {
-    _ = await handle.send(msg: message)
+    _ = handle.send(msg: message)
   }
 
   func end() async {

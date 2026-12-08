@@ -10,6 +10,7 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   private let recoveryVault: (any RecoveryVault)?
   /// The identity reset waiting for the user's password or web approval.
   private var pendingReset: IdentityResetHandle?
+  private var pendingResetSession: String?
   private let capabilities: (any ServerCapabilitiesRepository)?
 
   public init(
@@ -101,9 +102,12 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
     do {
       guard let handle = try await client.client.encryption().resetIdentity() else { return .done }
       pendingReset = handle
+      pendingResetSession = nil
       switch handle.authType() {
-      case .uiaa: return .password
-      case .oidc(let info):
+      case .uiaa(let info):
+        pendingResetSession = info.session
+        return .password
+      case .oAuth(let info):
         guard let url = URL(string: info.approvalUrl) else { throw SettingsError.requestFailed }
         return .webApproval(url)
       }
@@ -115,15 +119,21 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
 
   public func finishIdentityReset(password: String?) async throws(SettingsError) {
     guard let handle = pendingReset, let client = await clientProxy() else { throw .requestFailed }
-    var auth: AuthData?
+    let auth: AuthData
     if let password {
       guard let userId = try? client.userId else { throw .notSignedIn }
       auth = .password(
-        passwordDetails: AuthDataPasswordDetails(identifier: userId, password: password))
+        passwordDetails: AuthDataPasswordDetails(
+          identifier: userId, password: password, session: pendingResetSession ?? ""))
+    } else if let oauth = try? client.client.session().oauthData {
+      auth = .oAuth(session: oauth)
+    } else {
+      throw .requestFailed
     }
     do {
       try await handle.reset(auth: auth)
       pendingReset = nil
+      pendingResetSession = nil
     } catch {
       DebugLog.failure("finishIdentityReset", error)
       throw .requestFailed
@@ -133,6 +143,7 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   public func cancelIdentityReset() async {
     await pendingReset?.cancel()
     pendingReset = nil
+    pendingResetSession = nil
   }
 
   /// Sets recovery up and gives ToM the new key, replacing the key of an earlier setup, which opens nothing any more
@@ -142,7 +153,7 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
     let key: String
     do {
       key = try await client.client.encryption().enableRecovery(
-        waitForBackupsToUpload: false, passphrase: nil, progressListener: IgnoredRecoveryProgress())
+        waitForBackupsToUpload: false, key: nil, progressListener: IgnoredRecoveryProgress())
     } catch {
       throw .requestFailed
     }
@@ -520,7 +531,7 @@ extension AccountSettingsProxy: DeviceRecoveryRepository {
     guard let client = await clientProxy() else { return nil }
     do {
       return try await client.client.encryption().enableRecovery(
-        waitForBackupsToUpload: false, passphrase: nil, progressListener: IgnoredRecoveryProgress())
+        waitForBackupsToUpload: false, key: nil, progressListener: IgnoredRecoveryProgress())
     } catch {
       DebugLog.failure("setUpRecovery", error)
       return nil

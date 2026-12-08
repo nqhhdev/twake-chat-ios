@@ -61,6 +61,7 @@ public struct TimelineMessage: Sendable, Equatable {
   public enum SendState: Sendable, Equatable {
     case sent
     case sending
+    case waitingForNetwork
     case failed
   }
 

@@ -643,6 +643,16 @@ struct RoomViewModelTests {
     #expect(repository.calls.contains(.retry("txn1")))
   }
 
+  @Test func aMessageWaitingForTheNetworkIsNotRetriedByTap() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    let waiting = TimelineMessage(
+      eventId: nil, senderId: "@me:server", senderName: "Me", isOwn: true, date: .now,
+      body: .text("Hi"), sendState: .waitingForNetwork, transactionId: "txn1")
+    await viewModel.retry(waiting)
+    #expect(repository.calls.isEmpty)
+  }
+
   @Test func meSendsAnEmoteAndAnUnknownCommandStaysInTheComposer() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
@@ -937,18 +947,27 @@ struct RoomAttachmentAndTypingTests {
     #expect(repository.calls.last == .typing(false))
   }
 
-  @Test(.timeLimit(.minutes(1))) func theTypingTextNamesWhoIsTyping() async {
+  @Test func theTypingTextNamesWhoIsTyping() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
     #expect(viewModel.typingText == nil)
     let task = Task { await viewModel.start() }
-    // The room subscribes to typing in its own task; names published before that would be lost.
-    while !repository.isFollowingTyping { await Task.yield() }
+    for _ in 0..<200 {
+      if repository.calls.contains(.markAsRead) { break }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(repository.isFollowingTyping)
     repository.publishTyping(["Alice"])
-    while viewModel.typingNames != ["Alice"] { await Task.yield() }
+    for _ in 0..<200 {
+      if viewModel.typingNames == ["Alice"] { break }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
     #expect(viewModel.typingText == "Alice is typing…")
     repository.publishTyping(["Alice", "Bob", "Carol"])
-    while viewModel.typingNames.count != 3 { await Task.yield() }
+    for _ in 0..<200 {
+      if viewModel.typingNames.count == 3 { break }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
     #expect(viewModel.typingText == "Alice and 2 others are typing…")
     repository.finish()
     await task.value

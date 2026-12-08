@@ -460,6 +460,10 @@ public final class ChatListViewModel {
       && !isSearchingMessages
   }
 
+  public func loadMore() async {
+    await repository.loadMore()
+  }
+
   public func retryUndecryptedPreviews() async {
     let undecrypted = loadedRooms.filter { $0.lastMessageKind == .encrypted }.map(\.id)
     guard !undecrypted.isEmpty else { return }

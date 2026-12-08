@@ -90,4 +90,19 @@ struct RoomContentViewModelTests {
     repository.finish()
     await task.value
   }
+
+  @Test func loadingWhileVisibleLoadsOnePage() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomContentViewModel(
+      kind: .files, repository: repository, media: FakeMediaRepository())
+    let task = Task { await viewModel.start() }
+    while !repository.calls.contains(.open) { await Task.yield() }
+    repository.publish([])
+    while repository.calls.filter({ $0 == .loadOlder }).count < 2 {
+      await viewModel.loadOlderWhileVisible()
+    }
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 2)
+    repository.finish()
+    await task.value
+  }
 }
