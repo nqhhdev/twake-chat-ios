@@ -3,8 +3,8 @@ import CallKit
 import Domain
 import Foundation
 import MatrixData
-import os
 @preconcurrency import UserNotifications
+import os
 
 final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
   private let lock = NSLock()
@@ -41,11 +41,23 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       let eventId = PushPayload.eventId(in: userInfo),
       let registry, let repository = Self.makeRepository(registry: registry, slot: slot)
     else {
-      finish()
+      if let removal = NotificationCleanup.removalWhenReadElsewhere(
+        eventId: PushPayload.eventId(in: userInfo), roomId: PushPayload.roomId(in: userInfo),
+        userId: account.userId, unreadCount: PushPayload.unreadCount(in: userInfo))
+      {
+        Task {
+          await NotificationCleanup.apply(removal, to: SystemDeliveredNotifications())
+          finish()
+        }
+      } else {
+        finish()
+      }
       return
     }
     content.threadIdentifier = roomId
     content.categoryIdentifier = PushPayload.messageCategory
+    content.userInfo[PushPayload.roomIdKey] = roomId
+    content.userInfo[PushPayload.eventIdKey] = eventId
     Task {
       switch await repository.content(roomId: roomId, eventId: eventId) {
       case .show(let found):
@@ -71,13 +83,21 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
             intent: CommunicationNotification.intent(
               for: found, roomId: roomId, accountUserId: account.userId))
         {
+          updated.userInfo[PushPayload.roomIdKey] = roomId
+          updated.userInfo[PushPayload.eventIdKey] = eventId
+          if let userId = account.userId { updated.userInfo[PushPayload.userIdKey] = userId }
+          if let threadId = found.threadId {
+            updated.userInfo[PushPayload.threadIdKey] = threadId
+          }
           lock.withLock { if pending != nil { pending = updated } }
         }
-      case .hide:
+      case .hide(let clearance):
         let empty = UNMutableNotificationContent()
         if let badge { empty.badge = NSNumber(value: badge) }
         lock.withLock { pending = empty }
-        await Self.removeDelivered(roomId: roomId, eventId: eventId)
+        if let removal = Self.removal(for: clearance, roomId: roomId, eventId: eventId) {
+          await NotificationCleanup.apply(removal, to: SystemDeliveredNotifications())
+        }
       case .generic:
         break
       }
@@ -132,16 +152,15 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     return badges.total(for: accounts, including: slot)
   }
 
-  private static func removeDelivered(roomId: String, eventId: String) async {
-    let center = UNUserNotificationCenter.current()
-    let delivered = await center.deliveredNotifications()
-    let ids = delivered.filter {
-      $0.request.content.threadIdentifier == roomId
-        || PushPayload.eventId(in: $0.request.content.userInfo) == eventId
-        || PushPayload.roomId(in: $0.request.content.userInfo) == roomId
-          && PushPayload.unreadCount(in: $0.request.content.userInfo) == 0
-    }.map(\.request.identifier)
-    if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+  private static func removal(
+    for clearance: NotificationClearance, roomId: String, eventId: String
+  ) -> NotificationRemoval? {
+    switch clearance {
+    case .none: nil
+    case .pushedEvent: .event(eventId)
+    case .event(let id): .event(id.isEmpty ? eventId : id)
+    case .room: .room(roomId)
+    }
   }
 
   private static let repositories = OSAllocatedUnfairLock<[String: MatrixAuthenticationRepository]>(
@@ -165,5 +184,20 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       return created
     }
     return NotificationContentProxy(authentication: authentication)
+  }
+}
+
+private struct SystemDeliveredNotifications: DeliveredNotifications {
+  func delivered() async -> [ShownNotification] {
+    await UNUserNotificationCenter.current().deliveredNotifications().map {
+      ShownNotification(
+        identifier: $0.request.identifier,
+        threadIdentifier: $0.request.content.threadIdentifier,
+        userInfo: $0.request.content.userInfo)
+    }
+  }
+
+  func remove(identifiers: [String]) async {
+    UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
   }
 }

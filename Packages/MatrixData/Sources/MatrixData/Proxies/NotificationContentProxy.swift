@@ -82,9 +82,12 @@ public actor NotificationContentProxy: NotificationContentRepository {
           isDirect: item.roomInfo.isDirect, body: localized("Invited you to chat")))
     case .timeline(let event):
       let senderId = event.senderId()
-      if Self.isOwn(senderId: senderId, ownUserId: ownUserId) { return .hide }
+      if Self.isOwn(senderId: senderId, ownUserId: ownUserId) { return .hide(.none) }
+      if NotificationClearance.parsed(from: item.rawEvent) == .room { return .hide(.room) }
       guard case .messageLike(let content)? = try? event.content() else { return .generic }
-      if Self.isSilent(content, rawEvent: item.rawEvent) { return .hide }
+      if Self.isSilent(content, rawEvent: item.rawEvent) {
+        return .hide(Self.clearance(of: content, rawEvent: item.rawEvent))
+      }
       guard let body = Self.body(of: content) else { return .generic }
       let ring = Self.ring(
         of: content, roomId: roomId, eventId: event.eventId(), roomName: item.roomInfo.displayName)
@@ -100,9 +103,22 @@ public actor NotificationContentProxy: NotificationContentRepository {
   static func outcome(withoutEvent status: NotificationStatus) -> NotificationOutcome? {
     switch status {
     case .event: nil
-    case .eventFilteredOut, .eventRedacted: .hide
+    case .eventFilteredOut: .hide(.none)
+    case .eventRedacted: .hide(.pushedEvent)
     case .eventNotFound: .generic
     }
+  }
+
+  static func clearance(of content: MessageLikeEventContent, rawEvent: String)
+    -> NotificationClearance
+  {
+    guard case .roomRedaction(let redactedEventId, _) = content else {
+      return NotificationClearance.parsed(from: rawEvent)
+    }
+    if let redactedEventId, !redactedEventId.isEmpty { return .event(redactedEventId) }
+    let parsed = NotificationClearance.parsed(from: rawEvent)
+    if case .event = parsed { return parsed }
+    return .pushedEvent
   }
 
   static func isSilent(_ content: MessageLikeEventContent, rawEvent: String) -> Bool {

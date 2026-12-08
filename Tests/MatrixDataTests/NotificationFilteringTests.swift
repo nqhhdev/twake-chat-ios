@@ -39,6 +39,27 @@ struct NotificationFilteringTests {
     #expect(!NotificationContentProxy.isEdit(rawEvent: "[1]"))
   }
 
+  @Test func aRedactionClearsTheDeletedEvent() {
+    #expect(
+      NotificationContentProxy.clearance(
+        of: .roomRedaction(redactedEventId: "$original", reason: nil), rawEvent: "{}")
+        == .event("$original"))
+  }
+
+  @Test func aRedactionWithoutAnSdkIdReadsRedacts() {
+    let raw = #"{"type":"m.room.redaction","content":{"redacts":"$original"}}"#
+    #expect(
+      NotificationContentProxy.clearance(
+        of: .roomRedaction(redactedEventId: nil, reason: "oops"), rawEvent: raw)
+        == .event("$original"))
+  }
+
+  @Test func aReactionClearsNothing() {
+    #expect(
+      NotificationContentProxy.clearance(
+        of: .reactionContent(relatedEventId: "$a"), rawEvent: #"{"type":"m.reaction"}"#) == .none)
+  }
+
   @Test func aReactionAndARedactionAreSilent() {
     #expect(
       NotificationContentProxy.isSilent(.reactionContent(relatedEventId: "$a"), rawEvent: "{}"))
@@ -54,8 +75,8 @@ struct NotificationFilteringTests {
   }
 
   @Test func whatThePushRulesFilterOutOrWasDeletedShowsNothing() {
-    #expect(NotificationContentProxy.outcome(withoutEvent: .eventFilteredOut) == .hide)
-    #expect(NotificationContentProxy.outcome(withoutEvent: .eventRedacted) == .hide)
+    #expect(NotificationContentProxy.outcome(withoutEvent: .eventFilteredOut) == .hide(.none))
+    #expect(NotificationContentProxy.outcome(withoutEvent: .eventRedacted) == .hide(.pushedEvent))
   }
 
   @Test func anEventNotFoundKeepsTheGenericText() {

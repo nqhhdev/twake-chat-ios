@@ -146,3 +146,6 @@
 * **Change**: #267. `CallCenter` runs `start` and `end` one at a time, and a widget hangup ends a call only when that call is still the current one. Switching accounts waits for the call to end before the previous root is retired. Joining a call in another room asks first (English, French, Vietnamese). The app injects `CallCenter` (ADR 0005, ADR 0038).
 * **Change**: #374. A restored client (app and notification extension) is built from the stored sliding-sync version and does not call `GET /versions`. Sign-in still discovers. The extension client is memory-constrained and its request timeout, read timeout and max retry time stay inside 15 seconds. `ClientBuildError.ServerUnreachable` maps to `AuthenticationError.network`; the root opens the cached session on `network` and `serverUnreachable`. The restore-failed screen says that logging out deletes this device's chat history unless key backup is on. Airplane-mode cold launch is still a device check.
 
+## 2026-12-09
+* **Change**: #316. A deleted message removes the delivered notification with that event id, and a room read on another device (a receipt, or a count-only push with `unread_count` 0) removes that room's notifications. Mark as read and opening the room use the same match. A device check is still open.
+

@@ -64,14 +64,7 @@ final class PushCenter {
   }
 
   func clearNotifications(roomId: String) {
-    Task {
-      let center = UNUserNotificationCenter.current()
-      let ids = await center.deliveredNotifications().filter {
-        $0.request.content.threadIdentifier == roomId
-          || $0.request.content.userInfo["room_id"] as? String == roomId
-      }.map(\.request.identifier)
-      if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
-    }
+    Task { await NotificationCleanup.apply(.room(roomId), to: SystemDeliveredNotifications()) }
   }
 
   func showsBanner(forRoom roomId: String?) -> Bool {
@@ -325,6 +318,21 @@ enum ApnsEnvironment {
       let close = text.range(of: "</string>", range: open.upperBound..<text.endIndex)
     else { return true }
     return text[open.upperBound..<close.lowerBound] != "development"
+  }
+}
+
+private struct SystemDeliveredNotifications: DeliveredNotifications {
+  func delivered() async -> [ShownNotification] {
+    await UNUserNotificationCenter.current().deliveredNotifications().map {
+      ShownNotification(
+        identifier: $0.request.identifier,
+        threadIdentifier: $0.request.content.threadIdentifier,
+        userInfo: $0.request.content.userInfo)
+    }
+  }
+
+  func remove(identifiers: [String]) async {
+    UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
   }
 }
 
