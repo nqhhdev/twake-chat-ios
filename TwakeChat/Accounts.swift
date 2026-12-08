@@ -37,11 +37,13 @@ final class AccountsCoordinator {
   @ObservationIgnored private let badges: AccountBadges?
   @ObservationIgnored private let calls: AccountCallAvailability?
   @ObservationIgnored private let inbox: SharedInbox?
+  @ObservationIgnored private var installChain: Task<Void, Never>?
+  let callCenter: CallCenter
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
     calls: AccountCallAvailability? = nil, inbox: SharedInbox? = SharedInbox.inAppGroup(),
-    makeRoot: @escaping MakeRoot
+    callCenter: CallCenter, makeRoot: @escaping MakeRoot
   ) {
     let list = registry.migrate(legacyUserId: legacyUserId)
     let slot = list.active?.slot ?? list.slotForSignIn()
@@ -52,13 +54,16 @@ final class AccountsCoordinator {
     self.badges = badges
     self.calls = calls
     self.inbox = inbox
+    self.callCenter = callCenter
     self.list = list
     rootSlot = slot
     root = makeRoot(slot, relay.forward(slot))
     relay.target = self
     AppDelegate.push = root.push
     AppDelegate.accounts = self
-    CallKitReporter.shared.onAnswer = { [weak self] ring in self?.answer(ring) }
+    CallKitReporter.shared.onAnswer = { [weak self] ring in
+      Task { await self?.answer(ring) }
+    }
     CallKitReporter.shared.onDecline = { [weak self] ring in
       Task { await self?.decline(ring) }
     }
@@ -69,36 +74,37 @@ final class AccountsCoordinator {
 
   var activeUserId: String? { list.account(slot: rootSlot)?.userId }
 
-  func switchTo(userId: String) {
+  func switchTo(userId: String) async {
     guard let record = list.account(userId: userId), record.slot != rootSlot else { return }
     registry.update { $0.activate(userId: userId) }
     reloadList()
-    install(makeRoot(record.slot, relay.forward(record.slot)), slot: record.slot)
+    await install(makeRoot(record.slot, relay.forward(record.slot)), slot: record.slot)
   }
 
   func handle(_ action: NotificationAction) async {
     if action.kind == .open, let ring = action.ring, ring.isRinging() {
-      answer(ring)
+      await answer(ring)
       return
     }
     if let userId = action.userId, userId != activeUserId, list.account(userId: userId) != nil {
-      switchTo(userId: userId)
+      await switchTo(userId: userId)
     }
     await root.push.handle(action)
   }
 
-  func answer(_ ring: CallRing, center: CallCenter = .shared) {
+  func answer(_ ring: CallRing) async {
     if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
     {
-      switchTo(userId: userId)
+      await switchTo(userId: userId)
     }
-    center.pendingJoinRoomId = ring.roomId
+    callCenter.pendingJoinRoomId = ring.roomId
     if !ring.roomName.isEmpty { root.push.pendingRoomName = ring.roomName }
     root.push.pendingRoomId = ring.roomId
+    let roomId = ring.roomId
     Task {
       try? await Task.sleep(for: Self.answerTimeout)
-      guard center.call == nil, center.pendingJoinRoomId == ring.roomId else { return }
-      center.pendingJoinRoomId = nil
+      guard callCenter.call == nil, callCenter.pendingJoinRoomId == roomId else { return }
+      callCenter.pendingJoinRoomId = nil
       CallKitReporter.shared.endPendingAnswer()
     }
   }
@@ -108,16 +114,16 @@ final class AccountsCoordinator {
   func decline(_ ring: CallRing) async {
     if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
     {
-      switchTo(userId: userId)
+      await switchTo(userId: userId)
     }
     await root.roomCalls?.decline(roomId: ring.roomId, notificationEventId: ring.eventId)
   }
 
-  func openShare() {
+  func openShare() async {
     if let userId = inbox?.pending()?.accountUserId, userId != activeUserId,
       list.account(userId: userId) != nil
     {
-      switchTo(userId: userId)
+      await switchTo(userId: userId)
     }
     root.shares.load()
   }
@@ -150,7 +156,7 @@ final class AccountsCoordinator {
       addingSlot = nil
       switch result {
       case .added:
-        install(added, slot: slot)
+        await install(added, slot: slot)
       case .alreadyAdded, .full:
         notice = result == .full ? .full : .alreadyAdded(userId)
         await added.discardSession()
@@ -162,7 +168,7 @@ final class AccountsCoordinator {
       calls?.forget(slot)
       reloadList()
       guard slot == rootSlot, let next = list.active, next.slot != slot else { return }
-      install(makeRoot(next.slot, relay.forward(next.slot)), slot: next.slot)
+      await install(makeRoot(next.slot, relay.forward(next.slot)), slot: next.slot)
     }
   }
 
@@ -170,16 +176,27 @@ final class AccountsCoordinator {
     list = registry.load() ?? list
   }
 
-  private func install(_ newRoot: RootCoordinator, slot: AccountSlot) {
+  private func install(_ newRoot: RootCoordinator, slot: AccountSlot) async {
+    let previous = installChain
+    let next = Task { @MainActor in
+      await previous?.value
+      await self.apply(newRoot, slot: slot)
+    }
+    installChain = next
+    await next.value
+  }
+
+  private func apply(_ newRoot: RootCoordinator, slot: AccountSlot) async {
+    await callCenter.end()
     let old = root
-    Task { await CallCenter.shared.end() }
+    guard old !== newRoot else { return }
     let carriesShare = old.shares.pending != nil || old.shares.suggested != nil
     root = newRoot
     rootSlot = slot
     AppDelegate.push = newRoot.push
     newRoot.shareSuggestions.accountUserId = activeUserId
     if carriesShare { newRoot.shares.load() }
-    Task { await old.retire() }
+    await old.retire()
   }
 }
 
@@ -200,11 +217,14 @@ struct AccountsView: View {
   var body: some View {
     RootView(coordinator: accounts.root)
       .id(ObjectIdentifier(accounts.root))
-      .overlay { CallOverlay() }
+      .overlay { CallOverlay(center: accounts.callCenter) }
       .environment(accounts)
+      .environment(accounts.callCenter)
       .sheet(isPresented: isAdding) {
         if let adding = accounts.adding {
           RootView(coordinator: adding)
+            .environment(accounts)
+            .environment(accounts.callCenter)
             .overlay(alignment: .topTrailing) {
               Button("Cancel") { Task { await accounts.cancelAddingAccount() } }
                 .padding()
@@ -237,7 +257,7 @@ struct AccountSwitcherMenu: View {
       Menu {
         ForEach(accounts.list.accounts) { account in
           Button {
-            accounts.switchTo(userId: account.userId)
+            Task { await accounts.switchTo(userId: account.userId) }
           } label: {
             if account.userId == accounts.activeUserId {
               Label(account.userId, systemImage: "checkmark")

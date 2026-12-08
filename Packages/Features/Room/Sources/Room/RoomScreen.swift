@@ -24,20 +24,23 @@ public struct RoomScreen: View {
   @State private var roomCall: RoomCallViewModel?
   @Environment(\.scenePhase) private var scenePhase
   private let meetCalls: (any MeetCallRepository)?
+  private let callCenter: CallCenter
 
   public init(
     viewModel: RoomViewModel, meetCalls: (any MeetCallRepository)? = nil,
-    roomCalls: (any RoomCallRepository)? = nil, callSystem: (any CallSystemReporting)? = nil
+    roomCalls: (any RoomCallRepository)? = nil, callSystem: (any CallSystemReporting)? = nil,
+    callCenter: CallCenter
   ) {
     self.viewModel = viewModel
     self.meetCalls = meetCalls
+    self.callCenter = callCenter
     _calls = State(
       initialValue: meetCalls.map { MeetCallViewModel(roomId: viewModel.roomId, repository: $0) })
     _roomCall = State(
       initialValue: roomCalls.map {
         RoomCallViewModel(
           roomId: viewModel.roomId, repository: $0,
-          system: callSystem ?? CallKitReporter.shared)
+          system: callSystem ?? CallKitReporter.shared, center: callCenter)
       })
   }
 
@@ -323,7 +326,7 @@ public struct RoomScreen: View {
       }
     }
     .navigationDestination(item: $viewModel.openedThread) { thread in
-      RoomScreen(viewModel: thread, meetCalls: meetCalls)
+      RoomScreen(viewModel: thread, meetCalls: meetCalls, callCenter: callCenter)
     }
     .navigationDestination(item: $details) { details in RoomDetailsScreen(viewModel: details) }
     .navigationDestination(item: $search) { search in

@@ -69,14 +69,16 @@ public final class RoomCallViewModel {
   public private(set) var state = RoomCallState.idle
   public private(set) var isOpening = false
   public var errorMessage: String?
+  private(set) var replaceCallPrompt: String?
 
   @ObservationIgnored private let repository: any RoomCallRepository
   @ObservationIgnored private let system: (any CallSystemReporting)?
   @ObservationIgnored let center: CallCenter
+  @ObservationIgnored private var pendingReplace: (title: String, joining: Bool)?
 
   public init(
     roomId: String, repository: any RoomCallRepository,
-    system: (any CallSystemReporting)? = nil, center: CallCenter = .shared
+    system: (any CallSystemReporting)? = nil, center: CallCenter
   ) {
     self.roomId = roomId
     self.repository = repository
@@ -116,6 +118,38 @@ public final class RoomCallViewModel {
       return
     }
     guard isAvailable, !isOpening else { return }
+    if center.call != nil {
+      pendingReplace = (title, joining)
+      replaceCallPrompt = localized("End the current call?")
+      return
+    }
+    await openNow(title: title, joining: joining)
+  }
+
+  func takeReplace() -> (title: String, joining: Bool)? {
+    guard let pendingReplace else { return nil }
+    let pending = pendingReplace
+    self.pendingReplace = nil
+    replaceCallPrompt = nil
+    return pending
+  }
+
+  func confirmReplace() async {
+    guard let pending = takeReplace() else { return }
+    await completeReplace(pending)
+  }
+
+  func completeReplace(_ pending: (title: String, joining: Bool)) async {
+    await openNow(title: pending.title, joining: pending.joining)
+  }
+
+  func cancelReplace() {
+    pendingReplace = nil
+    replaceCallPrompt = nil
+  }
+
+  private func openNow(title: String, joining: Bool) async {
+    guard isAvailable, !isOpening else { return }
     isOpening = true
     defer { isOpening = false }
     errorMessage = nil
@@ -134,8 +168,8 @@ public final class RoomCallViewModel {
   }
 
   public func fromWidget(_ message: String) async {
-    guard activeCall != nil else { return }
-    await center.fromWidget(message)
+    guard let id = activeCall?.id else { return }
+    await center.fromWidget(message, callId: id)
   }
 
   public func close() async {

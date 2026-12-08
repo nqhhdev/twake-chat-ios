@@ -3,15 +3,14 @@ import Observation
 
 @MainActor @Observable
 public final class CallCenter {
-  public static let shared = CallCenter()
-
   public private(set) var call: ActiveCall?
   public private(set) var roomId: String?
   public private(set) var isMinimized = false
   public var pendingJoinRoomId: String?
 
   @ObservationIgnored private var system: (any CallSystemReporting)?
-  @ObservationIgnored private var generation = 0
+  @ObservationIgnored private var transitioning = false
+  @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
 
   public init() {}
 
@@ -20,21 +19,7 @@ public final class CallCenter {
   }
 
   func start(_ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?) async {
-    await endUnlocked()
-    generation += 1
-    let token = generation
-    self.call = call
-    self.roomId = roomId
-    self.system = system
-    isMinimized = false
-    system?.onEndedBySystem = { id in
-      guard self.call?.id == id else { return }
-      Task { await self.end() }
-    }
-    await system?.reportStarted(call.id, roomId: roomId, title: call.title)
-    if generation != token {
-      await call.session.end()
-    }
+    await serialized { await self.begin(call, roomId: roomId, system: system) }
   }
 
   public func takePendingJoin(roomId: String) -> Bool {
@@ -52,31 +37,73 @@ public final class CallCenter {
     isMinimized = false
   }
 
-  public func fromWidget(_ message: String) async {
-    guard let call else { return }
-    if await call.fromWidget(message) {
-      system?.reportConnected(call.id)
+  public func fromWidget(_ message: String, callId: UUID) async {
+    guard let call, call.id == callId else { return }
+    let joined = await call.fromWidget(message)
+    guard self.call?.id == callId else { return }
+    if joined {
+      system?.reportConnected(callId)
     }
-    if call.hasEnded {
-      await end()
+    guard call.hasEnded else { return }
+    await serialized {
+      guard self.call?.id == callId else { return }
+      await self.endCurrent()
     }
   }
 
   public func end() async {
-    await endUnlocked()
+    await serialized { await self.endCurrent() }
   }
 
-  private func endUnlocked() async {
+  private func begin(
+    _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?
+  ) async {
+    await endCurrent()
+    self.call = call
+    self.roomId = roomId
+    self.system = system
+    isMinimized = false
+    let id = call.id
+    system?.onEndedBySystem = { endedId in
+      Task { await self.endIfCurrent(endedId) }
+    }
+    await system?.reportStarted(id, roomId: roomId, title: call.title)
+    if self.call?.id != id {
+      await call.session.end()
+    }
+  }
+
+  private func endIfCurrent(_ callId: UUID) async {
+    await serialized {
+      guard self.call?.id == callId else { return }
+      await self.endCurrent()
+    }
+  }
+
+  private func endCurrent() async {
     guard let call else { return }
-    let token = generation
     let system = self.system
+    let id = call.id
     self.call = nil
     roomId = nil
     self.system = nil
     isMinimized = false
     call.markEnded()
     await call.session.end()
-    guard generation == token else { return }
-    await system?.reportEnded(call.id)
+    await system?.reportEnded(id)
+  }
+
+  private func serialized(_ body: () async -> Void) async {
+    if transitioning {
+      await withCheckedContinuation { waiters.append($0) }
+    } else {
+      transitioning = true
+    }
+    await body()
+    if waiters.isEmpty {
+      transitioning = false
+    } else {
+      waiters.removeFirst().resume()
+    }
   }
 }

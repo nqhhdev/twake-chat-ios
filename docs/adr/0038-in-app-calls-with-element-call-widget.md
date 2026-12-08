@@ -60,7 +60,7 @@ and `twake.app` list only `livekit_base_url` (Meet), which is not a token servic
   shown by `CallOverlay` above every screen of the account (`TwakeChat/Accounts.swift`). The chevron minimizes it to a
   120 × 180 pt floating window at the bottom trailing corner, with the same web view, so the call goes on while the
   user browses other chats; a tap on the window, or "Return to call" on the room's banner, brings it back full screen.
-  Starting a call in another room ends the first one; switching accounts ends it.
+  Starting a call in another room asks before it ends the first one; switching accounts ends the call before the previous account's screen is retired.
 - **Ringing an incoming call (#222).** A ring is the MSC4075 event `org.matrix.msc4075.rtc.notification` with
   `notification_type: ring` (`MessageLikeEventContent.rtcNotification` in the SDK). The push gateway, the pusher and
   the payload do not change (ADR 0009, ADR 0017): the ring arrives as the usual alert push, and the Notification
