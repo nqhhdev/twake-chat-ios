@@ -11,6 +11,8 @@ enum BlurHashImage {
   /// The picture of `hash`, `width` by `height` pixels (small: the view scales it up), or `nil` when `hash` is not a
   /// BlurHash.
   static func image(from hash: String, width: Int = 32, height: Int = 32) -> UIImage? {
+    let key = "\(width)x\(height) \(hash)" as NSString
+    if let cached = Store.shared.images.object(forKey: key) { return cached }
     guard let pixels = pixels(from: hash, width: width, height: height) else { return nil }
     let data = Data(pixels) as CFData
     guard let provider = CGDataProvider(data: data),
@@ -20,7 +22,9 @@ enum BlurHashImage {
         bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
         provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     else { return nil }
-    return UIImage(cgImage: image)
+    let drawn = UIImage(cgImage: image)
+    Store.shared.images.setObject(drawn, forKey: key)
+    return drawn
   }
 
   /// The RGBA bytes of the picture, row by row.
@@ -98,5 +102,11 @@ enum BlurHashImage {
     let clamped = max(0, min(1, value))
     let scaled = clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * pow(clamped, 1 / 2.4) - 0.055
     return UInt8(max(0, min(255, (scaled * 255).rounded())))
+  }
+
+  private final class Store: @unchecked Sendable {
+    static let shared = Store()
+    let images = NSCache<NSString, UIImage>()
+    private init() { images.countLimit = 64 }
   }
 }
