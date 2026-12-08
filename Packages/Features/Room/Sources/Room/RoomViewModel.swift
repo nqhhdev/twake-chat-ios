@@ -382,7 +382,7 @@ public final class RoomViewModel {
       async let gifs: Void = loadGifsAvailability()
       async let stickers: Void = loadStickerPacks()
       async let emotes: Void = loadEmotes()
-      async let scheduling: Void = loadScheduling()
+      async let scheduling: Void = loadScheduleCapability()
       async let driveAvailability: Void = loadDriveAvailability()
       let commands = await repository.botCommands()
       _ = await (

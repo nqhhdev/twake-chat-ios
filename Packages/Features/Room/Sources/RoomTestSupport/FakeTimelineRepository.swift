@@ -106,7 +106,15 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     }
   }
 
-  public func scheduledMessages() async -> [ScheduledMessage] { scheduledList }
+  public var scheduledLoads: Int {
+    lock.withLock { _scheduledLoads }
+  }
+  private var _scheduledLoads = 0
+
+  public func scheduledMessages() async -> [ScheduledMessage] {
+    lock.withLock { _scheduledLoads += 1 }
+    return scheduledList
+  }
 
   public func cancelScheduled(id: String) async -> Bool {
     record(.cancelScheduled(id))

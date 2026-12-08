@@ -2,9 +2,18 @@ import Domain
 import Foundation
 
 extension RoomViewModel {
-  func loadScheduling() async {
+  func loadScheduleCapability() async {
     canSchedule = await repository.canSchedule()
-    scheduled = canSchedule ? await repository.scheduledMessages() : []
+  }
+
+  func loadScheduled() async {
+    let allowed = await repository.canSchedule()
+    canSchedule = allowed
+    scheduled = allowed ? await repository.scheduledMessages() : []
+  }
+
+  func loadScheduling() async {
+    await loadScheduled()
   }
 
   var canScheduleDraft: Bool {

@@ -57,19 +57,15 @@ extension TimelineProxy {
   public func pinnedMessages() async -> [TimelineMessage] {
     guard let opened, let info = try? await opened.room.roomInfo() else { return [] }
     let ownUserId = try? opened.client.userId
-    var messages: [TimelineMessage] = []
-    for eventId in info.pinnedEventIds {
-      if let event = try? await opened.timeline.getEventTimelineItemByEventId(eventId: eventId) {
-        if let message = TimelineItemMapper.message(from: event, ownUserId: ownUserId) {
-          messages.append(message)
-        }
-      } else if let event = try? await opened.room.loadOrFetchEvent(eventId: eventId),
-        let message = Self.pinnedMessage(from: event, ownUserId: ownUserId)
-      {
-        messages.append(message)
+    let room = opened.room
+    let timeline = opened.timeline
+    return await PinnedEvents.load(ids: info.pinnedEventIds) { eventId in
+      if let event = try? await timeline.getEventTimelineItemByEventId(eventId: eventId) {
+        return TimelineItemMapper.message(from: event, ownUserId: ownUserId)
       }
+      guard let event = try? await room.loadOrFetchEvent(eventId: eventId) else { return nil }
+      return TimelineProxy.pinnedMessage(from: event, ownUserId: ownUserId)
     }
-    return messages
   }
 
   static func pinnedMessage(from event: TimelineEvent, ownUserId: String?) -> TimelineMessage? {

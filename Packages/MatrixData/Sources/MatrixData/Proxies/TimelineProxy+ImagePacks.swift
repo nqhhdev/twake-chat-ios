@@ -27,36 +27,45 @@ extension TimelineProxy {
     try? MediaSource.fromUrl(url: url).toJson()
   }
 
-  private struct PackContent: @unchecked Sendable {
-    let id: String
-    let content: [String: Any]
-    let fallbackName: String
+  private func imagePacks() async -> [ImagePackContent] {
+    guard let opened else { return [] }
+    let account = (try? opened.client.userId) ?? ""
+    return await ImagePackCache.shared.roomPacks(accountId: account, roomId: roomId) {
+      await self.makeImagePacks()
+    }
   }
 
-  private func imagePacks() async -> [PackContent] {
+  private func makeImagePacks() async -> [ImagePackContent] {
     guard let opened else { return [] }
     let client = opened.client.client
-    var packs: [PackContent] = []
+    var packs: [ImagePackContent] = []
     if let user = ImagePackMapper.eventContent(
       try? await client.accountData(eventType: ImagePackMapper.userPackType))
     {
-      packs.append(PackContent(id: "user", content: user, fallbackName: localized("My stickers")))
+      packs.append(
+        ImagePackContent(id: "user", content: user, fallbackName: localized("My stickers")))
     }
-    let events = await roomStateEvents()
-    if !events.isEmpty {
-      for event in events where event["type"] as? String == ImagePackMapper.roomPackType {
-        guard let key = event["state_key"] as? String,
-          let content = event["content"] as? [String: Any]
-        else { continue }
-        packs.append(
-          PackContent(
-            id: "room:\(roomId):\(key)", content: content,
-            fallbackName: key.isEmpty ? localized("Chat stickers") : key))
-      }
+    for pack in RoomStateSnapshot.roomPacks(in: await roomStateEvents()) {
+      packs.append(
+        ImagePackContent(
+          id: "room:\(roomId):\(pack.key)", content: pack.content,
+          fallbackName: pack.key.isEmpty ? localized("Chat stickers") : pack.key))
     }
-    let packRooms = ImagePackMapper.eventContent(
-      try? await client.accountData(eventType: ImagePackMapper.packRoomsType))
-    for packRoom in packRooms.map(ImagePackMapper.packRooms) ?? [] where packRoom.roomId != roomId {
+    let raw = (try? await client.accountData(eventType: ImagePackMapper.packRoomsType)) ?? ""
+    let account = (try? opened.client.userId) ?? ""
+    let roomId = roomId
+    packs += await ImagePackCache.shared.foreignPacks(accountId: account, accountData: raw) {
+      await Self.foreignPacks(client: client, raw: raw, currentRoomId: roomId)
+    }
+    return packs
+  }
+
+  private static func foreignPacks(client: Client, raw: String, currentRoomId: String) async
+    -> [ImagePackContent]
+  {
+    let listed = ImagePackMapper.eventContent(raw).map(ImagePackMapper.packRooms) ?? []
+    var packs: [ImagePackContent] = []
+    for packRoom in listed where packRoom.roomId != currentRoomId {
       let other = packRoom.roomId
       let key = packRoom.stateKey
       let path =
@@ -66,7 +75,7 @@ extension TimelineProxy {
         let content = await ClientServerRequest.object(request)
       else { continue }
       packs.append(
-        PackContent(
+        ImagePackContent(
           id: "room:\(other):\(key)", content: content,
           fallbackName: key.isEmpty ? "Stickers" : key))
     }
