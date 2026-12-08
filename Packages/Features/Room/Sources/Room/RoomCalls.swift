@@ -67,7 +67,7 @@ public struct CallOverlay: View {
 
   let center: CallCenter
 
-  public init(center: CallCenter = .shared) {
+  public init(center: CallCenter) {
     self.center = center
   }
 
@@ -75,7 +75,8 @@ public struct CallOverlay: View {
     if let call = center.call {
       let minimized = center.isMinimized
       ElementCallWebView(call: call) { message in
-        Task { await center.fromWidget(message) }
+        let callId = call.id
+        Task { await center.fromWidget(message, callId: callId) }
       }
       .id(call.id)
       .background(Color.black)
@@ -265,6 +266,24 @@ struct RoomCallPresentation: ViewModifier {
           get: { calls?.errorMessage != nil }, set: { if !$0 { calls?.errorMessage = nil } })
       ) {
         Button(localized("OK"), role: .cancel) {}
+      }
+      .confirmationDialog(
+        calls?.replaceCallPrompt ?? "",
+        isPresented: Binding(
+          get: { calls?.replaceCallPrompt != nil },
+          set: { if !$0 { calls?.cancelReplace() } }),
+        titleVisibility: .visible
+      ) {
+        Button(localized("End call"), role: .destructive) {
+          guard let calls, let pending = calls.takeReplace() else { return }
+          Task { await calls.completeReplace(pending) }
+        }
+        .accessibilityIdentifier(A11yIdentifiers.room.confirmEndCall)
+        Button(localized("Cancel"), role: .cancel) {
+          calls?.cancelReplace()
+        }
+      } message: {
+        Text(localized("You are already in a call. End it to join this one?"))
       }
   }
 

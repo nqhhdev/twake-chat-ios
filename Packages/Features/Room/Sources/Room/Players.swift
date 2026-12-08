@@ -39,6 +39,7 @@ struct AudioMessageRow: View {
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(CallCenter.self) private var callCenter
   @State private var player: AVAudioPlayer?
   @State private var audioFile: DownloadedMedia?
   @State private var isLoading = false
@@ -180,7 +181,7 @@ struct AudioMessageRow: View {
       guard let file = await viewModel.file(of: message),
         let loaded = try? AVAudioPlayer(contentsOf: file.url)
       else { return }
-      if CallCenter.shared.call == nil {
+      if callCenter.call == nil {
         try? AVAudioSession.sharedInstance().setCategory(.playback)
       }
       loaded.enableRate = true
@@ -208,6 +209,7 @@ struct AudioMessageRow: View {
 struct VideoPlayerScreen: View {
   let url: URL
   @Environment(\.dismiss) private var dismiss
+  @Environment(CallCenter.self) private var callCenter
   @State private var player: AVPlayer?
 
   var body: some View {
@@ -229,7 +231,7 @@ struct VideoPlayerScreen: View {
       .padding(16)
     }
     .onAppear {
-      if CallCenter.shared.call == nil {
+      if callCenter.call == nil {
         try? AVAudioSession.sharedInstance().setCategory(.playback)
       }
       let player = AVPlayer(url: url)

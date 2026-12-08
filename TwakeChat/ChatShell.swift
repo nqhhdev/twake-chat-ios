@@ -67,6 +67,7 @@ struct ChatShell: View {
   @State private var sessionPrompt = SessionPrompt()
   @State private var quickSwitcher: QuickSwitcherViewModel?
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(CallCenter.self) private var callCenter
 
   var body: some View {
     GeometryReader { geometry in
@@ -288,10 +289,12 @@ struct ChatShell: View {
         Rectangle().fill(SysColors.surface).frame(width: 1)
         NavigationStack {
           if let room {
-            RoomScreen(viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls)
-              .id(room.roomId)
-              .onAppear { push.openRoomId = room.roomId }
-              .onDisappear { if push.openRoomId == room.roomId { push.openRoomId = nil } }
+            RoomScreen(
+              viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls, callCenter: callCenter
+            )
+            .id(room.roomId)
+            .onAppear { push.openRoomId = room.roomId }
+            .onDisappear { if push.openRoomId == room.roomId { push.openRoomId = nil } }
           } else {
             TwakeLogo(TwakeLogo.welcomeResource)
               .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -308,11 +311,13 @@ struct ChatShell: View {
           .navigationDestination(isPresented: $isRoomPushed) {
             if let room {
               // The composer takes the bottom of the screen, so the tab bar steps aside, as in Messages.
-              RoomScreen(viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls)
-                .id(room.roomId)
-                .onAppear { push.openRoomId = room.roomId }
-                .onDisappear { if push.openRoomId == room.roomId { push.openRoomId = nil } }
-                .toolbar(.hidden, for: .tabBar)
+              RoomScreen(
+                viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls, callCenter: callCenter
+              )
+              .id(room.roomId)
+              .onAppear { push.openRoomId = room.roomId }
+              .onDisappear { if push.openRoomId == room.roomId { push.openRoomId = nil } }
+              .toolbar(.hidden, for: .tabBar)
             }
           }
       }

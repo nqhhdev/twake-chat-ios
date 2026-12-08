@@ -2976,6 +2976,38 @@
         }
       }
     },
+    "End call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre fin à l’appel"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kết thúc cuộc gọi"
+          }
+        }
+      }
+    },
+    "End the current call?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre fin à l’appel en cours ?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kết thúc cuộc gọi hiện tại?"
+          }
+        }
+      }
+    },
     "End Poll": {
       "localizations": {
         "fr": {
@@ -7192,6 +7224,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hôm qua"
+          }
+        }
+      }
+    },
+    "You are already in a call. End it to join this one?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous êtes déjà en appel. Y mettre fin pour rejoindre celui-ci ?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn đang trong một cuộc gọi. Kết thúc để tham gia cuộc gọi này?"
           }
         }
       }

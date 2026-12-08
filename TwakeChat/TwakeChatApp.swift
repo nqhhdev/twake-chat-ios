@@ -1,6 +1,7 @@
 import AppShared
 import Foundation
 import MatrixData
+import Room
 import SwiftUI
 
 @main
@@ -29,6 +30,7 @@ struct TwakeChatApp: App {
         registry: registry,
         legacyUserId: try? composition.sessionStore(.legacy).load()?.userId,
         badges: composition.badges, calls: composition.calls,
+        callCenter: CallCenter(),
         makeRoot: composition.root(for:onSessionChange:)))
   }
 
@@ -41,7 +43,7 @@ struct TwakeChatApp: App {
         }
         .onOpenURL { url in
           if url == SharedInbox.openURL {
-            accounts.openShare()
+            Task { await accounts.openShare() }
           } else {
             accounts.root.links.handle(url)
           }

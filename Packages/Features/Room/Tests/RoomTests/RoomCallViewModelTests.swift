@@ -205,7 +205,7 @@ struct RoomCallViewModelTests {
     #expect(center.roomId == "!r")
   }
 
-  @Test func aCallInAnotherRoomEndsTheFirstOne() async {
+  @Test func aCallInAnotherRoomAsksBeforeItEndsTheFirst() async {
     let center = CallCenter()
     let first = RoomCallViewModel(roomId: "!r", repository: FakeCalls(), center: center)
     await first.load()
@@ -214,9 +214,74 @@ struct RoomCallViewModelTests {
     let second = RoomCallViewModel(roomId: "!other", repository: FakeCalls(), center: center)
     await second.load()
     await second.open(title: "Other")
+    #expect(second.replaceCallPrompt == "End the current call?")
+    #expect(firstCall?.hasEnded == false)
+    #expect(center.roomId == "!r")
+    second.cancelReplace()
+    #expect(second.replaceCallPrompt == nil)
+    #expect(center.call === firstCall)
+    await second.open(title: "Other")
+    await second.confirmReplace()
     #expect(firstCall?.hasEnded == true)
     #expect(center.roomId == "!other")
     #expect(first.activeCall == nil)
+    #expect(second.activeCall != nil)
+  }
+
+  @Test func twoConcurrentStartsLeaveOneActiveCall() async {
+    let center = CallCenter()
+    let existing = PausingSession()
+    let current = ActiveCall(session: existing, title: "Current")
+    await center.start(current, roomId: "!old", system: nil)
+    let sessionA = PausingSession()
+    sessionA.holdEnd = false
+    let sessionB = PausingSession()
+    sessionB.holdEnd = false
+    let callA = ActiveCall(session: sessionA, title: "A")
+    let callB = ActiveCall(session: sessionB, title: "B")
+    async let startA: Void = center.start(callA, roomId: "!a", system: nil)
+    async let startB: Void = center.start(callB, roomId: "!b", system: nil)
+    await existing.waitUntilEnding()
+    #expect(center.call == nil)
+    #expect(!sessionA.ended)
+    #expect(!sessionB.ended)
+    existing.releaseEnd()
+    await startA
+    await startB
+    let active = center.call
+    #expect(active === callA || active === callB)
+    #expect(existing.ended)
+    if active === callA {
+      #expect(!sessionA.ended)
+      #expect(sessionB.ended)
+    } else {
+      #expect(sessionA.ended)
+      #expect(!sessionB.ended)
+    }
+  }
+
+  @Test func aLateHangupOfThePreviousCallLeavesTheNextOne() async {
+    let center = CallCenter()
+    let sessionA = PausingSession()
+    sessionA.holdEnd = false
+    sessionA.holdReceive = true
+    let callA = ActiveCall(session: sessionA, title: "A")
+    await center.start(callA, roomId: "!a", system: nil)
+    async let hangup: Void = center.fromWidget(hangUpMessage, callId: callA.id)
+    await sessionA.waitUntilReceiving()
+    let sessionB = PausingSession()
+    sessionB.holdEnd = false
+    let callB = ActiveCall(session: sessionB, title: "B")
+    await center.start(callB, roomId: "!b", system: nil)
+    #expect(center.call === callB)
+    #expect(sessionA.ended)
+    sessionA.releaseReceive()
+    await hangup
+    #expect(center.call === callB)
+    #expect(!sessionB.ended)
+    await center.fromWidget(hangUpMessage, callId: callA.id)
+    #expect(center.call === callB)
+    #expect(!sessionB.ended)
   }
 
   @Test func endingClearsTheCallAndTheMinimizedState() async {
@@ -277,5 +342,108 @@ struct RoomCallViewModelTests {
     await room.joinIfAnswered(title: "Room")
     #expect(room.activeCall == nil)
     #expect(center.pendingJoinRoomId == "!r")
+  }
+}
+
+private final class PausingSession: CallWidgetSession, @unchecked Sendable {
+  let url = URL(string: "https://call.example.org/room")!
+  let userId = "@me:example.org"
+  var holdEnd = true
+  var holdReceive = false
+  private let endEntered = PauseSignal()
+  private let endRelease = PauseGate()
+  private let receiveEntered = PauseSignal()
+  private let receiveRelease = PauseGate()
+  private let lock = NSLock()
+  private var didEnd = false
+
+  var ended: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return didEnd
+  }
+
+  func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
+
+  func receiveFromWidget(_ message: String) async {
+    guard holdReceive else { return }
+    receiveEntered.fire()
+    await receiveRelease.wait()
+  }
+
+  func end() async {
+    markEnded()
+    endEntered.fire()
+    if holdEnd { await endRelease.wait() }
+  }
+
+  private func markEnded() {
+    lock.lock()
+    didEnd = true
+    lock.unlock()
+  }
+
+  func waitUntilEnding() async { await endEntered.wait() }
+
+  func releaseEnd() { endRelease.open() }
+
+  func waitUntilReceiving() async { await receiveEntered.wait() }
+
+  func releaseReceive() { receiveRelease.open() }
+}
+
+private final class PauseSignal: @unchecked Sendable {
+  private let lock = NSLock()
+  private var continuation: CheckedContinuation<Void, Never>?
+  private var fired = false
+
+  func fire() {
+    lock.lock()
+    fired = true
+    let continuation = continuation
+    self.continuation = nil
+    lock.unlock()
+    continuation?.resume()
+  }
+
+  func wait() async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      lock.lock()
+      if fired {
+        lock.unlock()
+        continuation.resume()
+        return
+      }
+      self.continuation = continuation
+      lock.unlock()
+    }
+  }
+}
+
+private final class PauseGate: @unchecked Sendable {
+  private let lock = NSLock()
+  private var continuation: CheckedContinuation<Void, Never>?
+  private var opened = false
+
+  func wait() async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      lock.lock()
+      if opened {
+        lock.unlock()
+        continuation.resume()
+        return
+      }
+      self.continuation = continuation
+      lock.unlock()
+    }
+  }
+
+  func open() {
+    lock.lock()
+    opened = true
+    let continuation = continuation
+    self.continuation = nil
+    lock.unlock()
+    continuation?.resume()
   }
 }

@@ -4,10 +4,10 @@ import AuthenticationTestSupport
 import Domain
 import Foundation
 import MatrixData
-import Room
 import Testing
 import UserNotifications
 
+@testable import Room
 @testable import TwakeChat
 
 @MainActor
@@ -19,6 +19,7 @@ struct AccountsCoordinatorTests {
         []
     let inbox: SharedInbox
     var roomCalls: (any RoomCallRepository)?
+    var sync: (any SyncLifecycle)?
 
     init(inbox: SharedInbox) {
       self.inbox = inbox
@@ -29,7 +30,7 @@ struct AccountsCoordinatorTests {
     {
       let repository = FakeAuthenticationRepository()
       let root = RootCoordinator(
-        repository: repository, roomCalls: roomCalls,
+        repository: repository, sync: sync, roomCalls: roomCalls,
         signInConfiguration: SignInConfiguration(
           registrationURL: nil, workplaceHomeserver: nil, defaultHomeserver: nil,
           privacyURL: URL(string: "https://twake.app/policy")!),
@@ -58,20 +59,22 @@ struct AccountsCoordinatorTests {
     UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
   }
 
-  private func twoAccounts(_ roots: Roots) async throws -> (AccountsCoordinator, AccountSlot) {
-    let accounts = coordinator(roots)
+  private func twoAccounts(_ roots: Roots, center: CallCenter = CallCenter()) async throws
+    -> (AccountsCoordinator, AccountSlot)
+  {
+    let accounts = coordinator(roots, callCenter: center)
     accounts.startAddingAccount()
     let slot = try #require(accounts.addingSlot)
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
     return (accounts, slot)
   }
 
-  private func coordinator(_ roots: Roots, legacyUserId: String? = "@alice:a")
-    -> AccountsCoordinator
-  {
+  private func coordinator(
+    _ roots: Roots, legacyUserId: String? = "@alice:a", callCenter: CallCenter = CallCenter()
+  ) -> AccountsCoordinator {
     AccountsCoordinator(
       registry: registry, legacyUserId: legacyUserId, badges: badges,
-      inbox: inbox,
+      inbox: inbox, callCenter: callCenter,
       makeRoot: roots.make)
   }
 
@@ -157,14 +160,14 @@ struct AccountsCoordinatorTests {
     accounts.startAddingAccount()
     let slot = try #require(accounts.addingSlot)
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
-    accounts.switchTo(userId: "@alice:a")
+    await accounts.switchTo(userId: "@alice:a")
     #expect(accounts.rootSlot == .legacy)
     #expect(accounts.activeUserId == "@alice:a")
     #expect(registry.load()?.active?.userId == "@alice:a")
     #expect(roots.made.last?.slot == .legacy)
     let count = roots.made.count
-    accounts.switchTo(userId: "@alice:a")
-    accounts.switchTo(userId: "@nobody:a")
+    await accounts.switchTo(userId: "@alice:a")
+    await accounts.switchTo(userId: "@nobody:a")
     #expect(roots.made.count == count)
   }
 
@@ -243,7 +246,7 @@ struct AccountsCoordinatorTests {
     let (accounts, _) = try await twoAccounts(Roots(inbox: inbox))
     _ = try inbox.begin()
     try inbox.finish(SharedItems(text: "Hi", roomId: "!r:a", accountUserId: "@alice:a"))
-    accounts.openShare()
+    await accounts.openShare()
     #expect(accounts.activeUserId == "@alice:a")
     #expect(accounts.root.shares.suggested?.roomId == "!r:a")
   }
@@ -253,9 +256,9 @@ struct AccountsCoordinatorTests {
     let (accounts, _) = try await twoAccounts(Roots(inbox: inbox))
     _ = try inbox.begin()
     try inbox.finish(SharedItems(text: "Hi"))
-    accounts.openShare()
+    await accounts.openShare()
     #expect(accounts.root.shares.pending != nil)
-    accounts.switchTo(userId: "@alice:a")
+    await accounts.switchTo(userId: "@alice:a")
     #expect(accounts.root.shares.pending?.text == "Hi")
   }
 
@@ -271,7 +274,7 @@ struct AccountsCoordinatorTests {
     defer { cleanUp() }
     let (accounts, _) = try await twoAccounts(Roots(inbox: inbox))
     #expect(accounts.root.shareSuggestions.accountUserId == "@bob:b")
-    accounts.switchTo(userId: "@alice:a")
+    await accounts.switchTo(userId: "@alice:a")
     #expect(accounts.root.shareSuggestions.accountUserId == "@alice:a")
   }
 
@@ -283,9 +286,9 @@ struct AccountsCoordinatorTests {
 
   @Test func answeringARingOfAnotherAccountSwitchesAndOpensItsRoomToJoin() async throws {
     defer { cleanUp() }
-    let (accounts, _) = try await twoAccounts(Roots(inbox: inbox))
     let center = CallCenter()
-    accounts.answer(ring(account: "@alice:a"), center: center)
+    let (accounts, _) = try await twoAccounts(Roots(inbox: inbox), center: center)
+    await accounts.answer(ring(account: "@alice:a"))
     #expect(accounts.activeUserId == "@alice:a")
     #expect(accounts.root.push.pendingRoomId == "!call:a")
     #expect(accounts.root.push.pendingRoomName == "Team")
@@ -294,9 +297,9 @@ struct AccountsCoordinatorTests {
 
   @Test func answeringARingOfTheAccountOnScreenStays() async throws {
     defer { cleanUp() }
-    let (accounts, slot) = try await twoAccounts(Roots(inbox: inbox))
     let center = CallCenter()
-    accounts.answer(ring(account: "@bob:b"), center: center)
+    let (accounts, slot) = try await twoAccounts(Roots(inbox: inbox), center: center)
+    await accounts.answer(ring(account: "@bob:b"))
     #expect(accounts.rootSlot == slot)
     #expect(center.pendingJoinRoomId == "!call:a")
   }
@@ -325,8 +328,31 @@ struct AccountsCoordinatorTests {
         title: "Team"))
     await accounts.handle(action)
     #expect(accounts.activeUserId == "@alice:a")
-    #expect(CallCenter.shared.pendingJoinRoomId == "!call:a")
-    CallCenter.shared.pendingJoinRoomId = nil
+    #expect(accounts.callCenter.pendingJoinRoomId == "!call:a")
+    accounts.callCenter.pendingJoinRoomId = nil
+  }
+
+  @Test func switchingAccountsEndsTheCallBeforeTheOldRootRetires() async throws {
+    defer { cleanUp() }
+    let log = EventLog()
+    let roots = Roots(inbox: inbox)
+    roots.sync = RecordingSync(log: log)
+    let center = CallCenter()
+    let (accounts, _) = try await twoAccounts(roots, center: center)
+    await log.reset()
+    let session = HoldingCallSession(log: log)
+    let call = ActiveCall(session: session, title: "Room")
+    await center.start(call, roomId: "!r", system: nil)
+    let old = accounts.root
+    async let switching: Void = accounts.switchTo(userId: "@alice:a")
+    await session.waitUntilEnding()
+    #expect(await log.snapshot() == ["ending"])
+    #expect(accounts.root === old)
+    session.releaseEnd()
+    await switching
+    #expect(session.ended)
+    #expect(await log.snapshot() == ["ending", "ended", "retired"])
+    #expect(accounts.root !== old)
   }
 }
 
@@ -347,5 +373,123 @@ private actor RecordingRoomCalls: RoomCallRepository {
     -> any CallWidgetSession
   {
     throw .failed
+  }
+}
+
+private actor EventLog {
+  private(set) var events: [String] = []
+
+  func add(_ event: String) { events.append(event) }
+
+  func reset() { events.removeAll() }
+
+  func snapshot() -> [String] { events }
+}
+
+private actor RecordingSync: SyncLifecycle {
+  let log: EventLog
+
+  init(log: EventLog) { self.log = log }
+
+  func pauseSync() async { await log.add("retired") }
+
+  func resumeSync() async {}
+
+  func setSendQueueForeground(_ active: Bool) async {}
+}
+
+private final class HoldingCallSession: CallWidgetSession, @unchecked Sendable {
+  let url = URL(string: "https://call.example.org/room")!
+  let userId = "@me:example.org"
+  let log: EventLog
+  private let entered = Signal()
+  private let release = Gate()
+  private let lock = NSLock()
+  private var didEnd = false
+
+  init(log: EventLog) { self.log = log }
+
+  var ended: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return didEnd
+  }
+
+  func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
+
+  func receiveFromWidget(_ message: String) async {}
+
+  func end() async {
+    markEnded()
+    await log.add("ending")
+    entered.fire()
+    await release.wait()
+    await log.add("ended")
+  }
+
+  func waitUntilEnding() async { await entered.wait() }
+
+  func releaseEnd() { release.open() }
+
+  private func markEnded() {
+    lock.lock()
+    didEnd = true
+    lock.unlock()
+  }
+}
+
+private final class Signal: @unchecked Sendable {
+  private let lock = NSLock()
+  private var continuation: CheckedContinuation<Void, Never>?
+  private var fired = false
+
+  func fire() {
+    lock.lock()
+    fired = true
+    let continuation = continuation
+    self.continuation = nil
+    lock.unlock()
+    continuation?.resume()
+  }
+
+  func wait() async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      lock.lock()
+      if fired {
+        lock.unlock()
+        continuation.resume()
+        return
+      }
+      self.continuation = continuation
+      lock.unlock()
+    }
+  }
+}
+
+private final class Gate: @unchecked Sendable {
+  private let lock = NSLock()
+  private var continuation: CheckedContinuation<Void, Never>?
+  private var opened = false
+
+  func wait() async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      lock.lock()
+      if opened {
+        lock.unlock()
+        continuation.resume()
+        return
+      }
+      self.continuation = continuation
+      lock.unlock()
+    }
+  }
+
+  func open() {
+    lock.lock()
+    opened = true
+    let continuation = continuation
+    self.continuation = nil
+    lock.unlock()
+    continuation?.resume()
   }
 }
