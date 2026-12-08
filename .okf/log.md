@@ -147,6 +147,7 @@
 * **Change**: #374. A restored client (app and notification extension) is built from the stored sliding-sync version and does not call `GET /versions`. Sign-in still discovers. The extension client is memory-constrained and its request timeout, read timeout and max retry time stay inside 15 seconds. `ClientBuildError.ServerUnreachable` maps to `AuthenticationError.network`; the root opens the cached session on `network` and `serverUnreachable`. The restore-failed screen says that logging out deletes this device's chat history unless key backup is on. Airplane-mode cold launch is still a device check.
 
 ## 2026-12-09
+* **Change**: #266. Voice playback snapshots the audio session's category and options and restores them when the message finishes, the row goes away, or the system interrupts playback. A call in progress is left alone. Hearing Music or Podcasts resume is still a device check.
 * **Change**: #316. A deleted message removes the delivered notification with that event id, and a room read on another device (a receipt, or a count-only push with `unread_count` 0) removes that room's notifications. Mark as read and opening the room use the same match. A device check is still open.
 * **Change**: #300. The E2E workflow stays `workflow_dispatch` only. The job times out at 15 minutes, Colima at 12, Compose is checked before the suite, and the suite runs on iPhone 17 up to 3 times. Test records that it is manual and that `scripts/e2e.sh all` runs locally first.
 
