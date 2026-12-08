@@ -235,6 +235,10 @@ extension MatrixAuthenticationRepository: SyncLifecycle {
   public func resumeSync() async {
     await proxy?.resumeSync()
   }
+
+  public func setSendQueueForeground(_ active: Bool) async {
+    proxy?.setSendQueueForeground(active)
+  }
 }
 
 public enum SessionChange: Sendable, Equatable {

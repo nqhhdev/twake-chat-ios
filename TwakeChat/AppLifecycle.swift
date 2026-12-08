@@ -27,8 +27,12 @@ final class AppLifecycle {
 
   func phaseChanged(to phase: ScenePhase) {
     switch phase {
-    case .active: enterForeground()
-    case .background: enterBackground()
+    case .active:
+      Task { await sync?.setSendQueueForeground(true) }
+      enterForeground()
+    case .background:
+      Task { await sync?.setSendQueueForeground(false) }
+      enterBackground()
     default: break
     }
   }

@@ -638,7 +638,7 @@ struct RoomViewModelTests {
     let viewModel = viewModel(repository)
     let failed = TimelineMessage(
       eventId: nil, senderId: "@me:server", senderName: "Me", isOwn: true, date: .now,
-      body: .text("Hi"), sendState: .failed, transactionId: "txn1")
+      body: .text("Hi"), sendState: .failed(isRecoverable: false), transactionId: "txn1")
     await viewModel.retry(failed)
     #expect(repository.calls.contains(.retry("txn1")))
   }
@@ -648,7 +648,7 @@ struct RoomViewModelTests {
     let viewModel = viewModel(repository)
     let waiting = TimelineMessage(
       eventId: nil, senderId: "@me:server", senderName: "Me", isOwn: true, date: .now,
-      body: .text("Hi"), sendState: .waitingForNetwork, transactionId: "txn1")
+      body: .text("Hi"), sendState: .failed(isRecoverable: true), transactionId: "txn1")
     await viewModel.retry(waiting)
     #expect(repository.calls.isEmpty)
   }
@@ -700,7 +700,7 @@ struct RoomViewModelTests {
     let viewModel = viewModel(repository)
     let failed = TimelineMessage(
       eventId: nil, senderId: "@me:server", senderName: "Me", isOwn: true, date: .now,
-      body: .text("Hi"), sendState: .failed, transactionId: "txn1")
+      body: .text("Hi"), sendState: .failed(isRecoverable: false), transactionId: "txn1")
     #expect(viewModel.canDelete(failed))
     await viewModel.delete(failed)
     #expect(repository.calls.contains(.discard("txn1")))

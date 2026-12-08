@@ -61,8 +61,12 @@ public struct TimelineMessage: Sendable, Equatable {
   public enum SendState: Sendable, Equatable {
     case sent
     case sending
-    case waitingForNetwork
-    case failed
+    case failed(isRecoverable: Bool)
+
+    public var isRecoverable: Bool {
+      if case .failed(true) = self { return true }
+      return false
+    }
   }
 
   /// One reaction key with how many people sent it and whether the user is one of them.

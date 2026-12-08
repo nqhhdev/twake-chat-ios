@@ -7,4 +7,5 @@ import Foundation
 public protocol SyncLifecycle: Sendable {
   func pauseSync() async
   func resumeSync() async
+  func setSendQueueForeground(_ active: Bool) async
 }
