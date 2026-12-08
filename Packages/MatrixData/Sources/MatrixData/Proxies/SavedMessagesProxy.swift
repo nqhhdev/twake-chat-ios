@@ -5,48 +5,55 @@ import MatrixRustSDK
 /// `SavedMessagesRepository` on the account data the web client writes (`app.twake.chat.saved_messages`). Previews
 /// come from each room's event cache, or the server. Nothing here logs: the previews are message content (ADR 0009).
 public actor SavedMessagesProxy: SavedMessagesRepository {
-  private let clientProxy: @Sendable () async -> ClientProxy?
-  private var cachedRefs: [SavedRef]?
-  private var writeTail: Task<Void, Never>?
+  private let client: @Sendable () async -> Client?
+  private let document: AccountDataDocument
+  private let requiresSession: Bool
 
   public init(authentication: MatrixAuthenticationRepository) {
-    clientProxy = { await authentication.clientProxy }
+    let client: @Sendable () async -> Client? = { await authentication.clientProxy?.client }
+    self.client = client
+    document = AccountDataDocument(
+      eventType: SavedMessages.accountDataType, access: SDKAccountDataAccess(client: client))
+    requiresSession = true
+  }
+
+  init(access: any AccountDataAccess) {
+    client = { nil }
+    document = AccountDataDocument(eventType: SavedMessages.accountDataType, access: access)
+    requiresSession = false
   }
 
   public func savedRefs() async -> [SavedRef] {
-    if let cachedRefs { return cachedRefs }
-    guard let client = await clientProxy()?.client,
-      let json = try? await client.accountData(eventType: SavedMessages.accountDataType)
-    else { return [] }
-    let refs = SavedMessages.refs(fromJSON: Data(json.utf8))
-    cachedRefs = refs
-    return refs
+    let json = await document.content()
+    return SavedMessages.refs(fromJSON: json.flatMap { Data($0.utf8) })
   }
 
   public func setSaved(_ saved: Bool, roomId: String, eventId: String) async throws(TimelineError) {
-    guard let client = await clientProxy()?.client else { throw .notSignedIn }
-    let previous = writeTail
-    let task = Task {
-      await previous?.value
-      let refs = SavedMessages.with(
-        await savedRefs(), roomId: roomId, eventId: eventId, saved: saved)
-      cachedRefs = refs
-      guard let data = SavedMessages.json(refs), let content = String(data: data, encoding: .utf8)
-      else { return }
-      do {
-        try await client.setAccountData(eventType: SavedMessages.accountDataType, content: content)
-      } catch {
-        DebugLog.failure("setSavedMessages", error)
-      }
+    if requiresSession {
+      guard await client() != nil else { throw .notSignedIn }
     }
-    writeTail = task
-    await task.value
-    if cachedRefs == nil { throw .requestFailed }
+    do {
+      try await document.update(Self.savedChange(roomId: roomId, eventId: eventId, saved: saved))
+    } catch {
+      DebugLog.failure("setSavedMessages", error)
+      throw .requestFailed
+    }
+  }
+
+  private nonisolated static func savedChange(roomId: String, eventId: String, saved: Bool)
+    -> @Sendable (AccountDataSnapshot) -> String?
+  {
+    { snapshot in
+      let refs = SavedMessages.with(
+        SavedMessages.refs(fromJSON: snapshot.fresh.flatMap { Data($0.utf8) }),
+        roomId: roomId, eventId: eventId, saved: saved)
+      return SavedMessages.json(refs).flatMap { String(data: $0, encoding: .utf8) }
+    }
   }
 
   /// Loads the previews eight at a time (each may ask the server), keeping the saved order.
   public func savedMessages() async -> [SavedMessage] {
-    guard let client = await clientProxy()?.client else { return [] }
+    guard let client = await client() else { return [] }
     let refs = await savedRefs()
     var result: [SavedMessage?] = Array(repeating: nil, count: refs.count)
     for chunk in stride(from: 0, to: refs.count, by: 8) {

@@ -7,6 +7,8 @@ import MatrixRustSDK
 public actor ThreadPrefsProxy: ThreadPrefsRepository {
   private let clientProxy: @Sendable () async -> ClientProxy?
   private let capabilities: (any ServerCapabilitiesRepository)?
+  private let document: AccountDataDocument
+  private let requiresSession: Bool
 
   static let activeRoomLimit = 10
 
@@ -16,13 +18,22 @@ public actor ThreadPrefsProxy: ThreadPrefsRepository {
   ) {
     clientProxy = { await authentication.clientProxy }
     self.capabilities = capabilities
+    let client: @Sendable () async -> Client? = { await authentication.clientProxy?.client }
+    document = AccountDataDocument(
+      eventType: ThreadPrefs.accountDataType, access: SDKAccountDataAccess(client: client))
+    requiresSession = true
+  }
+
+  init(access: any AccountDataAccess, capabilities: (any ServerCapabilitiesRepository)? = nil) {
+    clientProxy = { nil }
+    self.capabilities = capabilities
+    document = AccountDataDocument(eventType: ThreadPrefs.accountDataType, access: access)
+    requiresSession = false
   }
 
   public func threadPrefs() async -> [ThreadPrefEntry] {
-    guard let client = await clientProxy()?.client,
-      let json = try? await client.accountData(eventType: ThreadPrefs.accountDataType)
-    else { return [] }
-    return ThreadPrefs.entries(fromJSON: Data(json.utf8))
+    let json = await document.content()
+    return ThreadPrefs.entries(fromJSON: json.flatMap { Data($0.utf8) })
   }
 
   /// As the web's `saveThreadPref`: the thread's mute rule is removed, added again for `mute`, then the account data
@@ -30,24 +41,36 @@ public actor ThreadPrefsProxy: ThreadPrefsRepository {
   public func setThreadPref(_ pref: ThreadPref, roomId: String, threadId: String)
     async throws(TimelineError)
   {
-    guard let client = await clientProxy()?.client else { throw .notSignedIn }
-    let entries = ThreadPrefs.with(
-      await threadPrefs(), roomId: roomId, threadId: threadId, pref: pref)
-    guard let data = ThreadPrefs.json(entries), let content = String(data: data, encoding: .utf8)
-    else { throw .requestFailed }
+    let client = await clientProxy()?.client
+    if requiresSession, client == nil { throw .notSignedIn }
     let ruleId = ThreadPrefs.muteRuleId(threadId: threadId)
     do {
-      await Self.deleteOverrideRule(ruleId, client: client)
-      if pref == .mute {
-        try await client.getNotificationSettings().setCustomPushRule(
-          ruleId: ruleId, ruleKind: .override, actions: [],
-          conditions: Self.muteConditions(roomId: roomId, threadId: threadId))
+      if let client {
+        await Self.deleteOverrideRule(ruleId, client: client)
+        if pref == .mute {
+          try await client.getNotificationSettings().setCustomPushRule(
+            ruleId: ruleId, ruleKind: .override, actions: [],
+            conditions: Self.muteConditions(roomId: roomId, threadId: threadId))
+        }
       }
-      try await client.setAccountData(eventType: ThreadPrefs.accountDataType, content: content)
-      await subscribe(pref, roomId: roomId, threadId: threadId, client: client)
+      try await document.update(Self.prefChange(pref, roomId: roomId, threadId: threadId))
+      if let client {
+        await subscribe(pref, roomId: roomId, threadId: threadId, client: client)
+      }
     } catch {
       DebugLog.failure("setThreadPref", error)
       throw .requestFailed
+    }
+  }
+
+  private nonisolated static func prefChange(_ pref: ThreadPref, roomId: String, threadId: String)
+    -> @Sendable (AccountDataSnapshot) -> String?
+  {
+    { snapshot in
+      let entries = ThreadPrefs.with(
+        ThreadPrefs.entries(fromJSON: snapshot.fresh.flatMap { Data($0.utf8) }),
+        roomId: roomId, threadId: threadId, pref: pref)
+      return ThreadPrefs.json(entries).flatMap { String(data: $0, encoding: .utf8) }
     }
   }
 
