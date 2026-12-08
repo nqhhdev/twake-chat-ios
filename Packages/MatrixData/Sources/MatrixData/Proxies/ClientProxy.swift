@@ -18,14 +18,19 @@ public final class ClientProxy: Sendable {
   public let syncStates: AsyncStream<SyncState>
   /// Keeps the SDK's delegate registration alive for as long as this proxy lives.
   private let authErrorHandle = OSAllocatedUnfairLock<TaskHandle?>(initialState: nil)
+  private let sendQueues: SendQueueDriver?
 
-  private init(client: Client) {
+  private init(client: Client, watchesSendQueue: Bool) {
     self.client = client
     let pipe = AsyncStream<SyncState>.makeStream(bufferingPolicy: .bufferingNewest(8))
     syncStates = pipe.stream
     sync = SyncServiceHolder(states: pipe.continuation)
-    // Local echoes of pictures, videos and files then carry how much is uploaded, for the progress ring.
     client.enableSendQueueUploadProgress(enable: true)
+    sendQueues = watchesSendQueue ? SendQueueDriver(client: client) : nil
+  }
+
+  deinit {
+    sendQueues?.stop()
   }
 
   /// Calls `handler` when the server refuses this session's token for good (the device was signed out elsewhere).
@@ -59,7 +64,7 @@ public final class ClientProxy: Sendable {
       lockHolderName: lockHolderName, mode: .signIn)
     try await client.login(
       username: username, password: password, initialDeviceName: initialDeviceName, deviceId: nil)
-    return (ClientProxy(client: client), try client.session())
+    return (ClientProxy(client: client, watchesSendQueue: true), try client.session())
   }
 
   /// Builds a client on `homeserver` and starts an SSO sign-in on it. The returned sign-in holds the client until
@@ -84,7 +89,9 @@ public final class ClientProxy: Sendable {
     ClientProxy, Session
   ) {
     try await pending.handler.finish(callbackUrl: callbackURL.absoluteString)
-    return (ClientProxy(client: pending.client), try pending.client.session())
+    return (
+      ClientProxy(client: pending.client, watchesSendQueue: true), try pending.client.session()
+    )
   }
 
   /// Opens the store again and restores a saved session in a new client.
@@ -99,7 +106,7 @@ public final class ClientProxy: Sendable {
       mode: .restore(memoryConstrained: lockHolderName == "nse"),
       storedIsNative: session.slidingSyncVersion != .none)
     try await client.restoreSession(session: session)
-    return ClientProxy(client: client)
+    return ClientProxy(client: client, watchesSendQueue: lockHolderName != "nse")
   }
 
   /// Starts the client's sync service once and returns its room list service; later calls reuse the running service.
@@ -187,6 +194,7 @@ public final class ClientProxy: Sendable {
   /// happens even when this throws; sync is stopped first, and cannot start again on this client, so nothing writes to
   /// the store while it is removed.
   func logout() async throws {
+    sendQueues?.stop()
     await uploadPendingRoomKeys()
     await sync.close()
     try await client.logout()
@@ -212,6 +220,10 @@ public final class ClientProxy: Sendable {
 
   func enableSendQueues() async {
     await client.enableAllSendQueues(enable: true)
+  }
+
+  func setSendQueueForeground(_ active: Bool) {
+    sendQueues?.setForeground(active)
   }
 
   private static func build(

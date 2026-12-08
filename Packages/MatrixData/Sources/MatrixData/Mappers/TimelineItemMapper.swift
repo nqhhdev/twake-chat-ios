@@ -397,7 +397,7 @@ enum TimelineItemMapper {
     case nil, .sent: .sent
     case .notSentYet: .sending
     case .sendingFailed(_, let isRecoverable):
-      isRecoverable ? .waitingForNetwork : .failed
+      .failed(isRecoverable: isRecoverable)
     @unknown default: .sent
     }
   }

@@ -111,7 +111,8 @@ struct MessageIndexTests {
       message("$1", .text("hello")), message("$2", .image(caption: "beach")),
       message("$3", .image(caption: nil)), message("$4", .redacted),
       message("$5", .unableToDecrypt(.unknown)), message(nil, .text("sending")),
-      message("$6", .text("failed"), sent: .failed), message("$7", .text("   ")),
+      message("$6", .text("failed"), sent: .failed(isRecoverable: false)),
+      message("$7", .text("   ")),
       TimelineItem(id: "day", kind: .timelineStart),
     ]
     let (entries, redacted) = MessageIndex.entries(roomId: "!a", items: items)

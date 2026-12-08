@@ -245,7 +245,7 @@ struct MessageRow: View {
         // A deleted message has no text left to call edited.
         if message.isEdited, message.body != .redacted { Text(localized("edited")) }
         Text(message.date, format: .dateTime.hour().minute())
-        if message.isOwn, message.sendState == .failed, !isPreview {
+        if message.isOwn, message.sendState == .failed(isRecoverable: false), !isPreview {
           Button {
             Task { await viewModel.retry(message) }
           } label: {
@@ -253,8 +253,9 @@ struct MessageRow: View {
               .foregroundStyle(SysColors.error)
           }
           .buttonStyle(.plain)
-        } else if message.isOwn, message.sendState == .waitingForNetwork, !isPreview {
+        } else if message.isOwn, message.sendState.isRecoverable, !isPreview {
           Label(localized("Waiting for network"), systemImage: "clock")
+            .accessibilityLabel(localized("Waiting for network"))
         } else if message.isOwn {
           sendStateIcon.animation(
             .spring(response: 0.3, dampingFraction: 0.7), value: isRead)
@@ -310,11 +311,14 @@ struct MessageRow: View {
       let symbol =
         switch message.sendState {
         case .sent: "checkmark"
-        case .sending, .waitingForNetwork: "clock"
-        case .failed: "exclamationmark.circle"
+        case .sending, .failed(isRecoverable: true): "clock"
+        case .failed(isRecoverable: false): "exclamationmark.circle"
         }
       Image(systemName: symbol)
-        .foregroundStyle(message.sendState == .failed ? SysColors.error : SysColors.textSecondary)
+        .foregroundStyle(
+          message.sendState == .failed(isRecoverable: false)
+            ? SysColors.error : SysColors.textSecondary
+        )
         .contentTransition(.symbolEffect(.replace))
         .animation(.default, value: message.sendState)
     }

@@ -21,6 +21,9 @@ struct AppLifecycleTests {
     private(set) var calls: [String] = []
     func pauseSync() async { calls.append("pause") }
     func resumeSync() async { calls.append("resume") }
+    func setSendQueueForeground(_ active: Bool) async {
+      calls.append(active ? "foreground" : "background")
+    }
   }
 
   @Test func comingBackWithoutAPauseDoesNotResume() async {
@@ -28,6 +31,6 @@ struct AppLifecycleTests {
     let lifecycle = AppLifecycle(sync: sync, push: PushCenter(repository: nil))
     lifecycle.phaseChanged(to: .active)
     for _ in 0..<50 { await Task.yield() }
-    #expect(await sync.calls.isEmpty)
+    #expect(await sync.calls == ["foreground"])
   }
 }

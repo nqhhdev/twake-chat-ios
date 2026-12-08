@@ -45,6 +45,13 @@ out; it deletes the store directory and the Keychain item even when the server c
 connection failures and an unreachable server to `serverUnreachable`, a bad server name or well-known to
 `invalidHomeserverURL`, and everything else to `unknown`. The app's composition root wires it (TWAK-65).
 
+A recoverable send failure (`TimelineMessage.SendState.failed(isRecoverable: true)`) turns that room's SDK send queue off.
+`SendQueueSupervisor` listens with `subscribeToSendQueueStatus`. When the injected network path is satisfied again, or the
+app returns to the foreground while a queue is still off, it calls `enableAllSendQueues(true)` once, then backs off
+(1s, 2s, 5s, 30s, five tries) if the failure keeps coming. The count resets only when the path changes. An
+unrecoverable failure is left for tap-to-retry. The extension does not run this supervisor. Wedge errors and
+background media uploads are separate.
+
 **What exists (TWAK-66).** `RoomListProxy` (an actor) implements the Domain `RoomListRepository`. `start()` asks the
 authentication repository for the signed-in `ClientProxy` (`notSignedIn` without one), which starts the client's sync
 service once and shares it; it then subscribes to all rooms through the dynamic adapters with one page of 200 and the
