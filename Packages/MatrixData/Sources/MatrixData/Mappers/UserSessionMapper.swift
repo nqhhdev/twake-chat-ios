@@ -86,7 +86,7 @@ enum UserSessionMapper {
     case .InvalidServerName, .WellKnownLookupFailed, .WellKnownDeserializationError,
       .WellKnownLookupDisabled:
       .invalidHomeserverURL
-    case .ServerUnreachable: .serverUnreachable
+    case .ServerUnreachable: .network
     case .SlidingSync, .SlidingSyncVersion, .Sdk, .EventCache, .Generic: .unknown
     }
   }

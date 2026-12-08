@@ -45,7 +45,7 @@ enum SignInMessages {
   static func message(for error: AuthenticationError) -> String {
     switch error {
     case .invalidCredentials: localized("Invalid username or password")
-    case .serverUnreachable: localized("No connection to the server")
+    case .serverUnreachable, .network: localized("No connection to the server")
     case .invalidHomeserverURL: localized("Wrong server name")
     case .unknown: localized("Oops, something went wrong…")
     }

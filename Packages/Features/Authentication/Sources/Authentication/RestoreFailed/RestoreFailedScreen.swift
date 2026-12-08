@@ -21,6 +21,11 @@ public struct RestoreFailedScreen: View {
       Text(localized("You are still signed in. Check the connection and try again."))
         .font(.subheadline)
         .multilineTextAlignment(.center)
+      Text(
+        localized("Logging out deletes this device's chat history unless key backup is on.")
+      )
+      .font(.footnote)
+      .multilineTextAlignment(.center)
       Button(localized("Try again"), action: retry)
       Button(localized("Log out"), role: .destructive, action: logOut)
       if let errorMessage {

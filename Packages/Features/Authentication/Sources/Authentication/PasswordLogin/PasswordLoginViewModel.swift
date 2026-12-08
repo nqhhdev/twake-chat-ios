@@ -68,7 +68,7 @@ public final class PasswordLoginViewModel {
   static func message(for error: AuthenticationError) -> String {
     switch error {
     case .invalidCredentials: localized("Invalid username or password")
-    case .serverUnreachable: localized("No connection to the server")
+    case .serverUnreachable, .network: localized("No connection to the server")
     case .invalidHomeserverURL: localized("This is not a valid Matrix homeserver address")
     case .unknown: localized("Oops, something went wrong…")
     }

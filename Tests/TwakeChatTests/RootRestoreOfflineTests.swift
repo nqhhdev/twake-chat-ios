@@ -19,6 +19,17 @@ struct RootRestoreOfflineTests {
     homeserverURL: URL(string: "https://matrix.example.org")!, accessToken: "token",
     refreshToken: nil)
 
+  @Test func aNetworkErrorDoesNotGoToRestoreFailed() async {
+    let repository = FakeAuthenticationRepository()
+    repository.savedSession = session
+    repository.restoreResult = .failure(.network)
+    let root = RootCoordinator(
+      repository: repository, defaultHomeserver: URL(string: "https://matrix.example.org")!)
+    await root.start()
+    #expect(repository.logoutCallCount == 0)
+    #expect(root.state == .restored(session))
+  }
+
   @Test func anUnreachableServerAtLaunchKeepsTheSavedSession() async {
     let repository = FakeAuthenticationRepository()
     repository.savedSession = session

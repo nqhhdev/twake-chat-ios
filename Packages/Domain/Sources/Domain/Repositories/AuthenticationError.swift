@@ -7,6 +7,7 @@ public enum AuthenticationError: Error, Sendable, Equatable {
   case invalidCredentials
   /// The homeserver could not be reached.
   case serverUnreachable
+  case network
   /// The homeserver address is not a usable URL, or no Matrix server answers there.
   case invalidHomeserverURL
   /// Any other failure.

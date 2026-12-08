@@ -75,7 +75,8 @@ struct MatrixAuthenticationRepositoryTests {
     do {
       try await repository().logout()
     } catch {
-      #expect(error == AuthenticationError.unknown || error == .serverUnreachable)
+      #expect(
+        error == AuthenticationError.unknown || error == .serverUnreachable || error == .network)
     }
 
     #expect(!storeDirectoryExists)
@@ -112,10 +113,11 @@ struct MatrixAuthenticationRepositoryTests {
   func loginToAnUnreachableServerReportsServerUnreachable() async throws {
     defer { cleanUp() }
     let repository = repository()
-    await #expect(throws: AuthenticationError.serverUnreachable) {
-      _ = try await repository.login(
+    let thrown = await #expect(throws: AuthenticationError.self) {
+      try await repository.login(
         homeserver: Self.unreachable, username: "alice", password: "password")
     }
+    #expect(thrown == .serverUnreachable || thrown == .network)
     #expect(try sessionStore.load() == nil)
     #expect(await repository.clientProxy == nil)
   }

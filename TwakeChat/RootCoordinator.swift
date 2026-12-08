@@ -424,7 +424,7 @@ final class RootCoordinator {
     do {
       session = try await repository.restoreSession()
     } catch {
-      if error == .serverUnreachable, let cached = await repository.peekStoredSession() {
+      if Self.keepsCachedSession(error), let cached = await repository.peekStoredSession() {
         session = cached
       } else {
         state = .restoreFailed
@@ -435,6 +435,13 @@ final class RootCoordinator {
     state = .restored(session)
     authentication = makeAuthentication(session: session)
     watchSessionExpiry()
+  }
+
+  private static func keepsCachedSession(_ error: AuthenticationError) -> Bool {
+    switch error {
+    case .network, .serverUnreachable: true
+    case .invalidCredentials, .invalidHomeserverURL, .unknown: false
+    }
   }
 
   private func watchSessionExpiry() {

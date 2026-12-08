@@ -1,9 +1,21 @@
 import Foundation
 import MatrixRustSDK
 
+enum ClientRestoreKind: Equatable, Sendable {
+  case app
+  case notificationExtension
+}
+
 enum ClientSessionMode: Equatable, Sendable {
   case signIn
-  case restore(memoryConstrained: Bool)
+  case restore(ClientRestoreKind)
+}
+
+struct ClientRequestBounds: Equatable, Sendable {
+  var retryLimit: UInt64
+  var timeout: UInt64
+  var maxRetryTime: UInt64
+  var readTimeout: UInt64
 }
 
 enum SlidingSyncBuildChoice: Equatable, Sendable {
@@ -15,16 +27,23 @@ enum SlidingSyncBuildChoice: Equatable, Sendable {
 struct ClientBuildFlags: Equatable, Sendable {
   var slidingSync: SlidingSyncBuildChoice
   var memoryConstrained: Bool
+  var request: ClientRequestBounds?
 }
 
 enum ClientBuildFlagsFactory {
+  static let notificationRequest = ClientRequestBounds(
+    retryLimit: 2, timeout: 10_000, maxRetryTime: 15_000, readTimeout: 10_000)
+
   static func flags(mode: ClientSessionMode, storedIsNative: Bool = true) -> ClientBuildFlags {
     switch mode {
     case .signIn:
-      ClientBuildFlags(slidingSync: .discoverNative, memoryConstrained: false)
-    case .restore(let memoryConstrained):
-      ClientBuildFlags(
-        slidingSync: storedIsNative ? .native : .none, memoryConstrained: memoryConstrained)
+      return ClientBuildFlags(slidingSync: .discoverNative, memoryConstrained: false, request: nil)
+    case .restore(let kind):
+      let extensionProcess = kind == .notificationExtension
+      return ClientBuildFlags(
+        slidingSync: storedIsNative ? .native : .none,
+        memoryConstrained: extensionProcess,
+        request: extensionProcess ? notificationRequest : nil)
     }
   }
 
