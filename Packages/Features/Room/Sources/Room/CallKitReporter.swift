@@ -12,6 +12,8 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)?
   public var onAnswer: (@MainActor (CallRing) -> Void)?
   public var onDecline: (@MainActor (CallRing) -> Void)?
+  public var onRinging: (@MainActor (CallRing) -> Void)?
+  public var onIncomingEnded: (@MainActor (String) -> Void)?
   private let provider: CXProvider
   private let controller = CXCallController()
   private let rings: CallRingDispatcher
@@ -30,6 +32,9 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     self.provider = provider
     rings = CallRingDispatcher(provider: CXCallAdapter(provider: provider))
     super.init()
+    rings.onFinished = { [weak self] roomId in
+      self?.onIncomingEnded?(roomId)
+    }
     provider.setDelegate(self, queue: nil)
     NotificationCenter.default.addObserver(
       self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification,
@@ -48,7 +53,9 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   @discardableResult
   public func reportIncoming(_ ring: CallRing) async -> CallRingDelivery {
-    await rings.reportIncoming(ring)
+    let delivery = await rings.reportIncoming(ring)
+    if delivery == .ringing { onRinging?(ring) }
+    return delivery
   }
 
   public func acknowledgePush(_ ring: CallRing, as delivery: CallRingDelivery) async {

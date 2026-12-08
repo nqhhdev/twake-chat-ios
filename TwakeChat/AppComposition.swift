@@ -138,6 +138,10 @@ struct RecordedRoomCalls: RoomCallRepository {
     await base.callStates(roomId: roomId)
   }
 
+  func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
+    await base.incomingRingSignals(roomId: roomId, ringEventId: ringEventId)
+  }
+
   func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
     -> any CallWidgetSession
   {
