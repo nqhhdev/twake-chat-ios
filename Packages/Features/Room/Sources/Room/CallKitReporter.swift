@@ -12,8 +12,8 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public var onDecline: (@MainActor (CallRing) -> Void)?
   private let provider: CXProvider
   private let controller = CXCallController()
+  private let rings: CallRingDispatcher
   private var endingFromApp: Set<UUID> = []
-  private var incoming: [UUID: CallRing] = [:]
   private var identities = CallIdentities()
 
   public override init() {
@@ -23,37 +23,20 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     configuration.maximumCallsPerCallGroup = 1
     configuration.supportedHandleTypes = [.generic]
     configuration.includesCallsInRecents = true
-    provider = CXProvider(configuration: configuration)
+    let provider = CXProvider(configuration: configuration)
+    self.provider = provider
+    rings = CallRingDispatcher(provider: CXCallAdapter(provider: provider))
     super.init()
     provider.setDelegate(self, queue: nil)
   }
 
   @discardableResult
-  public func reportIncoming(_ ring: CallRing) async -> Bool {
-    guard
-      !incoming.values.contains(where: { $0.eventId == ring.eventId || $0.roomId == ring.roomId })
-    else { return false }
-    let id = UUID()
-    let update = CXCallUpdate()
-    update.remoteHandle = CXHandle(type: .generic, value: ring.roomId)
-    update.localizedCallerName = ring.roomName
-    update.hasVideo = !ring.isVoice
-    update.supportsHolding = false
-    update.supportsGrouping = false
-    update.supportsUngrouping = false
-    update.supportsDTMF = false
-    do {
-      try await provider.reportNewIncomingCall(with: id, update: update)
-    } catch {
-      return false
-    }
-    incoming[id] = ring
-    let wait = max(0, ring.expiresAt.timeIntervalSinceNow)
-    Task { [weak self] in
-      try? await Task.sleep(for: .seconds(wait))
-      self?.stopRinging(id)
-    }
-    return true
+  public func reportIncoming(_ ring: CallRing) async -> CallRingDelivery {
+    await rings.reportIncoming(ring)
+  }
+
+  public func acknowledgePush(_ ring: CallRing, as delivery: CallRingDelivery) async {
+    await rings.acknowledge(ring, as: delivery)
   }
 
   public func reportUnusable() async {
@@ -68,23 +51,21 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   }
 
   public func endIncoming(roomId: String) {
-    for (id, ring) in incoming where ring.roomId == roomId {
-      incoming.removeValue(forKey: id)
-      provider.reportCall(with: id, endedAt: Date(), reason: .remoteEnded)
-    }
+    rings.endRoom(roomId)
   }
 
-  private func stopRinging(_ id: UUID) {
-    guard incoming.removeValue(forKey: id) != nil else { return }
-    provider.reportCall(with: id, endedAt: Date(), reason: .unanswered)
-  }
-
-  public func reportStarted(_ id: UUID, title: String) async {
+  public func reportStarted(_ id: UUID, roomId: String, title: String) async {
     if identities.start(id) != nil { return }
-    let action = CXStartCallAction(call: id, handle: CXHandle(type: .generic, value: title))
+    let handle = CXHandle(type: .generic, value: roomId)
+    let action = CXStartCallAction(call: id, handle: handle)
     action.isVideo = true
     action.contactIdentifier = title
     try? await controller.request(CXTransaction(action: action))
+    let update = CXCallUpdate()
+    update.remoteHandle = handle
+    update.localizedCallerName = title
+    update.hasVideo = true
+    provider.reportCall(with: id, updated: update)
     provider.reportOutgoingCall(with: id, startedConnectingAt: Date())
   }
 
@@ -119,20 +100,56 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   }
 
   fileprivate func endedBySystem(_ id: UUID) {
-    if let ring = incoming.removeValue(forKey: id) {
+    if rings.consumeAcknowledgement(id) { return }
+    if let ring = rings.decline(id) {
       identities.dropAnswer(id)
       onDecline?(ring)
       return
     }
+    if rings.ring(forCall: id) != nil { return }
     if endingFromApp.remove(id) == nil {
       onEndedBySystem?(identities.appId(for: id))
     }
   }
 
   fileprivate func answered(_ id: UUID) {
-    guard let ring = incoming.removeValue(forKey: id) else { return }
+    guard let ring = rings.answer(id) else { return }
     identities.answer(id)
     onAnswer?(ring)
+  }
+}
+
+@MainActor
+private final class CXCallAdapter: CallRingProviding {
+  private let provider: CXProvider
+
+  init(provider: CXProvider) {
+    self.provider = provider
+  }
+
+  func reportIncoming(_ call: ReportedCall) async throws {
+    let update = CXCallUpdate()
+    update.remoteHandle = CXHandle(type: .generic, value: call.handle)
+    update.localizedCallerName = call.callerName
+    update.hasVideo = call.hasVideo
+    update.supportsHolding = false
+    update.supportsGrouping = false
+    update.supportsUngrouping = false
+    update.supportsDTMF = false
+    try await provider.reportNewIncomingCall(with: call.id, update: update)
+  }
+
+  func end(_ id: UUID, reason: CallRingEnd) {
+    provider.reportCall(with: id, endedAt: Date(), reason: cxReason(reason))
+  }
+
+  private func cxReason(_ reason: CallRingEnd) -> CXCallEndedReason {
+    switch reason {
+    case .unanswered: .unanswered
+    case .failed: .failed
+    case .remoteEnded: .remoteEnded
+    case .answeredElsewhere: .answeredElsewhere
+    }
   }
 }
 

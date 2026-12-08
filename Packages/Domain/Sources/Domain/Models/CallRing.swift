@@ -1,7 +1,22 @@
 import Foundation
 
+public struct RingLifetime: Sendable, Equatable {
+  public let remaining: TimeInterval
+  public let deadline: ContinuousClock.Instant
+
+  public init(remaining: TimeInterval, deadline: ContinuousClock.Instant) {
+    self.remaining = remaining
+    self.deadline = deadline
+  }
+
+  public func isRinging(at now: ContinuousClock.Instant) -> Bool {
+    now <= deadline
+  }
+}
+
 public struct CallRing: Sendable, Equatable {
   public static let maximumRingTime: TimeInterval = 90
+  public static let toleratedClockSkew: TimeInterval = 5 * 60
 
   enum Key {
     static let roomId = "room_id"
@@ -31,9 +46,22 @@ public struct CallRing: Sendable, Equatable {
     self.accountUserId = accountUserId
   }
 
+  public func remainingLifetime(at now: Date) -> TimeInterval? {
+    let raw = expiresAt.timeIntervalSince(now)
+    guard raw > -Self.toleratedClockSkew, raw <= Self.maximumRingTime + 120 else { return nil }
+    if raw >= 0 { return min(raw, Self.maximumRingTime) }
+    if raw > -60 { return 0 }
+    return min(raw + Self.toleratedClockSkew, Self.maximumRingTime)
+  }
+
+  public func lifetime(at now: Date, monotonic: ContinuousClock.Instant) -> RingLifetime? {
+    guard let remaining = remainingLifetime(at: now) else { return nil }
+    return RingLifetime(
+      remaining: remaining, deadline: monotonic.advanced(by: .seconds(remaining)))
+  }
+
   public func isRinging(at now: Date = Date()) -> Bool {
-    let remaining = expiresAt.timeIntervalSince(now)
-    return remaining > -60 && remaining <= Self.maximumRingTime + 120
+    remainingLifetime(at: now) != nil
   }
 
   public func with(accountUserId: String?) -> CallRing {

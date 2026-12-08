@@ -5,7 +5,7 @@ import Observation
 @MainActor
 public protocol CallSystemReporting: AnyObject {
   var onEndedBySystem: (@MainActor (UUID) -> Void)? { get set }
-  func reportStarted(_ id: UUID, title: String) async
+  func reportStarted(_ id: UUID, roomId: String, title: String) async
   func reportConnected(_ id: UUID)
   func reportEnded(_ id: UUID) async
   func endIncoming(roomId: String)

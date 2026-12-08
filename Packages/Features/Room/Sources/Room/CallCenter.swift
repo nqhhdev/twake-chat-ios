@@ -31,7 +31,7 @@ public final class CallCenter {
       guard self.call?.id == id else { return }
       Task { await self.end() }
     }
-    await system?.reportStarted(call.id, title: call.title)
+    await system?.reportStarted(call.id, roomId: roomId, title: call.title)
     if generation != token {
       await call.session.end()
     }
