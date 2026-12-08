@@ -65,9 +65,14 @@ public final class RoomContentViewModel {
     }
     isOpen = true
     let gifsOff = !(await repository.gifsEnabled())
+    var askedForOlderPage = false
     for await list in items {
       entries = Self.entries(in: list, kind: kind, gifsOff: gifsOff)
       if list.contains(where: { $0.kind == .timelineStart }) { reachedStart = true }
+      if !askedForOlderPage, !reachedStart, !list.isEmpty {
+        askedForOlderPage = true
+        _ = await loadOlder()
+      }
     }
     isOpen = false
     await repository.close()
