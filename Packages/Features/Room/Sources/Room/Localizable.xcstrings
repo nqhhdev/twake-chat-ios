@@ -1224,6 +1224,22 @@
         }
       }
     },
+    "Audio route": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortie audio"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đầu ra âm thanh"
+          }
+        }
+      }
+    },
     "Ban": {
       "localizations": {
         "fr": {

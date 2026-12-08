@@ -8,6 +8,8 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public static let shared = CallKitReporter()
 
   public var onEndedBySystem: (@MainActor (UUID) -> Void)?
+  public var onMicrophoneMuted: (@MainActor (Bool) -> Void)?
+  public var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)?
   public var onAnswer: (@MainActor (CallRing) -> Void)?
   public var onDecline: (@MainActor (CallRing) -> Void)?
   private let provider: CXProvider
@@ -15,6 +17,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   private let rings: CallRingDispatcher
   private var endingFromApp: Set<UUID> = []
   private var identities = CallIdentities()
+  private var callId: UUID?
 
   public override init() {
     let configuration = CXProviderConfiguration()
@@ -28,6 +31,19 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     rings = CallRingDispatcher(provider: CXCallAdapter(provider: provider))
     super.init()
     provider.setDelegate(self, queue: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification,
+      object: AVAudioSession.sharedInstance())
+  }
+
+  @objc nonisolated private func routeChanged() {
+    Task { @MainActor in
+      publishCurrentRoute()
+    }
+  }
+
+  private func publishCurrentRoute() {
+    onOutputRoute?(currentOutputRoute())
   }
 
   @discardableResult
@@ -55,6 +71,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   }
 
   public func reportStarted(_ id: UUID, roomId: String, title: String) async {
+    callId = id
     if identities.start(id) != nil { return }
     let handle = CXHandle(type: .generic, value: roomId)
     let action = CXStartCallAction(call: id, handle: handle)
@@ -75,6 +92,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   }
 
   public func reportEnded(_ id: UUID) async {
+    if callId == id { callId = nil }
     let systemId = identities.systemId(for: id)
     identities.end(id)
     endingFromApp.insert(systemId)
@@ -87,12 +105,44 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     Self.deactivateAudio()
   }
 
-  static func activateAudio() {
+  static func activateAudio(video: Bool = true) {
+    let plan = CallAudioPlan(video: video)
     let session = AVAudioSession.sharedInstance()
+    var options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP]
+    if plan.usesSpeaker { options.insert(.defaultToSpeaker) }
     try? session.setCategory(
-      .playAndRecord, mode: .videoChat,
-      options: [.allowBluetoothA2DP, .defaultToSpeaker])
+      .playAndRecord, mode: plan.video ? .videoChat : .voiceChat, options: options)
     try? session.setActive(true)
+  }
+
+  public func reportMicrophoneMuted(_ muted: Bool) {
+    guard let callId else { return }
+    let action = CXSetMutedCallAction(call: identities.systemId(for: callId), muted: muted)
+    let controller = controller
+    Task { try? await controller.request(CXTransaction(action: action)) }
+  }
+
+  public func applyOutputRoute(_ route: CallOutputRoute) {
+    let session = AVAudioSession.sharedInstance()
+    switch route {
+    case .speaker:
+      try? session.setPreferredInput(nil)
+      try? session.overrideOutputAudioPort(.speaker)
+    case .earpiece:
+      try? session.setPreferredInput(nil)
+      try? session.overrideOutputAudioPort(.none)
+    case .bluetooth:
+      try? session.overrideOutputAudioPort(.none)
+      let input = session.availableInputs?.first {
+        CallOutputRoute.matching(portTypes: [$0.portType.rawValue]) == .bluetooth
+      }
+      try? session.setPreferredInput(input)
+    }
+  }
+
+  public func currentOutputRoute() -> CallOutputRoute {
+    CallOutputRoute.matching(
+      portTypes: AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue))
   }
 
   static func deactivateAudio() {
@@ -157,15 +207,21 @@ extension CallKitReporter: CXProviderDelegate {
   nonisolated public func providerDidReset(_ provider: CXProvider) {}
 
   nonisolated public func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
-    MainActor.assumeIsolated { Self.activateAudio() }
+    let video = action.isVideo
+    MainActor.assumeIsolated {
+      Self.activateAudio(video: video)
+      publishCurrentRoute()
+    }
     action.fulfill()
   }
 
   nonisolated public func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
     let id = action.callUUID
     MainActor.assumeIsolated {
-      Self.activateAudio()
+      let plan = CallAudioPlan.forRing(isVoice: rings.ring(forCall: id)?.isVoice)
+      Self.activateAudio(video: plan.video)
       answered(id)
+      publishCurrentRoute()
     }
     action.fulfill()
   }
@@ -177,6 +233,8 @@ extension CallKitReporter: CXProviderDelegate {
   }
 
   nonisolated public func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
+    let muted = action.isMuted
+    MainActor.assumeIsolated { onMicrophoneMuted?(muted) }
     action.fulfill()
   }
 

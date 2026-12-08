@@ -53,9 +53,12 @@ and `twake.app` list only `livekit_base_url` (Meet), which is not a token servic
   member whose power level forbids `org.matrix.msc3401.call.member` is told "You may not join a call in this chat",
   as the web says.
 - **CallKit.** The call is reported to CallKit as an outgoing video call (system call indicator, audio session in
-  `videoChat` mode, ended from the lock screen or Control Center). Mute and hold from the system are refused, since
-  the widget owns the microphone and camera. The app declares the `audio` background mode so the call's sound
-  continues when the app goes to the background.
+  `videoChat` mode for a video call and `voiceChat` for a voice ring, ended from the lock screen or Control Center).
+  Mute from the system (`CXSetMutedCallAction`) is sent to Element Call as `io.element.device_mute`, and a mute in the
+  widget is reported back to CallKit, so the lock screen and the call stay in step. The output route (speaker,
+  earpiece, or Bluetooth) is chosen through CallKit and `AVRoutePickerView`, not from SwiftUI. A voice call starts
+  without forcing the speaker; a video call starts on the speaker. Hold stays refused, since the widget has no hold. The app
+  declares the `audio` background mode so the call's sound continues when the app goes to the background.
 - **The call outlives the room (#223).** The call is held by `Room/CallCenter.swift`, not by the room's screen, and
   shown by `CallOverlay` above every screen of the account (`TwakeChat/Accounts.swift`). The chevron minimizes it to a
   120 × 180 pt floating window at the bottom trailing corner, with the same web view, so the call goes on while the
