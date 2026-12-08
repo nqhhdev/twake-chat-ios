@@ -1,3 +1,4 @@
+import Domain
 import Foundation
 import Observation
 
@@ -13,15 +14,40 @@ public final class CallCenter {
   @ObservationIgnored private var system: (any CallSystemReporting)?
   @ObservationIgnored private var transitioning = false
   @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
+  @ObservationIgnored private let history: (any CallHistoryStoring)?
+  @ObservationIgnored private var startedAt: Date?
+  @ObservationIgnored private var outcome = CallHistoryOutcome.outgoing
+  @ObservationIgnored private var hasVideo = true
+  @ObservationIgnored private var connected = false
 
-  public init() {}
+  public init(history: (any CallHistoryStoring)? = nil) {
+    self.history = history
+  }
 
   public func isInCall(roomId: String) -> Bool {
     call != nil && self.roomId == roomId
   }
 
-  func start(_ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?) async {
-    await serialized { await self.begin(call, roomId: roomId, system: system) }
+  func start(
+    _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?,
+    outcome: CallHistoryOutcome = .outgoing, hasVideo: Bool = true
+  ) async {
+    await serialized {
+      await self.begin(
+        call, roomId: roomId, system: system, outcome: outcome, hasVideo: hasVideo)
+    }
+  }
+
+  public func recentCalls() -> [CallHistoryRecord] {
+    history?.records() ?? []
+  }
+
+  public func noteRing(_ ring: CallRing, outcome: CallHistoryOutcome, at date: Date = .now) {
+    guard outcome == .missed || outcome == .declined else { return }
+    history?.remember(
+      CallHistoryRecord(
+        id: UUID(), roomId: ring.roomId, title: ring.roomName, startedAt: date, endedAt: date,
+        outcome: outcome, hasVideo: !ring.isVoice, eventId: ring.eventId))
   }
 
   public func takePendingJoin(roomId: String) -> Bool {
@@ -44,6 +70,7 @@ public final class CallCenter {
     let joined = await call.fromWidget(message)
     guard self.call?.id == callId else { return }
     if joined {
+      connected = true
       system?.reportConnected(callId)
     }
     if let enabled = CallWidgetAction.audioEnabled(message, api: "fromWidget") {
@@ -82,12 +109,17 @@ public final class CallCenter {
   }
 
   private func begin(
-    _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?
+    _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?,
+    outcome: CallHistoryOutcome, hasVideo: Bool
   ) async {
     await endCurrent()
     self.call = call
     self.roomId = roomId
     self.system = system
+    self.outcome = outcome
+    self.hasVideo = hasVideo
+    connected = false
+    startedAt = Date()
     microphoneMuted = false
     isMinimized = false
     bind(system)
@@ -113,6 +145,13 @@ public final class CallCenter {
     guard let call else { return }
     let system = self.system
     let id = call.id
+    let room = roomId
+    let title = call.title
+    let started = startedAt
+    let storedOutcome: CallHistoryOutcome =
+      outcome == .incoming && !connected ? .missed : outcome
+    let video = hasVideo
+    let endedAt = Date()
     unbind(system)
     self.call = nil
     roomId = nil
@@ -120,9 +159,17 @@ public final class CallCenter {
     microphoneMuted = false
     outputRoute = .speaker
     isMinimized = false
+    startedAt = nil
+    connected = false
     call.markEnded()
     await call.session.end()
     await system?.reportEnded(id)
+    if let history, let room, let started {
+      history.remember(
+        CallHistoryRecord(
+          id: id, roomId: room, title: title, startedAt: started, endedAt: endedAt,
+          outcome: storedOutcome, hasVideo: video))
+    }
   }
 
   private func bind(_ system: (any CallSystemReporting)?) {

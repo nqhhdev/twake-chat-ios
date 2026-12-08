@@ -16,6 +16,7 @@ public struct RoomScreen: View {
   @State private var showsPinnedList = false
   @State private var showsJoinRequests = false
   @State private var showsThreads = false
+  @State private var showsCallHistory = false
   @State private var reporting: TimelineMessage?
   @State private var reportReason = ""
   @State private var blocking: TimelineMessage?
@@ -307,6 +308,9 @@ public struct RoomScreen: View {
                 search = viewModel.makeSearch()
               }
             }
+            Button(localized("Call history"), systemImage: "clock") {
+              showsCallHistory = true
+            }
             if viewModel.canOpenThreads {
               Button(localized("Threads"), systemImage: "bubble.left.and.text.bubble.right") {
                 showsThreads = true
@@ -365,6 +369,11 @@ public struct RoomScreen: View {
         }
       }
       .presentationDetents([.medium, .large])
+    }
+    .sheet(isPresented: $showsCallHistory) {
+      NavigationStack {
+        CallHistoryScreen(records: callCenter.recentCalls())
+      }
     }
   }
 

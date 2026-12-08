@@ -1,6 +1,33 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld calls": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "%lld call" } },
+              "other": { "stringUnit": { "state": "translated", "value": "%lld calls" } }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "%lld appel" } },
+              "other": { "stringUnit": { "state": "translated", "value": "%lld appels" } }
+            }
+          }
+        },
+        "vi": {
+          "variations": {
+            "plural": {
+              "other": { "stringUnit": { "state": "translated", "value": "%lld cuộc gọi" } }
+            }
+          }
+        }
+      }
+    },
     "%lld people want to join": {
       "localizations": {
         "en": {
@@ -1366,6 +1393,48 @@
             "value": "Đậm"
           }
         }
+      }
+    },
+    "Call history": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Historique des appels" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Lịch sử cuộc gọi" } }
+      }
+    },
+    "Declined": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Refusé" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã từ chối" } }
+      }
+    },
+    "Incoming": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Entrant" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Gọi đến" } }
+      }
+    },
+    "Missed": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Manqué" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cuộc gọi nhỡ" } }
+      }
+    },
+    "No recent calls": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Aucun appel récent" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không có cuộc gọi gần đây" } }
+      }
+    },
+    "Outgoing": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Sortant" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Gọi đi" } }
+      }
+    },
+    "Voice": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vocal" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thoại" } }
       }
     },
     "Call in progress": {

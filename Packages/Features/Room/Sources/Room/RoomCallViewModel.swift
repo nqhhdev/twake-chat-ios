@@ -227,7 +227,8 @@ public final class RoomCallViewModel {
       let session = try await repository.open(
         roomId: roomId, intent: joining || state.isActive ? .join : .start)
       await center.start(
-        ActiveCall(session: session, title: title), roomId: roomId, system: system)
+        ActiveCall(session: session, title: title), roomId: roomId, system: system,
+        outcome: joining ? .incoming : .outgoing)
     } catch RoomCallError.notAllowed {
       errorMessage = localized("You may not join a call in this chat.")
     } catch RoomCallError.notJoined {
