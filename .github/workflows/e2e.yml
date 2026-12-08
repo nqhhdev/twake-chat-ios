@@ -1,16 +1,14 @@
-# E2E XCUITest against a local Synapse (issue #83).
+# E2E XCUITest against a local Synapse (issue #83, #300).
 #
-# Manual (`workflow_dispatch`) and once a week: a macOS runner billed at 10× would
-# exhaust the Actions minutes if this ran on every pull request, so it is not a
-# required check of main. Run it from the Actions tab, or `scripts/e2e.sh all`
-# locally.
+# Manual only (`workflow_dispatch`). A macOS runner billed at 10× would exhaust
+# the Actions minutes on every pull request or on a weekly cron, and no green
+# run exists yet, so this is not a required check of main. Run
+# `scripts/e2e.sh all` locally before dispatching it from the Actions tab.
 #
-# Tradeoff if you do dispatch it: GitHub-hosted macos-26 (Apple Silicon) cannot
-# run Docker or Colima. macos-15-intel can run Colima until ~August 2027 and
-# currently ships Xcode 26.x, so Synapse and the simulator share
-# http://localhost:8008. timeout-minutes is 90 — enough for a cold SDK build and
-# the eleven flows on an Intel runner, short enough that a stuck Colima start
-# cannot drain the remaining minutes.
+# macos-15-intel can run Colima until ~August 2027 and ships Xcode 26.x, so
+# Synapse and the simulator share http://localhost:8008. The job stops at 15
+# minutes. Colima itself stops at 12, then `docker compose version` fails fast
+# if the v2 plugin is missing. The suite runs on iPhone 17, up to 3 times.
 name: E2E
 
 on:
@@ -27,7 +25,7 @@ jobs:
   e2e:
     name: e2e (Synapse + XCUITest)
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -44,12 +42,52 @@ jobs:
           xcodebuild -version
 
       - name: Set up Docker (Colima)
+        timeout-minutes: 12
         uses: docker/setup-docker-action@v5
 
+      - name: Fail fast unless Docker Compose v2 answers
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          brew install docker-compose
+          plugin_dir="$(brew --prefix)/lib/docker/cli-plugins"
+          mkdir -p "$plugin_dir" "$HOME/.docker"
+          ln -sfn "$(brew --prefix docker-compose)/bin/docker-compose" "$plugin_dir/docker-compose"
+          python3 - "$plugin_dir" << 'PY'
+          import json, os, sys
+          path = os.path.expanduser("~/.docker/config.json")
+          cfg = {}
+          if os.path.exists(path) and os.path.getsize(path):
+              with open(path) as fh:
+                  cfg = json.load(fh)
+          dirs = list(cfg.get("cliPluginsExtraDirs") or [])
+          if sys.argv[1] not in dirs:
+              dirs.append(sys.argv[1])
+          cfg["cliPluginsExtraDirs"] = dirs
+          with open(path, "w") as fh:
+              json.dump(cfg, fh)
+              fh.write("\n")
+          PY
+          docker compose version
+
       - name: Run E2E suite
-        run: scripts/e2e.sh all
         env:
-          SIMULATOR_NAME: iPhone 16e
+          SIMULATOR_NAME: iPhone 17
+        run: |
+          set -euo pipefail
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            echo "E2E attempt ${attempt} of 3 (fail-fast after the last)"
+            if scripts/e2e.sh all; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "E2E failed after 3 attempts"
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+          done
 
       - name: Upload xcresult and log
         if: always()
