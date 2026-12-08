@@ -42,11 +42,33 @@ public enum MediaError: Error, Sendable, Equatable {
 public final class DownloadedMedia: @unchecked Sendable {
   public let url: URL
   private let retain: (any Sendable)?
+  private let cleanup: URL?
+  private let gate = NSLock()
+  private var didDiscard = false
 
-  public init(url: URL, retain: (any Sendable)? = nil) {
+  public init(url: URL, retain: (any Sendable)? = nil, cleanup: URL? = nil) {
     self.url = url
     self.retain = retain
+    self.cleanup = cleanup
   }
+
+  public func discard() {
+    gate.lock()
+    let run = !didDiscard
+    didDiscard = true
+    gate.unlock()
+    guard run else { return }
+    if let cleanup,
+      FileManager.default.fileExists(atPath: cleanup.path(percentEncoded: false))
+    {
+      try? FileManager.default.removeItem(at: cleanup)
+    }
+    if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+      try? FileManager.default.removeItem(at: url)
+    }
+  }
+
+  deinit { discard() }
 }
 
 /// Loads a message's media from the homeserver (and decrypts it in an encrypted room). Implemented in MatrixData.

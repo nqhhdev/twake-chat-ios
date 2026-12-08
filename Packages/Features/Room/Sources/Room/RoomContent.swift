@@ -219,8 +219,8 @@ struct RoomContentScreen: View {
           pictures: opened.pictures, startIndex: opened.index, repository: viewModel.media,
           title: viewModel.kind.title)
       }
-      .fullScreenCover(item: $video) { file in VideoPlayerScreen(url: file.url) }
-      .sheet(item: $downloaded) { file in ShareSheetLink(url: file.url) }
+      .fullScreenCover(item: playedVideo) { file in VideoPlayerScreen(url: file.url) }
+      .sheet(item: sharedDownload) { file in ShareSheetLink(url: file.url) }
   }
 
   @ViewBuilder private var content: some View {
@@ -391,6 +391,24 @@ struct RoomContentScreen: View {
 
   private func isVideo(_ entry: RoomContentEntry) -> Bool {
     if case .video = entry.message.body { true } else { false }
+  }
+
+  private var playedVideo: Binding<DownloadedFile?> {
+    Binding(
+      get: { video },
+      set: { newValue in
+        if newValue == nil { video?.file.discard() }
+        video = newValue
+      })
+  }
+
+  private var sharedDownload: Binding<DownloadedFile?> {
+    Binding(
+      get: { downloaded },
+      set: { newValue in
+        if newValue == nil { downloaded?.file.discard() }
+        downloaded = newValue
+      })
   }
 
   private func open(_ entry: RoomContentEntry) {

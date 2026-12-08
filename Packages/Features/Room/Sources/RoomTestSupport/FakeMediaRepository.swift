@@ -7,6 +7,7 @@ public final class FakeMediaRepository: MediaRepository, @unchecked Sendable {
   private let lock = NSLock()
   private var _result: Result<Data, MediaError> = .success(Data())
   private var _fileNames: [String] = []
+  private var _downloaded: [URL] = []
   private var inFlight = 0
   private var _maxInFlight = 0
   private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -19,6 +20,8 @@ public final class FakeMediaRepository: MediaRepository, @unchecked Sendable {
   }
 
   public var fileNames: [String] { lock.withLock { _fileNames } }
+
+  public var downloaded: [URL] { lock.withLock { _downloaded } }
 
   public var pairsDownloads = false
 
@@ -46,8 +49,13 @@ public final class FakeMediaRepository: MediaRepository, @unchecked Sendable {
     if waits { await pair() }
     lock.withLock { inFlight -= 1 }
     _ = try result.get()
-    return DownloadedMedia(
-      url: FileManager.default.temporaryDirectory.appending(path: filename))
+    let folder = FileManager.default.temporaryDirectory.appending(
+      path: "decrypted-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let url = folder.appending(path: filename)
+    try? Data("decrypted".utf8).write(to: url)
+    lock.withLock { _downloaded.append(url) }
+    return DownloadedMedia(url: url, cleanup: folder)
   }
 
   private func pair() async {

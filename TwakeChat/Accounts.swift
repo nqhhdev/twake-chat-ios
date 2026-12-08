@@ -56,6 +56,7 @@ final class AccountsCoordinator {
     self.inbox = inbox
     self.callCenter = callCenter
     self.list = list
+    try? TemporaryFiles().sweep(knownSlots: Set(list.accounts.map(\.userId)))
     rootSlot = slot
     root = makeRoot(slot, relay.forward(slot))
     relay.target = self

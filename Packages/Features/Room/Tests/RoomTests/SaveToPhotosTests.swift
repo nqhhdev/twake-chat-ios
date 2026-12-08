@@ -24,7 +24,6 @@ private final class FakePhotoLibrary: PhotoLibrarySaving, @unchecked Sendable {
 @MainActor
 struct SaveToPhotosTests {
   private let reference = MediaReference(source: "{}", mimeType: "image/jpeg", size: 1_200)
-  private let folder = FileManager.default.temporaryDirectory
 
   private func message(_ body: TimelineMessage.Body, media: Bool = true) -> TimelineMessage {
     TimelineMessage(
@@ -51,11 +50,7 @@ struct SaveToPhotosTests {
     let viewModel = viewModel()
     await viewModel.saveToPhotos(
       [message(.image(caption: nil)), message(.video(caption: nil))], library: library)
-    #expect(
-      library.added == [
-        [.picture(folder.appending(path: "image"))],
-        [.video(folder.appending(path: "video"))],
-      ])
+    #expect(Self.saved(library.added) == [["picture:image"], ["video:video"]])
     #expect(viewModel.toast == "Saved 2 items to Photos")
     #expect(!viewModel.isPreparingShare)
   }
@@ -82,6 +77,23 @@ struct SaveToPhotosTests {
     #expect(viewModel.errorMessage == "Could not save to Photos.")
   }
 
+  @Test func savingDeletesTheDecryptedFile() async throws {
+    let media = FakeMediaRepository()
+    let viewModel = viewModel(media)
+    await viewModel.saveToPhotos([message(.image(caption: nil))], library: FakePhotoLibrary())
+    let url = try #require(media.downloaded.first)
+    #expect(!FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+  }
+
+  @Test func aFailedSaveDeletesTheDecryptedFile() async throws {
+    let media = FakeMediaRepository()
+    let viewModel = viewModel(media)
+    await viewModel.saveToPhotos(
+      [message(.image(caption: nil))], library: FakePhotoLibrary(error: .saveFailed))
+    let url = try #require(media.downloaded.first)
+    #expect(!FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+  }
+
   @Test func aFailedDownloadSavesNothing() async {
     let media = FakeMediaRepository()
     media.result = .failure(.downloadFailed)
@@ -93,13 +105,26 @@ struct SaveToPhotosTests {
     #expect(viewModel.toast == nil)
   }
 
-  @Test func theViewerSavesItsPicture() async {
+  @Test func theViewerSavesItsPicture() async throws {
     let media = FakeMediaRepository()
     let library = FakePhotoLibrary()
     let outcome = await SaveToPhotosOutcome.saving(picture: reference, from: media, to: library)
     #expect(outcome == .saved(count: 1))
-    #expect(library.added == [[.picture(folder.appending(path: "image"))]])
+    #expect(Self.saved(library.added) == [["picture:image"]])
     #expect(media.fileNames == ["image"])
+    let url = try #require(media.downloaded.first)
+    #expect(!FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+  }
+
+  private static func saved(_ batches: [[PhotoLibraryItem]]) -> [[String]] {
+    batches.map { batch in
+      batch.map { item in
+        switch item {
+        case .picture(let url): "picture:\(url.lastPathComponent)"
+        case .video(let url): "video:\(url.lastPathComponent)"
+        }
+      }
+    }
   }
 
   @Test func theViewerReportsAFailedDownload() async {

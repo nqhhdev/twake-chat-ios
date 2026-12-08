@@ -85,6 +85,33 @@ struct MatrixAuthenticationRepositoryTests {
 
   /// The SDK store holds one session: a sign-in while one is saved is refused before any network call, and the saved
   /// session and the store are left alone.
+  @Test(.timeLimit(.minutes(1)))
+  func logoutDeletesThatAccountsDecryptedFilesOnly() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "logout-decrypted-\(UUID().uuidString)", directoryHint: .isDirectory)
+    defer {
+      cleanUp()
+      try? FileManager.default.removeItem(at: root)
+    }
+    let files = TemporaryFiles(root: root)
+    let secret = try files.file(slot: "@alice:example.org", name: "secret.bin")
+    try Data("secret".utf8).write(to: secret)
+    let other = try files.file(slot: "@bob:example.org", name: "other.bin")
+    try Data("other".utf8).write(to: other)
+    try sessionStore.save(savedSession())
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
+      temporaryFiles: files)
+    do {
+      try await repository.logout()
+    } catch {
+      #expect(
+        error == AuthenticationError.unknown || error == .serverUnreachable || error == .network)
+    }
+    #expect(!FileManager.default.fileExists(atPath: secret.path(percentEncoded: false)))
+    #expect(FileManager.default.fileExists(atPath: other.path(percentEncoded: false)))
+  }
+
   @Test func loginWhileASessionIsSavedIsRefusedAndKeepsIt() async throws {
     defer { cleanUp() }
     let saved = savedSession()

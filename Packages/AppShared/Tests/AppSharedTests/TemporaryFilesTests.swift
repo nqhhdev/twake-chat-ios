@@ -26,8 +26,14 @@ struct TemporaryFilesTests {
     try Data("a".utf8).write(to: known)
     let unknown = try files.file(slot: "drop", name: "a.bin")
     try Data("a".utf8).write(to: unknown)
-    try files.sweep(knownSlots: ["keep"], now: Date(), maxAge: 60 * 60)
+    let stale = try files.file(slot: "old", name: "a.bin")
+    try Data("a".utf8).write(to: stale)
+    try FileManager.default.setAttributes(
+      [.modificationDate: Date(timeIntervalSince1970: 0)],
+      ofItemAtPath: files.directory(for: "old").path(percentEncoded: false))
+    try files.sweep(knownSlots: ["keep", "old"], now: Date(), maxAge: 60 * 60)
     #expect(FileManager.default.fileExists(atPath: known.path(percentEncoded: false)))
     #expect(!FileManager.default.fileExists(atPath: unknown.path(percentEncoded: false)))
+    #expect(!FileManager.default.fileExists(atPath: stale.path(percentEncoded: false)))
   }
 }

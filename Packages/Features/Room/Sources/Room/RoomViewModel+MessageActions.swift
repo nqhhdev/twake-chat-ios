@@ -246,6 +246,10 @@ extension RoomViewModel {
     }
   }
 
+  func releaseDownloaded(_ media: DownloadedMedia) {
+    media.discard()
+  }
+
   public func file(of message: TimelineMessage) async -> DownloadedMedia? {
     guard let reference = message.media, !Task.isCancelled else { return nil }
     do {
@@ -291,7 +295,19 @@ extension RoomViewModel {
     defer { isPreparingShare = false }
     let found = await files(of: messages)
     let files = found.compactMap { $0 }
-    if files.count == messages.count { sharedFiles = DownloadedFiles(files: files) }
+    if files.count == messages.count {
+      sharedFiles = DownloadedFiles(files: files)
+    } else {
+      for file in files { releaseDownloaded(file) }
+    }
+  }
+
+  func closeShare() {
+    let files = sharedFiles
+    sharedFiles = nil
+    if let files {
+      for file in files.files { releaseDownloaded(file) }
+    }
   }
 
   /// The name a message's file is saved under.

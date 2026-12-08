@@ -769,6 +769,29 @@ struct RoomMediaTests {
     #expect(viewModel.errorMessage == "Could not download the file.")
   }
 
+  @Test func closingThePreviewDeletesTheDecryptedFile() async throws {
+    let media = FakeMediaRepository()
+    let viewModel = RoomViewModel(
+      roomId: "!r", roomName: "Team", repository: FakeTimelineRepository(), media: media)
+    let downloaded = try #require(await viewModel.file(of: message(.file(name: "report.pdf"))))
+    let url = downloaded.url
+    #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+    viewModel.releaseDownloaded(downloaded)
+    #expect(!FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+  }
+
+  @Test func closingTheShareSheetDeletesTheDecryptedFile() async throws {
+    let viewModel = RoomViewModel(
+      roomId: "!r", roomName: "Team", repository: FakeTimelineRepository(),
+      media: FakeMediaRepository())
+    await viewModel.share([message(.file(name: "report.pdf"))])
+    let url = try #require(viewModel.sharedFiles?.urls.first)
+    #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+    viewModel.closeShare()
+    #expect(viewModel.sharedFiles == nil)
+    #expect(!FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+  }
+
   @Test func shareDownloadsTheFileForTheShareSheet() async {
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: FakeTimelineRepository(),

@@ -1,3 +1,4 @@
+import AppShared
 import Domain
 import Foundation
 import ImageIO
@@ -14,19 +15,34 @@ public actor MediaProxy: MediaRepository {
   static let cachedMediaLimit = 20 * 1024 * 1024
 
   private let files: @Sendable () async throws(MediaError) -> any MediaFiles
+  private let accountId: @Sendable () async -> String?
+  private let temporaryFiles: TemporaryFiles
 
-  public init(authentication: MatrixAuthenticationRepository) {
+  public init(
+    authentication: MatrixAuthenticationRepository,
+    temporaryFiles: TemporaryFiles = TemporaryFiles()
+  ) {
     clientProvider = { await authentication.clientProxy?.client }
+    accountId = {
+      guard let proxy = await authentication.clientProxy else { return nil }
+      return try? proxy.userId
+    }
     files = { () async throws(MediaError) -> any MediaFiles in
       guard let client = await authentication.clientProxy?.client else { throw .notSignedIn }
       return SDKMediaFiles(client: client)
     }
+    self.temporaryFiles = temporaryFiles
     thumbnails.totalCostLimit = 64 * 1024 * 1024
   }
 
-  init(files: any MediaFiles) {
+  init(
+    files: any MediaFiles, accountId: @escaping @Sendable () async -> String? = { nil },
+    temporaryFiles: TemporaryFiles = TemporaryFiles()
+  ) {
     clientProvider = { nil }
+    self.accountId = accountId
     self.files = { () async throws(MediaError) -> any MediaFiles in files }
+    self.temporaryFiles = temporaryFiles
     thumbnails.totalCostLimit = 64 * 1024 * 1024
   }
 
@@ -155,12 +171,23 @@ public actor MediaProxy: MediaRepository {
   {
     let files = try await self.files()
     let name = Self.fileName(filename, mimeType: media.mimeType)
+    let slot = await accountId() ?? "session"
+    let folder = temporaryFiles.directory(for: slot).appending(
+      path: UUID().uuidString, directoryHint: .isDirectory)
     do {
-      return try await files.getMediaFile(
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    } catch {
+      throw .downloadFailed
+    }
+    do {
+      let downloaded = try await files.getMediaFile(
         source: media.source, filename: name,
         mimeType: media.mimeType ?? "application/octet-stream",
-        useCache: Self.cachesFile(ofSize: media.size), tempDir: nil)
+        useCache: Self.cachesFile(ofSize: media.size),
+        tempDir: folder.path(percentEncoded: false))
+      return DownloadedMedia(url: downloaded.url, retain: downloaded, cleanup: folder)
     } catch {
+      try? FileManager.default.removeItem(at: folder)
       throw .downloadFailed
     }
   }
