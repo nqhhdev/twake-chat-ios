@@ -91,6 +91,39 @@ struct RoomContentViewModelTests {
     await task.value
   }
 
+  @Test(arguments: [RoomContentKind.media, .files, .links])
+  func aSecondPageIsRequestedAndMerged(kind: RoomContentKind) async {
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomContentViewModel(
+      kind: kind, repository: repository, media: FakeMediaRepository())
+    let task = Task { await viewModel.start() }
+    while !repository.calls.contains(.open) { await Task.yield() }
+    let older = Date(timeIntervalSince1970: 1_700_000_000)
+    let newer = Date(timeIntervalSince1970: 1_790_000_000)
+    repository.publish([page(kind, "first", date: newer)])
+    while viewModel.entries.map(\.id) != ["first"] { await Task.yield() }
+    while !repository.calls.contains(.loadOlder) { await Task.yield() }
+    repository.publish([
+      page(kind, "second", date: older),
+      page(kind, "first", date: newer),
+    ])
+    while viewModel.entries.map(\.id) != ["first", "second"] { await Task.yield() }
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
+    #expect(!viewModel.reachedStart)
+    repository.finish()
+    await task.value
+  }
+
+  private func page(_ kind: RoomContentKind, _ id: String, date: Date) -> TimelineItem {
+    let body: TimelineMessage.Body =
+      switch kind {
+      case .media: .image(caption: nil)
+      case .files: .file(name: "\(id).pdf")
+      case .links, .text: .text("see https://example.org/\(id)")
+      }
+    return item(id, body, media: kind == .links || kind == .text ? nil : media, date: date)
+  }
+
   @Test func loadingWhileVisibleLoadsOnePage() async {
     let repository = FakeTimelineRepository()
     let viewModel = RoomContentViewModel(
