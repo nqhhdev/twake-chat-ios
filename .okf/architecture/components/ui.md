@@ -100,7 +100,8 @@ bars that fill and move, time left). `VoicePlaybackAudioSession` records the aud
 the composer's mic records a voice message (slide left to cancel, release to send, with its waveform), sent as a
 Matrix voice message; the app asks for the microphone the first time. The composer's "+" (Flutter `PickerType`) sends pictures and videos from the photo library (several at once
 arrive as an album) and documents from the Files app, which lists iCloud Drive, Google Drive and any other installed
-file provider; uploads go through `TimelineRepository.sendAttachment`. The message menu also pins (a Telegram-style banner under
+file provider; uploads go through `TimelineRepository.sendAttachment`. A picked video stays the library file, encoded
+as stored, and the send preview draws one frame of at most 720 px from that file (`AttachmentPicking.swift`). The message menu also pins (a Telegram-style banner under
 the header shows the pins, a tap cycles them) and forwards to a chat picked from the chat list (the original content,
 media included, without its reply). Messages of only emojis show large without a bubble, and the chat list shows unread
 and mention badges. The room shows who is typing above the composer

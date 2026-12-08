@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 /// documents from the Files app (iCloud Drive, Google Drive, Twake Drive or any other file provider). Each is copied into
 /// a temporary folder of the app, so the upload never reads a security-scoped or remote URL.
 enum AttachmentLoader {
+  static let videoPreviewMaxSide: CGFloat = 720
+
   struct Loaded: Identifiable {
     let id = UUID()
     let kind: OutgoingAttachment.Kind
@@ -19,18 +21,33 @@ enum AttachmentLoader {
     let size: Int?
   }
 
-  static func load(_ item: PhotosPickerItem) async -> Loaded? {
-    if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }),
-      let movie = try? await item.loadTransferable(type: PickedMovie.self)
+  static func keepsVideoAsFile(_ types: [UTType]) -> Bool {
+    if let primary = types.first, primary.conforms(to: .image), !primary.conforms(to: .movie),
+      !primary.conforms(to: .video)
     {
-      let type = AttachmentType.of(file: movie.url) ?? .mpeg4Movie
-      let size = (try? movie.url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
-      return Loaded(
-        kind: .video(width: nil, height: nil, duration: nil), fileURL: movie.url,
-        mimeType: type.preferredMIMEType, size: size)
+      return false
     }
-    guard let data = try? await item.loadTransferable(type: Data.self) else { return nil }
-    let type = AttachmentType.of(data: data, offered: item.supportedContentTypes)
+    return types.contains { $0.conforms(to: .movie) || $0.conforms(to: .video) }
+  }
+
+  static func load(_ item: PhotosPickerItem) async -> Loaded? {
+    await load(
+      types: item.supportedContentTypes,
+      movieFile: { (try? await item.loadTransferable(type: PickedMovie.self))?.url },
+      imageData: { try? await item.loadTransferable(type: Data.self) })
+  }
+
+  static func load(
+    types: [UTType],
+    movieFile: @Sendable () async -> URL?,
+    imageData: @Sendable () async -> Data?
+  ) async -> Loaded? {
+    if keepsVideoAsFile(types) {
+      guard let url = await movieFile() else { return nil }
+      return video(at: url)
+    }
+    guard let data = await imageData() else { return nil }
+    let type = AttachmentType.of(data: data, offered: types)
     let isVideo = type.conforms(to: .movie)
     let url = temporaryFile(
       named: "\(UUID().uuidString).\(type.preferredFilenameExtension ?? (isVideo ? "mov" : "jpg"))")
@@ -214,7 +231,7 @@ struct AttachmentButton: View {
     .accessibilityIdentifier(A11yIdentifiers.room.attach)
     .photosPicker(
       isPresented: $isGalleryShown, selection: $pickedPhotos, maxSelectionCount: 10,
-      matching: .any(of: [.images, .videos])
+      matching: .any(of: [.images, .videos]), preferredItemEncoding: .current
     )
     .onChange(of: pickedPhotos) { _, items in
       guard !items.isEmpty else { return }
@@ -562,13 +579,29 @@ extension AttachmentLoader.Loaded {
     case .image:
       return UIImage(contentsOfFile: fileURL.path(percentEncoded: false))
     case .video:
-      let generator = AVAssetImageGenerator(asset: AVURLAsset(url: fileURL))
-      generator.appliesPreferredTrackTransform = true
-      guard let frame = try? await generator.image(at: .zero).image else { return nil }
-      return UIImage(cgImage: frame)
+      return await AttachmentLoader.videoPreview(at: fileURL)
     default:
       return nil
     }
+  }
+}
+
+extension AttachmentLoader {
+  static func video(at url: URL) -> Loaded {
+    let type = AttachmentType.of(file: url) ?? .mpeg4Movie
+    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+    return Loaded(
+      kind: .video(width: nil, height: nil, duration: nil), fileURL: url,
+      mimeType: type.preferredMIMEType, size: size)
+  }
+
+  static func videoPreview(at url: URL) async -> UIImage? {
+    let asset = AVURLAsset(url: url)
+    let generator = AVAssetImageGenerator(asset: asset)
+    generator.appliesPreferredTrackTransform = true
+    generator.maximumSize = CGSize(width: videoPreviewMaxSide, height: videoPreviewMaxSide)
+    guard let frame = try? await generator.image(at: .zero).image else { return nil }
+    return UIImage(cgImage: frame)
   }
 }
 
