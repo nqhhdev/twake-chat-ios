@@ -76,6 +76,7 @@ public final class RoomViewModel {
   /// A list of this timeline held the start of the room; a later list without it means the SDK reset the timeline.
   @ObservationIgnored var sawTimelineStart = false
   public internal(set) var errorMessage: String?
+  var decryptRetry = DecryptRetryGate()
   /// The other members typing now, by name.
   public private(set) var typingNames: [String] = []
   /// How many attachments are uploading.
@@ -355,8 +356,7 @@ public final class RoomViewModel {
       if thisStart == startCount { state = .failed(localized("Could not open this chat.")) }
       return
     }
-    // Keys the NSE stored, or a recovery that just finished, are retried now that the timeline is open.
-    await repository.retryDecryption(sessionIds: [])
+    await retryDecryption()
     let typing = Task { [repository] in
       for await names in await repository.typingMembers() {
         await MainActor.run { withTypingAnimation { self.typingNames = names } }

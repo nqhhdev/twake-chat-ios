@@ -720,6 +720,61 @@ struct RoomViewModelTests {
     #expect(viewModel.peopleSheet?.userIds == ["@bob:x"])
   }
 
+  @Test func missingKeyThenRetryOnceStaysFailedWithoutAnotherDecrypt() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    let task = Task { await viewModel.start() }
+    while !repository.calls.contains(.retryDecryption([])) { await Task.yield() }
+    let locked = TimelineItem(
+      id: "1",
+      kind: .message(
+        TimelineMessage(
+          eventId: "$1", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+          date: date, body: .unableToDecrypt(.unknown))))
+    repository.publish([locked])
+    while viewModel.state != .loaded([locked]) { await Task.yield() }
+    await viewModel.retryDecryption()
+    await viewModel.retryDecryption()
+    #expect(repository.calls.filter(Self.isDecryptRetry).count == 1)
+    #expect(viewModel.decryptionGaveUp)
+    #expect(viewModel.state == .loaded([locked]))
+    repository.finish()
+    await task.value
+  }
+
+  @Test func whenTheKeyArrivesOneRetrySucceeds() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    let task = Task { await viewModel.start() }
+    while !repository.calls.contains(.retryDecryption([])) { await Task.yield() }
+    let locked = TimelineItem(
+      id: "1",
+      kind: .message(
+        TimelineMessage(
+          eventId: "$1", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+          date: date, body: .unableToDecrypt(.unknown))))
+    let plain = TimelineItem(id: "1", kind: .message(message("$1", text: "secret")))
+    repository.publish([locked])
+    while viewModel.state != .loaded([locked]) { await Task.yield() }
+    repository.onRetryDecryption = { _ in repository.publish([plain]) }
+    await viewModel.decryptionKeysArrived()
+    while viewModel.state != .loaded([plain]) { await Task.yield() }
+    await viewModel.retryDecryption()
+    #expect(repository.calls.filter(Self.isDecryptRetry).count == 2)
+    if case .loaded(let items) = viewModel.state, case .message(let message) = items.first?.kind {
+      #expect(message.body == .text("secret"))
+    } else {
+      Issue.record("expected the decrypted message")
+    }
+    repository.finish()
+    await task.value
+  }
+
+  private static func isDecryptRetry(_ call: FakeTimelineRepository.Call) -> Bool {
+    if case .retryDecryption = call { return true }
+    return false
+  }
+
   @Test func retryDecryptionAsksTheOpenTimelineToTryAgain() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)

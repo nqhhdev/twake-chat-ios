@@ -223,7 +223,7 @@ public struct RoomScreen: View {
     }
     .onDisappear { Task { await viewModel.composerDidLeave() } }
     .onReceive(NotificationCenter.default.publisher(for: .encryptionKeysImported)) { _ in
-      Task { await viewModel.retryDecryption() }
+      Task { await viewModel.decryptionKeysArrived() }
     }
     .sensoryFeedback(.success, trigger: viewModel.toast) { _, new in new != nil }
     .environment(calls)

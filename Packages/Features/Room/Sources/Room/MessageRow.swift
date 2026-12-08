@@ -237,6 +237,14 @@ struct MessageRow: View {
           if viewModel.translation(of: message) == .translating { ProgressView() }
         }
         .modifier(MessageTranslationTask(message: message, viewModel: viewModel))
+        if case .unableToDecrypt = message.body, !viewModel.decryptionGaveUp, !isPreview {
+          Button {
+            Task { await viewModel.retryDecryption() }
+          } label: {
+            Label(localized("Retry"), systemImage: "arrow.clockwise")
+          }
+          .buttonStyle(.plain)
+        }
         if case .text(let text) = message.body, let link = RoomViewModel.previewLink(in: text) {
           LinkPreviewCard(url: link, width: contentWidth, viewModel: viewModel)
         }
