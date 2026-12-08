@@ -58,7 +58,9 @@ struct RoomCallViewModelTests {
     var onEndedBySystem: (@MainActor (UUID) -> Void)?
     private(set) var events: [String] = []
 
-    func reportStarted(_ id: UUID, title: String) async { events.append("started \(title)") }
+    func reportStarted(_ id: UUID, roomId: String, title: String) async {
+      events.append("started \(title)")
+    }
     func reportConnected(_ id: UUID) { events.append("connected") }
     func reportEnded(_ id: UUID) async { events.append("ended") }
     func endIncoming(roomId: String) { events.append("endIncoming \(roomId)") }

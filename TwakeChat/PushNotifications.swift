@@ -228,7 +228,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     let completion = MainThreadCompletion(completionHandler)
     Task { @MainActor in
       NotificationCenter.default.post(name: .encryptionKeysImported, object: nil)
-      if let ring, ring.isRinging(), await CallKitReporter.shared.reportIncoming(ring) {
+      if let ring, await CallKitReporter.shared.reportIncoming(ring) == .ringing {
         completion.call([])
         return
       }
@@ -261,7 +261,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     let ring = CallRing(payload: payload.dictionaryPayload)
     let done = MainThreadCompletion<Void> { _ in completion() }
     Task { @MainActor in
-      if let ring, ring.isRinging(), await CallKitReporter.shared.reportIncoming(ring) {
+      if let ring {
+        let delivery = await CallKitReporter.shared.reportIncoming(ring)
+        switch delivery {
+        case .ringing:
+          break
+        case .answeredElsewhere, .remoteEnded:
+          await CallKitReporter.shared.acknowledgePush(ring, as: delivery)
+        case .failed:
+          await CallKitReporter.shared.reportUnusable()
+        }
         done.call(())
         return
       }

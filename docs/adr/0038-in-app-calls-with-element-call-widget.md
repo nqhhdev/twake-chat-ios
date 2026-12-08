@@ -86,6 +86,13 @@ and `twake.app` list only `livekit_base_url` (Meet), which is not a token servic
     system shows one call. A call not joined within 30 s is ended. Decline: `Room.declineCall` with the ring's event
     (MSC4310), on the account on screen; a ring of another account is only dismissed. An unanswered ring stops at its
     expiry (`.unanswered`).
+  - **One call per ring, stable handle (#265).** `CXHandle` is the room id (`.generic`); `localizedCallerName` is the
+    room name, incoming and outgoing. The event id is reserved before `reportNewIncomingCall` and kept (64, then the
+    oldest) until ten minutes after receipt, including after answer, decline or expiry, so the same ring is not
+    reported twice. The time it keeps ringing is `RingLifetime`: the remaining lifetime at receipt, clamped to 90 s,
+    measured on a monotonic clock. A device clock five minutes fast still rings for that remaining lifetime. A
+    PushKit push for a ring already handled is reported and ended at once with that room name and
+    `.answeredElsewhere` or `.remoteEnded`.
 - **Leaving.** Hanging up in Element Call (`im.vector.hangup` or `io.element.close`), the red Leave button, or ending
   from CallKit closes the call and stops the driver. Element Call leaves the call itself through a delayed event,
   so a closed app is removed from the call by the server.

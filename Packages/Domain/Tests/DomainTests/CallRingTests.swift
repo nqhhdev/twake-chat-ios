@@ -15,7 +15,15 @@ struct CallRingTests {
   @Test func aRingRingsUntilItExpires() {
     #expect(ring(expiresIn: 30).isRinging(at: now))
     #expect(ring(expiresIn: -5).isRinging(at: now))
-    #expect(!ring(expiresIn: -61).isRinging(at: now))
+    #expect(ring(expiresIn: -61).isRinging(at: now))
+    #expect(!ring(expiresIn: -(CallRing.toleratedClockSkew + 1)).isRinging(at: now))
+  }
+
+  @Test func aClockFiveMinutesFastKeepsTheRemainingLifetime() {
+    let device = now.addingTimeInterval(CallRing.toleratedClockSkew)
+    let life = ring(expiresIn: 30).lifetime(at: device, monotonic: ContinuousClock.now)
+    #expect(life?.remaining == 30)
+    #expect(life?.isRinging(at: ContinuousClock.now) == true)
   }
 
   @Test func aRingSetToExpireTooFarAheadDoesNotRing() {
