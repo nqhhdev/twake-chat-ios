@@ -79,9 +79,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     action.contactIdentifier = title
     try? await controller.request(CXTransaction(action: action))
     let update = CXCallUpdate()
-    update.remoteHandle = handle
-    update.localizedCallerName = title
-    update.hasVideo = true
+    CallRecentsIdentity.apply(update, handle: roomId, title: title, hasVideo: true)
     provider.reportCall(with: id, updated: update)
     provider.reportOutgoingCall(with: id, startedConnectingAt: Date())
   }
@@ -169,6 +167,14 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   }
 }
 
+private enum CallRecentsIdentity {
+  static func apply(_ update: CXCallUpdate, handle: String, title: String, hasVideo: Bool) {
+    update.remoteHandle = CXHandle(type: .generic, value: handle)
+    update.localizedCallerName = title
+    update.hasVideo = hasVideo
+  }
+}
+
 @MainActor
 private final class CXCallAdapter: CallRingProviding {
   private let provider: CXProvider
@@ -179,9 +185,8 @@ private final class CXCallAdapter: CallRingProviding {
 
   func reportIncoming(_ call: ReportedCall) async throws {
     let update = CXCallUpdate()
-    update.remoteHandle = CXHandle(type: .generic, value: call.handle)
-    update.localizedCallerName = call.callerName
-    update.hasVideo = call.hasVideo
+    CallRecentsIdentity.apply(
+      update, handle: call.handle, title: call.callerName, hasVideo: call.hasVideo)
     update.supportsHolding = false
     update.supportsGrouping = false
     update.supportsUngrouping = false

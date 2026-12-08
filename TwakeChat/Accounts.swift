@@ -106,6 +106,7 @@ final class AccountsCoordinator {
       try? await Task.sleep(for: Self.answerTimeout)
       guard callCenter.call == nil, callCenter.pendingJoinRoomId == roomId else { return }
       callCenter.pendingJoinRoomId = nil
+      callCenter.noteRing(ring, outcome: .missed)
       CallKitReporter.shared.endPendingAnswer()
     }
   }
@@ -113,6 +114,7 @@ final class AccountsCoordinator {
   static let answerTimeout: Duration = .seconds(30)
 
   func decline(_ ring: CallRing) async {
+    callCenter.noteRing(ring, outcome: .declined)
     if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
     {
       await switchTo(userId: userId)
