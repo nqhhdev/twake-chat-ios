@@ -18,6 +18,7 @@ public actor TimelineProxy: TimelineRepository {
   let index: MessageIndex?
   var opened: Opened?
   var knownEmotes: [String: String] = [:]
+  var decryptRetry = DecryptRetryGate()
   var delayedEventsSupported: Bool?
   var roomInfoHandle: TaskHandle?
   var roomInfoListener: (any RoomInfoListener)?
@@ -404,7 +405,12 @@ public actor TimelineProxy: TimelineRepository {
   /// Stops following the timeline and releases the SDK room and timeline while the client is alive.
   public func retryDecryption(sessionIds: [String]) async {
     guard let timeline = try? openedTimeline() else { return }
+    guard decryptRetry.claim() else { return }
     timeline.retryDecryption(sessionIds: sessionIds)
+  }
+
+  public func allowDecryptionRetry() async {
+    decryptRetry.keysArrived()
   }
 
   public func close() async {

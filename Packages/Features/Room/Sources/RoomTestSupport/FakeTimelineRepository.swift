@@ -316,7 +316,13 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public func retrySend(transactionId: String) async { record(.retry(transactionId)) }
 
-  public func retryDecryption(sessionIds: [String]) async { record(.retryDecryption(sessionIds)) }
+  public var onRetryDecryption: (@Sendable ([String]) -> Void)?
+
+  public func retryDecryption(sessionIds: [String]) async {
+    record(.retryDecryption(sessionIds))
+    let hook = lock.withLock { onRetryDecryption }
+    hook?(sessionIds)
+  }
 
   public func discardUnsent(transactionId: String) async throws(TimelineError) {
     record(.discard(transactionId))

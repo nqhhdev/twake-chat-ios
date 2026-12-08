@@ -15,8 +15,17 @@ extension RoomViewModel {
     return localized("\(memberCount) members")
   }
 
+  public var decryptionGaveUp: Bool { decryptRetry.settled }
+
   public func retryDecryption() async {
+    guard decryptRetry.claim() else { return }
     await repository.retryDecryption(sessionIds: [])
+  }
+
+  public func decryptionKeysArrived() async {
+    decryptRetry.keysArrived()
+    await repository.allowDecryptionRetry()
+    await retryDecryption()
   }
 
   public func watchPresence(

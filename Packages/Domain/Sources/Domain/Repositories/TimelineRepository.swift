@@ -69,6 +69,8 @@ public protocol TimelineRepository: Sendable {
   /// every such event, as the SDK and Element X do when the app becomes active and after keys are imported.
   func retryDecryption(sessionIds: [String]) async
 
+  func allowDecryptionRetry() async
+
   /// Removes the local echo `transactionId` of a message that is not sent yet, so it is never sent.
   func discardUnsent(transactionId: String) async throws(TimelineError)
 
@@ -193,6 +195,8 @@ public struct IdentityWarning: Sendable, Equatable, Identifiable {
 }
 
 extension TimelineRepository {
+  public func allowDecryptionRetry() async {}
+
   public func identityWarnings() async -> AsyncStream<[IdentityWarning]> {
     AsyncStream { $0.finish() }
   }
