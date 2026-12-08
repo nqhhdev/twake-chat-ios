@@ -34,11 +34,18 @@ public final class RoomViewModel {
     didSet { rebuildRows() }
   }
   public var rows: [ChatRow] {
-    if display() != lastDisplay { rebuildRows() }
-    return cachedRows
+    if display() != appliedRows?.settings { rebuildRows() }
+    _ = state
+    _ = gifsOff
+    return rowCache
   }
-  @ObservationIgnored private var cachedRows: [ChatRow] = []
-  @ObservationIgnored private var lastDisplay: ChatDisplaySettings?
+  @ObservationIgnored private var rowCache: [ChatRow] = []
+  @ObservationIgnored private var appliedRows: RowsInput?
+  @ObservationIgnored var rowsGeneration = 0
+  @ObservationIgnored var makeRows: @MainActor ([TimelineItem], Bool) -> [ChatRow] = {
+    items, gifsOff in
+    TimelineRows.rows(from: items, gifsOff: gifsOff)
+  }
   public var isFollowingLive = true
   public var isSceneActive = true
   public var markReadDelay: Duration = .seconds(1)
@@ -427,23 +434,34 @@ public final class RoomViewModel {
     try? await media.thumbnail(reference, width: 96, height: 96)
   }
 
+  private struct RowsInput: Equatable {
+    var settings: ChatDisplaySettings
+    var items: [TimelineItem]?
+    var gifsOff: Bool
+  }
+
   func rebuildRows() {
     let settings = display()
-    lastDisplay = settings
-    if case .loaded(let items) = state {
-      cachedRows = TimelineRows.rows(from: settings.visible(items), gifsOff: gifsOff)
+    let items: [TimelineItem]?
+    if case .loaded(let loaded) = state { items = loaded } else { items = nil }
+    let input = RowsInput(settings: settings, items: items, gifsOff: gifsOff)
+    guard input != appliedRows else { return }
+    appliedRows = input
+    if let items {
+      rowCache = makeRows(settings.visible(items), gifsOff)
     } else {
-      cachedRows = []
+      rowCache = []
     }
+    rowsGeneration += 1
     resumeRowWaiters()
   }
 
-  func waitForRowsUpdate() async {
+  func waitForRows(after generation: Int) async {
     await withCheckedContinuation { continuation in
-      rowsWaiters.append(continuation)
-      Task { [weak self] in
-        try? await Task.sleep(for: .milliseconds(250))
-        self?.resumeRowWaiters()
+      if rowsGeneration != generation {
+        continuation.resume()
+      } else {
+        rowsWaiters.append(continuation)
       }
     }
   }

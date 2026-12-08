@@ -1239,6 +1239,75 @@ struct SessionWarningBannerTests {
   }
 }
 
+/// Timeline rows are built once per items, display-settings or GIF change, then reused.
+@MainActor
+struct TimelineRowBuildTests {
+  private let date = Date(timeIntervalSince1970: 1_700_000_000)
+
+  private final class Choice {
+    var settings = ChatDisplaySettings()
+  }
+
+  private final class Count {
+    var value = 0
+  }
+
+  private func message(_ id: String) -> TimelineMessage {
+    TimelineMessage(
+      eventId: id, senderId: "@bob:example.org", senderName: "Bob", isOwn: false, date: date,
+      body: .text("hello"))
+  }
+
+  @Test func rowsAreBuiltOncePerItemsSettingsOrGifChange() async {
+    let repository = FakeTimelineRepository()
+    let choice = Choice()
+    let count = Count()
+    let viewModel = RoomViewModel(
+      roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository(),
+      display: { choice.settings })
+    viewModel.makeRows = { items, gifsOff in
+      count.value += 1
+      return TimelineRows.rows(from: items, gifsOff: gifsOff)
+    }
+    let task = Task { await viewModel.start() }
+    while !repository.calls.contains(.markAsRead) { await Task.yield() }
+    #expect(count.value == 0)
+
+    let item = TimelineItem(id: "1", kind: .message(message("$1")))
+    repository.publish([item])
+    while viewModel.state != .loaded([item]) { await Task.yield() }
+    _ = viewModel.rows
+    _ = viewModel.rows
+    _ = viewModel.rows
+    #expect(count.value == 1)
+
+    repository.publish([item])
+    for _ in 0..<40 { await Task.yield() }
+    #expect(count.value == 1)
+
+    choice.settings.hidesUnimportantEvents = false
+    _ = viewModel.rows
+    _ = viewModel.rows
+    #expect(count.value == 2)
+
+    choice.settings.hidesUnimportantEvents = false
+    _ = viewModel.rows
+    #expect(count.value == 2)
+
+    viewModel.gifsOff = true
+    _ = viewModel.rows
+    _ = viewModel.rows
+    #expect(count.value == 3)
+
+    viewModel.gifsOff = true
+    _ = viewModel.rows
+    #expect(count.value == 3)
+
+    repository.finish()
+    await task.value
+  }
+}
+
 /// The chat settings decide which room events the rows show.
 @MainActor
 struct ChatDisplayRowsTests {

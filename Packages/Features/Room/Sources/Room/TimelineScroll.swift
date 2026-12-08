@@ -127,7 +127,7 @@ struct TimelineScroll: View {
         Task { await viewModel.topZoneChanged(isNearTop: geometry.isNearTop) }
       }
     }
-    .onChange(of: viewModel.rows) { old, new in
+    .onChange(of: viewModel.rows.map(\.id)) { old, new in
       restorePaginationAnchor(from: old, to: new)
     }
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
@@ -195,9 +195,9 @@ struct TimelineScroll: View {
   }
 
   /// After older rows are prepended, put the message the user was looking at back at the top, without animation.
-  private func restorePaginationAnchor(from old: [ChatRow], to new: [ChatRow]) {
-    guard let id = paginationAnchorId, let oldIndex = old.firstIndex(where: { $0.id == id }),
-      let newIndex = new.firstIndex(where: { $0.id == id }), newIndex > oldIndex
+  private func restorePaginationAnchor(from old: [String], to new: [String]) {
+    guard let id = paginationAnchorId, let oldIndex = old.firstIndex(of: id),
+      let newIndex = new.firstIndex(of: id), newIndex > oldIndex
     else { return }
     var transaction = Transaction()
     transaction.disablesAnimations = true
