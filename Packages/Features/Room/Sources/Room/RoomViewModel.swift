@@ -40,6 +40,8 @@ public final class RoomViewModel {
     return rowCache
   }
   @ObservationIgnored private var rowCache: [ChatRow] = []
+  @ObservationIgnored var rowSnapshot: TimelineRows.Snapshot?
+  @ObservationIgnored var reusesUnchangedRows = true
   @ObservationIgnored private var appliedRows: RowsInput?
   @ObservationIgnored var rowsGeneration = 0
   @ObservationIgnored var makeRows: @MainActor ([TimelineItem], Bool) -> [ChatRow] = {
@@ -454,9 +456,19 @@ public final class RoomViewModel {
     guard input != appliedRows else { return }
     appliedRows = input
     if let items {
-      rowCache = makeRows(settings.visible(items), gifsOff)
+      let visible = settings.visible(items)
+      if reusesUnchangedRows {
+        let reuse = rowSnapshot?.gifsOff == gifsOff ? rowSnapshot : nil
+        let published = TimelineRows.publish(visible, gifsOff: gifsOff, reusing: reuse)
+        rowCache = published.rows
+        rowSnapshot = published
+      } else {
+        rowCache = makeRows(visible, gifsOff)
+        rowSnapshot = nil
+      }
     } else {
       rowCache = []
+      rowSnapshot = nil
     }
     rowsGeneration += 1
     resumeRowWaiters()

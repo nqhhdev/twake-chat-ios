@@ -308,4 +308,68 @@ struct TimelineRowsTests {
     #expect(!TimelineScroll.showsNothing(visible: visible(from: 0), contentHeight: 120))
     #expect(!TimelineScroll.showsNothing(visible: visible(from: 0), contentHeight: 0))
   }
+
+  @Test func appendingOneItemReusesEveryEarlierRow() {
+    let items = (0..<40).map { index in
+      item("\(index)", from: "@a", at: Double(index) * 600)
+    }
+    let first = TimelineRows.publish(items)
+    let appended = items + [item("new", from: "@b", at: 40 * 600)]
+    let second = TimelineRows.publish(appended, reusing: first)
+    #expect(second.rows == TimelineRows.rows(from: appended))
+    #expect(second.preservedRowCount == first.rows.count)
+    #expect(second.rebuiltItemCount == 1)
+    #expect(Array(second.rows.prefix(second.preservedRowCount)) == first.rows)
+    #expect(second.rows.map(\.id).dropLast() == first.rows.map(\.id))
+  }
+
+  @Test func appendingIntoTheSameGroupRebuildsOnlyTheTail() {
+    let items = [
+      item("1", from: "@a", at: 0), item("2", from: "@a", at: 30), item("3", from: "@a", at: 60),
+    ]
+    let first = TimelineRows.publish(items)
+    let appended = items + [item("4", from: "@a", at: 90)]
+    let second = TimelineRows.publish(appended, reusing: first)
+    #expect(second.rows == TimelineRows.rows(from: appended))
+    #expect(second.preservedRowCount == first.rows.count - 1)
+    #expect(second.rebuiltItemCount == 2)
+    #expect(second.rows.dropLast(2).map(\.id) == first.rows.dropLast().map(\.id))
+  }
+
+  @Test func incrementalEditsMatchAFullRebuild() {
+    var items: [TimelineItem] = []
+    var snapshot: TimelineRows.Snapshot?
+    let steps: [(String) -> TimelineItem] = [
+      { item($0, from: "@a", at: 0) },
+      { item($0, from: "@a", at: 30) },
+      { item($0, from: "@b", at: 40) },
+      { notice($0) },
+      { notice($0) },
+      { notice($0) },
+      { item($0, from: "@a", at: 50, .image(caption: nil), media: true, batch: "b") },
+      { item($0, from: "@a", at: 51, .image(caption: nil), media: true, batch: "b") },
+      { item($0, from: "@a", at: 400) },
+      { own($0, at: 500) },
+    ]
+    for (offset, make) in steps.enumerated() {
+      items.append(make("s\(offset)"))
+      snapshot = TimelineRows.publish(items, reusing: snapshot)
+      #expect(snapshot?.rows == TimelineRows.rows(from: items))
+      #expect(snapshot?.itemCounts.reduce(0, +) == items.count)
+    }
+    items[1] = item("s1", from: "@a", at: 30, .text("edited"))
+    snapshot = TimelineRows.publish(items, reusing: snapshot)
+    #expect(snapshot?.rows == TimelineRows.rows(from: items))
+    #expect((snapshot?.preservedRowCount ?? 0) > 0)
+    let longer = [notice("older")] + items
+    snapshot = TimelineRows.publish(longer, reusing: snapshot)
+    #expect(snapshot?.rows == TimelineRows.rows(from: longer))
+    var dropped = longer
+    dropped.removeLast()
+    snapshot = TimelineRows.publish(dropped, reusing: snapshot)
+    #expect(snapshot?.rows == TimelineRows.rows(from: dropped))
+    let withReceipt = dropped.dropLast() + [own("read", at: 500, readers: 1)]
+    snapshot = TimelineRows.publish(Array(withReceipt), reusing: snapshot)
+    #expect(snapshot?.rows == TimelineRows.rows(from: Array(withReceipt)))
+  }
 }
