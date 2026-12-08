@@ -1,3 +1,4 @@
+import AVFoundation
 import Domain
 import Foundation
 import Testing
@@ -56,7 +57,11 @@ struct RoomCallViewModelTests {
 
   private final class FakeSystem: CallSystemReporting {
     var onEndedBySystem: (@MainActor (UUID) -> Void)?
+    var onMicrophoneMuted: (@MainActor (Bool) -> Void)?
+    var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)?
     private(set) var events: [String] = []
+    private(set) var appliedRoutes: [CallOutputRoute] = []
+    var route = CallOutputRoute.speaker
 
     func reportStarted(_ id: UUID, roomId: String, title: String) async {
       events.append("started \(title)")
@@ -64,6 +69,12 @@ struct RoomCallViewModelTests {
     func reportConnected(_ id: UUID) { events.append("connected") }
     func reportEnded(_ id: UUID) async { events.append("ended") }
     func endIncoming(roomId: String) { events.append("endIncoming \(roomId)") }
+    func reportMicrophoneMuted(_ muted: Bool) { events.append(muted ? "muted" : "unmuted") }
+    func applyOutputRoute(_ route: CallOutputRoute) {
+      appliedRoutes.append(route)
+      self.route = route
+    }
+    func currentOutputRoute() -> CallOutputRoute { route }
   }
 
   private static let active = RoomCallState(isActive: true, participants: ["@bob:example.org"])
@@ -172,6 +183,71 @@ struct RoomCallViewModelTests {
     #expect(!CallWidgetAction.isHangUp("not json"))
     #expect(CallWidgetAction.isJoined(joinedMessage))
     #expect(!CallWidgetAction.isJoined(hangUpMessage))
+    let posted = CallWidgetAction.deviceMute(audioEnabled: false)
+    #expect(CallWidgetAction.audioEnabled(posted, api: "toWidget") == false)
+    #expect(CallWidgetAction.audioEnabled(posted, api: "fromWidget") == nil)
+    let fromWidget =
+      #"{"api":"fromWidget","action":"io.element.device_mute","data":{"audio_enabled":true}}"#
+    #expect(CallWidgetAction.audioEnabled(fromWidget, api: "fromWidget") == true)
+    #expect(
+      CallWidgetAction.audioEnabled(
+        #"{"api":"fromWidget","action":"io.element.device_mute","response":{},"data":{"audio_enabled":false}}"#,
+        api: "fromWidget") == nil)
+    #expect(
+      CallOutputRoute.matching(portTypes: [AVAudioSession.Port.builtInReceiver.rawValue])
+        == .earpiece)
+    #expect(
+      CallOutputRoute.matching(portTypes: [AVAudioSession.Port.builtInSpeaker.rawValue])
+        == .speaker)
+    #expect(
+      CallOutputRoute.matching(portTypes: [
+        AVAudioSession.Port.builtInSpeaker.rawValue, AVAudioSession.Port.bluetoothA2DP.rawValue,
+      ]) == .bluetooth)
+    #expect(CallAudioPlan.forRing(isVoice: true) == CallAudioPlan(video: false))
+    #expect(!CallAudioPlan.forRing(isVoice: true).usesSpeaker)
+    #expect(CallAudioPlan.forRing(isVoice: false).usesSpeaker)
+    #expect(CallAudioPlan.forRing(isVoice: nil).usesSpeaker)
+  }
+
+  @Test func systemMuteTellsTheWidgetAndAWidgetMuteTellsTheSystem() async {
+    let calls = FakeCalls()
+    let system = FakeSystem()
+    let viewModel = RoomCallViewModel(
+      roomId: "!r", repository: calls, system: system, center: CallCenter())
+    await viewModel.load()
+    await viewModel.open(title: "Room")
+    system.onMicrophoneMuted?(true)
+    let posted = viewModel.activeCall?.postedToWidget ?? []
+    #expect(posted.count == 1)
+    #expect(CallWidgetAction.audioEnabled(posted[0], api: "toWidget") == false)
+    #expect(viewModel.microphoneMuted)
+    #expect(system.events == ["started Room"])
+    system.onMicrophoneMuted?(true)
+    #expect(viewModel.activeCall?.postedToWidget.count == 1)
+    let unmuted =
+      #"{"api":"fromWidget","action":"io.element.device_mute","data":{"audio_enabled":true}}"#
+    await viewModel.fromWidget(unmuted)
+    #expect(calls.session.received == [unmuted])
+    #expect(!viewModel.microphoneMuted)
+    #expect(system.events == ["started Room", "unmuted"])
+    #expect(viewModel.activeCall?.postedToWidget.count == 1)
+  }
+
+  @Test func changingTheOutputRouteAsksTheSystemAndASystemRouteDoesNot() async {
+    let system = FakeSystem()
+    let viewModel = RoomCallViewModel(
+      roomId: "!r", repository: FakeCalls(), system: system, center: CallCenter())
+    await viewModel.load()
+    await viewModel.open(title: "Room")
+    #expect(viewModel.outputRoute == .speaker)
+    viewModel.setOutputRoute(.earpiece)
+    #expect(viewModel.outputRoute == .earpiece)
+    #expect(system.appliedRoutes == [.earpiece])
+    viewModel.setOutputRoute(.earpiece)
+    #expect(system.appliedRoutes == [.earpiece])
+    system.onOutputRoute?(.bluetooth)
+    #expect(viewModel.outputRoute == .bluetooth)
+    #expect(system.appliedRoutes == [.earpiece])
   }
 
   @Test func theCallOutlivesTheRoomScreenAndComesBackFromIt() async {

@@ -1,3 +1,5 @@
+import AVFoundation
+import AVKit
 import DesignSystem
 import Domain
 import SwiftUI
@@ -124,6 +126,8 @@ public struct CallOverlay: View {
       }
       .accessibilityLabel(localized("Minimize call"))
       Spacer()
+      CallRoutePicker()
+        .frame(width: 44, height: 44)
       Button {
         Task { await center.end() }
       } label: {
@@ -138,6 +142,18 @@ public struct CallOverlay: View {
     .padding(.horizontal, 8)
     .safeAreaPadding(.top)
   }
+}
+
+private struct CallRoutePicker: UIViewRepresentable {
+  func makeUIView(context: Context) -> AVRoutePickerView {
+    let picker = AVRoutePickerView()
+    picker.tintColor = .white
+    picker.activeTintColor = .white
+    picker.accessibilityLabel = localized("Audio route")
+    return picker
+  }
+
+  func updateUIView(_ picker: AVRoutePickerView, context: Context) {}
 }
 
 struct ElementCallWebView: UIViewRepresentable {
@@ -201,6 +217,9 @@ struct ElementCallWebView: UIViewRepresentable {
     func attach(_ webView: WKWebView) {
       self.webView = webView
       let session = call.session
+      call.deliverToWidget = { [weak self] message in
+        self?.send(message)
+      }
       forwarding = Task { [weak self] in
         for await message in await session.messagesToWidget() {
           self?.send(message)
@@ -209,6 +228,7 @@ struct ElementCallWebView: UIViewRepresentable {
     }
 
     func stop() {
+      call.deliverToWidget = nil
       forwarding?.cancel()
       forwarding = nil
     }

@@ -1,18 +1,55 @@
+import AVFoundation
 import Domain
 import Foundation
 import Observation
 
+public enum CallOutputRoute: Equatable, Sendable {
+  case earpiece
+  case speaker
+  case bluetooth
+
+  public static func matching(portTypes: [String]) -> CallOutputRoute {
+    if portTypes.contains(where: Self.isBluetooth) { return .bluetooth }
+    if portTypes.contains(AVAudioSession.Port.builtInSpeaker.rawValue) { return .speaker }
+    return .earpiece
+  }
+
+  private static func isBluetooth(_ portType: String) -> Bool {
+    portType == AVAudioSession.Port.bluetoothHFP.rawValue
+      || portType == AVAudioSession.Port.bluetoothA2DP.rawValue
+      || portType == AVAudioSession.Port.bluetoothLE.rawValue
+  }
+}
+
+struct CallAudioPlan: Equatable, Sendable {
+  let video: Bool
+
+  var usesSpeaker: Bool { video }
+
+  static func forRing(isVoice: Bool?) -> CallAudioPlan {
+    CallAudioPlan(video: isVoice != true)
+  }
+}
+
 @MainActor
 public protocol CallSystemReporting: AnyObject {
   var onEndedBySystem: (@MainActor (UUID) -> Void)? { get set }
+  var onMicrophoneMuted: (@MainActor (Bool) -> Void)? { get set }
+  var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)? { get set }
   func reportStarted(_ id: UUID, roomId: String, title: String) async
   func reportConnected(_ id: UUID)
   func reportEnded(_ id: UUID) async
   func endIncoming(roomId: String)
+  func reportMicrophoneMuted(_ muted: Bool)
+  func applyOutputRoute(_ route: CallOutputRoute)
+  func currentOutputRoute() -> CallOutputRoute
 }
 
 extension CallSystemReporting {
   public func endIncoming(roomId: String) {}
+  public func reportMicrophoneMuted(_ muted: Bool) {}
+  public func applyOutputRoute(_ route: CallOutputRoute) {}
+  public func currentOutputRoute() -> CallOutputRoute { .speaker }
 }
 
 enum CallWidgetAction {
@@ -30,6 +67,27 @@ enum CallWidgetAction {
       return false
     }
     return object["action"] as? String == "io.element.join"
+  }
+
+  static func deviceMute(audioEnabled: Bool) -> String {
+    let object: [String: Any] = [
+      "api": "toWidget",
+      "action": "io.element.device_mute",
+      "requestId": UUID().uuidString,
+      "data": ["audio_enabled": audioEnabled],
+    ]
+    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+      let text = String(data: data, encoding: .utf8)
+    else { return "" }
+    return text
+  }
+
+  static func audioEnabled(_ message: String, api: String) -> Bool? {
+    guard let object = parse(message), object["api"] as? String == api, object["response"] == nil,
+      object["action"] as? String == "io.element.device_mute",
+      let data = object["data"] as? [String: Any]
+    else { return nil }
+    return data["audio_enabled"] as? Bool
   }
 
   private static func parse(_ message: String) -> [String: Any]? {
@@ -50,6 +108,14 @@ public final class ActiveCall: Identifiable {
   }
 
   public var url: URL { session.url }
+
+  @ObservationIgnored private(set) var postedToWidget: [String] = []
+  @ObservationIgnored var deliverToWidget: (@MainActor (String) -> Void)?
+
+  func postToWidget(_ message: String) {
+    postedToWidget.append(message)
+    deliverToWidget?(message)
+  }
 
   func fromWidget(_ message: String) async -> Bool {
     await session.receiveFromWidget(message)
@@ -91,6 +157,10 @@ public final class RoomCallViewModel {
   }
 
   public var participantCount: Int { state.participants.count }
+
+  public var microphoneMuted: Bool { center.microphoneMuted }
+
+  public var outputRoute: CallOutputRoute { center.outputRoute }
 
   public var actionTitle: String {
     state.isActive ? localized("Join call") : localized("Start call")
@@ -170,6 +240,14 @@ public final class RoomCallViewModel {
   public func fromWidget(_ message: String) async {
     guard let id = activeCall?.id else { return }
     await center.fromWidget(message, callId: id)
+  }
+
+  public func setMicrophoneMuted(_ muted: Bool) {
+    center.setMicrophoneMuted(muted)
+  }
+
+  public func setOutputRoute(_ route: CallOutputRoute) {
+    center.setOutputRoute(route)
   }
 
   public func close() async {

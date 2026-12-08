@@ -6,6 +6,8 @@ public final class CallCenter {
   public private(set) var call: ActiveCall?
   public private(set) var roomId: String?
   public private(set) var isMinimized = false
+  public private(set) var microphoneMuted = false
+  public private(set) var outputRoute = CallOutputRoute.speaker
   public var pendingJoinRoomId: String?
 
   @ObservationIgnored private var system: (any CallSystemReporting)?
@@ -44,6 +46,13 @@ public final class CallCenter {
     if joined {
       system?.reportConnected(callId)
     }
+    if let enabled = CallWidgetAction.audioEnabled(message, api: "fromWidget") {
+      let muted = !enabled
+      if microphoneMuted != muted {
+        microphoneMuted = muted
+        system?.reportMicrophoneMuted(muted)
+      }
+    }
     guard call.hasEnded else { return }
     await serialized {
       guard self.call?.id == callId else { return }
@@ -55,6 +64,23 @@ public final class CallCenter {
     await serialized { await self.endCurrent() }
   }
 
+  func setMicrophoneMuted(_ muted: Bool) {
+    guard let call, microphoneMuted != muted else { return }
+    microphoneMuted = muted
+    call.postToWidget(CallWidgetAction.deviceMute(audioEnabled: !muted))
+  }
+
+  func setOutputRoute(_ route: CallOutputRoute) {
+    guard call != nil, outputRoute != route else { return }
+    outputRoute = route
+    system?.applyOutputRoute(route)
+  }
+
+  func noteOutputRoute(_ route: CallOutputRoute) {
+    guard call != nil, outputRoute != route else { return }
+    outputRoute = route
+  }
+
   private func begin(
     _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?
   ) async {
@@ -62,12 +88,15 @@ public final class CallCenter {
     self.call = call
     self.roomId = roomId
     self.system = system
+    microphoneMuted = false
     isMinimized = false
+    bind(system)
+    outputRoute = system?.currentOutputRoute() ?? .speaker
     let id = call.id
-    system?.onEndedBySystem = { endedId in
-      Task { await self.endIfCurrent(endedId) }
-    }
     await system?.reportStarted(id, roomId: roomId, title: call.title)
+    if self.call?.id == id {
+      outputRoute = system?.currentOutputRoute() ?? outputRoute
+    }
     if self.call?.id != id {
       await call.session.end()
     }
@@ -84,13 +113,35 @@ public final class CallCenter {
     guard let call else { return }
     let system = self.system
     let id = call.id
+    unbind(system)
     self.call = nil
     roomId = nil
     self.system = nil
+    microphoneMuted = false
+    outputRoute = .speaker
     isMinimized = false
     call.markEnded()
     await call.session.end()
     await system?.reportEnded(id)
+  }
+
+  private func bind(_ system: (any CallSystemReporting)?) {
+    system?.onEndedBySystem = { [weak self] endedId in
+      guard let self else { return }
+      Task { await self.endIfCurrent(endedId) }
+    }
+    system?.onMicrophoneMuted = { [weak self] muted in
+      self?.setMicrophoneMuted(muted)
+    }
+    system?.onOutputRoute = { [weak self] route in
+      self?.noteOutputRoute(route)
+    }
+  }
+
+  private func unbind(_ system: (any CallSystemReporting)?) {
+    system?.onEndedBySystem = nil
+    system?.onMicrophoneMuted = nil
+    system?.onOutputRoute = nil
   }
 
   private func serialized(_ body: () async -> Void) async {
