@@ -119,13 +119,23 @@ extension RoomViewModel {
     var pages = 0
     while rowId(containingEvent: eventId) == nil {
       // Not loaded yet: load older pages, as far as `maxPagesToFind`, as the Flutter app does for a reply.
-      guard !reachedStart, pages < maxPages, await loadOlder() else {
+      guard !reachedStart, pages < maxPages else {
+        showToast(localized("Could not find that message"))
+        return
+      }
+      let generation = rowsGeneration
+      guard await loadOlder() else {
         showToast(localized("Could not find that message"))
         return
       }
       pages += 1
-      if rowId(containingEvent: eventId) == nil {
-        await waitForRowsUpdate()
+      if rowId(containingEvent: eventId) != nil { break }
+      if reachedStart {
+        showToast(localized("Could not find that message"))
+        return
+      }
+      if rowsGeneration == generation {
+        await waitForRows(after: generation)
       }
     }
     guard let id = rowId(containingEvent: eventId) else { return }
