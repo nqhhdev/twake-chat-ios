@@ -19,6 +19,23 @@ struct ScheduledMessageTests {
     return (room, repository)
   }
 
+  @Test func openingARoomChecksSchedulingWithoutLoadingTheList() async {
+    let repository = FakeTimelineRepository()
+    repository.schedulingOn = true
+    repository.scheduledList = [ScheduledMessage(id: "a", text: "Later", sendAt: noon)]
+    let room = RoomViewModel(
+      roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
+    let task = Task { await room.start() }
+    while !room.canSchedule { await Task.yield() }
+    #expect(repository.scheduledLoads == 0)
+    #expect(room.scheduled.isEmpty)
+    repository.finish()
+    await task.value
+    await room.loadScheduled()
+    #expect(repository.scheduledLoads == 1)
+    #expect(room.scheduled.map(\.text) == ["Later"])
+  }
+
   @Test func schedulingIsOfferedOnlyWhereTheServerAndRoomAllowIt() async {
     let (off, _) = await viewModel(schedulingOn: false)
     off.draft = "Hi"

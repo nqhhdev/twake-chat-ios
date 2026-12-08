@@ -47,6 +47,7 @@ struct ScheduleSheet: View {
       }
     }
     .presentationDetents([.large])
+    .task { await viewModel.loadScheduled() }
   }
 }
 
@@ -121,5 +122,6 @@ struct ScheduledListSheet: View {
       }
     }
     .presentationDetents([.medium, .large])
+    .task { await viewModel.loadScheduled() }
   }
 }

@@ -19,7 +19,8 @@ public actor TimelineProxy: TimelineRepository {
   var opened: Opened?
   var knownEmotes: [String: String] = [:]
   var delayedEventsSupported: Bool?
-  var cachedRoomState: [[String: Any]]?
+  var roomInfoHandle: TaskHandle?
+  var roomInfoListener: (any RoomInfoListener)?
   let capabilities: (any ServerCapabilitiesRepository)?
 
   /// - Parameters:
@@ -118,6 +119,7 @@ public actor TimelineProxy: TimelineRepository {
     opened = Opened(
       client: client, objects: objects, room: room, timeline: timeline, diffs: diffsContinuation,
       applying: applying, sendHandles: sendHandles)
+    watchRoomState(room, userId: try? client.userId)
     itemsContinuation.onTermination = { _ in diffsContinuation.finish() }
     return items
   }
@@ -405,12 +407,13 @@ public actor TimelineProxy: TimelineRepository {
   }
 
   public func close() async {
-
     for handle in typingHandles { handle.cancel() }
     typingHandles = []
+    roomInfoHandle?.cancel()
+    roomInfoHandle = nil
+    roomInfoListener = nil
     guard let opened else { return }
     self.opened = nil
-    cachedRoomState = nil
     opened.diffs.finish()
     opened.applying.cancel()
     await opened.client.release(opened.objects.id)

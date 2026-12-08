@@ -1,33 +1,28 @@
 import Domain
 import Foundation
 import MatrixRustSDK
+import os
 
 extension TimelineProxy {
   func roomStateEvents() async -> [[String: Any]] {
-    if let cachedRoomState { return cachedRoomState }
     guard let opened,
       let request = ClientServerRequest.make(
-        client: opened.client.client, path: "rooms/\(ClientServerRequest.encode(roomId))/state"),
-      let (data, response) = try? await URLSession.shared.data(for: request),
-      (response as? HTTPURLResponse)?.statusCode == 200,
-      let events = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+        client: opened.client.client, path: "rooms/\(ClientServerRequest.encode(roomId))/state")
     else { return [] }
-    cachedRoomState = events
-    return events
+    let account = (try? opened.client.userId) ?? ""
+    return await RoomStateStore.shared.events(accountId: account, roomId: roomId, request: request)
+      .events
   }
 
   public func botCommands() async -> [BotCommand] {
     let events = await roomStateEvents()
     guard !events.isEmpty else { return [] }
     var commands: [BotCommand] = []
-    for event in events {
-      guard let type = event["type"] as? String,
-        type == "org.matrix.msc4332.commands" || type == "m.bot.commands",
-        let bot = event["state_key"] as? String, !bot.isEmpty,
-        let content = event["content"] as? [String: Any],
-        let member = try? await opened?.room.member(userId: bot), member.membership == .join
+    for command in RoomStateSnapshot.commandContents(in: events) {
+      guard let member = try? await opened?.room.member(userId: command.bot),
+        member.membership == .join
       else { continue }
-      commands += BotCommand.commands(botUserId: bot, content: content)
+      commands += BotCommand.commands(botUserId: command.bot, content: command.content)
     }
     return commands
   }
@@ -41,6 +36,9 @@ extension TimelineProxy {
       return true
     }
     if await room.isDirect() { return true }
+    if roomId == self.roomId {
+      return RoomStateSnapshot.gifsEnabled(await roomStateEvents(), type: Self.gifsStateType)
+    }
     let encoded = ClientServerRequest.encode(roomId)
     guard
       let request = ClientServerRequest.make(
@@ -48,6 +46,21 @@ extension TimelineProxy {
       let content = await ClientServerRequest.object(request)
     else { return true }
     return Self.gifsEnabled(content)
+  }
+
+  func watchRoomState(_ room: Room, userId: String?) {
+    roomInfoHandle?.cancel()
+    guard let userId else {
+      roomInfoHandle = nil
+      roomInfoListener = nil
+      return
+    }
+    let roomId = roomId
+    let listener = RoomStateListener {
+      Task { await RoomStateStore.shared.invalidate(accountId: userId, roomId: roomId) }
+    }
+    roomInfoListener = listener
+    roomInfoHandle = room.subscribeToRoomInfoUpdates(listener: listener)
   }
 
   static let gifsStateType = ChannelSettings.gifsStateType
@@ -91,5 +104,41 @@ extension TimelineProxy {
       (response as? HTTPURLResponse)?.statusCode == 200
     else { return nil }
     return data
+  }
+}
+
+private final class RoomStateListener: RoomInfoListener, Sendable {
+  private let onChange: @Sendable () -> Void
+  private let seen = OSAllocatedUnfairLock<String?>(initialState: nil)
+
+  init(onChange: @escaping @Sendable () -> Void) {
+    self.onChange = onChange
+  }
+
+  func call(roomInfo: RoomInfo) {
+    let next = Self.stamp(roomInfo)
+    let changed = seen.withLock { current -> Bool in
+      let changed = current != nil && current != next
+      current = next
+      return changed
+    }
+    if changed { onChange() }
+  }
+
+  private static func stamp(_ info: RoomInfo) -> String {
+    [
+      info.rawName ?? "",
+      info.topic ?? "",
+      info.avatarUrl ?? "",
+      info.canonicalAlias ?? "",
+      info.alternativeAliases.sorted().joined(separator: ","),
+      info.roomVersion ?? "",
+      info.isDirect ? "d" : "g",
+      String(describing: info.membership),
+      String(describing: info.encryptionState),
+      String(describing: info.joinRule),
+      String(describing: info.historyVisibility),
+      info.isPublic.map { $0 ? "pub" : "priv" } ?? "",
+    ].joined(separator: "\u{1e}")
   }
 }
