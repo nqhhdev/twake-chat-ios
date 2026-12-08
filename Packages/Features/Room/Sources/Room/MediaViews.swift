@@ -307,13 +307,18 @@ struct RemoteImage: View {
       }
     }
     .task(id: media.source) {
-      if image == nil { placeholder = media.blurhash.flatMap { BlurHashImage.image(from: $0) } }
       let pixels = CGSize(width: size.width * scale, height: size.height * scale)
+      let maxPixel = ImageDecoding.maxPixelSize(fitting: size, scale: scale)
+      let hash = media.blurhash
+      if image == nil, let hash {
+        let drawn = await Task.detached(priority: .userInitiated) {
+          BlurHashImage.image(from: hash)
+        }.value
+        if image == nil { placeholder = drawn }
+      }
       if prefersOriginal, let data = try? await repository.content(media) {
         let decoded = await Task.detached(priority: .userInitiated) {
-          guard let original = UIImage(data: data) else { return nil as UIImage? }
-          return await original.byPreparingThumbnail(ofSize: Self.fill(original.size, pixels))
-            ?? original
+          ImageDecoding.thumbnail(data: data, maxPixelSize: maxPixel)
         }.value
         if let decoded {
           withAnimation(.easeIn(duration: 0.25)) { image = decoded }
@@ -324,22 +329,15 @@ struct RemoteImage: View {
       do {
         let data = try await repository.thumbnail(
           media, width: Int(pixels.width), height: Int(pixels.height))
-        let decoded = await Task.detached(priority: .userInitiated) { UIImage(data: data) }.value
+        let decoded = await Task.detached(priority: .userInitiated) {
+          ImageDecoding.thumbnail(data: data, maxPixelSize: maxPixel)
+        }.value
         withAnimation(.easeIn(duration: 0.25)) { image = decoded }
         failed = decoded == nil
       } catch {
         failed = true
       }
     }
-  }
-}
-
-extension RemoteImage {
-  /// The size that keeps `original`'s shape and covers `target`, never larger than the original.
-  static func fill(_ original: CGSize, _ target: CGSize) -> CGSize {
-    guard original.width > 0, original.height > 0 else { return target }
-    let ratio = min(1, max(target.width / original.width, target.height / original.height))
-    return CGSize(width: original.width * ratio, height: original.height * ratio)
   }
 }
 
@@ -356,7 +354,8 @@ struct ImageViewer: View {
 
   @Environment(\.dismiss) private var dismiss
   @State private var index: Int?
-  @State private var images: [Int: UIImage] = [:]
+  @State private var pages: AlbumImageCache
+  @State private var memoryGeneration = 0
   @State private var isSaving = false
   /// What the last Save to Photos did, shown as a toast for two seconds.
   @State private var saveOutcome: SaveToPhotosOutcome?
@@ -373,6 +372,7 @@ struct ImageViewer: View {
     // The scroll view reads its first page from here; set later, in `onAppear`, a long list of lazy pages could land
     // on another one.
     _index = State(initialValue: startIndex)
+    _pages = State(initialValue: AlbumImageCache(focus: startIndex))
   }
 
   private var currentIndex: Int { index ?? startIndex }
@@ -386,11 +386,10 @@ struct ImageViewer: View {
             ZoomablePicture(
               media: pictures[position], repository: repository,
               load: AlbumPages.nearby(index: currentIndex, count: pictures.count).contains(
-                position)
-            ) {
-              if AlbumPages.nearby(index: currentIndex, count: pictures.count).contains(position) {
-                images[position] = $0
-              }
+                position),
+              memoryGeneration: memoryGeneration
+            ) { loaded in
+              pages.remember(loaded, at: position, count: pictures.count)
             }
             .containerRelativeFrame([.horizontal, .vertical])
             .id(position)
@@ -402,8 +401,14 @@ struct ImageViewer: View {
       .scrollIndicators(.hidden)
       .scrollPosition(id: $index)
       .onChange(of: currentIndex) { _, idx in
-        let keep = AlbumPages.nearby(index: idx, count: pictures.count)
-        images = images.filter { keep.contains($0.key) }
+        pages.focus(idx, count: pictures.count)
+      }
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: UIApplication.didReceiveMemoryWarningNotification)
+      ) { _ in
+        pages.release()
+        memoryGeneration += 1
       }
       .clipped()
       .background(Color.black.ignoresSafeArea())
@@ -417,7 +422,7 @@ struct ImageViewer: View {
         ToolbarItem(placement: .topBarLeading) {
           Button(localized("Close"), systemImage: "xmark") { dismiss() }
         }
-        if let image = images[currentIndex] {
+        if let image = pages.images[currentIndex] {
           ToolbarItem(placement: .bottomBar) {
             ShareLink(
               item: Image(uiImage: image),
@@ -471,16 +476,42 @@ enum AlbumPages {
   }
 }
 
+struct AlbumImageCache {
+  private(set) var focus: Int
+  private(set) var images: [Int: UIImage] = [:]
+
+  var count: Int { images.count }
+
+  init(focus: Int = 0) { self.focus = focus }
+
+  mutating func remember(_ image: UIImage, at index: Int, count: Int) {
+    let keep = AlbumPages.nearby(index: focus, count: count)
+    guard keep.contains(index) else { return }
+    images[index] = image
+  }
+
+  mutating func focus(_ index: Int, count: Int) {
+    focus = index
+    let keep = AlbumPages.nearby(index: index, count: count)
+    images = images.filter { keep.contains($0.key) }
+  }
+
+  mutating func release() { images.removeAll() }
+}
+
 struct ZoomablePicture: View {
   let media: MediaReference
   let repository: any MediaRepository
   let load: Bool
+  let memoryGeneration: Int
   let onLoad: (UIImage) -> Void
 
   @State private var image: UIImage?
   @State private var failed = false
   @State private var zoom: CGFloat = 1
   @State private var lastZoom: CGFloat = 1
+
+  private var showsFullSize: Bool { zoom > 1 }
 
   var body: some View {
     ZStack {
@@ -512,7 +543,12 @@ struct ZoomablePicture: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .task(id: "\(media.source)-\(load)") {
+    .onChange(of: memoryGeneration) { _, _ in
+      image = nil
+      zoom = 1
+      lastZoom = 1
+    }
+    .task(id: "\(media.source)-\(load)-\(showsFullSize)-\(memoryGeneration)") {
       guard load else {
         image = nil
         failed = false
@@ -520,7 +556,14 @@ struct ZoomablePicture: View {
       }
       do {
         let data = try await repository.content(media)
-        let loaded = await Task.detached(priority: .userInitiated) { UIImage(data: data) }.value
+        let fullSize = showsFullSize
+        let loaded = await Task.detached(priority: .userInitiated) {
+          let limit =
+            fullSize
+            ? (ImageDecoding.longestSide(of: data) ?? ImageDecoding.viewerNeighborMaxPixelSize)
+            : ImageDecoding.viewerNeighborMaxPixelSize
+          return ImageDecoding.thumbnail(data: data, maxPixelSize: limit)
+        }.value
         withAnimation(.easeOut(duration: 0.25)) { image = loaded }
         failed = loaded == nil
         if let loaded { onLoad(loaded) }

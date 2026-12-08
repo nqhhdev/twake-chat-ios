@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import ImageIO
 import MatrixRustSDK
 import UniformTypeIdentifiers
 
@@ -93,10 +94,39 @@ public actor MediaProxy: MediaRepository {
       thumbnails.setObject(data as NSData, forKey: key, cost: data.count)
       return data
     } catch {
-      // The server cannot thumbnail every type (or an encrypted file): fall back to the whole media for pictures.
-      if media.mimeType?.hasPrefix("image/") == true { return try await content(media) }
-      throw .downloadFailed
+      guard media.mimeType?.hasPrefix("image/") == true else { throw .downloadFailed }
+      let original = try await content(media)
+      let limit = max(width, height)
+      let data = await Task.detached(priority: .userInitiated) {
+        MediaProxy.downsampledThumbnail(original, maxPixelSize: limit)
+      }.value
+      guard let data else { throw .downloadFailed }
+      thumbnails.setObject(data as NSData, forKey: key, cost: data.count)
+      return data
     }
+  }
+
+  nonisolated static func downsampledThumbnail(_ data: Data, maxPixelSize: Int) -> Data? {
+    let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+    guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else {
+      return nil
+    }
+    let options =
+      [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixelSize),
+        kCGImageSourceShouldCacheImmediately: true,
+      ] as CFDictionary
+    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+    let encoded = NSMutableData()
+    guard
+      let destination = CGImageDestinationCreateWithData(
+        encoded, UTType.jpeg.identifier as CFString, 1, nil)
+    else { return nil }
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else { return nil }
+    return encoded as Data
   }
 
   static func mediaSource(_ source: String) throws -> MediaSource {

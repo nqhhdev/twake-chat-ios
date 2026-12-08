@@ -293,12 +293,6 @@ struct TimelineRowsTests {
     #expect(!MessageMediaView.wasJustSent(picture(own: false, age: 30), now: start))
     #expect(
       !MessageMediaView.wasJustSent(picture(own: true, age: 30, .file(name: "a.pdf")), now: start))
-    #expect(
-      RemoteImage.fill(CGSize(width: 4000, height: 2000), CGSize(width: 400, height: 400)).height
-        == 400)
-    #expect(
-      RemoteImage.fill(CGSize(width: 100, height: 100), CGSize(width: 400, height: 400)).width
-        == 100)
   }
 
   /// A scroll offset left outside the content (after the SDK refilled the list, or the keyboard resized the view)
