@@ -103,7 +103,7 @@ public final class ClientProxy: Sendable {
     let client = try await build(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
       lockHolderName: lockHolderName,
-      mode: .restore(memoryConstrained: lockHolderName == "nse"),
+      mode: .restore(lockHolderName == "nse" ? .notificationExtension : .app),
       storedIsNative: session.slidingSyncVersion != .none)
     try await client.restoreSession(session: session)
     return ClientProxy(client: client, watchesSendQueue: lockHolderName != "nse")
@@ -252,6 +252,12 @@ public final class ClientProxy: Sendable {
       .setSessionDelegate(sessionDelegate: delegate)
     if flags.memoryConstrained {
       builder = builder.systemIsMemoryConstrained()
+    }
+    if let request = flags.request {
+      builder = builder.requestConfig(
+        config: RequestConfig(
+          retryLimit: request.retryLimit, timeout: request.timeout, maxConcurrentRequests: nil,
+          maxRetryTime: request.maxRetryTime, readTimeout: request.readTimeout))
     }
     return try await builder.build()
   }

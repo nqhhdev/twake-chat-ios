@@ -93,9 +93,11 @@ struct UserSessionMapperTests {
       UserSessionMapper.authenticationError(
         from: .MatrixApi(kind: .connectionTimeout, code: "", msg: "", details: nil))
         == .serverUnreachable)
+  }
+
+  @Test func anUnreachableClientBuildMeansNetwork() {
     #expect(
-      UserSessionMapper.authenticationError(from: .ServerUnreachable(message: ""))
-        == .serverUnreachable)
+      UserSessionMapper.authenticationError(from: .ServerUnreachable(message: "")) == .network)
   }
 
   @Test func badServerNamesMeanInvalidHomeserverURL() {

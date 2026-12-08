@@ -47,9 +47,9 @@ Reasoning: [ADR 0004](../../../docs/adr/0004-swiftui-observable-coordinators.md)
 
 The app target's root coordinator, `RootCoordinator` in `TwakeChat/RootCoordinator.swift`, restores the saved session once
 at launch, then shows `AuthenticationCoordinatorView`. It marks the restore as started before it awaits, since every
-window of the app shares it. A restore error of any kind keeps the saved session and its SDK store: the root shows the
+window of the app shares it. A restore error keeps the saved session and its SDK store. `network` and `serverUnreachable` open the cached chat list. Any other error shows the
 feature's `RestoreFailedScreen` with Try again, which restores once more, and Log out, the way out when the error
-does not pass (it signs out and shows the sign-in form). The two never run together: Try again shows nothing while
+does not pass (it signs out and shows the sign-in form). The screen says that logging out deletes this device's chat history unless key backup is on. The two never run together: Try again shows nothing while
 it restores, and Try again does nothing while Log out runs. A Log out error keeps the restore-failed screen with a
 message, as on the signed-in screen, since the session may still be saved. The Domain errors cannot tell a session the server rejected
 from a fault that passes (a locked Keychain, a held store lock, a 5xx all map to `unknown`), and `logout()` deletes

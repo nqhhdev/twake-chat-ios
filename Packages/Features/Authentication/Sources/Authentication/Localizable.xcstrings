@@ -161,6 +161,22 @@
         }
       }
     },
+    "Logging out deletes this device's chat history unless key backup is on.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se déconnecter supprime l'historique de cet appareil, sauf si la sauvegarde des clés est activée."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đăng xuất sẽ xóa lịch sử trên thiết bị này, trừ khi đã bật sao lưu khóa."
+          }
+        }
+      }
+    },
     "Log out": {
       "localizations": {
         "fr": {

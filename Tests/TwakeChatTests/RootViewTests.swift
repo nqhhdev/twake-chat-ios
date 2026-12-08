@@ -54,6 +54,7 @@ struct RootViewTests {
   /// 5xx), and logging out deletes the session and its encryption keys for good.
   @Test(arguments: [
     AuthenticationError.unknown, .invalidCredentials, .invalidHomeserverURL, .serverUnreachable,
+    .network,
   ])
   func aRestoreErrorKeepsTheSavedSession(error: AuthenticationError) async {
     let repository = FakeAuthenticationRepository()
@@ -64,7 +65,7 @@ struct RootViewTests {
     #expect(repository.restoreCallCount == 1)
     #expect(repository.logoutCallCount == 0)
     #expect(repository.savedSession == session)
-    if error == .serverUnreachable {
+    if error == .serverUnreachable || error == .network {
       #expect(root.state == .restored(session))
     } else {
       #expect(root.state == .restoreFailed)
@@ -86,7 +87,8 @@ struct RootViewTests {
 
   /// The SSO pages call back on `twake.chat`, and Matrix links use `matrix`, as in the Flutter app.
   @Test func theAppRegistersTheTwakeChatAndMatrixSchemes() throws {
-    let types = try #require(Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]])
+    let types = try #require(
+      Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]])
     let schemes = types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
     #expect(schemes.contains("twake.chat"))
     #expect(schemes.contains("matrix"))
