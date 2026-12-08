@@ -108,12 +108,12 @@ struct MessageMediaView: View {
         Button(localized("Cancel")) { cancelDownload() }
       }
     }
-    .fullScreenCover(item: $video) { file in VideoPlayerScreen(url: file.url) }
+    .fullScreenCover(item: playedVideo) { file in VideoPlayerScreen(url: file.url) }
     .fullScreenCover(isPresented: $isViewerShown) {
       ImageViewer(
         pictures: [media], startIndex: 0, repository: viewModel.media, title: message.senderName)
     }
-    .sheet(item: $downloaded) { file in ShareSheetLink(url: file.url) }
+    .sheet(item: sharedDownload) { file in ShareSheetLink(url: file.url) }
   }
 
   private var isAudio: Bool {
@@ -161,10 +161,13 @@ struct MessageMediaView: View {
     .quickLookPreview(
       Binding(
         get: { previewFile?.url },
-        set: { if $0 == nil { previewFile = nil } }
+        set: { newValue in
+          if newValue == nil, let file = previewFile { viewModel.releaseDownloaded(file) }
+          if newValue == nil { previewFile = nil }
+        }
       )
     )
-    .sheet(item: $downloaded) { file in ShareSheetLink(url: file.url) }
+    .sheet(item: sharedDownload) { file in ShareSheetLink(url: file.url) }
   }
 
   private func playVideo() {
@@ -200,6 +203,24 @@ struct MessageMediaView: View {
   private func cancelDownload() {
     downloadTask?.cancel()
     isDownloading = false
+  }
+
+  private var playedVideo: Binding<DownloadedFile?> {
+    Binding(
+      get: { video },
+      set: { newValue in
+        if newValue == nil, let current = video { viewModel.releaseDownloaded(current.file) }
+        video = newValue
+      })
+  }
+
+  private var sharedDownload: Binding<DownloadedFile?> {
+    Binding(
+      get: { downloaded },
+      set: { newValue in
+        if newValue == nil, let current = downloaded { viewModel.releaseDownloaded(current.file) }
+        downloaded = newValue
+      })
   }
 }
 

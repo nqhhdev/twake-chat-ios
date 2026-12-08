@@ -34,13 +34,15 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private var pendingSSO: PendingSSOLogin?
   private var isSigningIn = false
   private let onSessionChange: @Sendable (SessionChange) -> Void
+  private let temporaryFiles: TemporaryFiles
 
   public init(
     storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String = "app",
     initialDeviceName: String = "Twake Chat iOS",
     discovery: HomeserverDiscovery = HomeserverDiscovery(),
     signsOutWithoutStore: Bool = false,
-    onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in }
+    onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in },
+    temporaryFiles: TemporaryFiles = TemporaryFiles()
   ) {
     self.onSessionChange = onSessionChange
     self.signsOutWithoutStore = signsOutWithoutStore
@@ -49,6 +51,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.sessionStore = sessionStore
     self.lockHolderName = lockHolderName
     self.initialDeviceName = initialDeviceName
+    self.temporaryFiles = temporaryFiles
   }
 
   public var clientProxy: ClientProxy? { proxy }
@@ -189,10 +192,12 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     } catch {
       localError = error
     }
+    if let signedOutUserId {
+      try? temporaryFiles.removeAll(for: signedOutUserId)
+    }
     do {
       try sessionStore.delete()
       if let signedOutUserId {
-        try? TemporaryFiles().removeAll(for: signedOutUserId)
         onSessionChange(.signedOut(userId: signedOutUserId))
       }
     } catch {

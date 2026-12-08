@@ -91,6 +91,7 @@ enum SaveToPhotosOutcome: Equatable {
     to library: any PhotoLibrarySaving
   ) async -> Self {
     guard let file = try? await repository.file(media, filename: "image") else { return .failed }
+    defer { file.discard() }
     return await saving([.picture(file.url)], to: library)
   }
 }
@@ -114,14 +115,14 @@ extension RoomViewModel {
     guard Self.canSaveToPhotos(messages), !isPreparingShare else { return }
     isPreparingShare = true
     defer { isPreparingShare = false }
-    var found = await files(of: messages)
+    let found = await files(of: messages)
+    defer { for case let file? in found { releaseDownloaded(file) } }
     guard found.count == messages.count, found.allSatisfy({ $0 != nil }) else { return }
     var saved = 0
     for index in messages.indices {
       guard let file = found[index], let item = PhotoLibraryItem(messages[index], file: file.url)
       else { return }
       let outcome = await SaveToPhotosOutcome.saving([item], to: library)
-      found[index] = nil
       guard outcome.isSaved else {
         errorMessage = outcome.text
         return

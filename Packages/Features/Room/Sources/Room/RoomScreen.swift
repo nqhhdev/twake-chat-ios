@@ -152,7 +152,18 @@ public struct RoomScreen: View {
       }
     }
     .animation(.easeOut(duration: 0.2), value: viewModel.isPreparingShare)
-    .sheet(item: $viewModel.sharedFiles) { files in ShareSheetLink(urls: files.urls) }
+    .sheet(
+      item: Binding(
+        get: { viewModel.sharedFiles },
+        set: { newValue in
+          if newValue == nil {
+            viewModel.closeShare()
+          } else {
+            viewModel.sharedFiles = newValue
+          }
+        }
+      )
+    ) { files in ShareSheetLink(urls: files.urls) }
     .sheet(item: $viewModel.peopleSheet) { sheet in
       PeopleListSheet(sheet: sheet, viewModel: viewModel)
     }
