@@ -29,7 +29,7 @@ Each long-lived SDK object is wrapped once, behind a protocol, so the rest of th
 | `NotificationProxy` | the SDK notification client | Fetch and decrypt one event for the [Notification Service Extension](../containers/notification-service-extension.md) |
 
 **What exists (TWAK-64).** `ClientProxy` is a `final class` with no public SDK member. It builds the client with
-`sessionPaths` under an injected store directory (`data/` and `cache/`). Sign-in discovers the sliding sync version (`.discover`). Restore of the app and the notification extension does not: it uses the version saved on the session (`.stable` for `native`, `.none` for `none`). The extension client is also memory-constrained, with a request timeout, read timeout and max retry time of at most 15 seconds. The client uses the
+`sessionPaths` under an injected store directory (`data/` and `cache/`). Sign-in discovers the sliding sync version (`.discover`). Restore of the app and the notification extension does not: it uses the version saved on the session (`.stable` for `native`, `.none` for `none`). The extension client is built with `buildNotification`, not the sign-in `ClientProxy.build`. It is memory-constrained, with a request timeout, read timeout and max retry time of at most 15 seconds. The client uses the
 `multiProcess` cross-process lock. The pinned SDK refuses that lock without a session delegate, so
 `KeychainClientSessionDelegate` gives the SDK the saved session and saves refreshed tokens with
 `KeychainSessionStore.saveRefreshedTokens`, which only updates the item of the same user and device and never adds
@@ -83,9 +83,9 @@ text is checked by hand on the simulator (a message sent from a second account u
 `TwakeChatApp.init`, before any client is built; without it a password login reached the server but never returned.
 It reaches the SDK once per process (a lazily set `static let`), never throws and logs nothing of its own; later calls
 do nothing. Debug: level info, written to stdout and the system log. Release: level warn, written nowhere. No trace log
-packs, no log files, no Sentry. The app uses the full tokio runtime; the
-[Notification Service Extension](../containers/notification-service-extension.md) will use the lightweight one when it
-is built.
+packs, no log files, no Sentry. The app calls `MatrixPlatform.setUp()` and keeps the full tokio runtime. The
+[Notification Service Extension](../containers/notification-service-extension.md) calls `NotificationProcess.prepare()`,
+which is `setUp(lightweightRuntime: true)`, before it builds a client.
 
 SDK class and method names are not written here on purpose: they change between releases and must be read from the
 pinned version when the code is written. For the pinned version they are in
