@@ -15,13 +15,17 @@ public final class CallCenter {
   @ObservationIgnored private var transitioning = false
   @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
   @ObservationIgnored private let history: (any CallHistoryStoring)?
+  @ObservationIgnored private let now: @Sendable () -> Date
   @ObservationIgnored private var startedAt: Date?
   @ObservationIgnored private var outcome = CallHistoryOutcome.outgoing
   @ObservationIgnored private var hasVideo = true
   @ObservationIgnored private var connected = false
 
-  public init(history: (any CallHistoryStoring)? = nil) {
+  public init(
+    history: (any CallHistoryStoring)? = nil, now: @escaping @Sendable () -> Date = { Date() }
+  ) {
     self.history = history
+    self.now = now
   }
 
   public func isInCall(roomId: String) -> Bool {
@@ -42,12 +46,13 @@ public final class CallCenter {
     history?.records() ?? []
   }
 
-  public func noteRing(_ ring: CallRing, outcome: CallHistoryOutcome, at date: Date = .now) {
+  public func noteRing(_ ring: CallRing, outcome: CallHistoryOutcome, at date: Date? = nil) {
+    let recordedAt = date ?? now()
     guard outcome == .missed || outcome == .declined else { return }
     history?.remember(
       CallHistoryRecord(
-        id: UUID(), roomId: ring.roomId, title: ring.roomName, startedAt: date, endedAt: date,
-        outcome: outcome, hasVideo: !ring.isVoice, eventId: ring.eventId))
+        id: UUID(), roomId: ring.roomId, title: ring.roomName, startedAt: recordedAt,
+        endedAt: recordedAt, outcome: outcome, hasVideo: !ring.isVoice, eventId: ring.eventId))
   }
 
   public func takePendingJoin(roomId: String) -> Bool {
@@ -119,7 +124,7 @@ public final class CallCenter {
     self.outcome = outcome
     self.hasVideo = hasVideo
     connected = false
-    startedAt = Date()
+    startedAt = now()
     microphoneMuted = false
     isMinimized = false
     bind(system)
@@ -151,7 +156,7 @@ public final class CallCenter {
     let storedOutcome: CallHistoryOutcome =
       outcome == .incoming && !connected ? .missed : outcome
     let video = hasVideo
-    let endedAt = Date()
+    let endedAt = now()
     unbind(system)
     self.call = nil
     roomId = nil
