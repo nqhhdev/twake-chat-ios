@@ -20,6 +20,7 @@ public final class CallCenter {
   @ObservationIgnored private var outcome = CallHistoryOutcome.outgoing
   @ObservationIgnored private var hasVideo = true
   @ObservationIgnored private var connected = false
+  @ObservationIgnored private var incomingRings: [String: IncomingRingWatch] = [:]
 
   public init(
     history: (any CallHistoryStoring)? = nil, now: @escaping @Sendable () -> Date = { Date() }
@@ -53,6 +54,35 @@ public final class CallCenter {
       CallHistoryRecord(
         id: UUID(), roomId: ring.roomId, title: ring.roomName, startedAt: recordedAt,
         endedAt: recordedAt, outcome: outcome, hasVideo: !ring.isVoice, eventId: ring.eventId))
+  }
+
+  public func followIncomingRing(
+    roomId: String, watch: IncomingRingWatch, system: any CallSystemReporting
+  ) async {
+    incomingRings[roomId] = watch
+    defer {
+      incomingRings[roomId] = nil
+      watch.cancel()
+    }
+    var sawCall = false
+    for await signal in watch.signals {
+      let step = IncomingRingStop.apply(sawCall: sawCall, signal: signal)
+      sawCall = step.sawCall
+      if step.end {
+        system.endIncoming(roomId: roomId)
+        return
+      }
+    }
+  }
+
+  public func stopIncomingRing(roomId: String) {
+    incomingRings[roomId]?.cancel()
+  }
+
+  public func stopIncomingRings() {
+    let watches = incomingRings
+    incomingRings.removeAll()
+    for watch in watches.values { watch.cancel() }
   }
 
   public func takePendingJoin(roomId: String) -> Bool {

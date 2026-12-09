@@ -68,6 +68,12 @@ final class AccountsCoordinator {
     CallKitReporter.shared.onDecline = { [weak self] ring in
       Task { await self?.decline(ring) }
     }
+    CallKitReporter.shared.onRinging = { [weak self] ring in
+      Task { await self?.followIncoming(ring) }
+    }
+    CallKitReporter.shared.onIncomingEnded = { [weak self] roomId in
+      self?.callCenter.stopIncomingRing(roomId: roomId)
+    }
     root.shareSuggestions.accountUserId = activeUserId
   }
 
@@ -75,8 +81,19 @@ final class AccountsCoordinator {
 
   var activeUserId: String? { list.account(slot: rootSlot)?.userId }
 
+  func followIncoming(_ ring: CallRing) async {
+    if let userId = ring.accountUserId, userId != activeUserId { return }
+    guard
+      let watch = await root.roomCalls?.incomingRingSignals(
+        roomId: ring.roomId, ringEventId: ring.eventId)
+    else { return }
+    await callCenter.followIncomingRing(
+      roomId: ring.roomId, watch: watch, system: CallKitReporter.shared)
+  }
+
   func switchTo(userId: String) async {
     guard let record = list.account(userId: userId), record.slot != rootSlot else { return }
+    callCenter.stopIncomingRings()
     registry.update { $0.activate(userId: userId) }
     reloadList()
     await install(makeRoot(record.slot, relay.forward(record.slot)), slot: record.slot)
