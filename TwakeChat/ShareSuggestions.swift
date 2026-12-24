@@ -1,4 +1,6 @@
+import AppShared
 import Domain
+import Foundation
 import Intents
 import Observation
 import Room
@@ -21,9 +23,17 @@ final class ShareSuggestions {
   private let system: System
   var accountUserId: String?
   private var avatars: [MediaReference: Data] = [:]
+  private let memoryWarnings: MemoryWarnings
 
-  init(system: System = .live) {
+  var cachedAvatarCount: Int { avatars.count }
+
+  init(system: System = .live, notifications: NotificationCenter = .default) {
     self.system = system
+    memoryWarnings = MemoryWarnings(notifications)
+    memoryWarnings.follow { [weak self] in
+      guard let self else { return }
+      Task { @MainActor in self.avatars = [:] }
+    }
   }
 
   func follow(_ room: RoomViewModel) {

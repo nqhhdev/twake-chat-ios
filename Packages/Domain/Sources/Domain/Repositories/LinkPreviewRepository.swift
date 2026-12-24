@@ -31,4 +31,11 @@ public struct LinkPreview: Sendable, Equatable {
 public protocol LinkPreviewRepository: Sendable {
   /// The preview of `url` posted in `roomId`, or `nil` when the server has none or the room is encrypted.
   func preview(of url: URL, inRoom roomId: String) async -> LinkPreview?
+  func cardHeight(of url: URL, inRoom roomId: String, width: Double) -> Double?
+  func noteCardHeight(_ height: Double, of url: URL, inRoom roomId: String, width: Double)
+}
+
+extension LinkPreviewRepository {
+  public func cardHeight(of url: URL, inRoom roomId: String, width: Double) -> Double? { nil }
+  public func noteCardHeight(_ height: Double, of url: URL, inRoom roomId: String, width: Double) {}
 }
