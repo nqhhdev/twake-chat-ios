@@ -90,6 +90,8 @@ public protocol TimelineRepository: Sendable {
   /// Hides everything from the user `userId` everywhere, as Matrix "ignore" does (the app calls it Block).
   func ignore(userId: String) async throws(TimelineError)
 
+  func readPosition() async -> ReadPosition?
+
   /// Marks the room as read up to its latest event.
   func markAsRead() async
 
@@ -294,4 +296,8 @@ extension TimelineRepository {
   public func sendAttachment(_ attachment: OutgoingAttachment) async throws(TimelineError) {
     try await sendAttachment(attachment) { _ in }
   }
+}
+
+extension TimelineRepository {
+  public func readPosition() async -> ReadPosition? { nil }
 }

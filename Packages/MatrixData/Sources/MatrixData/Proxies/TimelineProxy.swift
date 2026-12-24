@@ -433,6 +433,30 @@ public actor TimelineProxy: TimelineRepository {
     return names
   }
 
+  public func readPosition() async -> ReadPosition? {
+    guard content == nil, let opened else { return nil }
+    if let threadRoot {
+      guard let userId = try? opened.client.userId else { return nil }
+      var latest: UserReceipt?
+      for type in [ReceiptType.read, .readPrivate] {
+        let found = try? await opened.room.loadUserReceipt(
+          receiptType: type, thread: .thread(threadRootEventId: threadRoot), userId: userId)
+        if let found, (found.receipt.timestamp ?? 0) >= (latest?.receipt.timestamp ?? 0) {
+          latest = found
+        }
+      }
+      return latest.map {
+        ReadPosition(
+          eventId: $0.eventId,
+          readAt: $0.receipt.timestamp.map { Date(timeIntervalSince1970: Double($0) / 1000) })
+      }
+    }
+    guard let info = try? await opened.room.roomInfo(), info.numUnreadMessages > 0 else {
+      return nil
+    }
+    return opened.timeline.fullyReadEventId().map { ReadPosition(eventId: $0) }
+  }
+
   public func markAsRead() async {
     guard let opened else { return }
     await TimelineRead.acknowledge(OpenedRead(room: opened.room, timeline: opened.timeline))

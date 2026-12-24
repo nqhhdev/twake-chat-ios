@@ -32,6 +32,16 @@ enum TimelineItemMapper {
   static func item(
     _ item: MatrixRustSDK.TimelineItem, ownUserId: String?, marks: EventMarks = EventMarks()
   ) -> Domain.TimelineItem? {
+    var mapped = untaggedItem(item, ownUserId: ownUserId, marks: marks)
+    if case .eventId(let eventId)? = item.asEvent()?.eventOrTransactionId {
+      mapped?.eventId = eventId
+    }
+    return mapped
+  }
+
+  private static func untaggedItem(
+    _ item: MatrixRustSDK.TimelineItem, ownUserId: String?, marks: EventMarks
+  ) -> Domain.TimelineItem? {
     let id = item.uniqueId().id
     if let virtual = item.asVirtual() {
       switch virtual {

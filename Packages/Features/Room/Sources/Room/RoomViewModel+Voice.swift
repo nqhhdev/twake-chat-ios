@@ -19,6 +19,7 @@ extension RoomViewModel {
   }
 
   public func leaveChat() {
+    capturesReadPosition = true
     discardUnsentVoice()
     openedThread?.discardUnsentVoice()
   }
