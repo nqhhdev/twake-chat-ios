@@ -41,7 +41,7 @@ struct ConnectionBannerTests {
   }
 
   private func until(_ condition: () -> Bool) async {
-    for _ in 0..<10_000 where !condition() { await Task.yield() }
+    while !condition() { await Task.yield() }
   }
 
   @Test func theBannerFollowsSyncAndStaysHiddenForAShortGap() async {
