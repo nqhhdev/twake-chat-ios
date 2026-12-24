@@ -10,7 +10,8 @@
 # heaviest path, the 40 innermost lines). A sample still running after SAMPLE_LIMIT seconds is killed and its file says so. If
 # nothing stopped it by LIMIT, samples the running test processes and interrupts the caller's xcodebuild, which then
 # still writes its result bundle. Every interval it also adds one line about CPU, memory, swap and disk0 to
-# OUT_DIR/vitals.txt, and prints that file to the job log when it ends. Under load the intervals grow (up to 69 s
+# OUT_DIR/vitals.txt, with the processes in uninterruptible wait, the number of swap files and the time of one 4 KB
+# synchronous write, and prints that file to the job log when it ends. Under load the intervals grow (up to 69 s
 # seen). Start it in the background beside xcodebuild and kill it when xcodebuild ends.
 # Usage: scripts/stop-hung-tests.sh LIMIT OUT_DIR TEST_OUTPUT
 set -u
@@ -25,7 +26,7 @@ max_tries="${STALL_TRIES:-6}"
 started_cpu="${STARTED_CPU:-3}"
 command_limit="${COMMAND_LIMIT:-5}"
 scratch="${TMPDIR:-/tmp}/stop-hung-tests.$$"
-trap 'rm -f "$scratch" "$scratch.written"' EXIT
+trap 'rm -f "$scratch" "$scratch.written" "$scratch.disk"' EXIT
 each="${SAMPLE_LIMIT:-90}"
 taken=0
 sampler=""
@@ -95,7 +96,10 @@ record_vitals() {
   readings="$(bounded sh -c 'vm_stat
     sysctl vm.loadavg vm.swapusage kern.memorystatus_vm_pressure_level hw.memsize hw.ncpu
     iostat -d -I disk0
-    iostat -n 0 -c 2 -w 1' || cat "$scratch")"
+    iostat -n 0 -c 2 -w 1
+    ps -A -o state= -o comm= | sed "s/^/state /"
+    ls /System/Volumes/VM | grep -c swapfile | sed "s/^/swapfiles /"
+    dd if=/dev/zero of="$1" bs=4k count=1 oflag=fsync 2>&1' sh "$scratch.disk" || cat "$scratch")"
   report="$(awk -v before="$counters" '
     function had(i) { return (i in old) && old[i] != "-" }
     function added(i, scale, unit) {
@@ -119,13 +123,24 @@ record_vitals() {
     /pressure_level:/ { pressure = $2 }
     /^hw.memsize:/ { ram = $2 / 1048576 }
     /^hw.ncpu:/ { cores = $2 }
+    /^state / { states++ }
+    /^state U/ {
+      waiting++
+      sub(/^state +[^ ]+ +/, "")
+      sub(/.*\//, "")
+      if (waiting <= 4) names = names (waiting > 1 ? " " : "") $0
+    }
+    /^swapfiles / { swapfiles = $2 }
+    /transferred in/ { written = sprintf("%.1fms", $5 * 1000) }
     END {
       if (ram && cores) printf "RAM %.0fMB, %d cores", ram, cores
       printf "\n"
       mb = page / 1048576
-      printf "load %s, CPU %s, pressure %s, free %s, compressor %s, swap used %s; added: pagein %s, pageout %s,", \
-        known(load), known(cpu), known(pressure), pages(free), pages(packed), known(swap), \
-        added(1, mb, "MB"), added(2, mb, "MB")
+      printf "load %s, CPU %s, pressure %s, free %s, compressor %s, swap used %s,", \
+        known(load), known(cpu), known(pressure), pages(free), pages(packed), known(swap)
+      printf " waiting %s, swap files %s, 4KB write %s;", \
+        states ? waiting + 0 (waiting ? " (" names ")" : "") : "?", known(swapfiles), known(written)
+      printf " added: pagein %s, pageout %s,", added(1, mb, "MB"), added(2, mb, "MB")
       printf " swapin %s, swapout %s, decompressed %s, disk %s in %s transfers\n", \
         added(3, mb, "MB"), added(4, mb, "MB"), added(5, mb, "MB"), added(6, 1, "MB"), added(7, 1, "")
       for (i = 1; i <= 7; i++) printf "%s ", (i in now) ? sprintf("%.2f", now[i]) : had(i) ? old[i] : "-"

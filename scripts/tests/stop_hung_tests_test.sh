@@ -87,6 +87,7 @@ grep -q 'free 10MB, compressor 2MB.*pagein ?.*disk ? in ? transfers; resident: a
 grep -q 'pagein 1MB.*disk 0MB in 0 transfers' <(sed -n 3p "$work/busy/vitals.txt") || fail "later lines count what was added"
 grep -q 'CPU user 10% system 9% idle 81%,' "$work/busy/vitals.txt" || fail "the CPU split of the last second is recorded"
 grep -q 'swapin ?' "$work/busy/vitals.txt" || fail "a missing figure is marked"
+grep -q 'waiting .*, swap files .*, 4KB write .*; added:' "$work/busy/vitals.txt" || fail "what the processes wait for is recorded"
 grep -q 'disk 0MB' "$work/busy.log" || fail "a green run prints the record to the job log"
 
 touch "$work/slow-iostat"
