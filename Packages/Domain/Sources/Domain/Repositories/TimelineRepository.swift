@@ -59,8 +59,9 @@ public protocol TimelineRepository: Sendable {
 
   func roomChanges() async -> AsyncStream<Void>
 
-  /// Sends a copy of the message `eventId` (text, picture, file…) to the room `roomId`, without its reply.
-  func forward(eventId: String, to roomId: String) async throws(TimelineError)
+  func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent
+
+  func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError)
 
   /// The text the user left in the composer, kept by the SDK per room; `nil` when there is none.
   func loadDraft() async -> String?
@@ -111,9 +112,13 @@ public protocol TimelineRepository: Sendable {
   /// The commands the room's bots announce (MSC4332).
   func botCommands() async -> [BotCommand]
 
-  func gifsEnabled() async -> Bool
+  func gifsEnabled() async -> Bool?
 
-  func gifsEnabled(in roomId: String) async -> Bool
+  func gifsEnabled(in roomId: String) async -> Bool?
+
+  func gifRuleChanges() async -> AsyncStream<Void>
+
+  func rememberedGifRule() async -> Bool?
 
   func stickerPacks() async -> [StickerPack]
 
@@ -233,8 +238,18 @@ extension TimelineRepository {
 
   public func recentReactions() async -> [String] { [] }
   public func addRecentReaction(_ key: String) async {}
-  public func gifsEnabled() async -> Bool { true }
-  public func gifsEnabled(in roomId: String) async -> Bool { true }
+  public func gifsEnabled() async -> Bool? { true }
+  public func gifsEnabled(in roomId: String) async -> Bool? { true }
+  public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {
+    throw .requestFailed
+  }
+  public func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
+    throw .requestFailed
+  }
+  public func rememberedGifRule() async -> Bool? { nil }
+  public func gifRuleChanges() async -> AsyncStream<Void> {
+    AsyncStream { $0.finish() }
+  }
   public func stickerPacks() async -> [StickerPack] { [] }
   public func emotes() async -> [Emote] { [] }
   public func canSchedule() async -> Bool { false }

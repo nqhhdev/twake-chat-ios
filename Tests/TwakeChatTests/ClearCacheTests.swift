@@ -241,12 +241,14 @@ struct ClearCacheTests {
     try await signIn(repository)
     let cryptoStore = dataDirectory.appending(path: "matrix-sdk-crypto.sqlite3")
     for file in databases + [cryptoStore] { #expect(exists(file)) }
+    repository.gifRules.remember(false, roomId: "!r:example.org")
     server.stop()
 
     try await repository.clearCache()
 
     for file in databases { #expect(!exists(file)) }
     #expect(exists(cryptoStore))
+    #expect(!exists(repository.gifRules.file))
   }
 
   @Test

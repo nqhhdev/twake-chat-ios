@@ -132,39 +132,6 @@ extension RoomViewModel {
     for message in messages { await delete(message) }
   }
 
-  /// Forwards several messages to one room, oldest first.
-  public func forward(_ messages: [TimelineMessage], to room: RoomSummary) async {
-    let (messages, refusedGifs) = await withoutRefusedGifs(messages, to: room)
-    var failure: TimelineError?
-    for message in messages {
-      guard let eventId = message.eventId else { continue }
-      do { try await repository.forward(eventId: eventId, to: room.id) } catch { failure = error }
-    }
-    endSelecting()
-    if refusedGifs {
-      errorMessage = Self.gifsOffForwardRefusal(room)
-    } else if let failure {
-      errorMessage = Self.sendFailure(
-        failure, else: localized("Could not forward every message."))
-    } else {
-      showToast(localized("Forwarded to \(room.name)"))
-    }
-  }
-
-  public func forward(_ message: TimelineMessage, to room: RoomSummary) async {
-    guard let eventId = message.eventId else { return }
-    if await withoutRefusedGifs([message], to: room).refused {
-      errorMessage = Self.gifsOffForwardRefusal(room)
-      return
-    }
-    do {
-      try await repository.forward(eventId: eventId, to: room.id)
-      showToast(localized("Forwarded to \(room.name)"))
-    } catch {
-      errorMessage = Self.sendFailure(error, else: localized("Could not forward the message."))
-    }
-  }
-
   /// Reports a message to the server's moderators.
   public func report(_ message: TimelineMessage, reason: String) async {
     guard let eventId = message.eventId else { return }
@@ -334,17 +301,33 @@ extension RoomViewModel {
 }
 
 extension RoomViewModel {
-  func withoutRefusedGifs(_ messages: [TimelineMessage], to room: RoomSummary) async -> (
-    kept: [TimelineMessage], refused: Bool
-  ) {
-    let isGif = { (message: TimelineMessage) in Self.isHiddenGif(message, gifsOff: true) }
-    guard messages.contains(where: isGif), await !repository.gifsEnabled(in: room.id) else {
-      return (messages, false)
-    }
-    return (messages.filter { !isGif($0) }, true)
+  enum GifForwardRefusal {
+    case off
+    case unknown
   }
 
-  static func gifsOffForwardRefusal(_ room: RoomSummary) -> String {
-    localized("GIFs are off in \(room.name), so GIFs are not forwarded there.")
+  func withoutRefusedGifs(_ messages: [TimelineMessage], to room: RoomSummary) async -> (
+    kept: [TimelineMessage], refusal: GifForwardRefusal?, refused: Int
+  ) {
+    let gifs = messages.filter { Self.isGif($0) }
+    guard !gifs.isEmpty else { return (messages, nil, 0) }
+    let enabled = await repository.gifsEnabled(in: room.id)
+    guard enabled != true else { return (messages, nil, 0) }
+    return (
+      messages.filter { !Self.isGif($0) }, enabled == nil ? .unknown : .off, gifs.count
+    )
+  }
+
+  static func gifsForwardRefusal(_ refusal: GifForwardRefusal, count: Int, room: RoomSummary)
+    -> String
+  {
+    switch refusal {
+    case .off:
+      localized("\(count) GIFs not forwarded to \(room.name): GIFs are off there.")
+    case .unknown:
+      localized(
+        "\(count) GIFs not forwarded to \(room.name): its settings could not be checked. Please try again."
+      )
+    }
   }
 }

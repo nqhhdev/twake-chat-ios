@@ -27,25 +27,57 @@ extension TimelineProxy {
     return commands
   }
 
-  public func gifsEnabled() async -> Bool {
+  public func gifsEnabled() async -> Bool? {
     await gifsEnabled(in: roomId)
   }
 
-  public func gifsEnabled(in roomId: String) async -> Bool {
-    guard let opened, let room = try? opened.client.client.getRoom(roomId: roomId) else {
+  public func gifsEnabled(in roomId: String) async -> Bool? {
+    guard let client = await clientProxy()?.client,
+      let room = try? client.getRoom(roomId: roomId)
+    else { return gifRules.remembered(roomId) }
+    if await room.isDirect() { return true }
+    guard let answer = await askedGifsEnabled(client: client, roomId: roomId) else {
+      return gifRules.remembered(roomId)
+    }
+    gifRules.remember(answer, roomId: roomId)
+    return answer
+  }
+
+  public func rememberedGifRule() async -> Bool? {
+    if let client = await clientProxy()?.client,
+      let room = try? client.getRoom(roomId: roomId), await room.isDirect()
+    {
       return true
     }
-    if await room.isDirect() { return true }
-    if roomId == self.roomId {
-      return RoomStateSnapshot.gifsEnabled(await roomStateEvents(), type: Self.gifsStateType)
-    }
+    return gifRules.remembered(roomId)
+  }
+
+  private func askedGifsEnabled(client: Client, roomId: String) async -> Bool? {
     let encoded = ClientServerRequest.encode(roomId)
     guard
-      let request = ClientServerRequest.make(
-        client: opened.client.client, path: "rooms/\(encoded)/state/\(Self.gifsStateType)/"),
-      let content = await ClientServerRequest.object(request)
-    else { return true }
-    return Self.gifsEnabled(content)
+      var request = ClientServerRequest.make(
+        client: client, path: "rooms/\(encoded)/state/\(Self.gifsStateType)/")
+    else { return nil }
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+    guard let (status, data) = await ClientServerRequest.answer(request) else { return nil }
+    return Self.gifsEnabled(status: status, data: data)
+  }
+
+  static func gifsEnabled(status: Int, data: Data) -> Bool? {
+    if status == 404 { return true }
+    guard status == 200,
+      let content = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return nil }
+    return gifsEnabled(content)
+  }
+
+  public func gifRuleChanges() async -> AsyncStream<Void> {
+    guard let client = await clientProxy(), let userId = try? client.userId else {
+      return AsyncStream { $0.finish() }
+    }
+    return GifRuleSignals.merging(
+      changes: await GifRuleFeed.shared.changes(accountId: userId, roomId: roomId),
+      reconnections: await client.reconnections())
   }
 
   func watchRoomState(

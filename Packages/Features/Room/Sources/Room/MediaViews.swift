@@ -22,8 +22,10 @@ struct MessageMediaView: View {
 
   var body: some View {
     switch message.body {
-    case .image where RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff):
-      HiddenGifNotice()
+    case _ where RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff):
+      HiddenGifNotice(
+        reason: viewModel.hiddenGifReason,
+        retry: { Task { await viewModel.loadGifsAvailability() } })
     case .image, .sticker, .video:
       thumbnail
     case .audio:
@@ -693,15 +695,42 @@ struct ViewerStart: Identifiable {
   var id: Int { index }
 }
 
+enum HiddenGifReason: Equatable {
+  case off
+  case checking
+  case unchecked
+}
+
 struct HiddenGifNotice: View {
+  let reason: HiddenGifReason
+  let retry: () -> Void
+
   var body: some View {
-    Label(localized("GIF hidden"), systemImage: "eye.slash")
+    switch reason {
+    case .off:
+      label(localized("GIF hidden"))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(localized("The owner of this chat turned GIFs off."))
+    case .checking:
+      ProgressView()
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+        .background(SysColors.surface, in: .rect(cornerRadius: 12))
+        .accessibilityLabel(localized("Loading"))
+    case .unchecked:
+      Button(action: retry) {
+        label(localized("GIF hidden: could not check this chat's settings. Tap to try again."))
+      }
+      .buttonStyle(.plain)
+    }
+  }
+
+  private func label(_ text: String) -> some View {
+    Label(text, systemImage: "eye.slash")
       .textStyle(TextStyles.bodyMedium)
       .foregroundStyle(SurfaceColors.secondaryText)
       .padding(.horizontal, 12)
       .padding(.vertical, 10)
       .background(SysColors.surface, in: .rect(cornerRadius: 12))
-      .accessibilityElement(children: .combine)
-      .accessibilityHint(localized("The owner of this chat turned GIFs off."))
   }
 }

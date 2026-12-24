@@ -23,7 +23,7 @@ struct MessageActionsOverlay: View {
   let focus: MessageFocus
   let bubbleWidth: CGFloat
   let viewModel: RoomViewModel
-  let onForward: (TimelineMessage) -> Void
+  let onForward: ([TimelineMessage]) -> Void
   /// Asks for a reason, then reports; for others' messages.
   var onReport: (TimelineMessage) -> Void = { _ in }
   /// Asks to confirm, then blocks the sender; for others' messages.
@@ -338,7 +338,7 @@ struct MessageActionsOverlay: View {
     switch kind {
     case .sendFailure: viewModel.showSendFailure(message)
     case .reply: viewModel.reply(to: message)
-    case .forward: onForward(message)
+    case .forward: onForward(RoomViewModel.forwardable(media))
     case .copy: UIPasteboard.general.string = RoomViewModel.text(of: message.body)
     case .info: viewModel.infoMessage = message
     case .save, .unsave: Task { await viewModel.toggleSaved(message) }
@@ -354,8 +354,8 @@ struct MessageActionsOverlay: View {
     case .editHistory: viewModel.historyMessage = message
     case .transcribe: Task { await viewModel.transcribe(message) }
     case .hideTranscription: viewModel.hideTranscription(of: message)
-    case .share: Task { await viewModel.share(media) }
-    case .saveToPhotos: Task { await viewModel.saveToPhotos(media) }
+    case .share: Task { await viewModel.share(viewModel.shareable(media)) }
+    case .saveToPhotos: Task { await viewModel.saveToPhotos(viewModel.shareable(media)) }
     case .endPoll: Task { await viewModel.endPoll(message) }
     case .report: onReport(message)
     case .block: onBlock(message)
@@ -405,7 +405,6 @@ struct ForwardItem: Identifiable {
   let messages: [TimelineMessage]
   let id = UUID()
 
-  init(message: TimelineMessage) { messages = [message] }
   init(messages: [TimelineMessage]) { self.messages = messages }
 }
 

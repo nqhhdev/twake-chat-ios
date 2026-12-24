@@ -219,6 +219,13 @@ struct AttachmentButton: View {
   @State private var drivePicker: DrivePicker?
   @Environment(\.colorScheme) private var colorScheme
 
+  private func sendPreview(_ picked: [AttachmentLoader.Loaded]) {
+    Task {
+      let loaded = await viewModel.sendable(picked)
+      if !loaded.isEmpty { preview = PickedBatch(items: loaded) }
+    }
+  }
+
   var body: some View {
     Menu {
       if CameraPicker.isAvailable {
@@ -244,11 +251,10 @@ struct AttachmentButton: View {
       }
       if UIPasteboard.general.hasImages {
         Button(localized("Paste Picture"), systemImage: "doc.on.clipboard") {
-          let loaded = viewModel.sendable(
+          sendPreview(
             UIPasteboard.general.images?.compactMap {
               AttachmentLoader.load(image: $0, in: viewModel.outgoingDirectory)
             } ?? [])
-          if !loaded.isEmpty { preview = PickedBatch(items: loaded) }
         }
         .accessibilityIdentifier(A11yIdentifiers.room.pastePicture)
       }
@@ -275,8 +281,7 @@ struct AttachmentButton: View {
             loaded.append(one)
           }
         }
-        loaded = viewModel.sendable(loaded)
-        if !loaded.isEmpty { preview = PickedBatch(items: loaded) }
+        sendPreview(loaded)
       }
     }
     .fileImporter(
@@ -285,11 +290,10 @@ struct AttachmentButton: View {
     ) {
       result in
       guard case .success(let urls) = result else { return }
-      let loaded = viewModel.sendable(
+      sendPreview(
         urls.compactMap {
           AttachmentLoader.load(document: $0, in: viewModel.outgoingDirectory)
         })
-      if !loaded.isEmpty { preview = PickedBatch(items: loaded) }
     }
     .sheet(item: $preview) { batch in
       SendPreviewSheet(items: batch.items, viewModel: viewModel)
@@ -298,7 +302,8 @@ struct AttachmentButton: View {
       CreatePollSheet(viewModel: viewModel)
     }
     .sheet(isPresented: $isStickerPickerShown) {
-      StickerPickerSheet(packs: viewModel.stickerPacks, repository: viewModel.media) { sticker in
+      StickerPickerSheet(packs: viewModel.shownStickerPacks, repository: viewModel.media) {
+        sticker in
         Task { await viewModel.send(sticker: sticker) }
       }
     }

@@ -23,9 +23,7 @@ extension RoomViewModel {
       guard let loaded = AttachmentLoader.load(document: file, in: outgoingDirectory) else {
         continue
       }
-      if gifsOff, Self.isGif(mimeType: loaded.mimeType) {
-        errorMessage = Self.gifsOffRefusal
-      } else {
+      if !(await refusesGif(mimeType: loaded.mimeType, fileURL: loaded.fileURL)) {
         do {
           let ready = try await prepared(loaded)
           let isSent = await upload(

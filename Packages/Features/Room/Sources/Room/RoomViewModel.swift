@@ -112,7 +112,9 @@ public final class RoomViewModel {
   public private(set) var botCommands: [BotCommand] = []
   @ObservationIgnored let gifs: (any GifRepository)?
   public internal(set) var gifsAvailable = false
-  public internal(set) var gifsOff = false {
+  public internal(set) var gifsRuleKnown = false
+  public internal(set) var gifsRuleUnanswered = false
+  public internal(set) var gifsOff = true {
     didSet { if gifsOff != oldValue { rebuildRows() } }
   }
   @ObservationIgnored let drive: DriveAccess?
@@ -436,6 +438,10 @@ public final class RoomViewModel {
       }
     }
     defer { identities.cancel() }
+    let gifRule = Task { [weak self] in
+      await self?.followGifRule()
+    }
+    defer { gifRule.cancel() }
     let roomState = Task { [weak self] in
       await self?.loadRoomState()
       for await _ in changes { await self?.loadRoomState() }
@@ -454,14 +460,13 @@ public final class RoomViewModel {
       async let reactions: Void = loadRecentReactions()
       async let saved: Void = loadSaved()
       async let threadPref: Void = loadThreadPref()
-      async let gifs: Void = loadGifsAvailability()
       async let stickers: Void = loadStickerPacks()
       async let emotes: Void = loadEmotes()
       async let scheduling: Void = loadScheduleCapability()
       async let driveAvailability: Void = loadDriveAvailability()
       let commands = await repository.botCommands()
       _ = await (
-        reactions, saved, threadPref, gifs, stickers, emotes, scheduling, driveAvailability
+        reactions, saved, threadPref, stickers, emotes, scheduling, driveAvailability
       )
       botCommands = commands
     }
@@ -563,7 +568,13 @@ public final class RoomViewModel {
     if case .loaded(let loaded) = state { items = loaded } else { items = nil }
     let input = RowsInput(settings: settings, items: items, gifsOff: gifsOff)
     guard input != appliedRows else { return }
+    let applied = appliedRows
     appliedRows = input
+    if let applied, applied.settings == settings, applied.items == items,
+      rowSnapshot?.follow(gifsOff: gifsOff) == true
+    {
+      return
+    }
     if let items {
       let visible = settings.visible(items)
       if reusesUnchangedRows {

@@ -57,24 +57,29 @@ extension TimelineProxy {
     }
   }
 
-  public func forward(eventId: String, to roomId: String) async throws(TimelineError) {
-    let opened = try openedState()
-    guard let target = try? opened.client.client.getRoom(roomId: roomId) else {
-      throw .roomNotFound
+  public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {
+    let timeline = try openedTimeline()
+    do {
+      let event = try await timeline.getEventTimelineItemByEventId(eventId: eventId)
+      let info = event.lazyProvider.debugInfo()
+      guard
+        let content = ForwardPayload.content(
+          originalJSON: info.originalJson, latestEditJSON: info.latestEditJson)
+      else { throw TimelineError.requestFailed }
+      return content
+    } catch {
+      throw Self.failure("forwardContent", error)
     }
+  }
+
+  public func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
+    guard let client = await clientProxy()?.client,
+      let target = try? client.getRoom(roomId: roomId)
+    else { throw .roomNotFound }
     try await requireEncryption(of: target)
     do {
-      let event = try await opened.timeline.getEventTimelineItemByEventId(eventId: eventId)
-      guard let json = event.lazyProvider.debugInfo().originalJson,
-        let object = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-        let type = object["type"] as? String, var content = object["content"] as? [String: Any]
-      else { throw TimelineError.requestFailed }
-      content["m.relates_to"] = nil
-      content["m.new_content"] = nil
-      MediaBatch.remove(from: &content)
-      let body = try JSONSerialization.data(withJSONObject: content)
       _ = try await target.sendRaw(
-        eventType: type, content: String(decoding: body, as: UTF8.self))
+        eventType: content.eventType, content: String(decoding: content.json, as: UTF8.self))
     } catch {
       throw Self.failure("forward", error)
     }

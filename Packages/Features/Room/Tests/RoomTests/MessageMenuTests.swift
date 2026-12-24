@@ -65,6 +65,49 @@ struct MessageMenuTests {
     }
   }
 
+  private func picture(
+    _ id: String, mimeType: String, body: TimelineMessage.Body = .image(caption: nil)
+  ) -> TimelineMessage {
+    TimelineMessage(
+      eventId: id, senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+      date: Date(timeIntervalSince1970: 0), body: body,
+      media: MediaReference(source: id, mimeType: mimeType))
+  }
+
+  @Test func aHiddenGifOffersNeitherShareNorSaveToPhotos() {
+    let room = viewModel()
+    let gif = picture("$1", mimeType: "image/gif")
+    room.gifsOff = true
+    let hidden = actions(gif, in: room)
+    #expect(!hidden.contains(.share))
+    #expect(!hidden.contains(.saveToPhotos))
+    #expect(hidden.contains(.forward))
+    room.gifsOff = false
+    let shown = actions(gif, in: room)
+    #expect(shown.contains(.share))
+    #expect(shown.contains(.saveToPhotos))
+  }
+
+  @Test func anAlbumSharesWithoutItsHiddenGif() {
+    let room = viewModel()
+    room.gifsOff = true
+    let still = picture("$1", mimeType: "image/png")
+    let album = [still, picture("$2", mimeType: "image/gif")]
+    #expect(room.shareable(album) == [still])
+    let context = room.actionContext(for: still, media: album)
+    #expect(context.hasMedia)
+    #expect(context.canSaveToPhotos)
+  }
+
+  @Test func anAlbumForwardsWithoutItsUndecryptedMessage() {
+    let still = picture("$1", mimeType: "image/png")
+    let locked = picture("$2", mimeType: "image/png", body: .unableToDecrypt(.unknown))
+    #expect(RoomViewModel.forwardable([locked, still]) == [still])
+    let room = viewModel()
+    #expect(room.actionContext(for: still, media: [locked, still]).canForward)
+    #expect(!room.actionContext(for: locked, media: [locked]).canForward)
+  }
+
   @Test func aStickerHasNoTextActions() {
     let kinds = actions(message(body: .sticker("cat")), in: viewModel())
     #expect(kinds.contains(.forward))

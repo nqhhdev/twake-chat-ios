@@ -148,7 +148,7 @@ public struct RoomScreen: View {
           MessageActionsOverlay(
             focus: focus, bubbleWidth: TwakeLayout.bubbleWidth(in: geometry.size.width),
             viewModel: viewModel,
-            onForward: { message in forwarding = ForwardItem(message: message) },
+            onForward: { messages in forwarding = ForwardItem(messages: messages) },
             onReport: { message in
               reportReason = ""
               reporting = message
@@ -235,6 +235,9 @@ public struct RoomScreen: View {
       if let toast = viewModel.toast { Toast(text: toast) }
     }
     .animation(.spring(response: 0.4, dampingFraction: 0.8), value: viewModel.toast)
+    .onChange(of: viewModel.toast) { _, toast in
+      if let toast { AccessibilityNotification.Announcement(toast).post() }
+    }
     .animation(.spring(response: 0.4, dampingFraction: 0.85), value: viewModel.pinned)
     .task { await viewModel.refreshSessionWarning() }
     .task(id: viewModel.verificationWork) { await viewModel.prepareVerification() }

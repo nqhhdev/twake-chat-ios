@@ -213,7 +213,7 @@ final class RootCoordinator {
         shareSuggestions.forget(summary.id)
         onLeft()
       },
-      forwardTargets: { [weak self] in self?.chatList?.viewModel.visibleRooms ?? [] },
+      forwardTargets: { [weak self] in self?.chatList?.viewModel.loadedRooms ?? [] },
       invitePeople: invitePeople(),
       contentTimeline: { [makeTimeline] kind in makeTimeline(summary.id, kind) },
       openDirectChat: openDirectChat(), search: roomSearch,

@@ -64,7 +64,9 @@ struct MessageRow: View {
               bigEmoji
               bubblelessFailure
             }
-          } else if case .sticker = message.body, let media = message.media, message.reply == nil {
+          } else if case .sticker = message.body, let media = message.media, message.reply == nil,
+            !RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff)
+          {
             VStack(alignment: .trailing, spacing: 2) {
               StickerMessage(message: message, media: media, repository: viewModel.media)
               bubblelessFailure
