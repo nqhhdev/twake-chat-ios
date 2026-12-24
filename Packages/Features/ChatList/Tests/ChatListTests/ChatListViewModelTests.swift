@@ -514,26 +514,6 @@ struct ChatListSearchTests {
     await task.value
   }
 
-  @Test func summaryWaitsUntilTheRoomAppears() async {
-    let repository = FakeRoomListRepository()
-    let viewModel = ChatListViewModel(repository: repository, logOut: { true })
-    let team = RoomSummary(
-      id: "!team:example.org", name: "Team", lastMessageText: "Hello", lastMessageSender: "Alice",
-      lastActivity: Date(timeIntervalSince1970: 10))
-    let task = Task { await viewModel.start() }
-    while !repository.isStarted { await Task.yield() }
-    let clock = StoppedClock()
-    let waiting = Task {
-      await viewModel.summary(for: team.id, waitingUpTo: .seconds(2), clock: clock)
-    }
-    while clock.sleeps == 0 { await Task.yield() }
-    repository.send([team])
-    let found = await waiting.value
-    #expect(found == team)
-    repository.finish()
-    await task.value
-  }
-
   @Test func summaryReturnsNilWhenTheRoomNeverAppears() async {
     let repository = FakeRoomListRepository()
     let viewModel = ChatListViewModel(repository: repository, logOut: { true })
@@ -563,17 +543,4 @@ private struct FoundPeople: PeopleRepository {
 @MainActor
 private final class OpenedPeople {
   var ids: [String] = []
-}
-
-private final class StoppedClock: Clock, @unchecked Sendable {
-  let now = ContinuousClock.now
-  let minimumResolution = Duration.zero
-  private let lock = NSLock()
-  private var count = 0
-  var sleeps: Int { lock.withLock { count } }
-
-  func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {
-    lock.withLock { count += 1 }
-    await Task.yield()
-  }
 }

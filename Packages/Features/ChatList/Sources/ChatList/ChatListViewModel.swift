@@ -18,11 +18,23 @@ public final class ChatListViewModel {
   }
 
   public private(set) var state: State = .loading {
-    didSet { if state != oldValue { rebuildSections(refreshFolds: true) } }
+    didSet {
+      guard state != oldValue else { return }
+      rebuildSections(refreshFolds: true)
+      for listener in stateListeners.values { listener.yield() }
+      pageForSelectedFolder()
+    }
   }
   /// The search field's text; it filters the rooms by name.
   public var query = "" {
-    didSet { if query != oldValue { rebuildSections(refreshFolds: false) } }
+    didSet {
+      guard query != oldValue else { return }
+      if searchTerm != oldValue.trimmingCharacters(in: .whitespacesAndNewlines) {
+        searchedRooms = []
+        resolvedRooms = [:]
+      }
+      rebuildSections(refreshFolds: false)
+    }
   }
   /// Which chats the list shows, as the filter chips under the search field choose.
   public var filter = Filter.all {
@@ -133,7 +145,11 @@ public final class ChatListViewModel {
     didSet { if folderState != oldValue { rebuildSections(refreshFolds: false) } }
   }
   public internal(set) var selectedFolderId: String? {
-    didSet { if selectedFolderId != oldValue { rebuildSections(refreshFolds: false) } }
+    didSet {
+      guard selectedFolderId != oldValue else { return }
+      rebuildSections(refreshFolds: false)
+      pageForSelectedFolder()
+    }
   }
   var sections = ChatListSections()
   @ObservationIgnored private var roomIndex = ChatListSections.RoomIndex()
@@ -183,6 +199,33 @@ public final class ChatListViewModel {
   /// The messages the server found for the search text, in rooms the list knows.
   public private(set) var messageResults: [RoomSearchResult] = []
   public private(set) var isSearchingMessages = false
+  @ObservationIgnored private var searchedRooms: [RoomSummary] = [] {
+    didSet { if searchedRooms != oldValue { rebuildSections(refreshFolds: false) } }
+  }
+  @ObservationIgnored private var resolvedRooms: [String: RoomSummary] = [:]
+  @ObservationIgnored private var stateListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
+  @ObservationIgnored private var pagedRoomCount = 0
+
+  private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  private var mayHaveOlderRooms: Bool { loadedRooms.count >= RoomListPage.size }
+
+  public func searchOlderRooms() async {
+    let term = searchTerm
+    guard !term.isEmpty, mayHaveOlderRooms else { return }
+    for await found in await repository.rooms(named: term) {
+      guard !Task.isCancelled, term == searchTerm else { return }
+      searchedRooms = found
+    }
+  }
+
+  private func pageForSelectedFolder() {
+    guard selectedFolderId != nil, mayHaveOlderRooms, loadedRooms.count != pagedRoomCount else {
+      return
+    }
+    pagedRoomCount = loadedRooms.count
+    Task { await loadMore() }
+  }
 
   /// Searches the server's messages for the search text, after a short pause in typing (the caller's task is
   /// cancelled by the next keystroke). Encrypted messages are not on the server's index.
@@ -212,10 +255,27 @@ public final class ChatListViewModel {
       return
     }
     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { peopleResults = persons }
-    let known = Set(allJoinedRooms.map(\.id))
+    let results = page?.results ?? []
+    var known = Set(allJoinedRooms.map(\.id))
+    let older = await olderRooms(of: results, known: known)
+    guard !Task.isCancelled, term == searchTerm else { return }
+    resolvedRooms = older
+    known.formUnion(older.keys)
     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-      messageResults = (page?.results ?? []).filter { $0.roomId.map(known.contains) ?? false }
+      messageResults = results.filter { $0.roomId.map(known.contains) ?? false }
     }
+  }
+
+  private func olderRooms(of results: [RoomSearchResult], known: Set<String>) async -> [String:
+    RoomSummary]
+  {
+    guard mayHaveOlderRooms else { return [:] }
+    var older: [String: RoomSummary] = [:]
+    for roomId in Set(results.compactMap(\.roomId)).subtracting(known) {
+      guard let room = await repository.summary(roomId: roomId), !room.isInvite else { continue }
+      older[roomId] = room
+    }
+    return older
   }
 
   /// At most five people, leaving out those already shown as a direct chat in the list.
@@ -231,7 +291,7 @@ public final class ChatListViewModel {
   /// The room a message result belongs to.
   public func room(of result: RoomSearchResult) -> RoomSummary? {
     guard let roomId = result.roomId else { return nil }
-    return sections.roomsById[roomId]
+    return sections.roomsById[roomId] ?? resolvedRooms[roomId]
   }
 
   public var hasSpaces: Bool { spaces != nil }
@@ -312,6 +372,7 @@ public final class ChatListViewModel {
   /// the earlier stream, and stopping then would end the later one too.
   public func start() async {
     startCount += 1
+    pagedRoomCount = 0
     let thisStart = startCount
     state = .loading
     let rooms: AsyncStream<[RoomSummary]>
@@ -358,13 +419,23 @@ public final class ChatListViewModel {
   private func rebuildSections(refreshFolds: Bool) {
     sectionBuilds += 1
     if refreshFolds { roomIndex = ChatListSections.RoomIndex.make(state: state) }
+    var rooms = roomIndex.rooms
+    var foldedNames = roomIndex.foldedNames
+    var older: [RoomSummary] = []
+    if !searchTerm.isEmpty, !searchedRooms.isEmpty {
+      let loaded = Set(rooms.map(\.id))
+      older = searchedRooms.filter { !loaded.contains($0.id) }
+      rooms += older
+      foldedNames += older.map { ChatListSections.FoldedName(name: $0.name) }
+    }
     var built = ChatListSections.partition(
-      rooms: roomIndex.rooms, foldedNames: roomIndex.foldedNames, query: query
+      rooms: rooms, foldedNames: foldedNames, query: query
     ) { room in
       filter.includes(room) && isInSelectedFolder(room)
     }
     built.allJoinedRooms = roomIndex.allJoinedRooms
     built.roomsById = roomIndex.roomsById
+    for room in older where !room.isInvite { built.roomsById[room.id] = room }
     built.spaceUnreadById = roomIndex.spaceUnreadById
     let identity = built.identity
     if identity != sectionIdentity {
@@ -478,19 +549,30 @@ public final class ChatListViewModel {
     }
   }
 
-  /// The room `roomId` once it appears in the loaded list, or `nil` if it is still unknown after `limit`.
-  public func summary<C: Clock>(
+  public func summary(
     for roomId: String, waitingUpTo limit: Duration = .seconds(10),
-    clock: C = ContinuousClock()
-  ) async -> RoomSummary? where C.Duration == Duration {
-    if let found = loadedRooms.first(where: { $0.id == roomId }) { return found }
-    let deadline = clock.now.advanced(by: limit)
-    while clock.now < deadline {
-      if Task.isCancelled { return nil }
-      if let found = loadedRooms.first(where: { $0.id == roomId }) { return found }
-      try? await clock.sleep(for: .milliseconds(50))
+    clock: some Clock<Duration> = ContinuousClock()
+  ) async -> RoomSummary? {
+    let (changes, continuation) = AsyncStream<Void>.makeStream(
+      bufferingPolicy: .bufferingNewest(1))
+    let id = UUID()
+    stateListeners[id] = continuation
+    defer { stateListeners[id] = nil }
+    if let found = await knownSummary(roomId) { return found }
+    let found = try? await withTimeout(limit, clock: clock) { [weak self] () -> RoomSummary? in
+      for await _ in changes {
+        if let found = await self?.knownSummary(roomId) { return found }
+      }
+      return nil
     }
-    return loadedRooms.first(where: { $0.id == roomId })
+    if Task.isCancelled { return nil }
+    if let found = found ?? nil { return found }
+    return await knownSummary(roomId)
+  }
+
+  private func knownSummary(_ roomId: String) async -> RoomSummary? {
+    if let found = loadedRooms.first(where: { $0.id == roomId }) { return found }
+    return await repository.summary(roomId: roomId)
   }
 
   /// The row's preview: "sender: text", or the text alone when the sender is unknown; `nil` without a text message.
