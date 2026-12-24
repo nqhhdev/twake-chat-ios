@@ -132,7 +132,7 @@ struct CallLinkCard: View {
         Button(localized("Join call"), systemImage: "video") {
           Task { await calls?.join(link) { openURL($0) } }
         }
-          .buttonStyle(.borderedProminent)
+        .buttonStyle(.borderedProminent)
       }
       .controlSize(.small)
       .disabled(isPreview)
