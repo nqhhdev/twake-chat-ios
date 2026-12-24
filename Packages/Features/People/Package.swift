@@ -14,9 +14,11 @@ let package = Package(
     .package(path: "../../DesignSystem"),
   ],
   targets: [
+    .target(name: "ContactHistory"),
     .target(
       name: "People",
       dependencies: [
+        "ContactHistory",
         .product(name: "Domain", package: "Domain"),
         .product(name: "DesignSystem", package: "DesignSystem"),
       ],

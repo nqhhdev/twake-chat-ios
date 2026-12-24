@@ -145,12 +145,6 @@ struct IdentityServiceTests {
     #expect(
       IdentityService.baseURL(fromWellKnown: wellKnown)?.absoluteString == "https://id.example.org")
     #expect(IdentityService.baseURL(fromWellKnown: Data("{}".utf8)) == nil)
-    let chosen = IdentityService.baseURL(
-      fromAccountData: Data(#"{"base_url":"https://vector.im"}"#.utf8))
-    #expect(chosen == .some(URL(string: "https://vector.im")))
-    let removed = IdentityService.baseURL(fromAccountData: Data(#"{"base_url":null}"#.utf8))
-    #expect(removed == .some(nil))
-    #expect(IdentityService.baseURL(fromAccountData: Data("oops".utf8)) == nil)
   }
 
   @Test func aThirdPartyInviteNamesTheServerItsTokenAndTheAddress() {
@@ -171,35 +165,17 @@ struct IdentityServiceTests {
     #expect(state?.first?["type"] as? String == "m.room.encryption")
   }
 
-  @Test func theAccountChoiceWinsOverTheServerAnnouncement() {
-    let announced = ServerCapabilities(identityServer: URL(string: "https://tom.example.org"))
-    let chosen = Data(#"{"base_url":"https://vector.im"}"#.utf8)
-    let removed = Data(#"{"base_url":null}"#.utf8)
-    #expect(
-      IdentityServerProxy.server(accountData: chosen, capabilities: announced)?.absoluteString
-        == "https://vector.im")
-    #expect(IdentityServerProxy.server(accountData: removed, capabilities: announced) == nil)
-    #expect(
-      IdentityServerProxy.server(accountData: nil, capabilities: announced)?.absoluteString
-        == "https://tom.example.org")
-    #expect(
-      IdentityServerProxy.server(accountData: Data("oops".utf8), capabilities: announced)?
-        .absoluteString == "https://tom.example.org")
-    #expect(IdentityServerProxy.server(accountData: nil, capabilities: .none) == nil)
-  }
-
   @Test func anotherAccountStartsWithoutTheServerTokenOrPepper() {
-    let service = IdentityService(baseURL: base, transport: { _ in nil })
     let alice = IdentityServerProxy.AccountState(
-      userId: "@alice:example.org", service: .some(service), token: "t", pepper: "p")
+      userId: "@alice:example.org", token: "t", pepper: "p")
     let same = alice.forAccount("@alice:example.org")
     #expect(same.token == "t")
     #expect(same.pepper == "p")
-    #expect(same.service != nil)
+    #expect(same.discovery === alice.discovery)
     let bob = alice.forAccount("@bob:example.org")
     #expect(bob.userId == "@bob:example.org")
     #expect(bob.token == nil)
     #expect(bob.pepper == nil)
-    #expect(bob.service == nil)
+    #expect(bob.discovery !== alice.discovery)
   }
 }

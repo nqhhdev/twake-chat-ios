@@ -264,6 +264,7 @@ public struct ContactsScreen: View {
     PeopleSearchList(
       viewModel: viewModel, phoneContacts: phoneContacts, twakeContacts: twakeContacts
     )
+    .refreshable { await phoneContacts?.refresh() }
     .scrollContentBackground(.hidden)
     .background(SysColors.background)
     .twakeTitle(localized("Contacts"))
