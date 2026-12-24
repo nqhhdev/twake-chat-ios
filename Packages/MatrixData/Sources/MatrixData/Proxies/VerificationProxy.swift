@@ -67,7 +67,7 @@ public actor VerificationProxy: VerificationRepository {
       try await controller.acknowledgeVerificationRequest(
         senderId: request.userId, flowId: request.flowId)
     } catch {
-      throw .requestGone
+      throw Self.acknowledgeFailure(error)
     }
     if (try? await controller.acknowledgeVerificationRequest(
       senderId: request.userId, flowId: request.flowId)) != nil
@@ -80,6 +80,13 @@ public actor VerificationProxy: VerificationRepository {
     } catch {
       throw .requestFailed
     }
+  }
+
+  private static func acknowledgeFailure(_ error: any Error) -> VerificationError {
+    guard case ClientError.Generic(let message, _) = error,
+      message.contains("Unknown session verification request")
+    else { return .requestFailed }
+    return .requestGone
   }
 
   public func refuseRequest(_ request: PersonVerificationRequest) async throws(VerificationError) {

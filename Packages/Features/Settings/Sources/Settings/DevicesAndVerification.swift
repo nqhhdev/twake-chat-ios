@@ -20,6 +20,7 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
   public private(set) var peerTrust: PersonTrust = .unknown
   public private(set) var personRequests: [PersonVerificationRequest] = []
   public private(set) var notice: String?
+  public private(set) var offersRetry = false
 
   @ObservationIgnored var pause: @Sendable (Duration) async -> Void = {
     try? await Task.sleep(for: $0)
@@ -58,6 +59,7 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
         sentFlow = flow
         peer = nil
         notice = nil
+        offersRetry = false
         isPresentingRequest = true
       default:
         if !isBusy || sentFlow != flow { continue }
@@ -88,6 +90,7 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
     peerTrust = .unknown
     errorMessage = nil
     notice = nil
+    offersRetry = false
     step = first
     isPresentingRequest = true
     let started = flow
@@ -124,10 +127,11 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
   }
 
   private func crossed(_ userId: String) async {
+    personRequests.removeAll { $0.userId == userId }
     step = .cancelled
+    offersRetry = true
     notice = localized(
-      "\(userId) asked to verify you at the same time. Answer their request in the chat, or try again."
-    )
+      "You and \(userId) asked at the same time, so both requests stopped. Try again.")
     await repository.cancel()
   }
 
@@ -196,6 +200,7 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
   public func start() async {
     errorMessage = nil
     notice = nil
+    offersRetry = false
     flow += 1
     peer = nil
     step = .waitingForOtherDevice
@@ -357,6 +362,10 @@ public struct VerificationSheet: View {
         SysColors.textSecondary)
       Text(viewModel.notice ?? localized("The verification was cancelled."))
         .multilineTextAlignment(.center)
+      if viewModel.offersRetry, let peer = viewModel.peer {
+        Button(localized("Try again")) { Task { await viewModel.verify(userId: peer) } }
+          .buttonStyle(.borderedProminent)
+      }
     case .failed:
       Image(systemName: "exclamationmark.triangle").font(.system(size: 48)).foregroundStyle(
         SysColors.error)

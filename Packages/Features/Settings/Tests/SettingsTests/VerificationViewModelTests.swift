@@ -327,7 +327,7 @@ struct VerificationViewModelTests {
     await stop(task, fake)
   }
 
-  @Test func crossedRequestsEndOursAndKeepTheirs() async {
+  @Test func crossedRequestsStopBothAndOfferToTryAgain() async {
     let fake = FakeVerification()
     let viewModel = VerificationViewModel(repository: fake)
     let task = await following(fake, viewModel)
@@ -335,11 +335,14 @@ struct VerificationViewModelTests {
     await fake.send(.personRequest(request()))
     await waitUntil { viewModel.step == .cancelled }
     #expect(viewModel.notice != nil)
-    #expect(viewModel.personRequests == [request()])
+    #expect(viewModel.offersRetry)
+    #expect(viewModel.personRequests.isEmpty)
     await waitUntil { await fake.calls == ["request \(bob)", "cancel"] }
-    await viewModel.accept(request())
-    #expect(viewModel.step == .starting)
+    await viewModel.verify(userId: bob)
+    #expect(viewModel.step == .waitingForOtherDevice)
     #expect(viewModel.notice == nil)
+    #expect(!viewModel.offersRetry)
+    #expect(await fake.calls == ["request \(bob)", "cancel", "request \(bob)"])
     await stop(task, fake)
   }
 
