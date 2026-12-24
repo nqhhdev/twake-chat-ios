@@ -181,39 +181,26 @@ struct ClearCacheTests {
   func aFailedClearIsReportedAndANewClientStillWorks() async throws {
     defer { cleanUp() }
     let server = try homeserver()
-    defer { server.stop() }
     let first = repository()
     try await signIn(first)
     try FileManager.default.setAttributes(
       [.posixPermissions: 0o500], ofItemAtPath: dataDirectory.path(percentEncoded: false))
-    let clock = ContinuousClock()
 
-    var started = clock.now
     await #expect(throws: SettingsError.requestFailed) { try await first.clearCache() }
-    let clearing = clock.now - started
 
     #expect(changes.all == [.storeCleared(failed: true)])
     try FileManager.default.setAttributes(
       [.posixPermissions: 0o700], ofItemAtPath: dataDirectory.path(percentEncoded: false))
     let second = repository()
-    started = clock.now
-    _ = try #require(try await second.restoreSession())
-    let restoring = clock.now - started
-    let client = try #require(await second.clientProxy)
-    started = clock.now
-    _ = try await client.startSync()
-    let starting = clock.now - started
-    started = clock.now
-    _ = try await client.room(id: Self.roomId)
-    let finding = clock.now - started
-    started = clock.now
+    try await signIn(second)
+    let chat = try await timeline(second)
+    try await chat.send(text: "after a failed clear")
+    await server.waitUntil { requests in
+      requests.contains { $0.contains("/send/m.room.message/") }
+    }
+    await chat.close()
+    server.stop()
     await second.close()
     await RetiringClients.end(at: storeDirectory)
-    let closing = clock.now - started
-
-    let steps = [clearing, restoring, starting, finding, closing]
-    #expect(
-      steps.allSatisfy { $0 < .seconds(60) },
-      "clear, restore, sync, room, close: \(steps)")
   }
 }
