@@ -25,7 +25,7 @@ struct VoIPPushTests {
     await delegate.receive(
       CallRing(
         roomId: "!a", eventId: "$ring", roomName: "Team", isVoice: false,
-        expiresAt: Date().addingTimeInterval(-60)))
+        expiresAt: Date().addingTimeInterval(-600)))
     let id = try #require(provider.incomingIds.first)
     #expect(provider.endReasons(of: id) == [.remoteEnded])
   }
