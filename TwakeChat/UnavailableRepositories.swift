@@ -26,7 +26,7 @@ struct UnavailableTimeline: TimelineRepository {
   func discardUnsent(transactionId: String) async throws(TimelineError) { throw .unavailable }
   func ignore(userId: String) async throws(TimelineError) { throw .unavailable }
   func saveDraft(_ text: String) async {}
-  func forward(eventId: String, to roomId: String) async throws(TimelineError) {
+  func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
     throw .unavailable
   }
   func typingMembers() async -> AsyncStream<[String]> { AsyncStream { $0.finish() } }

@@ -23,7 +23,7 @@ struct MessageActionsOverlay: View {
   let focus: MessageFocus
   let bubbleWidth: CGFloat
   let viewModel: RoomViewModel
-  let onForward: (TimelineMessage) -> Void
+  let onForward: ([TimelineMessage]) -> Void
   /// Asks for a reason, then reports; for others' messages.
   var onReport: (TimelineMessage) -> Void = { _ in }
   /// Asks to confirm, then blocks the sender; for others' messages.
@@ -136,7 +136,9 @@ struct MessageActionsOverlay: View {
     }
     if message.eventId != nil {
       list.append(
-        .init(title: localized("Forward"), icon: "arrowshape.turn.up.right") { onForward(message) })
+        .init(title: localized("Forward"), icon: "arrowshape.turn.up.right") {
+          onForward(focus.album?.messages ?? [message])
+        })
       if message.media != nil,
         !RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff)
       {
@@ -387,7 +389,6 @@ struct ForwardItem: Identifiable {
   let messages: [TimelineMessage]
   let id = UUID()
 
-  init(message: TimelineMessage) { messages = [message] }
   init(messages: [TimelineMessage]) { self.messages = messages }
 }
 

@@ -1,6 +1,15 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Forwarded to %lld chats": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Forwarded to %lld chat"}}, "other": {"stringUnit": {"state": "translated", "value": "Forwarded to %lld chats"}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Transféré à %lld discussion"}}, "other": {"stringUnit": {"state": "translated", "value": "Transféré à %lld discussions"}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Đã chuyển tiếp tới %lld cuộc trò chuyện"}}}}}}},
+    "Not everything was forwarded to %@.": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Tout n’a pas été transféré à %@."}}, "vi": {"stringUnit": {"state": "translated", "value": "Chưa chuyển tiếp được mọi thứ tới %@."}}}},
+    "Waiting": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "En attente"}}, "vi": {"stringUnit": {"state": "translated", "value": "Đang chờ"}}}},
+    "Sending": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Envoi en cours"}}, "vi": {"stringUnit": {"state": "translated", "value": "Đang gửi"}}}},
+    "You are not allowed to post in this chat.": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Vous n’êtes pas autorisé à publier dans cette discussion."}}, "vi": {"stringUnit": {"state": "translated", "value": "Bạn không được phép đăng trong cuộc trò chuyện này."}}}},
+    "%lld deleted messages were not forwarded.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld deleted message was not forwarded."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld deleted messages were not forwarded."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message supprimé n’a pas été transféré."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages supprimés n’ont pas été transférés."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld tin nhắn đã xoá không được chuyển tiếp."}}}}}}},
+    "%lld chats selected": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld chat selected"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld chats selected"}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld discussion sélectionnée"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld discussions sélectionnées"}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Đã chọn %lld cuộc trò chuyện"}}}}}}},
+    "You can forward to %lld chats at once.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "You can forward to %lld chat at once."}}, "other": {"stringUnit": {"state": "translated", "value": "You can forward to %lld chats at once."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Vous pouvez transférer à %lld discussion à la fois."}}, "other": {"stringUnit": {"state": "translated", "value": "Vous pouvez transférer à %lld discussions à la fois."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Bạn có thể chuyển tiếp tới %lld cuộc trò chuyện cùng lúc."}}}}}}},
+    "Send (%lld)": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Envoyer (%lld)"}}, "vi": {"stringUnit": {"state": "translated", "value": "Gửi (%lld)"}}}},
     "Could not check this chat's settings, so the GIF was not sent. Please try again.": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Impossible de vérifier les paramètres de cette discussion : le GIF n’a pas été envoyé. Veuillez réessayer."}}, "vi": {"stringUnit": {"state": "translated", "value": "Không kiểm tra được cài đặt của cuộc trò chuyện nên GIF chưa được gửi. Vui lòng thử lại."}}}},
     "GIF hidden: could not check this chat's settings. Tap to try again.": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "GIF masqué : impossible de vérifier les paramètres de cette discussion. Touchez pour réessayer."}}, "vi": {"stringUnit": {"state": "translated", "value": "Đã ẩn GIF: không kiểm tra được cài đặt của cuộc trò chuyện. Chạm để thử lại."}}}},
     "%lld messages could not be forwarded.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message could not be forwarded."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages could not be forwarded."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message n’a pas pu être transféré."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages n’ont pas pu être transférés."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Không thể chuyển tiếp %lld tin nhắn."}}}}}}},
@@ -2150,38 +2159,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Không tìm thấy tin nhắn đó"
-          }
-        }
-      }
-    },
-    "Could not forward every message.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de transférer tous les messages."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không thể chuyển tiếp mọi tin nhắn."
-          }
-        }
-      }
-    },
-    "Could not forward the message.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de transférer le message."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không thể chuyển tiếp tin nhắn."
           }
         }
       }

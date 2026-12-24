@@ -56,8 +56,9 @@ public protocol TimelineRepository: Sendable {
   /// The room's pinned messages, the most recently pinned last. Messages not loaded yet are left out.
   func pinnedMessages() async -> [TimelineMessage]
 
-  /// Sends a copy of the message `eventId` (text, picture, file…) to the room `roomId`, without its reply.
-  func forward(eventId: String, to roomId: String) async throws(TimelineError)
+  func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent
+
+  func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError)
 
   /// The text the user left in the composer, kept by the SDK per room; `nil` when there is none.
   func loadDraft() async -> String?
@@ -226,6 +227,12 @@ extension TimelineRepository {
   public func addRecentReaction(_ key: String) async {}
   public func gifsEnabled() async -> Bool? { true }
   public func gifsEnabled(in roomId: String) async -> Bool? { true }
+  public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {
+    throw .requestFailed
+  }
+  public func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
+    throw .requestFailed
+  }
   public func gifRuleChanges() async -> AsyncStream<Void> {
     AsyncStream { $0.finish() }
   }

@@ -22,9 +22,7 @@ struct MessageMediaView: View {
 
   var body: some View {
     switch message.body {
-    case .image, .sticker,
-      .file
-    where RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff):
+    case _ where RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff):
       HiddenGifNotice(
         isRuleKnown: viewModel.gifsRuleKnown,
         retry: { Task { await viewModel.loadGifsAvailability() } })

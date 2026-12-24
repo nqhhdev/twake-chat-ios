@@ -1138,22 +1138,13 @@ struct RoomPinAndForwardTests {
     let repository = FakeTimelineRepository()
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
+    let forward = ForwardViewModel(messages: [message("$1")], room: viewModel)
     let target = RoomSummary(
       id: "!other", name: "Other", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil)
-    await viewModel.forward(message("$1"), to: target)
+    forward.toggle(target)
+    await forward.send()
     #expect(repository.calls == [.forward("$1", "!other")])
     #expect(viewModel.toast == "Forwarded to Other")
-  }
-
-  @Test func aFailedForwardShowsAnError() async {
-    let repository = FakeTimelineRepository()
-    repository.actionResult = .failure(.requestFailed)
-    let viewModel = RoomViewModel(
-      roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
-    let target = RoomSummary(
-      id: "!o", name: "O", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil)
-    await viewModel.forward(message("$1"), to: target)
-    #expect(viewModel.errorMessage == "Could not forward the message.")
   }
 }
 
@@ -1487,9 +1478,12 @@ struct MessageSelectionTests {
     let room = RoomSummary(
       id: "!other:example.org", name: "Other", lastMessageText: nil, lastMessageSender: nil,
       lastActivity: nil)
-    await viewModel.forward(
-      [message("$1", own: false, text: "a", at: 0), message("$2", own: true, text: "b", at: 5)],
-      to: room)
+    let forward = ForwardViewModel(
+      messages: [
+        message("$1", own: false, text: "a", at: 0), message("$2", own: true, text: "b", at: 5),
+      ], room: viewModel)
+    forward.toggle(room)
+    await forward.send()
     #expect(
       repository.calls == [
         .forward("$1", "!other:example.org"), .forward("$2", "!other:example.org"),

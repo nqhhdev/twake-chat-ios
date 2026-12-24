@@ -18,7 +18,8 @@ extension RoomViewModel {
       gifsAvailable = false
       return
     }
-    gifsAvailable = await gifs.searchPlaceholder() != nil
+    let isReachable = await gifs.searchPlaceholder() != nil
+    gifsAvailable = isReachable && !gifsOff
   }
 
   func followGifRule() async {

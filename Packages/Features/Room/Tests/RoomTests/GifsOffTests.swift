@@ -91,6 +91,15 @@ struct GifsOffTests {
   private let target = RoomSummary(
     id: "!news", name: "News", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil)
 
+  private func forwarded(_ messages: [TimelineMessage], from room: RoomViewModel) async
+    -> ForwardViewModel
+  {
+    let forward = ForwardViewModel(messages: messages, room: room)
+    forward.toggle(target)
+    await forward.send()
+    return forward
+  }
+
   @Test func aPickedGifIsRefusedInAChannelWithGifsOff() async throws {
     let (room, _) = room(gifsOn: false)
     await room.loadGifsAvailability()
@@ -141,9 +150,10 @@ struct GifsOffTests {
   @Test func aGifIsNotForwardedIntoAChannelWithGifsOff() async {
     let (room, timeline) = room(gifsOn: true)
     timeline.gifsOffRooms = ["!news"]
-    await room.forward(gif(), to: target)
+    let forward = await forwarded([gif()], from: room)
     #expect(timeline.calls.isEmpty)
-    #expect(room.errorMessage == "1 GIF not forwarded to News: GIFs are off there.")
+    #expect(forward.summary(of: target) == "1 GIF not forwarded to News: GIFs are off there.")
+    #expect(!forward.canRetry)
   }
 
   @Test func onlyTheGifsOfASelectionAreLeftOutOfAChannelWithGifsOff() async {
@@ -152,14 +162,14 @@ struct GifsOffTests {
     let text = TimelineMessage(
       eventId: "$t", senderId: "@bob:example.org", senderName: "Bob", isOwn: false, date: .now,
       body: .text("hi"))
-    await room.forward([gif(), text], to: target)
+    let forward = await forwarded([gif(), text], from: room)
     #expect(timeline.calls == [.forward("$t", "!news")])
-    #expect(room.errorMessage == "1 GIF not forwarded to News: GIFs are off there.")
+    #expect(forward.summary(of: target) == "1 GIF not forwarded to News: GIFs are off there.")
   }
 
   @Test func aGifIsForwardedIntoAChannelWithGifsOn() async {
     let (room, timeline) = room(gifsOn: false)
-    await room.forward(gif(), to: target)
+    _ = await forwarded([gif()], from: room)
     #expect(timeline.calls == [.forward("$g", "!news")])
   }
 
@@ -170,20 +180,25 @@ struct GifsOffTests {
     let text = TimelineMessage(
       eventId: "$t", senderId: "@bob:example.org", senderName: "Bob", isOwn: false, date: .now,
       body: .text("hi"))
-    await room.forward([gif(), text], to: target)
+    let forward = await forwarded([gif(), text], from: room)
     #expect(
-      room.errorMessage
-        == "1 GIF not forwarded to News: GIFs are off there. 1 message could not be forwarded.")
+      forward.summary(of: target)
+        == "1 message could not be forwarded. 1 GIF not forwarded to News: GIFs are off there.")
   }
 
   @Test func anUnknownRuleRefusesAForwardedGif() async {
     let (room, timeline) = room(gifsOn: true)
     timeline.gifsUnknownRooms = ["!news"]
-    await room.forward(gif(), to: target)
+    let forward = await forwarded([gif()], from: room)
     #expect(timeline.calls.isEmpty)
     #expect(
-      room.errorMessage
+      forward.summary(of: target)
         == "1 GIF not forwarded to News: its settings could not be checked. Please try again.")
+    #expect(forward.canRetry)
+    timeline.gifsUnknownRooms = []
+    await forward.send()
+    #expect(timeline.calls == [.forward("$g", "!news")])
+    #expect(forward.isComplete)
   }
 
   @Test func anUnknownRuleHidesGifsAndRefusesToSendThem() async throws {

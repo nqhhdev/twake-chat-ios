@@ -130,7 +130,7 @@ public struct RoomScreen: View {
           MessageActionsOverlay(
             focus: focus, bubbleWidth: TwakeLayout.bubbleWidth(in: geometry.size.width),
             viewModel: viewModel,
-            onForward: { message in forwarding = ForwardItem(message: message) },
+            onForward: { messages in forwarding = ForwardItem(messages: messages) },
             onReport: { message in
               reportReason = ""
               reporting = message

@@ -316,8 +316,19 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     draft = text.isEmpty ? nil : text
   }
 
-  public func forward(eventId: String, to roomId: String) async throws(TimelineError) {
-    record(.forward(eventId, roomId))
+  public var forwardFailures: [String: TimelineError] {
+    get { lock.withLock { _forwardFailures } }
+    set { lock.withLock { _forwardFailures = newValue } }
+  }
+  private var _forwardFailures: [String: TimelineError] = [:]
+
+  public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {
+    ForwardContent(eventType: "m.room.message", json: Data(eventId.utf8))
+  }
+
+  public func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
+    record(.forward(String(decoding: content.json, as: UTF8.self), roomId))
+    if let failure = forwardFailures[roomId] { throw failure }
     try actionResult.get()
   }
 
