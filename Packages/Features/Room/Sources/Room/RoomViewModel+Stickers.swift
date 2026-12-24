@@ -16,6 +16,8 @@ extension RoomViewModel {
   }
 
   public func send(sticker: Sticker) async {
+    beginSend()
+    defer { endSend() }
     errorMessage = nil
     if GifFormat.isGif(mimeType: sticker.media.mimeType), let refusal = await gifRefusal() {
       errorMessage = refusal

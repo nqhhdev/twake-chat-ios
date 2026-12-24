@@ -90,10 +90,12 @@ extension RoomViewModel {
     guard let gifs else { return }
     errorMessage = nil
     uploadCount += 1
+    beginSend()
     let file: GifFile
     do {
       file = try await gifs.download(gif)
     } catch {
+      endSend()
       uploadCount -= 1
       errorMessage =
         error == .expired
@@ -104,6 +106,7 @@ extension RoomViewModel {
     uploadCount -= 1
     let width = gif.width > 0 ? gif.width : nil
     let height = gif.height > 0 ? gif.height : nil
+    endSend()
     await send(
       attachment: .image(width: width, height: height), fileURL: file.fileURL,
       mimeType: file.mimeType, size: file.size)

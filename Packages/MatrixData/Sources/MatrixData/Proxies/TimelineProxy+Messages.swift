@@ -119,7 +119,12 @@ extension TimelineProxy {
 
   public func saveDraft(_ text: String) async {
     guard let room = opened?.room else { return }
-    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    let isEmpty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    if let threadRoot {
+      threadDrafts.record(
+        ThreadDraft(roomId: roomId, threadRoot: threadRoot), isSaved: !isEmpty)
+    }
+    if isEmpty {
       try? await room.clearComposerDraft(threadRoot: threadRoot)
     } else {
       try? await room.saveComposerDraft(

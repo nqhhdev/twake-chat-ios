@@ -392,12 +392,18 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
     return Int(clamping: total)
   }
 
-  public func clearCache() async throws(SettingsError) {
-    guard let client = await clientProxy() else { throw .notSignedIn }
-    do { try await client.clearCaches() } catch {
-      DebugLog.failure("clearCaches", error)
-      throw .requestFailed
-    }
+  public func clearCache(
+    unless isInCall: @escaping @Sendable () async -> Bool
+  ) async throws(SettingsError) {
+    try await authentication.clearCache(unless: isInCall)
+  }
+
+  public func isOffline() async -> Bool {
+    await authentication.isOffline()
+  }
+
+  public func unsentWork() async -> UnsentWork? {
+    await authentication.unsentWork()
   }
 
   public func mediaRetention() async -> MediaRetention? {
