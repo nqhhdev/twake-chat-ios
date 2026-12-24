@@ -167,6 +167,8 @@ public actor MessageIndex {
     return results.filter { !left.contains($0.roomId ?? "") }
   }
 
+  var isOpen: Bool { database != nil }
+
   public func close() {
     if let database, !database.hasMoved { scrub() }
     database = nil

@@ -46,7 +46,8 @@ struct RetiredClientTests {
         userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
     let repository = MatrixAuthenticationRepository(
-      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
+      retireLimit: .seconds(3600))
     _ = try #require(try await repository.restoreSession())
     let client = WeakProxy(await repository.clientProxy)
     #expect(client.value != nil)
@@ -55,7 +56,7 @@ struct RetiredClientTests {
 
     await repository.close()
 
-    await waitUntil { client.value == nil }
+    await waitUntil(within: .seconds(30)) { client.value == nil }
     #expect(await repository.clientProxy == nil)
     let expirationsEnded = await waitForValue { () -> Bool in
       for await _ in await repository.sessionExpirations() {}

@@ -26,7 +26,9 @@ struct MessageIndexReleaseTests {
           eventId: "$1", roomId: "!a", senderId: "@bob:example.org", senderName: "Bob",
           date: Date(timeIntervalSince1970: 1), text: "lunch")
       ])
+      #expect(await index.isOpen)
       await index.close()
+      #expect(await index.isOpen == false)
     }
     await waitUntil { freed.value == nil }
   }

@@ -59,6 +59,8 @@ public actor ElementCallProxy: RoomCallRepository {
       let client = await clock.whenReady(within: Self.readiness, clientProxy),
       let room = try? client.client.getRoom(roomId: roomId)
     else { return }
+    client.beginWork()
+    defer { client.endWork() }
     do {
       try await room.declineCall(rtcNotificationEventId: notificationEventId)
     } catch {

@@ -57,7 +57,8 @@ struct AppComposition: Sendable {
         contactMatches.sessionChanged(change)
         onSessionChange(change)
       },
-      outgoingDirectory: OutgoingFiles.directory(for: slot.id))
+      outgoingDirectory: OutgoingFiles.directory(for: slot.id),
+      background: SystemBackgroundAssertions())
     func url(_ key: String) -> URL? {
       (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap {
         $0.isEmpty ? nil : URL(string: $0)

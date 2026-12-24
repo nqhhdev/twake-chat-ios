@@ -184,7 +184,7 @@ is only dismissed", which the app had already changed to switching to that accou
   room state and the ring's relations from the server with the stored token; answered or declined by the user
   elsewhere records nothing. Without an answer from the server (offline, expired token) it is recorded as missed.
 
-## Ending the widget driver (#294)
+## Amendment, 2026-12-24: ending the widget driver (Proposed, #294)
 
 The SDK's `WidgetDriver.run` ignores task cancellation and returns only when it fails to hand a message to its widget,
 which happens once the handle is released. A pending `recv` keeps the handle alive, so without more each ended call
@@ -192,6 +192,10 @@ keeps its driver, handle, room and client. At the end of a call the app therefor
 (`supported_api_versions`), asks the driver for an OpenID token (`get_openid`) and releases the handle: delivering the
 token fails and ends the driver. The token is not used. Check this again when the SDK is updated; a test with the real
 driver covers it.
+
+A retired account's client is closed only once its send queue is empty and no call decline is under way, or after
+30 s, inside a background task; switching back to it, a decline from another account or a sign-out closes it first
+(#295).
 
 ## When to revisit
 When the SDK gains a native call API, when Twake hosts Element Call, or when the push work above is planned.
