@@ -1,17 +1,18 @@
 import Domain
 import Foundation
 import MatrixRustSDK
-import os
 
 struct RoomLeaving: Sendable {
   private static let chunkSize: UInt32 = 500
 
   private let clientProxy: @Sendable () async -> ClientProxy?
   private let sends: SendRegister
+  private let holds: HeldSendQueues
 
   init(authentication: MatrixAuthenticationRepository) {
     clientProxy = { await authentication.clientProxy }
     sends = authentication.sends
+    holds = authentication.heldSendQueues
   }
 
   func standing(roomId: String) async -> LeaveStanding? {
@@ -45,88 +46,143 @@ struct RoomLeaving: Sendable {
     }
   }
 
-  func unsent(roomId: String) async -> LeaveUnsent? {
+  func unsent(in roomIds: [String]) async -> [String: LeaveUnsent]? {
     guard let client = await clientProxy()?.client,
-      let queued = await Self.queued(in: roomId, client: client)
+      let queued = await SendQueues.queued(client)
     else { return nil }
-    return LeaveUnsent(
-      messages: queued.count + sends.active(in: roomId),
-      hasVoiceNote: sends.hasVoiceNote(in: roomId))
+    var found: [String: LeaveUnsent] = [:]
+    for roomId in roomIds {
+      let waiting = queued[roomId]?.count ?? 0
+      var messages = 0
+      if waiting > 0, let room = try? client.getRoom(roomId: roomId),
+        let timeline = try? await room.timeline()
+      {
+        let pending = await Self.pending(in: timeline, ownUserId: room.ownUserId())
+        messages = min(waiting, pending.count { $0.target == .event })
+      }
+      found[roomId] = LeaveUnsent(
+        messages: messages + sends.active(in: roomId), changes: waiting - messages,
+        hasVoiceNote: sends.hasVoiceNote(in: roomId))
+    }
+    return found
   }
 
-  func scheduledCount(roomId: String) async -> Int? {
-    guard let client = await clientProxy()?.client,
-      let room = try? client.getRoom(roomId: roomId)
-    else { return nil }
-    if room.encryptionState() == .encrypted { return 0 }
-    return await Self.scheduledIds(in: roomId, client: client)?.count
+  func scheduledCounts(in roomIds: [String]) async -> [String: Int]? {
+    guard let client = await clientProxy()?.client else { return nil }
+    let open = roomIds.filter {
+      (try? client.getRoom(roomId: $0))?.encryptionState() != .encrypted
+    }
+    guard !open.isEmpty else { return [:] }
+    guard let answer = await Self.scheduled(client: client) else { return nil }
+    return open.reduce(into: [:]) { counts, roomId in
+      counts[roomId] = DelayedEvents.scheduled(answer, roomId: roomId).count
+    }
   }
 
   func leave(_ room: Room) async throws {
-    try await room.leave()
-    await discardUnsent(of: room)
-  }
-
-  private func discardUnsent(of room: Room) async {
-    guard let client = await clientProxy()?.client else { return }
     let roomId = room.id()
-    if let queued = await Self.queued(in: roomId, client: client), !queued.isEmpty {
-      do {
-        let timeline = try await room.timeline()
-        for transactionId in queued {
-          try await timeline.redactEvent(
-            eventOrTransactionId: .transactionId(transactionId: transactionId), reason: nil)
-        }
-      } catch {
-        DebugLog.failure("discardUnsentOnLeave", error)
-      }
+    let wasHeld = holds.contains(roomId)
+    let client = await clientProxy()?.client
+    var waiting = false
+    if let client, let queued = await SendQueues.queued(client) {
+      waiting = queued[roomId] != nil
     }
-    for id in await Self.scheduledIds(in: roomId, client: client) ?? [] {
-      _ = await DelayedEvents.update(id: id, action: "cancel", client: client)
+    var wasSending = false
+    if waiting, await SendQueues.prepare(room) {
+      holds.add(roomId)
+      wasSending = room.isSendQueueEnabled()
+      room.enableSendQueue(enable: false)
     }
+    do { try await room.leave() } catch {
+      if !wasHeld { holds.remove(roomId) }
+      if wasSending { room.enableSendQueue(enable: true) }
+      throw error
+    }
+    guard let client else { return }
+    if waiting { await discardQueued(in: room, client: client) }
+    await cancelScheduled(roomId: roomId, client: client)
   }
 
-  private func room(_ roomId: String) async -> Room? {
-    try? await clientProxy()?.client.getRoom(roomId: roomId)
-  }
-
-  private static func queued(in roomId: String, client: Client) async -> [String]? {
-    let listener = QueuedMessages(roomId: roomId)
+  private func discardQueued(in room: Room, client: Client) async {
     do {
-      try await client.subscribeToSendQueueUpdates(listener: listener).cancel()
+      let timeline = try await room.timeline()
+      for entry in await Self.pending(in: timeline, ownUserId: room.ownUserId()) {
+        do {
+          _ = try await timeline.abortSend(itemId: entry.itemId, target: entry.target)
+        } catch {
+          DebugLog.failure("abortSendOnLeave", error)
+        }
+      }
     } catch {
-      DebugLog.failure("queuedMessages", error)
-      return nil
+      DebugLog.failure("discardQueuedOnLeave", error)
     }
-    return listener.transactionIds
+    let roomId = room.id()
+    guard let queued = await SendQueues.queued(client), queued[roomId] == nil else { return }
+    holds.remove(roomId)
+    if await SendQueues.prepare(room) { room.enableSendQueue(enable: true) }
   }
 
-  private static func scheduledIds(in roomId: String, client: Client) async -> [String]? {
+  private func cancelScheduled(roomId: String, client: Client) async {
+    guard let answer = await Self.scheduled(client: client) else { return }
+    for message in DelayedEvents.scheduled(answer, roomId: roomId) {
+      _ = await DelayedEvents.update(id: message.id, action: "cancel", client: client)
+    }
+  }
+
+  private static func pending(in timeline: Timeline, ownUserId: String) async -> [PendingSend] {
+    let (batches, continuation) = AsyncStream<[TimelineDiff]>.makeStream()
+    let handle = await timeline.addListener(listener: DiffListener(continuation))
+    defer { handle.cancel() }
+    let first = try? await withTimeout(.seconds(3)) {
+      var iterator = batches.makeAsyncIterator()
+      return await iterator.next()
+    }
+    var items: [MatrixRustSDK.TimelineItem] = []
+    for diff in first ?? [] { ListDiff(diff).apply(to: &items) }
+    return items.compactMap { $0.asEvent() }.flatMap { pending(on: $0, ownUserId: ownUserId) }
+  }
+
+  private static func pending(on event: EventTimelineItem, ownUserId: String) -> [PendingSend] {
+    let itemId = event.eventOrTransactionId
+    if case .transactionId = itemId { return [PendingSend(itemId: itemId, target: .event)] }
+    var found: [PendingSend] = []
+    if isPending(event.editSendState) { found.append(.init(itemId: itemId, target: .edit)) }
+    if isPending(event.redactionSendState) {
+      found.append(.init(itemId: itemId, target: .redaction))
+    }
+    for reaction in event.reactions
+    where reaction.senders.contains(where: {
+      $0.senderId == ownUserId && isPending($0.sendState)
+    }) {
+      found.append(.init(itemId: itemId, target: .reaction(key: reaction.key)))
+    }
+    return found
+  }
+
+  private static func isPending(_ state: EventSendState?) -> Bool {
+    switch state {
+    case .notSentYet, .sendingFailed: true
+    default: false
+    }
+  }
+
+  private static func scheduled(client: Client) async -> [String: Any]? {
     guard
       let request = ClientServerRequest.make(
         client: client, path: "delayed_events?status=scheduled", version: DelayedEvents.version),
       let (status, body) = await ClientServerRequest.answer(request)
     else { return nil }
-    if [400, 404, 405].contains(status) { return [] }
-    guard status == 200,
-      let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
-    else { return nil }
-    return DelayedEvents.scheduled(object, roomId: roomId).map(\.id)
+    if [400, 404, 405].contains(status) { return [:] }
+    guard status == 200 else { return nil }
+    return try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+  }
+
+  private func room(_ roomId: String) async -> Room? {
+    try? await clientProxy()?.client.getRoom(roomId: roomId)
   }
 }
 
-private final class QueuedMessages: SendQueueRoomUpdateListener {
-  private let roomId: String
-  private let found = OSAllocatedUnfairLock<[String]>(initialState: [])
-
-  init(roomId: String) {
-    self.roomId = roomId
-  }
-
-  var transactionIds: [String] { found.withLock { $0 } }
-
-  func onUpdate(roomId: String, update: RoomSendQueueUpdate) {
-    guard roomId == self.roomId, case .newLocalEvent(let transactionId) = update else { return }
-    found.withLock { $0.append(transactionId) }
-  }
+private struct PendingSend {
+  let itemId: EventOrTransactionId
+  let target: SendTarget
 }

@@ -2,14 +2,14 @@ import Foundation
 
 public protocol LeaveCheckRepository: Sendable {
   func leaveStanding(roomId: String) async -> LeaveStanding?
-  func unsentInRoom(roomId: String) async -> LeaveUnsent?
-  func scheduledCount(roomId: String) async -> Int?
+  func unsentInRooms(_ roomIds: [String]) async -> [String: LeaveUnsent]?
+  func scheduledCounts(in roomIds: [String]) async -> [String: Int]?
 }
 
 extension LeaveCheckRepository {
   public func leaveStanding(roomId: String) async -> LeaveStanding? { nil }
-  public func unsentInRoom(roomId: String) async -> LeaveUnsent? { nil }
-  public func scheduledCount(roomId: String) async -> Int? { nil }
+  public func unsentInRooms(_ roomIds: [String]) async -> [String: LeaveUnsent]? { nil }
+  public func scheduledCounts(in roomIds: [String]) async -> [String: Int]? { nil }
 }
 
 public struct LeaveCandidate: Sendable, Equatable {
@@ -22,10 +22,16 @@ public struct LeaveCandidate: Sendable, Equatable {
   }
 }
 
-public enum LeaveCheck {
-  public typealias Deadline = @Sendable () async -> Void
+public enum LeaveRead: Sendable, Equatable {
+  case standing
+  case unsent
+  case scheduled
+}
 
-  public static let defaultDeadline: Deadline = {
+public enum LeaveCheck {
+  public typealias Deadline = @Sendable (LeaveRead) async -> Void
+
+  public static let defaultDeadline: Deadline = { _ in
     try? await Task.sleep(for: .seconds(4))
   }
 
@@ -33,35 +39,50 @@ public enum LeaveCheck {
     for rooms: [LeaveCandidate], in repository: any LeaveCheckRepository,
     deadline: @escaping Deadline = defaultDeadline
   ) async -> LeaveWarning {
-    let facts = await withTaskGroup(of: (Int, LeaveFacts).self) { group in
-      for (index, room) in rooms.enumerated() {
-        group.addTask { (index, await Self.facts(of: room, in: repository, deadline: deadline)) }
-      }
-      var found: [(Int, LeaveFacts)] = []
-      for await entry in group { found.append(entry) }
-      return found.sorted { $0.0 < $1.0 }.map(\.1)
+    let ids = rooms.map(\.id)
+    async let unsent = bounded(.unsent, deadline) {
+      await repository.unsentInRooms(ids)
     }
-    return LeaveWarning(facts)
+    async let scheduled = bounded(.scheduled, deadline) {
+      await repository.scheduledCounts(in: ids)
+    }
+    async let standings = standings(of: ids, in: repository, deadline: deadline)
+    let (unsentRooms, scheduledRooms, found) = await (unsent, scheduled, standings)
+    return LeaveWarning(
+      rooms.map { room in
+        LeaveFacts(
+          name: room.name, standing: found[room.id],
+          unsent: unsentRooms.map { $0[room.id] ?? LeaveUnsent() },
+          scheduled: scheduledRooms.map { $0[room.id] ?? 0 })
+      })
   }
 
-  private static func facts(
-    of room: LeaveCandidate, in repository: any LeaveCheckRepository,
-    deadline: @escaping Deadline
-  ) async -> LeaveFacts {
-    async let standing = bounded(deadline) { await repository.leaveStanding(roomId: room.id) }
-    async let unsent = bounded(deadline) { await repository.unsentInRoom(roomId: room.id) }
-    async let scheduled = bounded(deadline) { await repository.scheduledCount(roomId: room.id) }
-    return await LeaveFacts(
-      name: room.name, standing: standing, unsent: unsent, scheduled: scheduled)
+  private static func standings(
+    of ids: [String], in repository: any LeaveCheckRepository, deadline: @escaping Deadline
+  ) async -> [String: LeaveStanding] {
+    await withTaskGroup(of: (String, LeaveStanding?).self) { group in
+      for id in ids {
+        group.addTask {
+          let standing = await bounded(.standing, deadline) {
+            await repository.leaveStanding(roomId: id)
+          }
+          return (id, standing)
+        }
+      }
+      var found: [String: LeaveStanding] = [:]
+      for await (id, standing) in group { found[id] = standing }
+      return found
+    }
   }
 
   private static func bounded<Value: Sendable>(
-    _ deadline: @escaping Deadline, _ work: @escaping @Sendable () async -> Value?
+    _ read: LeaveRead, _ deadline: @escaping Deadline,
+    _ work: @escaping @Sendable () async -> Value?
   ) async -> Value? {
     let (answers, continuation) = AsyncStream<Value?>.makeStream()
     let check = Task { continuation.yield(await work()) }
     let timer = Task {
-      await deadline()
+      await deadline(read)
       continuation.yield(nil)
     }
     var iterator = answers.makeAsyncIterator()

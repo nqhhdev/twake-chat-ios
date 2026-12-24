@@ -19,6 +19,7 @@ public final class ClientProxy: Sendable {
   /// Keeps the SDK's delegate registration alive for as long as this proxy lives.
   private let authErrorHandle = OSAllocatedUnfairLock<TaskHandle?>(initialState: nil)
   private let sendQueues: SendQueueDriver?
+  private let holds: OSAllocatedUnfairLock<HeldSendQueues?>
   private let work = OSAllocatedUnfairLock(initialState: 0)
 
   private init(client: Client, watchesSendQueue: Bool) {
@@ -29,7 +30,11 @@ public final class ClientProxy: Sendable {
     if watchesSendQueue {
       client.enableSendQueueUploadProgress(enable: true)
     }
-    sendQueues = watchesSendQueue ? SendQueueDriver(client: client) : nil
+    let holds = OSAllocatedUnfairLock<HeldSendQueues?>(initialState: nil)
+    self.holds = holds
+    sendQueues =
+      watchesSendQueue
+      ? SendQueueDriver(client: client, holds: { holds.withLock { $0 } }) : nil
   }
 
   deinit {
@@ -269,8 +274,15 @@ public final class ClientProxy: Sendable {
     await sync.close()
   }
 
-  func isSendQueueEnabled(roomId: String) -> Bool? {
-    (try? client.getRoom(roomId: roomId))?.isSendQueueEnabled()
+  func isSendQueueEnabled(roomId: String) async -> Bool? {
+    guard let room = try? client.getRoom(roomId: roomId), await SendQueues.prepare(room) else {
+      return nil
+    }
+    return room.isSendQueueEnabled()
+  }
+
+  func holdSendQueues(in held: HeldSendQueues) {
+    holds.withLock { $0 = held }
   }
 
   /// Stops sync for good, then signs this device out on the server. Removing the local store is the caller's job, so it
@@ -303,7 +315,8 @@ public final class ClientProxy: Sendable {
   }
 
   func enableSendQueues(_ enable: Bool = true) async {
-    await client.enableAllSendQueues(enable: enable)
+    guard enable else { return await client.enableAllSendQueues(enable: false) }
+    await SendQueues.turnOn(client, holds: holds.withLock { $0 })
   }
 
   func setSendQueueForeground(_ active: Bool) {

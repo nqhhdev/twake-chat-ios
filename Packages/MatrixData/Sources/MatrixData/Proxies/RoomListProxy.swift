@@ -197,12 +197,12 @@ public actor RoomListProxy: RoomListRepository {
     await leaving.standing(roomId: roomId)
   }
 
-  public func unsentInRoom(roomId: String) async -> LeaveUnsent? {
-    await leaving.unsent(roomId: roomId)
+  public func unsentInRooms(_ roomIds: [String]) async -> [String: LeaveUnsent]? {
+    await leaving.unsent(in: roomIds)
   }
 
-  public func scheduledCount(roomId: String) async -> Int? {
-    await leaving.scheduledCount(roomId: roomId)
+  public func scheduledCounts(in roomIds: [String]) async -> [String: Int]? {
+    await leaving.scheduledCounts(in: roomIds)
   }
 
   /// Adds the room to the account data archive, or with `nil` drops it.

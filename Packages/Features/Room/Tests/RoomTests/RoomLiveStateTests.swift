@@ -207,6 +207,20 @@ struct RoomLiveStateTests {
     await close(task)
   }
 
+  @Test func aClosedThreadKeepsNoVoiceNote() async {
+    details.detailsResult = .success(room())
+    let (viewModel, task) = await open()
+    let recorder = await recordingVoice()
+    await loseTheRightToSend(viewModel)
+
+    viewModel.closeThread()
+    viewModel.stopRecording(recorder)
+
+    #expect(viewModel.unsentVoice == nil)
+    #expect(timeline.voiceNotesHeld == 0)
+    await close(task)
+  }
+
   @Test func leavingTheChatDiscardsTheRecording() async {
     let (viewModel, task) = await open()
     let recorder = await recordingVoice()

@@ -131,14 +131,20 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
 
   public func leaveStanding(roomId: String) async -> LeaveStanding? {
     lock.withLock { _checkedRooms.append(roomId) }
+    await standingGate?()
     return standings[roomId]
   }
 
-  public func unsentInRoom(roomId: String) async -> LeaveUnsent? {
-    unsent[roomId] ?? LeaveUnsent()
+  private var _standingGate: (@Sendable () async -> Void)?
+
+  public var standingGate: (@Sendable () async -> Void)? {
+    get { lock.withLock { _standingGate } }
+    set { lock.withLock { _standingGate = newValue } }
   }
 
-  public func scheduledCount(roomId: String) async -> Int? { 0 }
+  public func unsentInRooms(_ roomIds: [String]) async -> [String: LeaveUnsent]? { unsent }
+
+  public func scheduledCounts(in roomIds: [String]) async -> [String: Int]? { [:] }
 
   public func leave(roomId: String) async throws(RoomDetailsError) {
     lock.withLock { _leftRooms.append(roomId) }

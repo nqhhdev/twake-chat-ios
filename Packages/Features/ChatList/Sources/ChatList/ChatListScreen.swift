@@ -40,6 +40,10 @@ public struct ChatListScreen: View {
 
   public var body: some View {
     content
+      .modifier(CheckingBeforeLeave(isChecking: viewModel.isCheckingLeave))
+      .onChange(of: selectedRoomId) { viewModel.cancelLeaveCheck() }
+      .onChange(of: isSelecting) { viewModel.cancelLeaveCheck() }
+      .onDisappear { viewModel.cancelLeaveCheck() }
       .background(SysColors.background)
       .navigationTitle(
         isSelecting
@@ -555,5 +559,26 @@ public struct ChatListScreen: View {
     ) {
       Task { await viewModel.setFavourite(!room.isFavourite, room: room) }
     }
+  }
+}
+
+private struct CheckingBeforeLeave: ViewModifier {
+  let isChecking: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .disabled(isChecking)
+      .overlay {
+        if isChecking {
+          ProgressView(localized("Checking before you leave"))
+            .padding()
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        }
+      }
+      .onChange(of: isChecking) { _, started in
+        if started {
+          AccessibilityNotification.Announcement(localized("Checking before you leave")).post()
+        }
+      }
   }
 }

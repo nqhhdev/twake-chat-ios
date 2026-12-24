@@ -33,7 +33,8 @@ struct LeaveChatTests {
 
     #expect(
       flow.shownLeaveNotes.contains(
-        "You are the only owner. Once you leave, nobody else can manage this chat."))
+        "You are the only owner. Once you leave, nobody else can change the roles or settings of this chat."
+      ))
     flow.choices[0].isOn = false
     #expect(flow.shownLeaveNotes.isEmpty)
   }

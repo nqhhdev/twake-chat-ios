@@ -19,7 +19,8 @@ public final class RoomDetailsViewModel {
   public private(set) var members: [RoomMember] = []
   public private(set) var isLeaving = false
   public var leaveWarning: LeaveWarning?
-  @ObservationIgnored private var isCheckingLeave = false
+  public private(set) var isCheckingLeave = false
+  @ObservationIgnored private var leaveCheck = 0
   public private(set) var errorMessage: String?
   public var memberQuery = ""
   public private(set) var roomReportSupport = ReportSupport.unknown
@@ -377,10 +378,12 @@ public final class RoomDetailsViewModel {
   }
 
   func roomReport() async -> ReportFlow? {
-    guard let reports = repository.reports, canReportRoom else { return nil }
+    guard let reports = repository.reports, canReportRoom, let check = beginLeaveCheck() else {
+      return nil
+    }
     let target = ReportTarget.room(roomId)
     let remaining = await reports.remainingSteps(of: target)
-    let warning = await checkLeave()
+    guard let warning = await checkLeave(check) else { return nil }
     let leaveStep = ReportStep(.leave) { [weak self] in await self?.leave() ?? false }
     return ReportFlow(
       title: localized("Report chat"),
@@ -415,17 +418,30 @@ public final class RoomDetailsViewModel {
   }
 
   public func askToLeave() async {
-    guard !isCheckingLeave, !isLeaving else { return }
-    isCheckingLeave = true
-    defer { isCheckingLeave = false }
-    leaveWarning = await checkLeave()
+    guard !isLeaving, let check = beginLeaveCheck() else { return }
+    leaveWarning = await checkLeave(check)
   }
 
-  private func checkLeave() async -> LeaveWarning {
+  public func cancelLeaveCheck() {
+    leaveCheck += 1
+    isCheckingLeave = false
+  }
+
+  private func beginLeaveCheck() -> Int? {
+    guard !isCheckingLeave else { return nil }
+    isCheckingLeave = true
+    leaveCheck += 1
+    return leaveCheck
+  }
+
+  private func checkLeave(_ check: Int) async -> LeaveWarning? {
     var name = ""
     if case .loaded(let details) = state { name = details.name }
-    return await LeaveCheck.warning(
+    let warning = await LeaveCheck.warning(
       for: [LeaveCandidate(id: roomId, name: name)], in: repository)
+    guard check == leaveCheck else { return nil }
+    isCheckingLeave = false
+    return warning
   }
 
   var canChooseOwner: Bool { members.contains { !$0.assignableRoles.isEmpty } }

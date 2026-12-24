@@ -289,22 +289,6 @@
         }
       }
     },
-    "You are the only owner. Once you leave, nobody else can manage this chat.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vous êtes le seul propriétaire. Après votre départ, personne d’autre ne pourra gérer cette discussion."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bạn là chủ sở hữu duy nhất. Sau khi bạn rời đi, không ai khác có thể quản lý cuộc trò chuyện này."
-          }
-        }
-      }
-    },
     "To come back, the other person has to invite you.": {
       "localizations": {
         "fr": {
@@ -597,6 +581,68 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld cuộc trò chuyện trong số này cần được mời mới quay lại được."
+          }
+        }
+      }
+    },
+    "You are the only owner. Once you leave, nobody else can change the roles or settings of this chat.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous êtes le seul propriétaire. Après votre départ, personne d’autre ne pourra modifier les rôles ni les réglages de cette discussion."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn là chủ sở hữu duy nhất. Sau khi bạn rời đi, không ai khác có thể thay đổi vai trò hay cài đặt của cuộc trò chuyện này."
+          }
+        }
+      }
+    },
+    "%lld unsent changes will not be sent.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld unsent change will not be sent."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld unsent changes will not be sent."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld modification non envoyée ne sera pas envoyée."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld modifications non envoyées ne seront pas envoyées."
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld thay đổi chưa gửi sẽ không được gửi."
           }
         }
       }

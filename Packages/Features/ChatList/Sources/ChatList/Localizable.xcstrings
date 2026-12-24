@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Checking before you leave": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérification avant de quitter" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang kiểm tra trước khi bạn rời đi" } }
+      }
+    },
     "Leave %lld chats?": {
       "localizations": {
         "en": {

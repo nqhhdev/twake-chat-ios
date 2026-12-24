@@ -7,25 +7,25 @@ private struct StubCheck: LeaveCheckRepository {
   var standings: [String: LeaveStanding] = [:]
   var unsent: [String: LeaveUnsent] = [:]
   var scheduled = 0
-  var hangs = false
+  var hangs: [LeaveRead] = []
 
   func leaveStanding(roomId: String) async -> LeaveStanding? {
-    await hangIfAsked()
+    await hang(.standing)
     return standings[roomId]
   }
 
-  func unsentInRoom(roomId: String) async -> LeaveUnsent? {
-    await hangIfAsked()
-    return unsent[roomId] ?? LeaveUnsent()
+  func unsentInRooms(_ roomIds: [String]) async -> [String: LeaveUnsent]? {
+    await hang(.unsent)
+    return unsent
   }
 
-  func scheduledCount(roomId: String) async -> Int? {
-    await hangIfAsked()
-    return scheduled
+  func scheduledCounts(in roomIds: [String]) async -> [String: Int]? {
+    await hang(.scheduled)
+    return Dictionary(uniqueKeysWithValues: roomIds.map { ($0, scheduled) })
   }
 
-  private func hangIfAsked() async {
-    guard hangs else { return }
+  private func hang(_ read: LeaveRead) async {
+    guard hangs.contains(read) else { return }
     await withUnsafeContinuation { (_: UnsafeContinuation<Void, Never>) in }
   }
 }
@@ -97,7 +97,7 @@ struct LeaveCheckTests {
     #expect(
       warning.lines == [
         "You will no longer receive its messages.",
-        "You are the only owner. Once you leave, nobody else can manage this chat.",
+        "You are the only owner. Once you leave, nobody else can change the roles or settings of this chat.",
         "You cannot come back without an invitation.",
       ])
     #expect(warning.canChooseOwner)
@@ -132,13 +132,35 @@ struct LeaveCheckTests {
   }
 
   @Test func aCheckThatNeverAnswersDoesNotBlockLeaving() async {
-    let warning = await LeaveCheck.warning(for: [room], in: StubCheck(hangs: true)) {}
+    let check = StubCheck(hangs: [.standing, .unsent, .scheduled])
+    let warning = await LeaveCheck.warning(for: [room], in: check) { _ in }
     #expect(
       warning.lines == [
         "You will no longer receive its messages.",
         "Could not check who else can manage this chat.",
         "Could not check for unsent messages.",
       ])
+  }
+
+  @Test func oneSlowReadLosesOnlyItsOwnFacts() async {
+    let check = StubCheck(
+      standings: ["!a": LeaveStanding(isAlone: true)],
+      unsent: ["!a": LeaveUnsent(messages: 1)], hangs: [.scheduled])
+    let warning = await LeaveCheck.warning(for: [room], in: check) { read in
+      guard read != .scheduled else { return }
+      await withUnsafeContinuation { (_: UnsafeContinuation<Void, Never>) in }
+    }
+    #expect(warning.lines.contains("You are the only one here."))
+    #expect(warning.lines.contains { $0.contains("1") })
+    #expect(warning.lines.last == "Could not check for unsent messages.")
+  }
+
+  @Test func changesAreNotCalledMessages() async {
+    let check = StubCheck(
+      standings: ["!a": LeaveStanding()], unsent: ["!a": LeaveUnsent(changes: 1)])
+    let warning = await LeaveCheck.warning(for: [room], in: check)
+    #expect(warning.lines.count == 2)
+    #expect(warning.lines.last?.contains("change") == true)
   }
 
   @Test func severalChatsAreSummedUp() async {

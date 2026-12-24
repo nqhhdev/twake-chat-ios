@@ -24,43 +24,66 @@ struct LeaveRoomHomeserverTests {
       .appending(path: "LeaveRoomTests-\(UUID().uuidString)", directoryHint: .isDirectory)
   }
 
+  private func cleanUp() {
+    try? sessionStore.delete()
+    try? FileManager.default.removeItem(at: storeDirectory)
+  }
+
   private func sync() -> String {
-    let event = { (type: String, id: String, key: String, content: String) in
+    let event = { (type: String, id: String, content: String) in
+      """
+      {"type":"\(type)","event_id":"\(id)","sender":"\(Self.me)","origin_server_ts":1,\
+      "content":\(content)}
+      """
+    }
+    let state = { (type: String, id: String, key: String, content: String) in
       """
       {"type":"\(type)","event_id":"\(id)","sender":"\(Self.me)","state_key":"\(key)",\
       "origin_server_ts":1,"content":\(content)}
       """
     }
-    let state = [
-      event("m.room.create", "$create", "", #"{"room_version":"11"}"#),
-      event("m.room.member", "$join", Self.me, #"{"membership":"join"}"#),
+    let required = [
+      state("m.room.create", "$create", "", #"{"room_version":"11"}"#),
+      state("m.room.member", "$join", Self.me, #"{"membership":"join"}"#),
+    ]
+    let poll = """
+      {"org.matrix.msc3381.poll.start":{"kind":"org.matrix.msc3381.poll.disclosed",\
+      "max_selections":1,"question":{"org.matrix.msc1767.text":"Lunch?"},\
+      "answers":[{"id":"yes","org.matrix.msc1767.text":"Yes"}]},\
+      "org.matrix.msc1767.text":"Lunch?"}
+      """
+    let timeline = [
+      event("m.room.message", "$mine", #"{"msgtype":"m.text","body":"Hello"}"#),
+      event("org.matrix.msc3381.poll.start", "$poll", poll),
     ]
     return """
       {"pos":"1","lists":{"all_rooms":{"count":1}},"extensions":{},"rooms":{"\(Self.roomId)":{\
       "initial":true,"joined_count":1,"invited_count":0,"bump_stamp":1,\
-      "required_state":[\(state.joined(separator: ","))],"timeline":[]}}}
+      "required_state":[\(required.joined(separator: ","))],\
+      "timeline":[\(timeline.joined(separator: ","))]}}}
       """
   }
 
-  @Test
-  func leavingDropsWhatWasNotSentYet() async throws {
-    defer {
-      try? sessionStore.delete()
-      try? FileManager.default.removeItem(at: storeDirectory)
-    }
+  private func homeserver(leaveStatus: String = "200 OK") throws -> FakeHomeserver {
     let server = try FakeHomeserver(responses: [
       "/sync": (status: "200 OK", body: sync()),
       "/state/m.room.encryption/": (
         status: "404 Not Found", body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#
       ),
-      "/leave": (status: "200 OK", body: "{}"),
+      "/leave": (
+        status: leaveStatus,
+        body: leaveStatus == "200 OK" ? "{}" : #"{"errcode":"M_FORBIDDEN","error":"No"}"#
+      ),
       "/logout": (status: "200 OK", body: "{}"),
     ])
-    defer { server.stop() }
     try sessionStore.save(
       StoredSession(
         userId: Self.me, deviceId: "DEVICE", homeserverURL: server.url,
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    return server
+  }
+
+  private func openedRoom() async throws -> (MatrixAuthenticationRepository, TimelineProxy) {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
     _ = try #require(try await repository.restoreSession())
@@ -68,17 +91,95 @@ struct LeaveRoomHomeserverTests {
     _ = try await client.startSync()
     _ = try await client.room(id: Self.roomId)
     let timeline = TimelineProxy(roomId: Self.roomId, authentication: repository)
-    _ = try await timeline.open()
+    for await items in try await timeline.open() {
+      let shown = items.compactMap { item -> String? in
+        if case .message(let message) = item.kind { message.eventId } else { nil }
+      }
+      if shown.contains("$mine"), shown.contains("$poll") { break }
+    }
     await client.enableSendQueues(false)
-    try await timeline.send(text: "Still waiting")
+    return (repository, timeline)
+  }
+
+  private func queued(_ rooms: RoomListProxy) async -> LeaveUnsent? {
+    await rooms.unsentInRooms([Self.roomId])?[Self.roomId]
+  }
+
+  @Test
+  func anEditAheadOfTwoMessagesLeavesNothingBehind() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let (repository, timeline) = try await openedRoom()
+    try await timeline.edit(eventId: "$mine", text: "Hello again")
+    try await timeline.send(text: "One")
+    try await timeline.send(text: "Two")
     let rooms = RoomListProxy(authentication: repository)
-    #expect(await rooms.unsentInRoom(roomId: Self.roomId)?.messages == 1)
+    #expect(await queued(rooms) == LeaveUnsent(messages: 2, changes: 1))
 
     try await rooms.leave(roomId: Self.roomId)
 
-    #expect(await rooms.unsentInRoom(roomId: Self.roomId)?.messages == 0)
+    #expect(await queued(rooms) == LeaveUnsent())
+    #expect(!repository.heldSendQueues.contains(Self.roomId))
     await #expect(throws: TimelineError.requestFailed) { try await timeline.send(text: "Late") }
     #expect(!server.requests.contains { $0.contains("/send/") })
+    await timeline.close()
+    try await repository.logout()
+  }
+
+  @Test
+  func aReactionAloneIsNotCalledAMessageAndIsDropped() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let (repository, timeline) = try await openedRoom()
+    try await timeline.toggleReaction("👍", on: "$mine")
+    let rooms = RoomListProxy(authentication: repository)
+    #expect(await queued(rooms) == LeaveUnsent(changes: 1))
+
+    try await rooms.leave(roomId: Self.roomId)
+
+    #expect(await queued(rooms) == LeaveUnsent())
+    await timeline.close()
+    try await repository.logout()
+  }
+
+  @Test
+  func aVoteThatCannotBeRemovedStaysHeld() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let (repository, timeline) = try await openedRoom()
+    try await timeline.vote(["yes"], in: "$poll")
+    let rooms = RoomListProxy(authentication: repository)
+
+    try await rooms.leave(roomId: Self.roomId)
+
+    #expect(repository.heldSendQueues.contains(Self.roomId))
+    let client = try #require(await repository.clientProxy)
+    await client.enableSendQueues()
+    #expect(
+      await repository.clientProxy?.isSendQueueEnabled(roomId: Self.roomId) == false)
+    #expect(!server.requests.contains { $0.contains("/send/") })
+    await timeline.close()
+    try await repository.logout()
+  }
+
+  @Test
+  func aFailedLeaveKeepsEverything() async throws {
+    defer { cleanUp() }
+    let server = try homeserver(leaveStatus: "403 Forbidden")
+    defer { server.stop() }
+    let (repository, timeline) = try await openedRoom()
+    try await timeline.send(text: "One")
+    let rooms = RoomListProxy(authentication: repository)
+
+    await #expect(throws: RoomListError.requestFailed) {
+      try await rooms.leave(roomId: Self.roomId)
+    }
+
+    #expect(await queued(rooms) == LeaveUnsent(messages: 1))
+    #expect(!repository.heldSendQueues.contains(Self.roomId))
     await timeline.close()
     try await repository.logout()
   }

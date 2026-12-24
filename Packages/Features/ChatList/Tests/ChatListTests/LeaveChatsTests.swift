@@ -65,4 +65,23 @@ struct LeaveChatsTests {
     #expect(repository.checkedRooms == [space.id])
     #expect(repository.decisions.isEmpty)
   }
+
+  @Test func noDialogOpensOnceThePersonHasMovedOn() async {
+    let repository = FakeRoomListRepository()
+    let (release, released) = AsyncStream<Void>.makeStream()
+    repository.standingGate = {
+      for await _ in release { break }
+    }
+    let viewModel = ChatListViewModel(repository: repository, logOut: { true })
+    let asking = Task { await viewModel.askToLeave([team]) }
+    while repository.checkedRooms.isEmpty { await Task.yield() }
+    #expect(viewModel.isCheckingLeave)
+
+    viewModel.cancelLeaveCheck()
+    released.yield()
+    await asking.value
+
+    #expect(viewModel.leaveRequest == nil)
+    #expect(!viewModel.isCheckingLeave)
+  }
 }

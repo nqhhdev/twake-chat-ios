@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Checking before you leave": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérification avant de quitter" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang kiểm tra trước khi bạn rời đi" } }
+      }
+    },
+    "A vote or another change you made before leaving this chat was not sent. New messages wait until you send it.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Un vote ou une autre modification faite avant de quitter cette discussion n’a pas été envoyé. Les nouveaux messages attendent que vous l’envoyiez." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Một phiếu bầu hoặc thay đổi khác bạn thực hiện trước khi rời cuộc trò chuyện này chưa được gửi. Tin nhắn mới sẽ chờ đến khi bạn gửi nó." } }
+      }
+    },
+    "Send it now": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "L’envoyer maintenant" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Gửi ngay" } }
+      }
+    },
     "Choose another owner": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Choisir un autre propriétaire" } },

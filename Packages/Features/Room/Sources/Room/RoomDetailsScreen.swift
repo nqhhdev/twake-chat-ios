@@ -57,6 +57,12 @@ public struct RoomDetailsScreen: View {
       .task { await viewModel.load() }
       .task { await viewModel.followChanges() }
       .task { viewModel.joinRequests?.start() }
+      .onDisappear { viewModel.cancelLeaveCheck() }
+      .onChange(of: viewModel.isCheckingLeave) { _, isChecking in
+        if isChecking {
+          AccessibilityNotification.Announcement(localized("Checking before you leave")).post()
+        }
+      }
   }
 
   @ViewBuilder private func content(_ list: ScrollViewProxy) -> some View {
@@ -208,11 +214,15 @@ public struct RoomDetailsScreen: View {
             Button(localized("Report chat"), role: .destructive) {
               Task { report = await viewModel.roomReport() }
             }
+            .disabled(viewModel.isCheckingLeave)
           }
           Button(localized("Leave chat"), role: .destructive) {
             Task { await viewModel.askToLeave() }
           }
-          .disabled(viewModel.isLeaving)
+          .disabled(viewModel.isLeaving || viewModel.isCheckingLeave)
+          if viewModel.isCheckingLeave {
+            ProgressView(localized("Checking before you leave"))
+          }
           if let message = viewModel.errorMessage {
             Text(message).foregroundStyle(SysColors.error)
           }

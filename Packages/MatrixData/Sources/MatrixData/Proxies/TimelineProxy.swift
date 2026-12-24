@@ -19,6 +19,7 @@ public actor TimelineProxy: TimelineRepository {
   let threadDrafts: ThreadDrafts
   let gifRules: GifRules
   private let sends: SendRegister
+  let holds: HeldSendQueues
   let index: MessageIndex?
   var opened: Opened?
   var knownEmotes: [String: String] = [:]
@@ -49,6 +50,7 @@ public actor TimelineProxy: TimelineRepository {
     threadDrafts = authentication.threadDrafts
     gifRules = authentication.gifRules
     sends = authentication.sends
+    holds = authentication.heldSendQueues
   }
 
   public func open() async throws(TimelineError) -> AsyncStream<[Domain.TimelineItem]> {

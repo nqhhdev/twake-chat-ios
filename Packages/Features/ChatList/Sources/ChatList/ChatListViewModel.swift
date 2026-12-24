@@ -85,7 +85,8 @@ public final class ChatListViewModel {
   @ObservationIgnored private let repository: any RoomListRepository
   public var leaveRequest: LeaveRequest?
   public private(set) var leftRoomIds: Set<String> = []
-  @ObservationIgnored private var isCheckingLeave = false
+  public private(set) var isCheckingLeave = false
+  @ObservationIgnored private var leaveCheck = 0
   @ObservationIgnored private let logOutAction: @MainActor () async -> Bool
   /// Loads room pictures; `nil` shows initials only.
   @ObservationIgnored public let media: (any MediaRepository)?
@@ -590,11 +591,19 @@ public final class ChatListViewModel {
   public func askToLeave(_ rooms: [RoomSummary]) async {
     guard !isCheckingLeave, !rooms.isEmpty else { return }
     isCheckingLeave = true
-    defer { isCheckingLeave = false }
+    leaveCheck += 1
+    let check = leaveCheck
     leftRoomIds.subtract(rooms.map(\.id))
     let warning = await LeaveCheck.warning(
       for: rooms.map { LeaveCandidate(id: $0.id, name: $0.name) }, in: repository)
+    guard check == leaveCheck else { return }
+    isCheckingLeave = false
     leaveRequest = LeaveRequest(rooms: rooms, warning: warning)
+  }
+
+  public func cancelLeaveCheck() {
+    leaveCheck += 1
+    isCheckingLeave = false
   }
 
   public func askToLeaveSelection() async {

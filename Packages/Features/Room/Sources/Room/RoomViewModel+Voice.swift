@@ -23,6 +23,11 @@ extension RoomViewModel {
     openedThread?.discardUnsentVoice()
   }
 
+  func closeThread() {
+    isClosedThread = true
+    discardUnsentVoice()
+  }
+
   func send(voice recording: VoiceRecorder.Recording) async {
     await send(
       attachment: .voice(duration: recording.duration, waveform: recording.waveform),
@@ -43,6 +48,7 @@ extension RoomViewModel {
   }
 
   private func keep(_ recording: VoiceRecorder.Recording) {
+    guard !isClosedThread else { return remove(recording) }
     discardUnsentVoice()
     unsentVoice = recording
     releaseVoiceNote = repository.holdVoiceNote()

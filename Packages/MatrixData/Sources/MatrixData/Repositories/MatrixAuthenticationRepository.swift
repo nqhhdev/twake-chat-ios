@@ -14,6 +14,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       syncForwarding?.cancel()
       syncForwarding = nil
       guard let proxy else { return }
+      proxy.holdSendQueues(in: heldSendQueues)
       signedInWaiters.publish(proxy)
       proxy.onSessionExpired { [weak self, weak proxy] in
         Task { await self?.sessionExpired(on: proxy) }
