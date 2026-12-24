@@ -247,6 +247,19 @@ struct ChatDisplaySettingsPageTests {
     #expect(settings.errorMessage == "Could not change who sees your e-mail and phone.")
   }
 
+  @Test func choosingHowLongMediaIsKeptSavesItAndRollsBackOnFailure() async {
+    let repository = FakeAccountSettingsRepository()
+    let settings = SettingsViewModel(userId: "@alice:example.org", repository: repository) { true }
+    await settings.loadMediaRetention()
+    #expect(settings.mediaRetention == .month)
+    await settings.setMediaRetention(.quarter)
+    #expect(repository.retention == .quarter)
+    repository.retentionFails = true
+    await settings.setMediaRetention(.week)
+    #expect(settings.mediaRetention == .quarter)
+    #expect(settings.errorMessage == "Could not change how long media is kept. Please try again.")
+  }
+
   @Test func clearingTheCacheShowsTheNewSize() async {
     let repository = FakeAccountSettingsRepository()
     let settings = SettingsViewModel(userId: "@alice:example.org", repository: repository) { true }

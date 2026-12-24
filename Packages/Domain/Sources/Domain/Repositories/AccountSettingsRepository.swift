@@ -123,6 +123,10 @@ public protocol AccountSettingsRepository: Sendable {
   /// Empties the cached messages and media; they load again from the server. Keys and the session stay.
   func clearCache() async throws(SettingsError)
 
+  func mediaRetention() async -> MediaRetention?
+
+  func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError)
+
   /// The user's status message (Matrix presence `status_msg`), or `nil`.
   func statusMessage() async -> String?
 
@@ -175,6 +179,10 @@ extension AccountSettingsRepository {
   }
   public func cacheSize() async -> Int? { nil }
   public func clearCache() async throws(SettingsError) { throw .requestFailed }
+  public func mediaRetention() async -> MediaRetention? { nil }
+  public func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError) {
+    throw .requestFailed
+  }
   public func statusMessage() async -> String? { nil }
   public func setStatusMessage(_ message: String) async throws(SettingsError) {
     throw .requestFailed
