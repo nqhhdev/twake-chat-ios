@@ -21,6 +21,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     case retry(String)
     case retryDecryption([String])
     case discard(String)
+    case resolve(String, SendResolution)
     case ignore(String)
     case createPoll(PollDraft)
     case vote([String], String)
@@ -326,6 +327,11 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public func discardUnsent(transactionId: String) async throws(TimelineError) {
     record(.discard(transactionId))
+    try actionResult.get()
+  }
+
+  public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {
+    record(.resolve(transactionId, action))
     try actionResult.get()
   }
 

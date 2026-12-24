@@ -4485,6 +4485,374 @@
         }
       }
     },
+    "Not sent, tap to see why": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé, touchez pour savoir pourquoi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi, chạm để xem lý do"
+          }
+        }
+      }
+    },
+    "Not sent: identity changed for %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : l’identité a changé pour %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi: danh tính của %@ đã thay đổi"
+          }
+        }
+      }
+    },
+    "Not sent: unverified devices for %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : appareils non vérifiés pour %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi: %@ có thiết bị chưa xác minh"
+          }
+        }
+      }
+    },
+    "Not sent: verify this device first": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : vérifiez d’abord cet appareil"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi: hãy xác minh thiết bị này trước"
+          }
+        }
+      }
+    },
+    "Not sent: your session expired": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : votre session a expiré"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi: phiên đăng nhập đã hết hạn"
+          }
+        }
+      }
+    },
+    "Not sent: the attachment can't be read": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : la pièce jointe est illisible"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi: không đọc được tệp đính kèm"
+          }
+        }
+      }
+    },
+    "Not sent: something went wrong": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : une erreur est survenue"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi: đã xảy ra lỗi"
+          }
+        }
+      }
+    },
+    "The message is sent when the connection is back.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le message sera envoyé au retour de la connexion."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tin nhắn sẽ được gửi khi có kết nối trở lại."
+          }
+        }
+      }
+    },
+    "You verified these people before, but their identity has changed. Check with them in another way before you send.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous aviez vérifié ces personnes, mais leur identité a changé. Vérifiez auprès d’elles par un autre moyen avant d’envoyer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn đã xác minh những người này, nhưng danh tính của họ đã thay đổi. Hãy kiểm tra lại với họ bằng cách khác trước khi gửi."
+          }
+        }
+      }
+    },
+    "These devices are not verified by their owner, so they may not be safe. Check with their owner before you send.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces appareils n’ont pas été vérifiés par leur propriétaire et ne sont peut-être pas sûrs. Vérifiez auprès de lui avant d’envoyer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các thiết bị này chưa được chủ sở hữu xác minh nên có thể không an toàn. Hãy hỏi lại chủ sở hữu trước khi gửi."
+          }
+        }
+      }
+    },
+    "Verify this device, then send the message again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez cet appareil, puis renvoyez le message."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy xác minh thiết bị này, rồi gửi lại tin nhắn."
+          }
+        }
+      }
+    },
+    "Send the message again once you are signed in and connected.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renvoyez le message une fois reconnecté à votre compte."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy gửi lại tin nhắn khi bạn đã đăng nhập và kết nối lại."
+          }
+        }
+      }
+    },
+    "Delete this message and attach the file again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimez ce message et joignez à nouveau le fichier."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy xóa tin nhắn này và đính kèm lại tệp."
+          }
+        }
+      }
+    },
+    "Try to send the message again, or delete it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essayez de renvoyer le message, ou supprimez-le."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy thử gửi lại tin nhắn, hoặc xóa tin nhắn."
+          }
+        }
+      }
+    },
+    "Could not send the message.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’envoyer le message."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không gửi được tin nhắn."
+          }
+        }
+      }
+    },
+    "Verify this device": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier cet appareil"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xác minh thiết bị này"
+          }
+        }
+      }
+    },
+    "Send again": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renvoyer"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gửi lại"
+          }
+        }
+      }
+    },
+    "Send to unverified devices?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer aux appareils non vérifiés ?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gửi đến thiết bị chưa xác minh?"
+          }
+        }
+      }
+    },
+    "Send without verification?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer sans vérification ?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gửi mà không cần xác minh?"
+          }
+        }
+      }
+    },
+    "Resend anyway (withdraw verification)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renvoyer quand même (retirer la vérification)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vẫn gửi lại (hủy xác minh)"
+          }
+        }
+      }
+    },
+    "Send to unverified devices": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer aux appareils non vérifiés"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gửi đến thiết bị chưa xác minh"
+          }
+        }
+      }
+    },
+    "You will stop treating these people as verified, and they will be able to read this message. Someone else could be using their account.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces personnes ne seront plus considérées comme vérifiées et pourront lire ce message. Quelqu’un d’autre utilise peut-être leur compte."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Những người này sẽ không còn được coi là đã xác minh và sẽ đọc được tin nhắn này. Có thể người khác đang dùng tài khoản của họ."
+          }
+        }
+      }
+    },
+    "These devices will be able to read this message and the next ones you send from this device, even though they are not verified.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces appareils pourront lire ce message et les suivants envoyés depuis cet appareil, bien qu’ils ne soient pas vérifiés."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các thiết bị này sẽ đọc được tin nhắn này và các tin sau bạn gửi từ thiết bị này, dù chúng chưa được xác minh."
+          }
+        }
+      }
+    },
     "Waiting for network": {
       "localizations": {
         "fr": {
@@ -4497,22 +4865,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đang chờ mạng"
-          }
-        }
-      }
-    },
-    "Not sent, tap to retry": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Non envoyé, touchez pour réessayer"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chưa gửi, chạm để thử lại"
           }
         }
       }

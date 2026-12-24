@@ -106,6 +106,12 @@ struct MessageActionsOverlay: View {
 
   private var actions: [Action] {
     var list: [Action] = []
+    if let failure = message.explainedFailure {
+      list.append(
+        .init(title: viewModel.sendFailureReason(failure), icon: "exclamationmark.circle") {
+          viewModel.showSendFailure(message)
+        })
+    }
     if message.eventId != nil {
       list.append(
         .init(title: localized("Reply"), icon: "arrowshape.turn.up.left") {
@@ -333,6 +339,8 @@ struct MessageActionsOverlay: View {
         } label: {
           HStack {
             Text(action.title)
+              .lineLimit(2)
+              .minimumScaleFactor(0.7)
             Spacer(minLength: 16)
             Image(systemName: action.icon)
           }

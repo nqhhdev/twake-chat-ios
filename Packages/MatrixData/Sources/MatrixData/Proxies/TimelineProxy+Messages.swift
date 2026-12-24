@@ -126,6 +126,24 @@ extension TimelineProxy {
     try? await opened.sendHandles.handle(of: transactionId)?.tryResend()
   }
 
+  public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {
+    let opened = try openedState()
+    guard let handle = opened.sendHandles.handle(of: transactionId) else {
+      throw .requestFailed
+    }
+    do {
+      switch action {
+      case .withdrawVerification(let userIds):
+        try await opened.room.withdrawVerificationAndResend(userIds: userIds, sendHandle: handle)
+      case .trustDevices(let devices):
+        try await opened.room.ignoreDeviceTrustAndResend(devices: devices, sendHandle: handle)
+      }
+    } catch {
+      throw Self.failure("resolveSendFailure", error)
+    }
+    if !opened.room.isSendQueueEnabled() { opened.room.enableSendQueue(enable: true) }
+  }
+
   public func discardUnsent(transactionId: String) async throws(TimelineError) {
     let timeline = try openedTimeline()
     do {
