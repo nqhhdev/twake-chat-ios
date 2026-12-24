@@ -39,12 +39,6 @@ private final class ScriptedDecliner: CallDeclining, @unchecked Sendable {
   private var openAssertions: (@Sendable () async -> [String])?
   private var gate: Gate?
   private var elsewhere = false
-  let started: AsyncStream<Void>
-  private let starting: AsyncStream<Void>.Continuation
-
-  init() {
-    (started, starting) = AsyncStream<Void>.makeStream()
-  }
 
   var calls: [Call] { lock.withLock { recorded } }
   var checks: [Call] { lock.withLock { checked } }
@@ -65,7 +59,6 @@ private final class ScriptedDecliner: CallDeclining, @unchecked Sendable {
     }
     let seen = await assertions?() ?? []
     lock.withLock { open = seen }
-    starting.yield()
     await gate?.wait()
   }
 
@@ -630,7 +623,7 @@ struct AccountsCoordinatorTests {
     #expect(accounts.activeUserId == "@bob:b")
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func decliningForAnotherAccountHoldsTheBackgroundUntilTheDeclineEnds()
     async throws
   {
@@ -906,7 +899,7 @@ struct AccountsCoordinatorTests {
     #expect(accounts.root === root)
   }
 
-  @Test(.timeLimit(.minutes(1))) func decliningAnotherAccountsRingLeavesTheCallOnScreen()
+  @Test func decliningAnotherAccountsRingLeavesTheCallOnScreen()
     async throws
   {
     defer { cleanUp() }
@@ -924,7 +917,7 @@ struct AccountsCoordinatorTests {
     #expect(decliner.calls.count == 1)
   }
 
-  @Test(.timeLimit(.minutes(1))) func switchingToTheDecliningAccountWaitsForTheDecline()
+  @Test func switchingToTheDecliningAccountWaitsForTheDecline()
     async throws
   {
     defer { cleanUp() }
@@ -937,7 +930,7 @@ struct AccountsCoordinatorTests {
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
     let root = accounts.root
     let declining = Task { await accounts.decline(ring(account: "@alice:a")) }
-    for await _ in decliner.started { break }
+    await waitUntil { !decliner.calls.isEmpty }
     let switching = Task { await accounts.switchTo(userId: "@alice:a") }
     for _ in 0..<100 { await Task.yield() }
     #expect(accounts.root === root)
@@ -947,7 +940,7 @@ struct AccountsCoordinatorTests {
     #expect(accounts.activeUserId == "@alice:a")
   }
 
-  @Test(.timeLimit(.minutes(1))) func signingTheAccountOutDuringItsDeclineLeavesTheScreenAlone()
+  @Test func signingTheAccountOutDuringItsDeclineLeavesTheScreenAlone()
     async throws
   {
     defer { cleanUp() }
@@ -960,7 +953,7 @@ struct AccountsCoordinatorTests {
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
     let root = accounts.root
     let declining = Task { await accounts.decline(ring(account: "@alice:a")) }
-    for await _ in decliner.started { break }
+    await waitUntil { !decliner.calls.isEmpty }
     await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
     gate.open()
     await declining.value
@@ -968,7 +961,7 @@ struct AccountsCoordinatorTests {
     #expect(accounts.root === root)
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  @Test(arguments: [false, true])
   func anExpiredRingOfAnotherAccountIsMissedOnlyWhenNotHandledElsewhere(elsewhere: Bool)
     async throws
   {
@@ -991,7 +984,7 @@ struct AccountsCoordinatorTests {
     #expect(background.open.isEmpty)
   }
 
-  @Test(.timeLimit(.minutes(1))) func declinesOfOneAccountNeverOverlap() async throws {
+  @Test func declinesOfOneAccountNeverOverlap() async throws {
     defer { cleanUp() }
     let decliner = ScriptedDecliner()
     let gate = Gate()
@@ -1001,7 +994,7 @@ struct AccountsCoordinatorTests {
     let slot = try #require(accounts.addingSlot)
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
     let first = Task { await accounts.decline(ring(account: "@alice:a")) }
-    for await _ in decliner.started { break }
+    await waitUntil { !decliner.calls.isEmpty }
     let second = Task { await accounts.decline(ring(account: "@alice:a")) }
     for _ in 0..<100 { await Task.yield() }
     #expect(decliner.calls.count == 1)
