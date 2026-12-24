@@ -14,7 +14,7 @@ enum AttachmentLoader {
   static let videoPreviewMaxSide: CGFloat = 720
 
   struct Loaded: Identifiable {
-    let id = UUID()
+    var id = UUID()
     let kind: OutgoingAttachment.Kind
     let fileURL: URL
     let mimeType: String?
@@ -134,7 +134,7 @@ enum AttachmentLoader {
     return url
   }
 
-  static let stagingName = "staging"
+  static let stagingName = OutgoingFiles.stagingName
 }
 
 private struct PickedMovie: Transferable {
@@ -163,7 +163,7 @@ private struct PickedPicture: Transferable {
 
 private func copyIn(_ file: URL) throws -> URL {
   let folder = try OutgoingFiles.newFolder(
-    in: OutgoingFiles.directory(for: AttachmentLoader.stagingName))
+    in: OutgoingFiles.stagingDirectory)
   let copy = folder.appending(path: file.lastPathComponent)
   try FileManager.default.copyItem(at: file, to: copy)
   return copy
