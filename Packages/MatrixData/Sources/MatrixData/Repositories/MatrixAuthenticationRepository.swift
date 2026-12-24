@@ -38,6 +38,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private let restoreClient: @Sendable (StoredSession) async throws -> ClientProxy
   private var restoreInFlight: Task<ClientProxy, any Error>?
   private var restoreGeneration = 0
+  private(set) var sendQueueEnableCount = 0
 
   public init(
     storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String = "app",
@@ -187,8 +188,11 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       guard restoreGeneration == generation, !isLoggingOut else {
         throw AuthenticationError.unknown
       }
-      proxy = client
-      await proxy?.enableSendQueues()
+      if proxy !== client {
+        proxy = client
+        sendQueueEnableCount += 1
+        await client.enableSendQueues()
+      }
       return UserSessionMapper.userSession(from: stored)
     } catch {
       throw UserSessionMapper.authenticationError(from: error)

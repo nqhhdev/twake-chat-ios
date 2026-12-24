@@ -400,6 +400,45 @@ struct MatrixAuthenticationRepositoryTests {
     #expect(factory.calls == 2)
     #expect(await repository.clientProxy === proxy)
   }
+
+  @Test(.timeLimit(.minutes(1)))
+  func twoConcurrentRestoresKeepSyncStatesAndEnableQueuesOnce() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver(responses: [
+      "/sync": (status: "200 OK", body: #"{"pos":"0","lists":{},"rooms":{},"extensions":{}}"#)
+    ])
+    defer { server.stop() }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let factory = RestoreFactory(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
+      restoreClient: { stored in try await factory.restore(stored) })
+    let collector = SyncStateCollector()
+    let listening = Task {
+      for await state in repository.syncStates.states() {
+        collector.append(state)
+      }
+    }
+    defer { listening.cancel() }
+
+    async let first = repository.restoreSession()
+    async let second = repository.restoreSession()
+    _ = try await (first, second)
+    let proxy = try #require(await repository.clientProxy)
+    _ = try await proxy.startSync()
+    let deadline = ContinuousClock.now + .seconds(5)
+    while collector.all.isEmpty, ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+
+    #expect(!collector.all.isEmpty)
+    #expect(await repository.sendQueueEnableCount == 1)
+    try? await repository.logout()
+  }
 }
 
 /// A homeserver on the loopback interface for the tests above: `GET …/versions` advertises native sliding sync,
@@ -565,6 +604,17 @@ private final class RestoreFactory: @unchecked Sendable {
     return try await ClientProxy.restore(
       session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
       sessionStore: sessionStore, lockHolderName: lockHolderName)
+  }
+}
+
+private final class SyncStateCollector: @unchecked Sendable {
+  private let lock = NSLock()
+  private var states: [SyncState] = []
+
+  var all: [SyncState] { lock.withLock { states } }
+
+  func append(_ state: SyncState) {
+    lock.withLock { states.append(state) }
   }
 }
 
