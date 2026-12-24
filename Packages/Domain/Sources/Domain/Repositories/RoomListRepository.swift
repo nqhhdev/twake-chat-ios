@@ -6,6 +6,12 @@ public enum RoomListPage {
 
 /// What the chat list needs from the data layer: the signed-in user's joined rooms, kept up to date. Implemented in
 /// MatrixData; no SDK type appears here (ADR 0006).
+public enum RoomStay: Sendable, Equatable {
+  case invited
+  case joined
+  case gone
+}
+
 public protocol RoomListRepository: Sendable {
   /// Starts sync and returns the joined rooms, ordered as the server's room list orders them (most recent activity
   /// first). The stream yields the whole list again each time it changes, and finishes when `stop()` is called. A
@@ -43,6 +49,8 @@ public protocol RoomListRepository: Sendable {
   func rooms(named query: String) async -> AsyncStream<[RoomSummary]>
 
   func summary(roomId: String) async -> RoomSummary?
+
+  func stay(roomId: String) async -> RoomStay?
 }
 
 extension RoomListRepository {
@@ -60,4 +68,6 @@ extension RoomListRepository {
   }
 
   public func summary(roomId: String) async -> RoomSummary? { nil }
+
+  public func stay(roomId: String) async -> RoomStay? { nil }
 }

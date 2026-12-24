@@ -66,6 +66,18 @@ struct InviteRow: View {
       if isAnswering {
         ProgressView().frame(width: 80)
       } else {
+        if viewModel.canReportRooms {
+          Button {
+            Task { await viewModel.openReport(of: room) }
+          } label: {
+            Image(systemName: "exclamationmark.bubble")
+              .font(.system(size: 14, weight: .semibold))
+              .foregroundStyle(SysColors.error)
+              .frame(width: 34, height: 34)
+              .background(SysColors.surface, in: Circle())
+          }
+          .accessibilityLabel(localized("Report \(room.name)"))
+        }
         Button {
           Task { await viewModel.answerInvite(room, accept: false) }
         } label: {

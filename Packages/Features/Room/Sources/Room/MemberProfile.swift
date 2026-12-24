@@ -31,6 +31,7 @@ struct MemberProfileScreen: View {
   @Environment(\.dismiss) private var dismiss
   @State private var isConfirmingRemove = false
   @State private var isConfirmingBlock = false
+  @State private var report: ReportFlow?
   @State private var isWorking = false
   @State private var copied = false
   @State private var common: [RoomInCommon]?
@@ -118,7 +119,9 @@ struct MemberProfileScreen: View {
             ))
         }
       }
-      if member.canBeRemoved || member.canBeBanned || viewModel.canBlock(member) {
+      if member.canBeRemoved || member.canBeBanned || viewModel.canBlock(member)
+        || viewModel.canReport(member)
+      {
         Section {
           if member.canBeRemoved {
             Button(
@@ -130,6 +133,13 @@ struct MemberProfileScreen: View {
           if member.canBeBanned {
             Button(localized("Ban from chat"), systemImage: "nosign", role: .destructive) {
               isConfirmingBan = true
+            }
+          }
+          if viewModel.canReport(member) {
+            Button(
+              localized("Report person"), systemImage: "exclamationmark.bubble", role: .destructive
+            ) {
+              report = viewModel.personReport(member)
             }
           }
           if viewModel.canBlock(member) {
@@ -144,6 +154,7 @@ struct MemberProfileScreen: View {
         Text(message).foregroundStyle(SysColors.error)
       }
     }
+    .sheet(item: $report) { ReportSheet(flow: $0) }
     .navigationTitle(member.name)
     .navigationBarTitleDisplayMode(.inline)
     .sensoryFeedback(.success, trigger: copied)
