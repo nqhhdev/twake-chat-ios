@@ -3,6 +3,8 @@ import Foundation
 
 public struct UnreadState: Equatable, Sendable {
   public internal(set) var position: ReadPosition?
+  public internal(set) var openedAt = Date.distantPast
+  public internal(set) var isSettled = false
   public internal(set) var firstEventId: String?
   public internal(set) var isBeyondLoaded = false
   public internal(set) var count = 0
@@ -15,13 +17,20 @@ extension RoomViewModel {
 
   func prepareUnread() async {
     guard capturesReadPosition else { return }
-    capturesReadPosition = false
     let position = await repository.readPosition()
+    capturesReadPosition = false
+    didRestoreScroll = false
+    restoreTarget = nil
     sentReceipts = false
-    unread = UnreadState(position: position)
-    guard position != nil, pendingEventId == nil, !didRestoreScroll,
-      scrollMemory?.position(ofRoom: roomId) == nil
-    else { return }
+    unread = UnreadState(position: position, openedAt: now())
+    let isRestoring =
+      if case .message = scrollMemory?.position(ofRoom: roomId) { true } else { false }
+    guard pendingEventId == nil, isRestoring || position != nil else { return }
+    if case .loaded = state {
+      isTimelineShown = false
+      state = .loading
+    }
+    guard !isRestoring, position?.isOffline == false else { return }
     isHoldingForUnread = true
     unreadDeadline = Task { [weak self] in
       guard let self else { return }
@@ -62,10 +71,13 @@ extension RoomViewModel {
   }
 
   private func pageToUnread() async {
-    for _ in 0..<Self.maxPagesToFirstUnread {
-      guard isHoldingForUnread, !reachedStart, !Task.isCancelled else { break }
+    var pages = 0
+    while pages < Self.maxPagesToFirstUnread, isHoldingForUnread, !reachedStart, !Task.isCancelled {
       let generation = rowsGeneration
-      guard await loadOlder() else { break }
+      if !isLoadingOlder {
+        guard await loadOlder() else { break }
+        pages += 1
+      }
       await waitForRows(after: generation, upTo: .milliseconds(500))
     }
     guard !Task.isCancelled else { return }
@@ -75,16 +87,19 @@ extension RoomViewModel {
   func updateUnread(in items: [TimelineItem]) {
     guard let position = unread.position else { return }
     var next = unread
-    if next.firstEventId == nil {
-      let boundary = readBoundary(of: position, in: items)
-      next.isBeyondLoaded = boundary == nil && !reachedStart && items.contains(where: isUnread)
-      if let boundary {
-        let first = items[boundary...].first(where: isUnread)
+    if !next.isSettled, items.contains(where: Self.isMessage) {
+      if let boundary = readBoundary(of: position, in: items) {
+        let first = items[boundary...].first { wasUnread($0, at: next.openedAt) }
         next.firstEventId = first.flatMap { Self.eventId(of: $0) }
+        next.isSettled = true
+      } else if reachedStart {
+        next.isSettled = true
       }
+      next.isBeyondLoaded =
+        !next.isSettled && position.readAt != nil
+        && items.contains { wasUnread($0, at: next.openedAt) }
     }
     if let first = next.firstEventId {
-      next.isBeyondLoaded = false
       let start = items.firstIndex { Self.eventId(of: $0) == first }
       next.count = start.map { items[$0...].count(where: isUnread) } ?? 0
     }
@@ -95,16 +110,29 @@ extension RoomViewModel {
     if let index = items.lastIndex(where: { Self.eventId(of: $0) == position.eventId }) {
       return index + 1
     }
-    if threadRootId == nil {
-      guard !sentReceipts, let marker = items.firstIndex(where: { $0.kind == .readMarker }) else {
-        return nil
-      }
+    if threadRootId == nil, !sentReceipts,
+      let marker = items.firstIndex(where: { $0.kind == .readMarker })
+    {
       return marker + 1
     }
     guard let readAt = position.readAt else { return nil }
-    return items.lastIndex { item in
-      if case .message(let message) = item.kind { message.date <= readAt } else { false }
-    }.map { $0 + 1 }
+    let reachesPast =
+      threadRootId == nil || reachedStart
+      || items.contains { Self.date(of: $0).map { $0 > readAt } ?? false }
+    guard reachesPast else { return nil }
+    return items.lastIndex { Self.date(of: $0).map { $0 <= readAt } ?? false }.map { $0 + 1 }
+  }
+
+  private static func isMessage(_ item: TimelineItem) -> Bool {
+    date(of: item) != nil
+  }
+
+  private static func date(of item: TimelineItem) -> Date? {
+    if case .message(let message) = item.kind { message.date } else { nil }
+  }
+
+  private func wasUnread(_ item: TimelineItem, at openedAt: Date) -> Bool {
+    isUnread(item) && Self.date(of: item).map { $0 <= openedAt } ?? false
   }
 
   private static func eventId(of item: TimelineItem) -> String? {
@@ -137,17 +165,26 @@ extension RoomViewModel {
     unread.isBeyondLoaded || (unread.count > 0 && isDividerAbove)
   }
 
+  func readerMoved() {
+    unreadVisit += 1
+  }
+
   func showFirstUnread() async {
     guard !isFindingUnread else { return }
     isFindingUnread = true
     defer { isFindingUnread = false }
+    let visit = unreadVisit
     var pages = 0
     while unread.isBeyondLoaded, !reachedStart, pages < Self.maxPagesToFind {
       let generation = rowsGeneration
-      guard await loadOlder() else { break }
-      pages += 1
+      if !isLoadingOlder {
+        guard await loadOlder() else { break }
+        pages += 1
+      }
       await waitForRows(after: generation, upTo: .seconds(1))
+      guard visit == unreadVisit else { return }
     }
+    guard visit == unreadVisit else { return }
     if rows.contains(where: { $0.id == Self.unreadDividerId }) {
       unreadTarget = Self.unreadDividerId
     } else {

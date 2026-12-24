@@ -206,11 +206,15 @@ public final class RoomViewModel {
   var isFindingUnread = false
   @ObservationIgnored var capturesReadPosition = true
   @ObservationIgnored var sentReceipts = false
+  @ObservationIgnored var isTimelineShown = false
+  @ObservationIgnored var isReadingTimeline = false
+  @ObservationIgnored var unreadVisit = 0
+  @ObservationIgnored var now: () -> Date = { Date() }
   @ObservationIgnored var isHoldingForUnread = false
   @ObservationIgnored var heldItems: [TimelineItem]?
   @ObservationIgnored var unreadDeadline: Task<Void, Never>?
   @ObservationIgnored var unreadPaging: Task<Void, Never>?
-  public var unreadHoldLimit: Duration = .seconds(2)
+  public var unreadHoldLimit: Duration = .seconds(1)
   @ObservationIgnored var waitForUnreadLimit: (Duration) async -> Void = { limit in
     try? await Task.sleep(for: limit)
   }
@@ -431,8 +435,11 @@ public final class RoomViewModel {
       return
     }
     stopUnreadHold()
+    isReadingTimeline = false
     await prepareUnread()
     guard thisStart == startCount else { return }
+    isReadingTimeline = true
+    if case .loading = state { keepsShownRows = false }
     await retryDecryption()
     guard thisStart == startCount else { return }
     let changes = await repository.roomChanges()
@@ -497,6 +504,8 @@ public final class RoomViewModel {
       receive(list)
     }
     if thisStart == startCount {
+      isReadingTimeline = false
+      unreadVisit += 1
       stopUnreadHold()
       await markReadOnClose()
       // An edit in progress is not a draft; a new message or a reply is kept for the next visit.
@@ -515,6 +524,7 @@ public final class RoomViewModel {
   func show(_ list: [TimelineItem]) {
     updateUnread(in: list)
     state = .loaded(list)
+    if !list.isEmpty { isTimelineShown = true }
     restoreScroll(in: list)
     scheduleMarkRead()
     if let target = pendingEventId, !list.isEmpty {
@@ -638,7 +648,7 @@ public final class RoomViewModel {
   }
 
   func scheduleMarkRead() {
-    guard isFollowingLive, isSceneActive else { return }
+    guard isFollowingLive, isSceneActive, isTimelineShown else { return }
     markReadTask?.cancel()
     let delay = markReadDelay
     markReadTask = Task { [weak self] in
@@ -665,7 +675,7 @@ public final class RoomViewModel {
     markReadTask?.cancel()
     markReadTask = nil
     await pending?.value
-    guard isFollowingLive, isSceneActive else { return }
+    guard isFollowingLive, isSceneActive, isTimelineShown else { return }
     sentReceipts = true
     await repository.markAsRead()
   }

@@ -116,10 +116,12 @@ extension RoomViewModel {
   /// Scrolls to a message and flashes it, loading older messages first when it is not loaded yet, as far as
   /// `maxPages` pages (a search result may be further back than a reply).
   public func jump(toEvent eventId: String, maxPages: Int = maxPagesToFind) async {
-    if isHoldingForUnread {
-      didRestoreScroll = true
-      releaseUnreadHold()
+    if capturesReadPosition, !isReadingTimeline {
+      pendingEventId = eventId
+      return
     }
+    didRestoreScroll = true
+    releaseUnreadHold()
     var pages = 0
     while rowId(containingEvent: eventId) == nil {
       // Not loaded yet: load older pages, as far as `maxPagesToFind`, as the Flutter app does for a reply.
@@ -215,8 +217,7 @@ extension RoomViewModel {
     guard pendingEventId == nil else { return }
     switch scrollMemory?.position(ofRoom: roomId) {
     case .message(let eventId): restoreTarget = rowId(containingEvent: eventId)
-    case .bottom: return
-    case nil:
+    case .bottom, nil:
       if rows.contains(where: { $0.id == Self.unreadDividerId }) {
         restoreTarget = Self.unreadDividerId
       }

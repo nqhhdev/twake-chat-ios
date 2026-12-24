@@ -434,27 +434,40 @@ public actor TimelineProxy: TimelineRepository {
   }
 
   public func readPosition() async -> ReadPosition? {
-    guard content == nil, let opened else { return nil }
-    if let threadRoot {
-      guard let userId = try? opened.client.userId else { return nil }
-      var latest: UserReceipt?
+    guard content == nil, let opened, let userId = try? opened.client.userId else { return nil }
+    let receipt = await ownReceipt(in: opened.room, userId: userId)
+    let eventId: String
+    if threadRoot != nil {
+      guard let receipt, await opened.timeline.latestEventId() != receipt.eventId else {
+        return nil
+      }
+      eventId = receipt.eventId
+    } else {
+      guard let info = try? await opened.room.roomInfo(), info.numUnreadMessages > 0,
+        let fullyRead = opened.timeline.fullyReadEventId()
+      else { return nil }
+      eventId = fullyRead
+    }
+    return ReadPosition(
+      eventId: eventId,
+      readAt: receipt?.receipt.timestamp.map { Date(timeIntervalSince1970: Double($0) / 1000) },
+      isOffline: await opened.client.isOffline())
+  }
+
+  private func ownReceipt(in room: Room, userId: String) async -> UserReceipt? {
+    let threads: [ReceiptThread] =
+      threadRoot.map { [.thread(threadRootEventId: $0)] } ?? [.main, .unthreaded]
+    var latest: UserReceipt?
+    for thread in threads {
       for type in [ReceiptType.read, .readPrivate] {
-        let found = try? await opened.room.loadUserReceipt(
-          receiptType: type, thread: .thread(threadRootEventId: threadRoot), userId: userId)
+        let found = try? await room.loadUserReceipt(
+          receiptType: type, thread: thread, userId: userId)
         if let found, (found.receipt.timestamp ?? 0) >= (latest?.receipt.timestamp ?? 0) {
           latest = found
         }
       }
-      return latest.map {
-        ReadPosition(
-          eventId: $0.eventId,
-          readAt: $0.receipt.timestamp.map { Date(timeIntervalSince1970: Double($0) / 1000) })
-      }
     }
-    guard let info = try? await opened.room.roomInfo(), info.numUnreadMessages > 0 else {
-      return nil
-    }
-    return opened.timeline.fullyReadEventId().map { ReadPosition(eventId: $0) }
+    return latest
   }
 
   public func markAsRead() async {

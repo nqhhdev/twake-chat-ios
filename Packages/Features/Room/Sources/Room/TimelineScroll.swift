@@ -99,6 +99,9 @@ struct TimelineScroll: View {
       visibleRows.ids = Set(ids)
       updateDividerPosition()
     }
+    .onScrollPhaseChange { _, phase in
+      if phase == .interacting { viewModel.readerMoved() }
+    }
     .onChange(of: viewModel.unreadTarget) { _, target in
       guard let target else { return }
       withAnimation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)) {
