@@ -1,6 +1,5 @@
 import Domain
 import Foundation
-import Room
 
 @MainActor
 public final class FakeCallProvider: CallProviding {

@@ -25,7 +25,7 @@ let package = Package(
     ),
     .target(
       name: "RoomTestSupport",
-      dependencies: ["Room", .product(name: "Domain", package: "Domain")],
+      dependencies: [.product(name: "Domain", package: "Domain")],
       swiftSettings: [.treatAllWarnings(as: .error)]
     ),
     .testTarget(
