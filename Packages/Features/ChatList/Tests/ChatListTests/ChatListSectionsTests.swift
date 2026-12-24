@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -37,12 +38,12 @@ struct ChatListSectionsTests {
     let repository = FakeRoomListRepository()
     let viewModel = ChatListViewModel(repository: repository, logOut: { true })
     let task = Task { await viewModel.start() }
-    while !repository.isStarted { await Task.yield() }
+    await waitUntil { repository.isStarted }
     let before = viewModel.sectionBuilds
     let alpha = room("!a", "Alpha", unread: 1, mentions: 2)
     let beta = room("!b", "Beta")
     repository.send([alpha, beta])
-    while viewModel.state == .loading { await Task.yield() }
+    await waitUntil { viewModel.state != .loading }
     #expect(viewModel.sectionBuilds == before + 1)
     _ = viewModel.invites
     _ = viewModel.favouriteRooms

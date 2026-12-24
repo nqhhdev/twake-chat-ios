@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -77,23 +78,23 @@ struct RoomLayoutStabilityTests {
       roomId: "!room:example.org", roomName: "Team", repository: repository,
       media: FakeMediaRepository())
     let first = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     let shown = [item("1"), item("2")]
     repository.publish(shown)
-    while viewModel.state != .loaded(shown) { await Task.yield() }
+    await waitUntil { viewModel.state == .loaded(shown) }
     repository.finish()
     await first.value
 
     let opens = repository.calls.filter { $0 == .open }.count
     let second = Task { await viewModel.start() }
     #expect(viewModel.state == .loaded(shown))
-    while repository.calls.filter({ $0 == .open }).count == opens { await Task.yield() }
+    await waitUntil { repository.calls.filter({ $0 == .open }).count != opens }
     repository.publish([])
     for _ in 0..<200 { await Task.yield() }
     #expect(viewModel.state == .loaded(shown))
     let next = [item("1"), item("2"), item("3")]
     repository.publish(next)
-    while viewModel.state != .loaded(next) { await Task.yield() }
+    await waitUntil { viewModel.state == .loaded(next) }
     #expect(viewModel.rows.count == 3)
     repository.finish()
     await second.value
@@ -105,10 +106,10 @@ struct RoomLayoutStabilityTests {
       roomId: "!room:example.org", roomName: "Team", repository: repository,
       media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     #expect(viewModel.state == .loading)
     repository.publish([])
-    while viewModel.state != .loaded([]) { await Task.yield() }
+    await waitUntil { viewModel.state == .loaded([]) }
     repository.finish()
     await task.value
   }

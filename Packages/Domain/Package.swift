@@ -6,7 +6,8 @@ let package = Package(
   defaultLocalization: "en",
   platforms: [.iOS(.v18), .macOS(.v15)],
   products: [
-    .library(name: "Domain", targets: ["Domain"])
+    .library(name: "Domain", targets: ["Domain"]),
+    .library(name: "DomainTestSupport", targets: ["DomainTestSupport"]),
   ],
   dependencies: [],
   targets: [
@@ -16,9 +17,14 @@ let package = Package(
       resources: [.process("Localizable.xcstrings")],
       swiftSettings: [.treatAllWarnings(as: .error)]
     ),
+    .target(
+      name: "DomainTestSupport",
+      path: "TestSupport",
+      swiftSettings: [.treatAllWarnings(as: .error)]
+    ),
     .testTarget(
       name: "DomainTests",
-      dependencies: ["Domain"],
+      dependencies: ["Domain", "DomainTestSupport"],
       swiftSettings: [.treatAllWarnings(as: .error)]
     ),
   ]

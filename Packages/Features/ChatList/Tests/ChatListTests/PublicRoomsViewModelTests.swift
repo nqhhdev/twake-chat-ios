@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -54,15 +55,15 @@ struct PublicRoomsViewModelTests {
     await directory.set([room("!a", "Design", .open), room("!b", "Sales", .request)])
     let viewModel = PublicRoomsViewModel(repository: directory, onJoined: { _ in })
     viewModel.start()
-    while viewModel.rooms == nil { await Task.yield() }
+    await waitUntil { viewModel.rooms != nil }
     #expect(viewModel.rooms?.map(\.id) == ["!a", "!b"])
     viewModel.query = "s"
     try? await Task.sleep(for: .milliseconds(400))
     #expect(await directory.searches == [nil])
     viewModel.query = "sa"
     viewModel.query = "sal"
-    while await directory.searches.count < 2 { await Task.yield() }
-    while viewModel.rooms?.map(\.id) != ["!b"] { await Task.yield() }
+    await waitUntil { await directory.searches.count >= 2 }
+    await waitUntil { viewModel.rooms?.map(\.id) == ["!b"] }
     #expect(await directory.searches == [nil, "sal"])
     viewModel.stop()
   }

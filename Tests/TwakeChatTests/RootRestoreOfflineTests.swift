@@ -76,7 +76,7 @@ struct RootRestoreOfflineTests {
   /// Second TWAK-65 tester round: the same launch with the real repository the composition root builds, not the fake.
   /// The saved session points at a closed local port, so the SDK cannot reach it and nothing leaves the machine. The
   /// root must keep the Keychain item and the store directory, and must not offer the sign-in form.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func anUnreachableServerAtLaunchKeepsTheSessionWithTheRealRepository() async throws {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)

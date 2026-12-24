@@ -1,6 +1,7 @@
 import ChatListTestSupport
 import DesignSystem
 import Domain
+import DomainTestSupport
 import SwiftUI
 import Testing
 import UIKit
@@ -28,14 +29,16 @@ struct ChatRowAccessibilityTests {
     unsafeBitCast(symbol, to: Setter.self)(isOn ? 1 : 0)
   }
 
-  private func element(_ identifier: String, in object: NSObject, depth: Int = 0) -> NSObject? {
+  private func element(
+    _ identifier: String, in object: NSObject, seen: inout [ObjectIdentifier: NSObject]
+  ) -> NSObject? {
+    guard seen.updateValue(object, forKey: ObjectIdentifier(object)) == nil else { return nil }
     let selector = NSSelectorFromString("accessibilityIdentifier")
     if object.responds(to: selector),
       object.perform(selector)?.takeUnretainedValue() as? String == identifier
     {
       return object
     }
-    guard depth < 60 else { return nil }
     var children = (object.accessibilityElements as? [NSObject]) ?? []
     if children.isEmpty {
       let count = object.accessibilityElementCount()
@@ -45,7 +48,7 @@ struct ChatRowAccessibilityTests {
     }
     children += (object as? UIView)?.subviews ?? []
     for child in children {
-      if let found = element(identifier, in: child, depth: depth + 1) { return found }
+      if let found = element(identifier, in: child, seen: &seen) { return found }
     }
     return nil
   }
@@ -56,29 +59,24 @@ struct ChatRowAccessibilityTests {
     let room = RoomSummary(
       id: "!a:x", name: "A", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil,
       mentionCount: 0, isMuted: false)
-    let repository = FakeRoomListRepository()
     let viewModel = ChatListViewModel(
-      repository: repository, previewTimeline: { _ in PreviewTimeline() }, folders: Folders(),
-      logOut: { true })
+      repository: FakeRoomListRepository(), previewTimeline: { _ in PreviewTimeline() },
+      folders: Folders(), logOut: { true })
+    await viewModel.loadFolders()
+    let row = ChatListScreen(viewModel: viewModel).roomButton(room)
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
-    window.rootViewController = UIHostingController(
-      rootView: NavigationStack { ChatListScreen(viewModel: viewModel) })
+    window.rootViewController = UIHostingController(rootView: List { row })
     window.isHidden = false
-    defer {
-      window.isHidden = true
-      repository.finish()
-    }
+    defer { window.isHidden = true }
     var names: [String] = []
-    for turn in 0..<20_000 where names.isEmpty {
-      if repository.isStarted, turn % 100 == 0 { repository.send([room]) }
+    await waitUntil {
+      try? await Task.sleep(for: .milliseconds(20))
       window.layoutIfNeeded()
-      await Task.yield()
-      if viewModel.userFolders.count == 2, turn % 100 == 99 {
-        let row = element(A11yIdentifiers.chatList.room("A"), in: window)
-        names = row?.accessibilityCustomActions?.map(\.name) ?? []
-      }
+      var seen: [ObjectIdentifier: NSObject] = [:]
+      let hosted = element(A11yIdentifiers.chatList.room("A"), in: window, seen: &seen)
+      names = hosted?.accessibilityCustomActions?.map(\.name) ?? []
+      return !names.isEmpty
     }
-    try #require(!names.isEmpty)
     return names.sorted()
   }
 

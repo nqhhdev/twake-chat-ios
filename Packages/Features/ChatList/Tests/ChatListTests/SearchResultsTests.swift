@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -21,10 +22,6 @@ struct SearchResultsTests {
     {
       RoomSearchPage(results: found, nextBatch: nil)
     }
-  }
-
-  private func waitUntil(_ condition: () -> Bool) async {
-    while !condition() { await Task.yield() }
   }
 
   private let chat = RoomSummary(

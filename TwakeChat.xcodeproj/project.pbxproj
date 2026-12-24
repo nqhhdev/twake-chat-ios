@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A100000000000000000000FD /* DomainTestSupport in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000FC /* DomainTestSupport */; };
 		A100000000000000000E2E0C /* DesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000E2E0D /* DesignSystem */; };
 		A10000000000000000000071 /* MatrixData in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000072 /* MatrixData */; };
 		A10000000000000000000081 /* AppShared in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000082 /* AppShared */; };
@@ -16,6 +17,7 @@
 		A10000000000000000000089 /* Domain in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000008A /* Domain */; };
 		A1000000000000000000008D /* MatrixRustSDK in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000008E /* MatrixRustSDK */; };
 		A1000000000000000000008B /* AuthenticationTestSupport in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000008C /* AuthenticationTestSupport */; };
+		A100000000000000000000FB /* DomainTestSupport in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000FA /* DomainTestSupport */; };
 		A100000000000000000000F1 /* RoomTestSupport in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000F2 /* RoomTestSupport */; };
 		A1000000000000000000B001 /* Domain in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000D001 /* Domain */; };
 		A1000000000000000000B002 /* AppShared in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000D002 /* AppShared */; };
@@ -200,6 +202,7 @@
 				A10000000000000000000083 /* MatrixData in Frameworks */,
 				A10000000000000000000089 /* Domain in Frameworks */,
 				A1000000000000000000008B /* AuthenticationTestSupport in Frameworks */,
+				A100000000000000000000FB /* DomainTestSupport in Frameworks */,
 				A100000000000000000000F1 /* RoomTestSupport in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -208,6 +211,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A100000000000000000000FD /* DomainTestSupport in Frameworks */,
 				A10000000000000000000071 /* MatrixData in Frameworks */,
 				A10000000000000000000085 /* Domain in Frameworks */,
 				A10000000000000000000087 /* AppShared in Frameworks */,
@@ -362,6 +366,7 @@
 				A10000000000000000000084 /* MatrixData */,
 				A1000000000000000000008A /* Domain */,
 				A1000000000000000000008C /* AuthenticationTestSupport */,
+				A100000000000000000000FA /* DomainTestSupport */,
 				A100000000000000000000F2 /* RoomTestSupport */,
 			);
 			productName = TwakeChatTests;
@@ -385,6 +390,7 @@
 			);
 			name = MatrixDataTests;
 			packageProductDependencies = (
+				A100000000000000000000FC /* DomainTestSupport */,
 				A10000000000000000000072 /* MatrixData */,
 				A10000000000000000000086 /* Domain */,
 				A10000000000000000000088 /* AppShared */,
@@ -1058,6 +1064,14 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		A100000000000000000000FC /* DomainTestSupport */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DomainTestSupport;
+		};
+		A100000000000000000000FA /* DomainTestSupport */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DomainTestSupport;
+		};
 		A100000000000000000E2E0D /* DesignSystem */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DesignSystem;

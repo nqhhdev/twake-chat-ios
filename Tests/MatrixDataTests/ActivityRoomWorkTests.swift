@@ -1,3 +1,4 @@
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -6,30 +7,21 @@ import Testing
 private actor Flight {
   private(set) var current = 0
   private(set) var started = 0
-  private var held: [CheckedContinuation<Void, Never>] = []
-  private var full: CheckedContinuation<Void, Never>?
   private var isReleased = false
 
-  func enter() async {
+  func enter(sourceLocation: SourceLocation = #_sourceLocation) async {
     current += 1
     started += 1
-    if current == ConcurrentRoomWork.limit {
-      full?.resume()
-      full = nil
-    }
-    if !isReleased { await withCheckedContinuation { held.append($0) } }
+    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) { isReleased }
     current -= 1
   }
 
-  func waitUntilFull() async {
-    guard current < ConcurrentRoomWork.limit else { return }
-    await withCheckedContinuation { full = $0 }
+  func waitUntilFull(sourceLocation: SourceLocation = #_sourceLocation) async {
+    await waitUntil(sourceLocation: sourceLocation) { current >= ConcurrentRoomWork.limit }
   }
 
   func release() {
     isReleased = true
-    for continuation in held { continuation.resume() }
-    held = []
   }
 }
 

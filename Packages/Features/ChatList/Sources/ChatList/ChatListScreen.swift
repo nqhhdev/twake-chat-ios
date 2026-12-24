@@ -448,7 +448,7 @@ public struct ChatListScreen: View {
     }
   }
 
-  private func roomButton(_ room: RoomSummary) -> some View {
+  func roomButton(_ room: RoomSummary) -> some View {
     Button {
       open(room)
     } label: {

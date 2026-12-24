@@ -4,11 +4,13 @@ import AuthenticationTestSupport
 import ChatList
 import DesignSystem
 import Domain
+import DomainTestSupport
 import Foundation
 import MatrixData
 import RoomTestSupport
 import Settings
 import Testing
+import os
 import UIKit
 import UserNotifications
 
@@ -37,12 +39,6 @@ private final class ScriptedDecliner: CallDeclining, @unchecked Sendable {
   private var openAssertions: (@Sendable () async -> [String])?
   private var gate: Gate?
   private var elsewhere = false
-  let started: AsyncStream<Void>
-  private let starting: AsyncStream<Void>.Continuation
-
-  init() {
-    (started, starting) = AsyncStream<Void>.makeStream()
-  }
 
   var calls: [Call] { lock.withLock { recorded } }
   var checks: [Call] { lock.withLock { checked } }
@@ -63,7 +59,6 @@ private final class ScriptedDecliner: CallDeclining, @unchecked Sendable {
     }
     let seen = await assertions?() ?? []
     lock.withLock { open = seen }
-    starting.yield()
     await gate?.wait()
   }
 
@@ -315,7 +310,7 @@ struct AccountsCoordinatorTests {
     let chatList = try #require(coordinator.chatList(for: signedIn))
     let running = Task { await chatList.start() }
     defer { running.cancel() }
-    while chatList.allJoinedRooms.isEmpty { await Task.yield() }
+    await waitUntil { !chatList.allJoinedRooms.isEmpty }
     await chatList.refreshActivity()
     #expect(!chatList.reactions.isEmpty)
 
@@ -374,12 +369,8 @@ struct AccountsCoordinatorTests {
       roomId: "!room:a", system: nil)
     await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
     #expect(center.call == nil)
-    try await waitUntil { !removed.identifiers.isEmpty }
+    await waitUntil { !removed.identifiers.isEmpty }
     #expect(removed.identifiers == [MeetWebData.identifier(userId: "@alice:a")])
-  }
-
-  private func waitUntil(_ condition: () -> Bool) async throws {
-    for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
   }
 
   @Test func droppingADuplicateSignInKeepsTheAccountsWebData() async throws {
@@ -632,7 +623,7 @@ struct AccountsCoordinatorTests {
     #expect(accounts.activeUserId == "@bob:b")
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func decliningForAnotherAccountHoldsTheBackgroundUntilTheDeclineEnds()
     async throws
   {
@@ -677,7 +668,7 @@ struct AccountsCoordinatorTests {
 
     await log.reset()
     reporter.endIncoming(eventId: ring.eventId, as: .remoteEnded)
-    try await waitUntil { background.open.isEmpty }
+    await waitUntil { background.open.isEmpty }
     #expect(await log.snapshot().isEmpty)
     await lifecycle.holdSync()
     await lifecycle.releaseSync()
@@ -780,7 +771,7 @@ struct AccountsCoordinatorTests {
     provider.answer(try await ringing(provider, reporter))
     let center = CallCenter(system: reporter)
     let accounts = coordinator(Roots(inbox: inbox), callCenter: center, callSystem: reporter)
-    while center.pendingJoinRoomId == nil { await Task.yield() }
+    await waitUntil { center.pendingJoinRoomId != nil }
     #expect(center.pendingJoinRoomId == "!call:a")
     #expect(accounts.root.push.pendingRoomId == "!call:a")
   }
@@ -793,7 +784,7 @@ struct AccountsCoordinatorTests {
     let accounts = coordinator(Roots(inbox: inbox), callCenter: center, callSystem: reporter)
     let id = try await ringing(provider, reporter)
     provider.answer(id)
-    while center.pendingJoinRoomId == nil { await Task.yield() }
+    await waitUntil { center.pendingJoinRoomId != nil }
     provider.end(id)
     #expect(center.pendingJoinRoomId == nil)
     #expect(accounts.joinExpiry == nil)
@@ -824,7 +815,7 @@ struct AccountsCoordinatorTests {
     let accounts = coordinator(Roots(inbox: inbox), callCenter: center, callSystem: reporter)
     let id = try await ringing(provider, reporter)
     provider.answer(id)
-    while center.pendingJoinRoomId == nil { await Task.yield() }
+    await waitUntil { center.pendingJoinRoomId != nil }
     clock.advance(by: CallKitReporter.answerTimeout)
     _ = await provider.first { $0 == .ended(id, .failed) }
     #expect(center.pendingJoinRoomId == nil)
@@ -908,7 +899,7 @@ struct AccountsCoordinatorTests {
     #expect(accounts.root === root)
   }
 
-  @Test(.timeLimit(.minutes(1))) func decliningAnotherAccountsRingLeavesTheCallOnScreen()
+  @Test func decliningAnotherAccountsRingLeavesTheCallOnScreen()
     async throws
   {
     defer { cleanUp() }
@@ -926,7 +917,7 @@ struct AccountsCoordinatorTests {
     #expect(decliner.calls.count == 1)
   }
 
-  @Test(.timeLimit(.minutes(1))) func switchingToTheDecliningAccountWaitsForTheDecline()
+  @Test func switchingToTheDecliningAccountWaitsForTheDecline()
     async throws
   {
     defer { cleanUp() }
@@ -939,7 +930,7 @@ struct AccountsCoordinatorTests {
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
     let root = accounts.root
     let declining = Task { await accounts.decline(ring(account: "@alice:a")) }
-    for await _ in decliner.started { break }
+    await waitUntil { !decliner.calls.isEmpty }
     let switching = Task { await accounts.switchTo(userId: "@alice:a") }
     for _ in 0..<100 { await Task.yield() }
     #expect(accounts.root === root)
@@ -949,7 +940,7 @@ struct AccountsCoordinatorTests {
     #expect(accounts.activeUserId == "@alice:a")
   }
 
-  @Test(.timeLimit(.minutes(1))) func signingTheAccountOutDuringItsDeclineLeavesTheScreenAlone()
+  @Test func signingTheAccountOutDuringItsDeclineLeavesTheScreenAlone()
     async throws
   {
     defer { cleanUp() }
@@ -962,7 +953,7 @@ struct AccountsCoordinatorTests {
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
     let root = accounts.root
     let declining = Task { await accounts.decline(ring(account: "@alice:a")) }
-    for await _ in decliner.started { break }
+    await waitUntil { !decliner.calls.isEmpty }
     await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
     gate.open()
     await declining.value
@@ -970,7 +961,7 @@ struct AccountsCoordinatorTests {
     #expect(accounts.root === root)
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  @Test(arguments: [false, true])
   func anExpiredRingOfAnotherAccountIsMissedOnlyWhenNotHandledElsewhere(elsewhere: Bool)
     async throws
   {
@@ -993,7 +984,7 @@ struct AccountsCoordinatorTests {
     #expect(background.open.isEmpty)
   }
 
-  @Test(.timeLimit(.minutes(1))) func declinesOfOneAccountNeverOverlap() async throws {
+  @Test func declinesOfOneAccountNeverOverlap() async throws {
     defer { cleanUp() }
     let decliner = ScriptedDecliner()
     let gate = Gate()
@@ -1003,7 +994,7 @@ struct AccountsCoordinatorTests {
     let slot = try #require(accounts.addingSlot)
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
     let first = Task { await accounts.decline(ring(account: "@alice:a")) }
-    for await _ in decliner.started { break }
+    await waitUntil { !decliner.calls.isEmpty }
     let second = Task { await accounts.decline(ring(account: "@alice:a")) }
     for _ in 0..<100 { await Task.yield() }
     #expect(decliner.calls.count == 1)
@@ -1154,57 +1145,25 @@ private final class HoldingCallSession: CallWidgetSession, @unchecked Sendable {
 }
 
 private final class Signal: @unchecked Sendable {
-  private let lock = NSLock()
-  private var continuation: CheckedContinuation<Void, Never>?
-  private var fired = false
+  private let fired = OSAllocatedUnfairLock(initialState: false)
 
   func fire() {
-    lock.lock()
-    fired = true
-    let continuation = continuation
-    self.continuation = nil
-    lock.unlock()
-    continuation?.resume()
+    fired.withLock { $0 = true }
   }
 
-  func wait() async {
-    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      lock.lock()
-      if fired {
-        lock.unlock()
-        continuation.resume()
-        return
-      }
-      self.continuation = continuation
-      lock.unlock()
-    }
+  func wait(sourceLocation: SourceLocation = #_sourceLocation) async {
+    await waitUntil(sourceLocation: sourceLocation) { fired.withLock { $0 } }
   }
 }
 
 private final class Gate: @unchecked Sendable {
-  private let lock = NSLock()
-  private var continuation: CheckedContinuation<Void, Never>?
-  private var opened = false
+  private let opened = OSAllocatedUnfairLock(initialState: false)
 
-  func wait() async {
-    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      lock.lock()
-      if opened {
-        lock.unlock()
-        continuation.resume()
-        return
-      }
-      self.continuation = continuation
-      lock.unlock()
-    }
+  func wait(sourceLocation: SourceLocation = #_sourceLocation) async {
+    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) { opened.withLock { $0 } }
   }
 
   func open() {
-    lock.lock()
-    opened = true
-    let continuation = continuation
-    self.continuation = nil
-    lock.unlock()
-    continuation?.resume()
+    opened.withLock { $0 = true }
   }
 }
