@@ -385,8 +385,8 @@ public final class RoomDetailsViewModel {
     return ReportFlow(
       title: localized("Report chat"),
       choices: [ReportChoice(localized("Leave this chat"), isOn: true, step: leaveStep)],
-      leaveNotes: warning.lines,
       resuming: remaining.contains(.leave) ? [.leave] : [],
+      leaveNotes: warning.lines,
       keep: { await reports.keepRemaining($0.isEmpty ? [] : [.leave], of: target) },
       send: { [weak self, roomId] reason in
         do throws(ReportError) {
