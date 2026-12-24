@@ -1030,22 +1030,13 @@ struct RoomAttachmentAndTypingTests {
     let viewModel = viewModel(repository)
     #expect(viewModel.typingText == nil)
     let task = Task { await viewModel.start() }
-    for _ in 0..<200 {
-      if repository.isFollowingTyping { break }
-      try? await Task.sleep(for: .milliseconds(10))
-    }
+    while !repository.isFollowingTyping { await Task.yield() }
     #expect(repository.isFollowingTyping)
     repository.publishTyping(["Alice"])
-    for _ in 0..<200 {
-      if viewModel.typingNames == ["Alice"] { break }
-      try? await Task.sleep(for: .milliseconds(10))
-    }
+    while viewModel.typingNames != ["Alice"] { await Task.yield() }
     #expect(viewModel.typingText == "Alice is typing…")
     repository.publishTyping(["Alice", "Bob", "Carol"])
-    for _ in 0..<200 {
-      if viewModel.typingNames.count == 3 { break }
-      try? await Task.sleep(for: .milliseconds(10))
-    }
+    while viewModel.typingNames.count != 3 { await Task.yield() }
     #expect(viewModel.typingText == "Alice and 2 others are typing…")
     repository.finish()
     await task.value

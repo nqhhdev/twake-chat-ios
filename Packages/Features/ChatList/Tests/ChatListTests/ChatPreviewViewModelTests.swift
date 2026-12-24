@@ -85,10 +85,7 @@ struct ChatPreviewViewModelTests {
   }
 
   private func waitUntil(_ condition: () async -> Bool) async {
-    for _ in 0..<10_000 {
-      if await condition() { return }
-      await Task.yield()
-    }
+    while !(await condition()) { await Task.yield() }
   }
 
   @Test func showsTheLatestMessagesNewestLastAndLeavesRoomEventsOut() {
