@@ -3,6 +3,17 @@ import Domain
 import Foundation
 import Observation
 
+protocol VoiceCapture: AnyObject {
+  var url: URL { get }
+  var currentTime: TimeInterval { get }
+  func record() -> Bool
+  func stop()
+  func updateMeters()
+  func averagePower(forChannel channelNumber: Int) -> Float
+}
+
+extension AVAudioRecorder: VoiceCapture {}
+
 /// Records a voice message as Telegram does: it starts when the mic button is pressed and stops when it is released,
 /// sampling the loudness for the waveform. The file is AAC in a temporary folder. Nothing here logs.
 @MainActor @Observable
@@ -19,7 +30,9 @@ final class VoiceRecorder {
   private(set) var level: Float = 0
   private(set) var permissionDenied = false
 
-  @ObservationIgnored private var recorder: AVAudioRecorder?
+  @ObservationIgnored private var recorder: (any VoiceCapture)?
+  @ObservationIgnored private var isReleased = false
+  @ObservationIgnored private let makeCapture: @MainActor (URL) throws -> any VoiceCapture
   @ObservationIgnored private var audio: AudioSessionCoordinator?
   @ObservationIgnored private let requestPermission: @Sendable () async -> Bool
   @ObservationIgnored private var samples: [Float] = []
@@ -31,9 +44,28 @@ final class VoiceRecorder {
   init(
     requestPermission: @escaping @Sendable () async -> Bool = {
       await AVAudioApplication.requestRecordPermission()
+    },
+    makeCapture: @escaping @MainActor (URL) throws -> any VoiceCapture = {
+      let recorder = try AVAudioRecorder(
+        url: $0,
+        settings: [
+          AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1,
+          AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
+        ])
+      recorder.isMeteringEnabled = true
+      return recorder
     }
   ) {
     self.requestPermission = requestPermission
+    self.makeCapture = makeCapture
+  }
+
+  func holdChanged(_ isHolding: Bool) {
+    if isHolding {
+      isReleased = false
+    } else {
+      _ = stop(keep: false)
+    }
   }
 
   func start(in account: URL, audio: AudioSessionCoordinator) async -> Bool {
@@ -43,19 +75,14 @@ final class VoiceRecorder {
       permissionDenied = true
       return true
     }
+    guard !isReleased else { return true }
     guard audio.beginRecording(preempted: { [weak self] in _ = self?.stop(keep: false) }) else {
       return !audio.isInCall
     }
     self.audio = audio
     do {
       let folder = try OutgoingFiles.newFolder(in: account)
-      let recorder = try AVAudioRecorder(
-        url: folder.appending(path: "Voice message.m4a"),
-        settings: [
-          AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1,
-          AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
-        ])
-      recorder.isMeteringEnabled = true
+      let recorder = try makeCapture(folder.appending(path: "Voice message.m4a"))
       guard recorder.record() else {
         audio.endRecording()
         return true
@@ -86,6 +113,7 @@ final class VoiceRecorder {
 
   /// Stops and returns the recording, or `nil` when it was too short or cancelled.
   func stop(keep: Bool) -> Recording? {
+    isReleased = true
     guard isRecording, let recorder else { return nil }
     let duration = recorder.currentTime
     recorder.stop()

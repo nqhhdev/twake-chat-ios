@@ -27,4 +27,16 @@ struct ChatShellLayoutTests {
   @Test func anIPadHasTwoColumns() {
     #expect(ChatShell.Layout(width: 1024).isTwoColumn)
   }
+
+  @MainActor @Test func theRoomAndItsThreadKeepTheSameRoomOpen() {
+    #expect(ChatShell.openRoom("!a", on: .chats, isPushed: true, isTwoColumn: false) == "!a")
+    #expect(ChatShell.openRoom("!a", on: .chats, isPushed: false, isTwoColumn: true) == "!a")
+  }
+
+  @MainActor @Test func everyWayOutOfARoomClosesIt() {
+    #expect(ChatShell.openRoom("!a", on: .chats, isPushed: false, isTwoColumn: false) == nil)
+    #expect(ChatShell.openRoom("!a", on: .settings, isPushed: true, isTwoColumn: false) == nil)
+    #expect(ChatShell.openRoom("!b", on: .chats, isPushed: true, isTwoColumn: false) == "!b")
+    #expect(ChatShell.openRoom(nil, on: .chats, isPushed: true, isTwoColumn: true) == nil)
+  }
 }

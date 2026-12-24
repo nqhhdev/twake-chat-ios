@@ -14,7 +14,11 @@ struct VoiceMessagePlayerTests {
     var onFinished: (@MainActor () -> Void)?
     private(set) var isPlaying = false
     private(set) var isStopped = false
-    func play() { isPlaying = true }
+    var refusesToPlay = false
+    func play() -> Bool {
+      isPlaying = !refusesToPlay
+      return isPlaying
+    }
     func pause() { isPlaying = false }
     func stop() {
       isPlaying = false
@@ -28,12 +32,14 @@ struct VoiceMessagePlayerTests {
     let audio: AudioSessionCoordinator
     let notifications = NotificationCenter()
     private(set) var playbacks: [Playback] = []
+    var refusesToPlay = false
     private(set) var player: VoiceMessagePlayer!
 
     init() {
       audio = AudioSessionCoordinator(session: session)
       player = VoiceMessagePlayer(audio: audio, notifications: notifications) { [unowned self] _ in
         let playback = Playback()
+        playback.refusesToPlay = refusesToPlay
         playbacks.append(playback)
         return playback
       }
@@ -116,6 +122,29 @@ struct VoiceMessagePlayerTests {
 
     #expect(!played)
     #expect(!harness.player.isPlaying)
+  }
+
+  @Test func aPlayerThatRefusesToPlayIsNotShownAsPlaying() async {
+    let harness = Harness()
+    harness.refusesToPlay = true
+
+    #expect(await harness.play("one") == false)
+    #expect(!harness.player.isPlaying)
+    #expect(!harness.session.isActive)
+    #expect(harness.session.category == .ambient)
+  }
+
+  @Test func tappingAnotherMessageDuringACallKeepsThePausedOne() async {
+    let harness = Harness()
+    await harness.play("one")
+    harness.playbacks.last?.currentTime = 4
+    harness.player.tick()
+    harness.audio.configureSystemCall(video: false)
+
+    #expect(await harness.play("two") == false)
+    #expect(harness.player.messageId == "one")
+    #expect(harness.player.progress == 0.4)
+    #expect(harness.playbacks.map(\.isStopped) == [false])
   }
 
   @Test func anInterruptionPausesAndTheMessageStaysPaused() async {
