@@ -6,10 +6,21 @@ extension RoomViewModel {
     !canSendMessages || successorRoomId != nil || blockedUserId != nil
   }
 
-  func composerWentAway(_ recorder: VoiceRecorder) {
+  func stopRecording(_ recorder: VoiceRecorder) {
     guard let recording = recorder.stop(keep: isComposerReplaced) else { return }
+    keep(recording)
+  }
+
+  func releaseRecording(_ recorder: VoiceRecorder, cancelled: Bool) -> VoiceRecorder.Recording? {
+    guard let recording = recorder.stop(keep: !cancelled) else { return nil }
+    guard isComposerReplaced else { return recording }
+    keep(recording)
+    return nil
+  }
+
+  public func leaveChat() {
     discardUnsentVoice()
-    unsentVoice = recording
+    openedThread?.discardUnsentVoice()
   }
 
   func send(voice recording: VoiceRecorder.Recording) async {
@@ -29,6 +40,11 @@ extension RoomViewModel {
     guard let recording = unsentVoice else { return }
     unsentVoice = nil
     remove(recording)
+  }
+
+  private func keep(_ recording: VoiceRecorder.Recording) {
+    discardUnsentVoice()
+    unsentVoice = recording
   }
 
   private func remove(_ recording: VoiceRecorder.Recording) {

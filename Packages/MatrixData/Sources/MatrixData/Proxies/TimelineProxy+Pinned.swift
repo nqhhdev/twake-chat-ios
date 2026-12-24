@@ -12,13 +12,14 @@ extension TimelineProxy {
     }
     let client = opened?.client
     let isThread = threadRoot != nil
+    let memory = pinnedMemory
     let following = Task { [weak self] in
       let reconnecting = Task {
         guard let client else { return }
         for await _ in await client.reconnections() { feed.send(.reconnected) }
       }
       defer { reconnecting.cancel() }
-      await PinnedEvents.follow(feed, into: continuation) { [weak self] id in
+      await PinnedEvents.follow(feed, memory: memory, into: continuation) { [weak self] id in
         if isThread { return .found(Self.reference(to: id)) }
         return await self?.pinnedEvent(id) ?? .failed
       }

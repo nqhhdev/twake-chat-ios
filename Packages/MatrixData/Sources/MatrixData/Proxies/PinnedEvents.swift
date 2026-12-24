@@ -21,8 +21,15 @@ struct PinnedState {
   private var gone: Set<String> = []
   private var failed: Set<String> = []
   private var loading: Set<String> = []
+  private var previous: [String: TimelineMessage]
 
-  var messages: [TimelineMessage] { ids.compactMap { found[$0] } }
+  init(previous: [TimelineMessage] = []) {
+    self.previous = Dictionary(
+      previous.compactMap { message in message.eventId.map { ($0, message) } },
+      uniquingKeysWith: { first, _ in first })
+  }
+
+  var messages: [TimelineMessage] { ids.compactMap { found[$0] ?? previous[$0] } }
   var isLoading: Bool { !loading.isEmpty }
 
   mutating func apply(_ input: PinnedInput) {
@@ -39,8 +46,7 @@ struct PinnedState {
         guard let id = message.eventId, ids.contains(id) else { continue }
         failed.remove(id)
         if message.body == .redacted {
-          found[id] = nil
-          gone.insert(id)
+          forget(id)
         } else {
           gone.remove(id)
           found[id] = message
@@ -51,21 +57,35 @@ struct PinnedState {
       guard ids.contains(id), found[id] == nil, !gone.contains(id) else { return }
       switch load {
       case .found(let message): found[id] = message
-      case .gone: gone.insert(id)
+      case .gone: forget(id)
       case .failed: failed.insert(id)
       }
     }
   }
 
-  mutating func startLoading(upTo limit: Int) -> [String] {
-    var started: [String] = []
-    for id in ids where loading.count < limit {
-      guard found[id] == nil, !gone.contains(id), !failed.contains(id), !loading.contains(id)
-      else { continue }
-      loading.insert(id)
-      started.append(id)
+  mutating func startGroup(of size: Int) -> [String] {
+    guard loading.isEmpty else { return [] }
+    let wanted = ids.reversed().filter {
+      found[$0] == nil && !gone.contains($0) && !failed.contains($0)
     }
-    return started
+    let group = Array(wanted.prefix(size))
+    loading = Set(group)
+    return group
+  }
+
+  private mutating func forget(_ id: String) {
+    found[id] = nil
+    previous[id] = nil
+    gone.insert(id)
+  }
+}
+
+final class PinnedMemory: Sendable {
+  private let shown = OSAllocatedUnfairLock(initialState: [TimelineMessage]())
+
+  var messages: [TimelineMessage] {
+    get { shown.withLock { $0 } }
+    set { shown.withLock { $0 = newValue } }
   }
 }
 
@@ -106,25 +126,29 @@ enum PinnedEvents {
   static let width = 4
 
   static func follow(
-    _ feed: PinnedFeed, into output: AsyncStream<[TimelineMessage]>.Continuation,
+    _ feed: PinnedFeed, memory: PinnedMemory = PinnedMemory(),
+    into output: AsyncStream<[TimelineMessage]>.Continuation,
     fetch: @escaping @Sendable (String) async -> PinnedLoad
   ) async {
-    var state = PinnedState()
+    var state = PinnedState(previous: memory.messages)
     var shown: [TimelineMessage]?
     var fetches: [String: Task<Void, Never>] = [:]
     for await input in feed.inputs {
       if Task.isCancelled { break }
       if case .loaded(let id, _) = input { fetches[id] = nil }
       state.apply(input)
-      for id in state.startLoading(upTo: width) {
+      var isGroupDone = true
+      if case .loaded = input { isGroupDone = !state.isLoading }
+      let messages = state.messages
+      for id in state.startGroup(of: width) {
         fetches[id] = Task {
           guard !Task.isCancelled else { return }
           feed.send(.loaded(id, await fetch(id)))
         }
       }
-      let messages = state.messages
-      if messages != shown, !messages.isEmpty || !state.isLoading {
+      if isGroupDone, messages != shown, !messages.isEmpty || !state.isLoading {
         shown = messages
+        memory.messages = messages
         output.yield(messages)
       }
     }

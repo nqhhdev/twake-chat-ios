@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Voice message not sent. It is deleted when you close the chat.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Message vocal non envoyé. Il sera supprimé à la fermeture de la discussion." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn thoại chưa được gửi. Tin sẽ bị xóa khi bạn đóng cuộc trò chuyện." } }
+      }
+    },
     "Delete voice message": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Supprimer le message vocal" } },

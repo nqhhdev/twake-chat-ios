@@ -23,6 +23,7 @@ public actor TimelineProxy: TimelineRepository {
   var delayedEventsSupported: Bool?
   var roomFeed: RoomFeed?
   var pinnedTask: Task<Void, Never>?
+  let pinnedMemory = PinnedMemory()
   let capabilities: (any ServerCapabilitiesRepository)?
 
   /// - Parameters:

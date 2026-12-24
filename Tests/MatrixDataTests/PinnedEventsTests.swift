@@ -17,51 +17,62 @@ private func shown(_ state: PinnedState) -> [String] {
 }
 
 struct PinnedStateTests {
-  @Test func allPinsLoadFourAtATimeAndShowInPinOrder() {
+  @Test func allPinsLoadInGroupsOfFourNewestFirstAndShowInPinOrder() {
     var state = PinnedState()
     let ids = (0..<200).map { "$\($0)" }
     state.apply(.pins(ids))
     var order: [String] = []
-    var batch = state.startLoading(upTo: 4)
-    while !batch.isEmpty {
-      #expect(batch.count <= 4)
-      for id in batch.reversed() { state.apply(.loaded(id, .found(message(id)))) }
-      order += batch
-      batch = state.startLoading(upTo: 4)
+    var group = state.startGroup(of: 4)
+    while !group.isEmpty {
+      #expect(group.count <= 4)
+      #expect(state.startGroup(of: 4).isEmpty)
+      for id in group { state.apply(.loaded(id, .found(message(id)))) }
+      order += group
+      group = state.startGroup(of: 4)
     }
-    #expect(order == ids)
+    #expect(order == ids.reversed())
     #expect(shown(state) == ids)
+  }
+
+  @Test func whatWasShownStaysWhileItLoadsAgain() {
+    var state = PinnedState(previous: [message("$a"), message("$b")])
+    state.apply(.pins(["$a", "$b"]))
+    #expect(shown(state) == ["$a", "$b"])
+    _ = state.startGroup(of: 4)
+    state.apply(.loaded("$a", .failed))
+    state.apply(.loaded("$b", .gone))
+    #expect(shown(state) == ["$a"])
   }
 
   @Test func aPinThatIsGoneIsNotAskedForAgain() {
     var state = PinnedState()
     state.apply(.pins(["$a", "$b"]))
-    #expect(state.startLoading(upTo: 4) == ["$a", "$b"])
+    #expect(state.startGroup(of: 4) == ["$b", "$a"])
     state.apply(.loaded("$a", .gone))
     state.apply(.loaded("$b", .found(message("$b"))))
     state.apply(.pins(["$a", "$b", "$c"]))
     state.apply(.reconnected)
-    #expect(state.startLoading(upTo: 4) == ["$c"])
+    #expect(state.startGroup(of: 4) == ["$c"])
     #expect(shown(state) == ["$b"])
   }
 
   @Test func aNetworkFailureIsTriedAgainWhenThePinsChangeOrTheConnectionReturns() {
     var state = PinnedState()
     state.apply(.pins(["$a"]))
-    _ = state.startLoading(upTo: 4)
+    _ = state.startGroup(of: 4)
     state.apply(.loaded("$a", .failed))
-    #expect(state.startLoading(upTo: 4).isEmpty)
+    #expect(state.startGroup(of: 4).isEmpty)
     state.apply(.reconnected)
-    #expect(state.startLoading(upTo: 4) == ["$a"])
+    #expect(state.startGroup(of: 4) == ["$a"])
     state.apply(.loaded("$a", .failed))
     state.apply(.pins(["$a", "$b"]))
-    #expect(state.startLoading(upTo: 4) == ["$a", "$b"])
+    #expect(state.startGroup(of: 4) == ["$b", "$a"])
   }
 
   @Test func anEditShowsAndARedactionRemovesThePin() {
     var state = PinnedState()
     state.apply(.pins(["$a", "$b"]))
-    _ = state.startLoading(upTo: 4)
+    _ = state.startGroup(of: 4)
     state.apply(.changed([message("$a", body: .text("edited"))]))
     state.apply(.loaded("$a", .found(message("$a"))))
     state.apply(.loaded("$b", .found(message("$b"))))
@@ -86,6 +97,21 @@ struct PinnedFollowTests {
     await following.value
 
     #expect(await updates.next() == nil)
+  }
+
+  @Test func thePinsArePublishedOncePerGroupNewestFirst() async {
+    let feed = PinnedFeed()
+    let (stream, continuation) = AsyncStream<[TimelineMessage]>.makeStream()
+    let following = Task {
+      await PinnedEvents.follow(feed, into: continuation) { .found(message($0)) }
+    }
+    let ids = (0..<6).map { "$\($0)" }
+    feed.pin(ids)
+    var updates = stream.makeAsyncIterator()
+    #expect(await updates.next()?.compactMap(\.eventId) == Array(ids.suffix(4)))
+    #expect(await updates.next()?.compactMap(\.eventId) == ids)
+    feed.finish()
+    await following.value
   }
 
   @Test func closingTheProxyEndsItsStreams() async throws {

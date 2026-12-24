@@ -99,7 +99,7 @@ struct ComposerView: View {
     .onChange(of: isHolding) { _, holding in
       if !holding { holdDidEnd() }
     }
-    .onDisappear { viewModel.composerWentAway(recorder) }
+    .onDisappear { viewModel.stopRecording(recorder) }
     .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.canSend)
     .animation(.spring(response: 0.3, dampingFraction: 0.8), value: recorder.isRecording)
     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.composerMode)
@@ -256,7 +256,8 @@ struct ComposerView: View {
           .onEnded { _ in
             let cancelled = -dragOffset >= Self.cancelDistance
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { dragOffset = 0 }
-            guard let recording = recorder.stop(keep: !cancelled) else { return }
+            guard let recording = viewModel.releaseRecording(recorder, cancelled: cancelled)
+            else { return }
             Task { await viewModel.send(voice: recording) }
           }
       )
@@ -267,7 +268,7 @@ struct ComposerView: View {
 
   private func holdDidEnd() {
     Task {
-      recorder.holdChanged(false)
+      viewModel.stopRecording(recorder)
       withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { dragOffset = 0 }
     }
   }

@@ -27,7 +27,9 @@ public final class RoomViewModel {
   /// The root of the thread this screen shows, or `nil` for the room's main timeline.
   public let threadRootId: String?
   /// The thread pushed from this room, while it shows.
-  public var openedThread: RoomViewModel?
+  public var openedThread: RoomViewModel? {
+    didSet { if oldValue !== openedThread { oldValue?.discardUnsentVoice() } }
+  }
   @ObservationIgnored private let threadTimeline: ThreadTimeline?
   /// The room's picture, or `nil` when it has none.
   public private(set) var roomAvatar: MediaReference?

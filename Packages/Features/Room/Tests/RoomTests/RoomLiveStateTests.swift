@@ -145,30 +145,61 @@ struct RoomLiveStateTests {
     #expect(details.detailsCalls == 2)
   }
 
+  private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+
   private func recordingVoice() async -> VoiceRecorder {
     let recorder = VoiceRecorder(requestPermission: { true }, makeCapture: Capture.init)
     recorder.holdChanged(true)
     _ = await recorder.start(
-      in: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-      audio: AudioSessionCoordinator(session: FakeAudioSession(category: .ambient)))
+      in: folder, audio: AudioSessionCoordinator(session: FakeAudioSession(category: .ambient)))
     return recorder
   }
 
-  @Test func losingTheRightToSendKeepsTheVoiceNoteBeingRecorded() async {
-    details.detailsResult = .success(room())
-    let (viewModel, task) = await open()
-    while viewModel.memberCount == nil { await Task.yield() }
-    let recorder = await recordingVoice()
+  private func isKept(_ viewModel: RoomViewModel) -> Bool {
+    viewModel.unsentVoice.map {
+      FileManager.default.fileExists(
+        atPath: $0.url.deletingLastPathComponent().path(percentEncoded: false))
+    } ?? false
+  }
 
+  private func loseTheRightToSend(_ viewModel: RoomViewModel) async {
+    while viewModel.memberCount == nil { await Task.yield() }
     details.detailsResult = .success(room(canSendMessages: false))
     timeline.changeRoom()
     while viewModel.canSendMessages { await Task.yield() }
-    viewModel.composerWentAway(recorder)
+  }
+
+  @Test func losingTheRightToSendKeepsTheVoiceNoteUntilTheChatIsLeft() async throws {
+    details.detailsResult = .success(room())
+    let (viewModel, task) = await open()
+    let recorder = await recordingVoice()
+    await loseTheRightToSend(viewModel)
+    viewModel.stopRecording(recorder)
 
     #expect(!recorder.isRecording)
     #expect(viewModel.unsentVoice?.duration == 5)
+    #expect(isKept(viewModel))
     await viewModel.sendUnsentVoice()
-    #expect(viewModel.unsentVoice != nil)
+    let url = try #require(viewModel.unsentVoice?.url)
+    viewModel.leaveChat()
+    #expect(viewModel.unsentVoice == nil)
+    #expect(!FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: url.deletingLastPathComponent().path(percentEncoded: false)))
+    await close(task)
+  }
+
+  @Test func lettingGoOfTheMicAfterTheRightIsLostKeepsTheNoteInsteadOfSending() async {
+    details.detailsResult = .success(room())
+    let (viewModel, task) = await open()
+    let recorder = await recordingVoice()
+    await loseTheRightToSend(viewModel)
+
+    #expect(viewModel.releaseRecording(recorder, cancelled: false)?.duration == nil)
+    viewModel.stopRecording(recorder)
+
+    #expect(isKept(viewModel))
     viewModel.discardUnsentVoice()
     #expect(viewModel.unsentVoice == nil)
     await close(task)
@@ -178,7 +209,7 @@ struct RoomLiveStateTests {
     let (viewModel, task) = await open()
     let recorder = await recordingVoice()
 
-    viewModel.composerWentAway(recorder)
+    viewModel.stopRecording(recorder)
 
     #expect(!recorder.isRecording)
     #expect(viewModel.unsentVoice == nil)
