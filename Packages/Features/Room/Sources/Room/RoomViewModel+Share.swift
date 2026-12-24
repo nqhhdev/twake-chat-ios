@@ -15,15 +15,27 @@ extension RoomViewModel {
     if let text = share.text, !text.isEmpty {
       draft = draft.isEmpty ? text : draft + "\n" + text
     }
+    var refused: [MediaPreparer.Refusal] = []
     for file in share.files {
       guard let loaded = AttachmentLoader.load(document: file, in: outgoingDirectory) else {
         continue
       }
-      await send(
-        attachment: loaded.kind, fileURL: loaded.fileURL, mimeType: loaded.mimeType,
-        size: loaded.size)
+      if gifsOff, Self.isGif(mimeType: loaded.mimeType) {
+        errorMessage = Self.gifsOffRefusal
+      } else {
+        do {
+          let ready = try await prepared(loaded)
+          await upload(
+            attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
+            size: ready.size)
+          AttachmentLoader.remove(ready)
+        } catch {
+          refused.append(MediaPreparer.refusal(for: error))
+        }
+      }
       AttachmentLoader.remove(loaded)
     }
+    if !refused.isEmpty { errorMessage = Self.refusalMessage(refused) }
     share.done()
   }
 
