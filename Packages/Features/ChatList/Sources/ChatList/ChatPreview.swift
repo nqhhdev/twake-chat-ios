@@ -99,12 +99,11 @@ public final class ChatPreviewViewModel {
 }
 
 /// The preview above a chat row's long-press menu: the chat's picture and name, then its latest messages as bubbles,
-/// newest at the bottom. The model is made when the preview appears, so the timeline opens only while it is shown.
+/// newest at the bottom.
 struct ChatPreview: View {
   let room: RoomSummary
   let viewModel: ChatListViewModel
-  let make: @MainActor () -> ChatPreviewViewModel?
-  @State private var model: ChatPreviewViewModel?
+  let model: ChatPreviewViewModel
 
   var body: some View {
     VStack(spacing: 0) {
@@ -124,15 +123,10 @@ struct ChatPreview: View {
     }
     .frame(width: 320)
     .background(SysColors.background)
-    .task {
-      guard let model = make() else { return }
-      self.model = model
-      await model.run()
-    }
   }
 
   @ViewBuilder private var messages: some View {
-    switch model?.state ?? .loading {
+    switch model.state {
     case .loading:
       ProgressView()
     case .failed:
@@ -178,24 +172,35 @@ struct ChatPreview: View {
   }
 }
 
-/// A chat row's long-press menu, with the chat's preview above it when the chat has one (not a space or an invitation).
-struct RoomContextMenu<Menu: View>: ViewModifier {
+struct RoomContextMenu: ViewModifier {
   let room: RoomSummary
   let viewModel: ChatListViewModel
-  @ViewBuilder let menu: () -> Menu
-  let hasPreview: Bool
+  let sections: @MainActor () -> [[ContextMenuEntry]]
+  let open: @MainActor () -> Void
 
   func body(content: Content) -> some View {
-    if hasPreview {
-      content.contextMenu {
-        menu()
-      } preview: {
-        ChatPreview(room: room, viewModel: viewModel) { [viewModel, room] in
-          viewModel.makePreview(room)
-        }
-      }
+    if viewModel.hasPreview(room) {
+      content.previewContextMenu(menu)
     } else {
-      content.contextMenu { menu() }
+      content.contextMenu { ContextMenuEntries(sections()) }
     }
+  }
+
+  var menu: PreviewContextMenu {
+    PreviewContextMenu(
+      sections: sections, preview: { [room, viewModel] in Self.preview(room, viewModel) },
+      open: open)
+  }
+
+  static func preview(_ room: RoomSummary, _ viewModel: ChatListViewModel) -> ContextMenuPreview {
+    guard let model = viewModel.makePreview(room) else {
+      return ContextMenuPreview(controller: UIViewController()) {}
+    }
+    let following = Task { await model.run() }
+    let controller = UIHostingController(
+      rootView: ChatPreview(room: room, viewModel: viewModel, model: model))
+    controller.sizingOptions = .preferredContentSize
+    controller.safeAreaRegions = []
+    return ContextMenuPreview(controller: controller) { following.cancel() }
   }
 }

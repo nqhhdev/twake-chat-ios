@@ -166,19 +166,20 @@ public struct ChatListScreen: View {
     }
   }
 
-  @ViewBuilder private func foldersMenu(_ room: RoomSummary) -> some View {
-    if viewModel.hasFolders, !room.isSpace {
-      Menu(localized("Folders"), systemImage: "folder") {
-        ForEach(viewModel.userFolders) { folder in
-          Toggle(
-            folder.title,
-            isOn: Binding(
-              get: { viewModel.isRoom(room, in: folder) },
-              set: { _ in Task { await viewModel.toggle(room, in: folder) } }))
-        }
-        Button(localized("New Folder"), systemImage: "folder.badge.plus") { editFolder(nil) }
-      }
+  private func foldersEntry(_ room: RoomSummary) -> ContextMenuEntry? {
+    guard viewModel.hasFolders, !room.isSpace else { return nil }
+    let folders = viewModel.userFolders.map { folder in
+      ContextMenuEntry(
+        folder.title, id: "folder \(folder.id)",
+        kind: .toggle(isOn: viewModel.isRoom(room, in: folder)) {
+          Task { await viewModel.toggle(room, in: folder) }
+        })
     }
+    let new = ContextMenuEntry.button(localized("New Folder"), systemImage: "folder.badge.plus") {
+      editFolder(nil)
+    }
+    return ContextMenuEntry(
+      localized("Folders"), systemImage: "folder", kind: .submenu(folders + [new]))
   }
 
   private func startNewSpace() {
@@ -472,41 +473,61 @@ public struct ChatListScreen: View {
     .hoverEffect(.highlight)
     .modifier(
       RoomContextMenu(
-        room: room, viewModel: viewModel, menu: { menuItems(room) },
-        hasPreview: viewModel.hasPreview(room)))
+        room: room, viewModel: viewModel, sections: { menuSections(room) }, open: { open(room) }))
   }
 
   /// The long-press menu of a chat row.
-  @ViewBuilder private func menuItems(_ room: RoomSummary) -> some View {
-    Button(localized("Open"), systemImage: "arrow.up.forward.app") { open(room) }
-    Button(localized("Select"), systemImage: "checkmark.circle") {
-      withAnimation {
-        isSelecting = true
-        viewModel.selection = [room.id]
-      }
-    }
-    Divider()
-    readButton(room)
-    favouriteButton(room)
-    muteButton(room)
-    foldersMenu(room)
-    Button(
-      room.isLowPriority ? localized("Normal priority") : localized("Low priority"),
-      systemImage: room.isLowPriority ? "arrow.up.circle" : "arrow.down.circle"
-    ) {
-      Task { await viewModel.setLowPriority(!room.isLowPriority, room: room) }
-    }
-    Divider()
-    Button(
-      localized("Leave"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive
-    ) {
-      leaving = room
-    }
+  private func menuSections(_ room: RoomSummary) -> [[ContextMenuEntry]] {
+    var organise = [readEntry(room), favouriteEntry(room), muteEntry(room)]
+    if let folders = foldersEntry(room) { organise.append(folders) }
+    organise.append(
+      .button(
+        room.isLowPriority ? localized("Normal priority") : localized("Low priority"),
+        systemImage: room.isLowPriority ? "arrow.up.circle" : "arrow.down.circle"
+      ) {
+        Task { await viewModel.setLowPriority(!room.isLowPriority, room: room) }
+      })
+    return [
+      [
+        .button(localized("Open"), systemImage: "arrow.up.forward.app") { open(room) },
+        .button(localized("Select"), systemImage: "checkmark.circle") {
+          withAnimation {
+            isSelecting = true
+            viewModel.selection = [room.id]
+          }
+        },
+      ],
+      organise,
+      [
+        .button(
+          localized("Leave"), systemImage: "rectangle.portrait.and.arrow.right",
+          isDestructive: true
+        ) {
+          leaving = room
+        }
+      ],
+    ]
   }
 
   private func readButton(_ room: RoomSummary) -> some View {
+    swipeButton(readEntry(room))
+  }
+
+  private func muteButton(_ room: RoomSummary) -> some View {
+    swipeButton(muteEntry(room))
+  }
+
+  private func favouriteButton(_ room: RoomSummary) -> some View {
+    swipeButton(favouriteEntry(room))
+  }
+
+  private func swipeButton(_ entry: ContextMenuEntry) -> some View {
+    Button(entry.title, systemImage: entry.systemImage ?? "") { entry.perform() }
+  }
+
+  private func readEntry(_ room: RoomSummary) -> ContextMenuEntry {
     let isUnread = room.isUnread
-    return Button(
+    return .button(
       isUnread ? localized("Read") : localized("Unread"),
       systemImage: isUnread ? "envelope.open" : "envelope.badge"
     ) {
@@ -514,8 +535,8 @@ public struct ChatListScreen: View {
     }
   }
 
-  private func muteButton(_ room: RoomSummary) -> some View {
-    Button(
+  private func muteEntry(_ room: RoomSummary) -> ContextMenuEntry {
+    .button(
       room.isMuted ? localized("Unmute") : localized("Mute"),
       systemImage: room.isMuted ? "bell" : "bell.slash"
     ) {
@@ -523,8 +544,8 @@ public struct ChatListScreen: View {
     }
   }
 
-  private func favouriteButton(_ room: RoomSummary) -> some View {
-    Button(
+  private func favouriteEntry(_ room: RoomSummary) -> ContextMenuEntry {
+    .button(
       room.isFavourite ? localized("Unfavourite") : localized("Favourite"),
       systemImage: room.isFavourite ? "star.slash" : "star"
     ) {
