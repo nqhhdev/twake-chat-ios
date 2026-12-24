@@ -99,7 +99,8 @@ struct MessageMenuTests {
     while !repository.calls.contains(.open) { await Task.yield() }
     let first = message(body: .image(caption: nil))
     let second = message(eventId: "$2", body: .image(caption: nil))
-    let album = AlbumRowModel(id: "a", messages: [first, second], position: .init(isFirst: true, isLast: true))
+    let album = AlbumRowModel(
+      id: "a", messages: [first, second], position: .init(isFirst: true, isLast: true))
     let items = [
       TimelineItem(id: "$1", kind: .message(first)),
       TimelineItem(id: "$2", kind: .message(message(eventId: "$2", body: .redacted))),
