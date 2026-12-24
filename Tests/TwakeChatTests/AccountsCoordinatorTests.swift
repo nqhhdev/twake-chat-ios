@@ -79,11 +79,12 @@ struct AccountsCoordinatorTests {
     removed: Removed = Removed(), callSystem: CallKitReporter? = nil,
     clock: any Clock<Duration> = TestClock(), stored: [UUID] = []
   ) -> AccountsCoordinator {
-    AccountsCoordinator(
+    let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
+    return AccountsCoordinator(
       registry: registry, legacyUserId: legacyUserId, badges: badges,
       inbox: inbox, callCenter: callCenter,
       callSystem: callSystem ?? CallKitReporter(provider: FakeCallProvider()), clock: clock,
-      storedWebData: { stored },
+      temporaryFiles: temporaryFiles, storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
       makeRoot: roots.make)
   }
@@ -401,6 +402,46 @@ struct AccountsCoordinatorTests {
     let accounts = coordinator(Roots(inbox: inbox), removed: removed, stored: [kept, gone])
     await accounts.webDataSweep?.value
     #expect(removed.identifiers == [gone])
+  }
+
+  @Test func aBrokenAccountListKeepsEveryStoreAndTemporaryFile() async throws {
+    defer { cleanUp() }
+    try FileManager.default.createDirectory(
+      at: registry.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("{".utf8).write(to: registry.fileURL)
+    let kept = root.appending(path: "Temporary/@bob:b", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
+    let removed = Removed()
+    let accounts = coordinator(
+      Roots(inbox: inbox), removed: removed,
+      stored: [MeetWebData.identifier(userId: "@bob:b")])
+    await accounts.webDataSweep?.value
+    #expect(removed.identifiers.isEmpty)
+    #expect(FileManager.default.fileExists(atPath: kept.path(percentEncoded: false)))
+  }
+
+  @Test func answeringARingOfASignedOutAccountOpensNothingAndFailsTheCall() async throws {
+    defer { cleanUp() }
+    let provider = FakeCallProvider()
+    let reporter = CallKitReporter(provider: provider, clock: TestClock())
+    let center = CallCenter(system: reporter)
+    let calls = RecordingRoomCalls()
+    let roots = Roots(inbox: inbox)
+    roots.roomCalls = calls
+    let accounts = coordinator(roots, callCenter: center, callSystem: reporter)
+    let gone = ring(account: "@gone:a")
+    #expect(await reporter.reportIncoming(gone) == .ringing)
+    let id = try #require(provider.incomingIds.last)
+    provider.answer(id)
+    await accounts.answering?.value
+    #expect(provider.endReasons(of: id) == [.failed])
+    #expect(center.pendingJoinRoomId == nil)
+    #expect(accounts.root.push.pendingRoomId == nil)
+    await accounts.answer(gone)
+    await accounts.decline(gone)
+    #expect(center.pendingJoinRoomId == nil)
+    #expect(accounts.root.push.pendingRoomId == nil)
+    #expect(await calls.declined.isEmpty)
   }
 
   private func ringing(_ provider: FakeCallProvider, _ reporter: CallKitReporter) async throws

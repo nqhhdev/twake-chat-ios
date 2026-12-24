@@ -130,6 +130,10 @@ public final class CallRingDispatcher {
     provider.end(id, reason: reason)
   }
 
+  public func isRinging(eventId: String) -> Bool {
+    byEvent[eventId]?.active == true
+  }
+
   public func consumeAcknowledgement(_ id: UUID) -> Bool {
     acknowledgements.remove(id) != nil
   }

@@ -43,6 +43,7 @@ public protocol CallSystemReporting: AnyObject {
   func reportMicrophoneMuted(_ muted: Bool)
   func applyOutputRoute(_ route: CallOutputRoute)
   func currentOutputRoute() -> CallOutputRoute
+  var answerCount: Int { get }
   func pendingAnswer(roomId: String) -> UUID?
   func answerFailed(_ id: UUID)
 }
@@ -52,6 +53,7 @@ extension CallSystemReporting {
   public func reportMicrophoneMuted(_ muted: Bool) {}
   public func applyOutputRoute(_ route: CallOutputRoute) {}
   public func currentOutputRoute() -> CallOutputRoute { .speaker }
+  public var answerCount: Int { 0 }
   public func pendingAnswer(roomId: String) -> UUID? { nil }
   public func answerFailed(_ id: UUID) {}
 }
@@ -147,6 +149,7 @@ public final class RoomCallViewModel {
   @ObservationIgnored private let system: (any CallSystemReporting)?
   @ObservationIgnored let center: CallCenter
   @ObservationIgnored private var pendingReplace: (title: String, joining: Bool)?
+  @ObservationIgnored private var queuedJoinTitle: String?
 
   public init(
     roomId: String, repository: any RoomCallRepository,
@@ -194,7 +197,11 @@ public final class RoomCallViewModel {
       center.restore()
       return
     }
-    guard isAvailable, !isOpening else { return }
+    guard isAvailable else { return }
+    if isOpening {
+      if answer != nil { queuedJoinTitle = title }
+      return
+    }
     if center.call != nil, answer == nil {
       pendingReplace = (title, joining)
       replaceCallPrompt = localized("End the current call?")
@@ -228,14 +235,24 @@ public final class RoomCallViewModel {
   private func openNow(title: String, joining: Bool, answer: UUID?) async {
     guard isAvailable, !isOpening else { return }
     isOpening = true
-    defer { isOpening = false }
+    await attemptOpen(title: title, joining: joining, answer: answer)
+    isOpening = false
+    guard let queued = queuedJoinTitle else { return }
+    queuedJoinTitle = nil
+    if let next = system?.pendingAnswer(roomId: roomId) {
+      await openNow(title: queued, joining: true, answer: next)
+    }
+  }
+
+  private func attemptOpen(title: String, joining: Bool, answer: UUID?) async {
     errorMessage = nil
+    let answerCount = system?.answerCount
     do {
       let session = try await repository.open(
         roomId: roomId, intent: joining || state.isActive ? .join : .start)
       await center.start(
         ActiveCall(session: session, title: title), roomId: roomId, system: system,
-        outcome: joining ? .incoming : .outgoing, answering: answer)
+        outcome: joining ? .incoming : .outgoing, answering: answer, answerCount: answerCount)
     } catch RoomCallError.notAllowed {
       failAnswer(answer)
       errorMessage = localized("You may not join a call in this chat.")

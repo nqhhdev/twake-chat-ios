@@ -45,17 +45,21 @@ final class AccountsCoordinator {
   @ObservationIgnored private(set) var answering: Task<Void, Never>?
   @ObservationIgnored private(set) var webDataSweep: Task<Void, Never>?
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
+  @ObservationIgnored private let isAccountListLost: Bool
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
     calls: AccountCallAvailability? = nil, inbox: SharedInbox? = SharedInbox.inAppGroup(),
     callCenter: CallCenter, callSystem: CallKitReporter,
     clock: any Clock<Duration> = ContinuousClock(),
+    temporaryFiles: TemporaryFiles = TemporaryFiles(),
     storedWebData: @escaping @MainActor () async -> [UUID] = { await MeetWebData.stored() },
     removeWebData: @escaping @MainActor (UUID) async -> Void = { await MeetWebData.remove($0) },
     makeRoot: @escaping MakeRoot
   ) {
     self.removeWebData = removeWebData
+    let isAccountListLost = registry.isUnreadable
+    self.isAccountListLost = isAccountListLost
     let list = registry.migrate(legacyUserId: legacyUserId)
     let slot = list.active?.slot ?? list.slotForSignIn()
     let relay = SessionRelay()
@@ -69,7 +73,9 @@ final class AccountsCoordinator {
     self.callSystem = callSystem
     self.clock = clock
     self.list = list
-    try? TemporaryFiles().sweep(knownSlots: Set(list.accounts.map(\.userId)))
+    if !isAccountListLost {
+      try? temporaryFiles.sweep(knownSlots: Set(list.accounts.map(\.userId)))
+    }
     rootSlot = slot
     root = makeRoot(slot, relay.forward(slot))
     relay.target = self
@@ -99,7 +105,7 @@ final class AccountsCoordinator {
   }
 
   private func removeOrphanedWebData(_ stored: [UUID]) async {
-    guard let known = registry.load() else { return }
+    guard !isAccountListLost, let known = registry.load() else { return }
     for identifier in MeetWebData.orphans(stored, signedInUserIds: known.accounts.map(\.userId)) {
       await removeWebData(identifier)
     }
@@ -115,6 +121,10 @@ final class AccountsCoordinator {
       let watch = await root.roomCalls?.incomingRingSignals(
         roomId: ring.roomId, ringEventId: ring.eventId)
     else { return }
+    guard callSystem.isRinging(ring) else {
+      watch.cancel()
+      return
+    }
     await callCenter.followIncomingRing(
       roomId: ring.roomId, watch: watch, system: callSystem)
   }
@@ -142,7 +152,16 @@ final class AccountsCoordinator {
     await join(ring, answered: callSystem.pendingAnswer(roomId: ring.roomId))
   }
 
+  private func isForSignedOutAccount(_ ring: CallRing) -> Bool {
+    guard let userId = ring.accountUserId else { return false }
+    return list.account(userId: userId) == nil
+  }
+
   private func join(_ ring: CallRing, answered: UUID?) async {
+    if isForSignedOutAccount(ring) {
+      if let answered { callSystem.answerFailed(answered) }
+      return
+    }
     if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
     {
       await switchTo(userId: userId)
@@ -170,6 +189,7 @@ final class AccountsCoordinator {
   }
 
   func decline(_ ring: CallRing) async {
+    if isForSignedOutAccount(ring) { return }
     callCenter.noteRing(ring, outcome: .declined)
     if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
     {

@@ -21,7 +21,9 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public var onDecline: (@MainActor (CallRing) -> Void)? {
     didSet { deliverHeldDeclines() }
   }
-  public var onRinging: (@MainActor (CallRing) -> Void)?
+  public var onRinging: (@MainActor (CallRing) -> Void)? {
+    didSet { deliverHeldRinging() }
+  }
   public var onIncomingEnded: (@MainActor (String) -> Void)?
   public var onAnswerEnded: (@MainActor (CallRing, CallAnswerEnd) -> Void)?
   private let provider: any CallProviding
@@ -32,6 +34,8 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   private var expiries: [UUID: Task<Void, Never>] = [:]
   private var heldAnswers: [(id: UUID, ring: CallRing)] = []
   private var heldDeclines: [CallRing] = []
+  private var heldRinging: [CallRing] = []
+  public private(set) var answerCount = 0
   private var callId: UUID?
 
   public init(provider: any CallProviding, clock: any Clock<Duration> = ContinuousClock()) {
@@ -61,8 +65,18 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   @discardableResult
   public func reportIncoming(_ ring: CallRing) async -> CallRingDelivery {
     let delivery = await rings.reportIncoming(ring)
-    if delivery == .ringing { onRinging?(ring) }
+    if delivery == .ringing {
+      if let onRinging {
+        onRinging(ring)
+      } else {
+        heldRinging.append(ring)
+      }
+    }
     return delivery
+  }
+
+  public func isRinging(_ ring: CallRing) -> Bool {
+    rings.isRinging(eventId: ring.eventId)
   }
 
   public func acknowledgePush(_ ring: CallRing, as delivery: CallRingDelivery) async {
@@ -179,6 +193,13 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     expiries.removeValue(forKey: id)?.cancel()
   }
 
+  private func deliverHeldRinging() {
+    guard let onRinging else { return }
+    let held = heldRinging.filter(isRinging)
+    heldRinging.removeAll()
+    for ring in held { onRinging(ring) }
+  }
+
   private func deliverHeldAnswers() {
     guard let onAnswer else { return }
     let held = heldAnswers.filter { lifecycle.isPending($0.id) }
@@ -209,6 +230,7 @@ extension CallKitReporter: CallProviderEvents {
       return
     }
     lifecycle.answer(id, ring: ring)
+    answerCount += 1
     expiries[id] = clock.after(Self.answerTimeout) { [weak self] in
       self?.abandonAnswer(id, as: .expired)
     }

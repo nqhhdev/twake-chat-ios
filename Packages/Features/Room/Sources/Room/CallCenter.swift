@@ -38,12 +38,13 @@ public final class CallCenter {
 
   func start(
     _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?,
-    outcome: CallHistoryOutcome = .outgoing, hasVideo: Bool = true, answering: UUID? = nil
+    outcome: CallHistoryOutcome = .outgoing, hasVideo: Bool = true, answering: UUID? = nil,
+    answerCount: Int? = nil
   ) async {
     await serialized {
       await self.begin(
         call, roomId: roomId, system: system, outcome: outcome, hasVideo: hasVideo,
-        answering: answering)
+        answering: answering, answerCount: answerCount)
     }
   }
 
@@ -149,13 +150,20 @@ public final class CallCenter {
 
   private func begin(
     _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?,
-    outcome: CallHistoryOutcome, hasVideo: Bool, answering: UUID?
+    outcome: CallHistoryOutcome, hasVideo: Bool, answering: UUID?, answerCount: Int?
   ) async {
-    await endCurrent()
-    if let answering, system?.pendingAnswer(roomId: roomId) != answering {
-      await call.session.end()
-      return
+    func isOvertaken() -> Bool {
+      if let answerCount, system?.answerCount != answerCount { return true }
+      if let answering { return system?.pendingAnswer(roomId: roomId) != answering }
+      return false
     }
+    func abandon() async {
+      await call.session.end()
+      if let answering { system?.answerFailed(answering) }
+    }
+    if isOvertaken() { return await abandon() }
+    await endCurrent()
+    if isOvertaken() { return await abandon() }
     self.call = call
     self.roomId = roomId
     self.system = system

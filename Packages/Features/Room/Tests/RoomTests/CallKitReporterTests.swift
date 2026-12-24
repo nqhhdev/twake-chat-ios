@@ -16,11 +16,40 @@ struct CallKitReporterTests {
     func end() async { ended = true }
   }
 
+  private actor Gate {
+    private var opened = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var arrivals: [CheckedContinuation<Void, Never>] = []
+    private var arrived = false
+
+    func wait() async {
+      arrived = true
+      for arrival in arrivals { arrival.resume() }
+      arrivals.removeAll()
+      if opened { return }
+      await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func reached() async {
+      if arrived { return }
+      await withCheckedContinuation { arrivals.append($0) }
+    }
+
+    func open() {
+      opened = true
+      for waiter in waiters { waiter.resume() }
+      waiters.removeAll()
+    }
+  }
+
   private actor Calls: RoomCallRepository {
     let failure: RoomCallError?
     let session = Session()
     private(set) var opened: [CallIntent] = []
     private var onOpen: (@MainActor @Sendable () -> Void)?
+    private var gate: Gate?
+
+    func holdFirstOpen(_ gate: Gate) { self.gate = gate }
 
     init(failure: RoomCallError? = nil) { self.failure = failure }
 
@@ -37,6 +66,7 @@ struct CallKitReporterTests {
     {
       opened.append(intent)
       await onOpen?()
+      if let gate, opened.count == 1 { await gate.wait() }
       if let failure { throw failure }
       return session
     }
@@ -124,6 +154,59 @@ struct CallKitReporterTests {
     #expect(harness.center.call == nil)
     #expect(calls.session.ended)
     #expect(harness.provider.startedIds.isEmpty)
+  }
+
+  @Test func aRingAnsweredWhileTheHungUpJoinStillOpensIsJoinedAfterIt() async throws {
+    let harness = Harness()
+    let calls = Calls()
+    let gate = Gate()
+    await calls.holdFirstOpen(gate)
+    let first = try await harness.ring(event: "$one")
+    harness.provider.answer(first)
+    let room = await harness.room(calls: calls)
+    let opening = Task { await room.joinIfAnswered(title: "Team") }
+    await gate.reached()
+    harness.provider.end(first)
+    let second = try await harness.ring(event: "$two")
+    harness.provider.answer(second)
+    await room.joinIfAnswered(title: "Team")
+    await gate.open()
+    await opening.value
+    #expect(await calls.opened == [.join, .join])
+    #expect(room.activeCall != nil)
+    #expect(harness.reporter.pendingAnswer(roomId: "!a") == nil)
+    #expect(harness.provider.startedIds.isEmpty)
+    #expect(harness.provider.endReasons(of: second).isEmpty)
+  }
+
+  @Test func anOutgoingOpenOvertakenByAnAnswerDoesNotStart() async throws {
+    let harness = Harness()
+    let outgoing = Calls()
+    let gate = Gate()
+    await outgoing.holdFirstOpen(gate)
+    let current = await harness.room("!a", calls: outgoing)
+    let opening = Task { await current.open(title: "A") }
+    await gate.reached()
+    let id = try await harness.ring("!b")
+    harness.provider.answer(id)
+    let incoming = await harness.room("!b", calls: Calls())
+    await incoming.joinIfAnswered(title: "B")
+    await gate.open()
+    await opening.value
+    #expect(harness.center.roomId == "!b")
+    #expect(outgoing.session.ended)
+    #expect(harness.provider.startedIds.isEmpty)
+    #expect(harness.provider.endReasons(of: id).isEmpty)
+  }
+
+  @Test func aRingStillGoingWhenTheAppAttachesIsFollowed() async throws {
+    let harness = Harness(attached: false)
+    _ = try await harness.ring("!a")
+    let gone = try await harness.ring("!gone")
+    harness.provider.end(gone)
+    var followed: [String] = []
+    harness.reporter.onRinging = { followed.append($0.roomId) }
+    #expect(followed == ["!a"])
   }
 
   @Test(arguments: [RoomCallError.notAllowed, .notJoined, .failed])
