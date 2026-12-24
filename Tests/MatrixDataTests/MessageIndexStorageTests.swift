@@ -39,7 +39,7 @@ struct MessageIndexStorageTests {
   }
 
   private func files(of url: URL) -> [URL] {
-    ["", "-wal", "-shm"].map { URL(filePath: url.path(percentEncoded: false) + $0) }
+    ["", "-wal", "-shm", "-removals"].map { URL(filePath: url.path(percentEncoded: false) + $0) }
   }
 
   private func holds(_ text: String, in url: URL) -> Bool {
@@ -107,6 +107,62 @@ struct MessageIndexStorageTests {
     #expect(await index.search("padding", roomId: nil).count == MessageIndex.searchLimit)
     await index.close()
     #expect(!holds(secret, in: url))
+  }
+
+  @Test(arguments: ["event", "room"])
+  func aRemovalThatFailsIsAppliedAfterTheAppRestarts(of target: String) async throws {
+    let url = try database()
+    let first = makeIndex(at: url)
+    await first.record([entry("$s", secret, room: "!secret"), entry("$k", "kept words")])
+    sql(
+      [
+        """
+        CREATE TRIGGER refuse BEFORE DELETE ON message
+        BEGIN SELECT RAISE(ABORT, 'refused'); END
+        """
+      ], at: url)
+    let removed =
+      target == "event"
+      ? await first.remove(eventIds: ["$s"]) : await first.removeRoom("!secret")
+    #expect(!removed)
+    await first.close()
+
+    let second = makeIndex(at: url)
+    #expect(await second.search(secret, roomId: nil).isEmpty)
+    #expect(await second.search("kept", roomId: nil).count == 1)
+    await second.close()
+    sql(["DROP TRIGGER refuse"], at: url)
+
+    let third = makeIndex(at: url)
+    #expect(await third.search(secret, roomId: nil).isEmpty)
+    #expect(sql(["SELECT event_id FROM message"], at: url) == ["$k"])
+    #expect(!holds(secret, in: url))
+    #expect(await third.record([entry("$s", secret, room: "!secret")]))
+    #expect(await third.search(secret, roomId: nil).count == 1)
+  }
+
+  @Test func aFullNoteFileDeletesTheIndex() async throws {
+    let url = try database()
+    let index = makeIndex(at: url)
+    let ids = (0..<2000).map { "$\($0)-" + String(repeating: "x", count: 40) }
+    await index.record(ids.map { entry($0, secret) })
+    await index.record([entry("$k", "kept words")])
+    #expect(await index.remove(eventIds: ids))
+    #expect(!holds(secret, in: url))
+    #expect(await index.search("kept", roomId: nil).isEmpty)
+    #expect(await index.record([entry("$n", "newer words")]))
+  }
+
+  @Test func anUnwritableNoteFileDeletesTheIndex() async throws {
+    let url = try database()
+    let index = makeIndex(at: url)
+    await index.record([entry("$s", secret), entry("$k", "kept words")])
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o400],
+      ofItemAtPath: RemovalNotes(beside: url).url.path(percentEncoded: false))
+    #expect(await index.remove(eventIds: ["$s"]))
+    #expect(!holds(secret, in: url))
+    #expect(await index.search("kept", roomId: nil).isEmpty)
   }
 
   @Test func aRoomLeftElsewhereIsPurgedAndNotIndexedAgain() async throws {
@@ -255,6 +311,9 @@ struct MessageIndexStorageTests {
     let url = store.appending(path: "index.sqlite3")
     let index = makeIndex(at: url)
     await index.record([entry("$s", secret)])
+    let notes = RemovalNotes(beside: url).url
+    #expect(FileManager.default.fileExists(atPath: notes.path(percentEncoded: false)))
+    #expect(notes.deletingLastPathComponent().lastPathComponent == store.lastPathComponent)
     try FileManager.default.removeItem(at: store)
     try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
     #expect(await index.search(secret, roomId: nil).isEmpty)
@@ -313,6 +372,7 @@ struct MessageIndexStorageTests {
     let index = makeIndex(at: url)
     #expect(await index.search("kept", roomId: nil).map(\.eventId) == ["$k"])
     #expect(sql(snapshot, at: url) == before)
+    #expect(sql(["SELECT name FROM sqlite_master WHERE name = 'message_ts'"], at: url).isEmpty)
     #expect(await index.record([entry("$n", "newer words")]))
     #expect(await index.search("words", roomId: nil).count == 2)
   }

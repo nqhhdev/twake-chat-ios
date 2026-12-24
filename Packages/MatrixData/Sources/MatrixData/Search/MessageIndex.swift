@@ -63,12 +63,14 @@ public actor MessageIndex {
     guard !entries.isEmpty else { return true }
     let start = removals
     let states = await states(of: entries.map(\.roomId))
-    guard let database = await open() else { return false }
+    guard let database = await open(), let url = openedAt?.url else { return false }
     let writable = Set(states.keys.filter { allows($0, state: states[$0], since: start) })
     let kept = entries.filter { writable.contains($0.roomId) }
     return perform {
+      let notes = RemovalNotes(beside: url)
+      guard let pending = notes.pending() else { return drop(url) }
       let edited = try database.transaction {
-        var edited = false
+        var edited = try delete(pending, from: database) > 0
         for entry in kept {
           if try !database.rows(
             "SELECT 1 FROM message WHERE event_id = ? AND body <> ?",
@@ -85,6 +87,7 @@ public actor MessageIndex {
         }
         return edited
       }
+      if !pending.isEmpty, !notes.clear() { return drop(url) }
       if edited { scrub() }
       if writtenSinceMaintenance >= Self.maintenanceInterval {
         writtenSinceMaintenance = 0
@@ -97,14 +100,14 @@ public actor MessageIndex {
   @discardableResult
   func remove(eventIds: [String]) async -> Bool {
     guard !eventIds.isEmpty else { return true }
-    return await delete("DELETE FROM message WHERE event_id = ?", eventIds)
+    return await remove(RemovalNotes.Pending(eventIds: eventIds))
   }
 
   @discardableResult
   func removeRoom(_ roomId: String) async -> Bool {
     removals += 1
     removedAt[roomId] = removals
-    return await delete("DELETE FROM message WHERE room_id = ?", [roomId])
+    return await remove(RemovalNotes.Pending(roomIds: [roomId]))
   }
 
   func removeRoomUnlessJoined(_ roomId: String) async {
@@ -122,7 +125,12 @@ public actor MessageIndex {
   func search(_ term: String, roomId: String?, limit: Int = searchLimit) async
     -> [RoomSearchResult]
   {
-    guard let match = Self.matchQuery(term), let database = await open() else { return [] }
+    guard let match = Self.matchQuery(term), let database = await open(), let url = openedAt?.url
+    else { return [] }
+    guard let pending = RemovalNotes(beside: url).pending() else {
+      drop(url)
+      return []
+    }
     var sql = """
       SELECT m.event_id, m.room_id, m.sender_id, m.sender_name, m.ts, m.body
       FROM message_fts JOIN message m ON m.rowid = message_fts.rowid
@@ -132,6 +140,14 @@ public actor MessageIndex {
     if let roomId {
       sql += " AND m.room_id = ?"
       values.append(.text(roomId))
+    }
+    if !pending.isEmpty {
+      sql += """
+         AND m.event_id NOT IN (SELECT value FROM json_each(?))
+        AND m.room_id NOT IN (SELECT value FROM json_each(?))
+        """
+      values.append(.text(Self.json(pending.eventIds)))
+      values.append(.text(Self.json(pending.roomIds)))
     }
     sql += " ORDER BY m.ts DESC LIMIT ?"
     values.append(.integer(limit))
@@ -220,6 +236,9 @@ public actor MessageIndex {
     database = opened
     openedAt = current
     scrub()
+    RemovalNotes(beside: current.url).allocate()
+    Self.protect(current.url)
+    perform { try applyRemovals(to: opened, at: current.url) }
     awaitingRoomList = true
     await purgeLeft(among: indexedRooms())
     startRoomSweep()
@@ -274,14 +293,62 @@ public actor MessageIndex {
     return Set(states.keys.filter { states[$0] == .left })
   }
 
-  private func delete(_ sql: String, _ keys: [String]) async -> Bool {
-    guard let database = await open() else { return false }
-    return perform {
-      let removed = try database.transaction {
-        try keys.reduce(0) { try $0 + database.run(sql, [.text($1)]) }
+  private func remove(_ removal: RemovalNotes.Pending) async -> Bool {
+    guard let url = await location()?.url else { return false }
+    let database = await open()
+    if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+      let indexed = database.flatMap { try? indexed(removal, in: $0) } ?? removal
+      guard RemovalNotes(beside: url).add(indexed) else {
+        drop(url)
+        return true
       }
-      if removed > 0 { scrub() }
     }
+    guard let database else { return false }
+    return perform { try applyRemovals(to: database, at: url) }
+  }
+
+  private func indexed(_ removal: RemovalNotes.Pending, in database: IndexDatabase) throws
+    -> RemovalNotes.Pending
+  {
+    func present(_ column: String, among keys: [String]) throws -> [String] {
+      let sql =
+        "SELECT DISTINCT \(column) FROM message "
+        + "WHERE \(column) IN (SELECT value FROM json_each(?))"
+      return try database.rows(sql, [.text(Self.json(keys))]) { IndexDatabase.text($0, 0) }
+    }
+    return try RemovalNotes.Pending(
+      eventIds: present("event_id", among: removal.eventIds),
+      roomIds: present("room_id", among: removal.roomIds))
+  }
+
+  private func applyRemovals(to database: IndexDatabase, at url: URL) throws {
+    let notes = RemovalNotes(beside: url)
+    guard let pending = notes.pending() else { return drop(url) }
+    guard !pending.isEmpty else { return }
+    let removed = try database.transaction { try delete(pending, from: database) }
+    guard notes.clear() else { return drop(url) }
+    if removed > 0 { scrub() }
+  }
+
+  private func delete(_ pending: RemovalNotes.Pending, from database: IndexDatabase) throws -> Int {
+    guard !pending.isEmpty else { return 0 }
+    let events = try database.run(
+      "DELETE FROM message WHERE event_id IN (SELECT value FROM json_each(?))",
+      [.text(Self.json(pending.eventIds))])
+    let rooms = try database.run(
+      "DELETE FROM message WHERE room_id IN (SELECT value FROM json_each(?))",
+      [.text(Self.json(pending.roomIds))])
+    return events + rooms
+  }
+
+  private func drop(_ url: URL) {
+    database = nil
+    close()
+    Self.removeFiles(of: url)
+  }
+
+  private static func json(_ keys: [String]) -> String {
+    String(decoding: (try? JSONEncoder().encode(keys)) ?? Data("[]".utf8), as: UTF8.self)
   }
 
   @discardableResult
@@ -290,10 +357,7 @@ public actor MessageIndex {
       try work()
       return true
     } catch let failure as IndexFailure where failure.isCorruption {
-      let url = openedAt?.url
-      database = nil
-      close()
-      if let url { Self.removeFiles(of: url) }
+      if let url = openedAt?.url { drop(url) }
       return false
     } catch {
       return false
@@ -317,6 +381,7 @@ public actor MessageIndex {
       for statement in tables + triggers { try database.execute(statement) }
     }
     if installed < version { try upgrade(database) }
+    try? database.execute("DROP INDEX IF EXISTS message_ts")
     protect(url)
     return database
   }
@@ -338,11 +403,13 @@ public actor MessageIndex {
   }
 
   private static func removeFiles(of url: URL) {
-    for file in files(of: url) { try? FileManager.default.removeItem(at: file) }
+    for file in files(of: url) + [RemovalNotes(beside: url).url] {
+      try? FileManager.default.removeItem(at: file)
+    }
   }
 
   private static func protect(_ url: URL) {
-    for var file in files(of: url) {
+    for var file in files(of: url) + [RemovalNotes(beside: url).url] {
       try? FileManager.default.setAttributes(
         [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
         ofItemAtPath: file.path(percentEncoded: false))

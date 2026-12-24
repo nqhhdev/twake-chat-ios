@@ -49,7 +49,9 @@ The owner's direction of 2026-11-25, verbatim:
    running room list drops the room, and otherwise when the index opens or when a search would show it. Rooms the
    client does not know are purged after the index opens, only once the room list has loaded and the homeserver has
    answered `joined_rooms`. A removed room takes no writes until it is joined again. An index written by an earlier
-   build is kept, rebuilt and vacuumed once.
+   build is kept, rebuilt and vacuumed once. A removal is first noted, ids only, in a fixed-size file beside the index,
+   so it survives a full disk and a kill; search leaves noted ids and rooms out until they are applied, and the index
+   is deleted when the note cannot be written.
 6. **Retention (amended 2026-12-24, #296).** No limit, owner decision of 2026-12-24: no message is removed for its age
    or for the size of the index. The removals of point 5 and sign-out stay. FTS5 `optimize` runs after
    every 1 000 written messages, on the index's own actor. When the disk is full a write fails and is rolled back;
