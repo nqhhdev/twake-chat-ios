@@ -52,6 +52,21 @@ extension TimelineProxy {
     return gifRules.remembered(roomId)
   }
 
+  public func hasPrivateJoinRule() async -> Bool {
+    guard let client = await clientProxy()?.client,
+      let room = try? client.getRoom(roomId: roomId),
+      let info = try? await room.roomInfo()
+    else { return false }
+    return Self.isPrivate(info.joinRule)
+  }
+
+  static func isPrivate(_ rule: JoinRule?) -> Bool {
+    switch rule {
+    case .invite, .knock, .restricted, .knockRestricted: true
+    default: false
+    }
+  }
+
   private func askedGifsEnabled(client: Client, roomId: String) async -> Bool? {
     let encoded = ClientServerRequest.encode(roomId)
     guard

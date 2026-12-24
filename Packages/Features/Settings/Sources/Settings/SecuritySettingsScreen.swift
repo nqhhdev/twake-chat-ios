@@ -45,6 +45,9 @@ struct SecurityScreen: View {
       if let appLock = viewModel.appLock {
         AppLockSection(lock: appLock)
       }
+      if viewModel.mediaPreviewConfig != nil {
+        MediaPreviewSection(viewModel: viewModel)
+      }
       Section {
         if let devices = viewModel.devices {
           NavigationLink {
@@ -249,5 +252,41 @@ public struct RecoveryKeySheet: View {
     .padding(24)
     .presentationDetents([.medium, .large])
     .interactiveDismissDisabled()
+  }
+}
+
+private struct MediaPreviewSection: View {
+  let viewModel: SettingsViewModel
+
+  var body: some View {
+    Section {
+      Picker(
+        localized("Show media in the timeline"),
+        selection: Binding(
+          get: { viewModel.mediaPreviewConfig?.previews ?? .always },
+          set: { new in Task { await viewModel.setMediaPreviews(new) } })
+      ) {
+        Text(localized("Always")).tag(MediaPreviews.always)
+        Text(localized("In private chats only")).tag(MediaPreviews.privateChats)
+        Text(localized("Never")).tag(MediaPreviews.never)
+      }
+      .pickerStyle(.navigationLink)
+      Toggle(
+        localized("Show avatars in invitations"),
+        isOn: Binding(
+          get: { viewModel.mediaPreviewConfig?.showsInviteAvatars ?? true },
+          set: { new in Task { await viewModel.setShowsInviteAvatars(new) } }))
+      if let message = viewModel.mediaPreviewError {
+        Text(message).foregroundStyle(SysColors.error)
+      }
+    } header: {
+      Text(localized("Media"))
+    } footer: {
+      Text(
+        localized(
+          "Hidden pictures and videos load only when you tap Show. These settings apply to all your devices."
+        ))
+    }
+    .task { await viewModel.followMediaPreviews() }
   }
 }

@@ -69,6 +69,8 @@ struct StickerMessage: View {
   let message: TimelineMessage
   let media: MediaReference
   let repository: any MediaRepository
+  var isHidden = false
+  var show: () -> Void = {}
 
   static let side: CGFloat = 160
 
@@ -81,10 +83,19 @@ struct StickerMessage: View {
   var body: some View {
     VStack(alignment: message.isOwn ? .trailing : .leading, spacing: 2) {
       let size = Self.size(of: media)
-      StickerImage(media: media, repository: repository)
-        .frame(width: size.width, height: size.height)
-        .accessibilityElement()
-        .accessibilityLabel(Text(localized("Sticker \(Self.text(of: message))")))
+      if isHidden {
+        Button(action: show) {
+          HiddenMediaView(media: media, label: HiddenMediaView.label(of: message.body))
+            .frame(width: size.width, height: size.height)
+            .clipShape(.rect(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+      } else {
+        StickerImage(media: media, repository: repository)
+          .frame(width: size.width, height: size.height)
+          .accessibilityElement()
+          .accessibilityLabel(Text(localized("Sticker \(Self.text(of: message))")))
+      }
       Text(message.date, format: .dateTime.hour().minute())
         .textStyle(TextStyles.labelSmall)
         .foregroundStyle(SysColors.textSecondary)

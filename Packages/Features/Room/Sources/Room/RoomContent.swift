@@ -46,6 +46,7 @@ public final class RoomContentViewModel {
 
   @ObservationIgnored private let repository: any TimelineRepository
   @ObservationIgnored let media: any MediaRepository
+  @ObservationIgnored var mediaGate = MediaGate()
   @ObservationIgnored private var isOpen = false
   @ObservationIgnored private var items: [TimelineItem] = []
   @ObservationIgnored private var gifsOff = true
@@ -69,6 +70,9 @@ public final class RoomContentViewModel {
       return
     }
     isOpen = true
+    mediaGate.isPrivateRoom = await repository.hasPrivateJoinRule()
+    let previews = Task { [mediaGate] in await mediaGate.follow() }
+    defer { previews.cancel() }
     let rule = Task { [weak self, repository] in
       let changes = await repository.gifRuleChanges()
       await self?.loadGifRule()
@@ -146,7 +150,13 @@ public final class RoomContentViewModel {
 
   /// The pictures of the Media tab, for the full-screen viewer; videos play on their own.
   var pictures: [RoomContentEntry] {
-    entries.filter { if case .image = $0.message.body { true } else { false } }
+    entries.filter {
+      if case .image = $0.message.body { !isBlurred($0) } else { false }
+    }
+  }
+
+  func isBlurred(_ entry: RoomContentEntry) -> Bool {
+    mediaGate.access(of: entry.message, gifsOff: false) == .blurred
   }
 
   /// Downloads an entry's file; `nil`, with an error message, when it fails.
@@ -249,6 +259,9 @@ struct RoomContentScreen: View {
           title: viewModel.kind.title)
       }
       .fullScreenCover(item: playedVideo) { file in VideoPlayerScreen(url: file.url) }
+      .onChange(of: viewModel.mediaGate.showsByPolicy) { _, shows in
+        if !shows { viewer = nil }
+      }
       .sheet(item: sharedDownload) { file in ShareSheetLink(url: file.url) }
   }
 
@@ -313,13 +326,19 @@ struct RoomContentScreen: View {
         .aspectRatio(1, contentMode: .fit)
         .overlay {
           if let reference = entry.message.media {
-            RemoteImage(
-              media: reference, size: CGSize(width: 160, height: 160), repository: viewModel.media)
+            if viewModel.isBlurred(entry) {
+              HiddenMediaView(
+                media: reference, label: HiddenMediaView.label(of: entry.message.body))
+            } else {
+              RemoteImage(
+                media: reference, size: CGSize(width: 160, height: 160),
+                repository: viewModel.media)
+            }
           }
         }
         .clipped()
         .overlay(alignment: .bottomLeading) {
-          if case .video = entry.message.body {
+          if case .video = entry.message.body, !viewModel.isBlurred(entry) {
             Image(systemName: downloading == entry.id ? "hourglass" : "video.fill")
               .font(.caption)
               .foregroundStyle(.white)
@@ -445,6 +464,10 @@ struct RoomContentScreen: View {
   }
 
   private func open(_ entry: RoomContentEntry) {
+    if viewModel.isBlurred(entry) {
+      viewModel.mediaGate.reveal([entry.message])
+      return
+    }
     switch entry.message.body {
     case .image:
       // The viewer gets the pictures loaded so far: older pages keep coming while it is open.

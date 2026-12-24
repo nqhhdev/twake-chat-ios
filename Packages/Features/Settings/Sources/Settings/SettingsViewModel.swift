@@ -425,6 +425,51 @@ public final class SettingsViewModel {
     }
   }
 
+  public var mediaPreviews: (any MediaPreviewRepository)? {
+    didSet { mediaPreviewConfig = mediaPreviews?.lastKnown() }
+  }
+  public private(set) var mediaPreviewConfig: MediaPreviewConfig?
+  public private(set) var mediaPreviewError: String?
+
+  public func followMediaPreviews() async {
+    guard let mediaPreviews else { return }
+    mediaPreviewError = nil
+    for await config in await mediaPreviews.changes() { mediaPreviewConfig = config }
+  }
+
+  public func setMediaPreviews(_ previews: MediaPreviews) async {
+    await changeMediaPreviews { config in
+      config.previews = previews
+    } save: { repository throws(SettingsError) in
+      try await repository.setPreviews(previews)
+    }
+  }
+
+  public func setShowsInviteAvatars(_ shows: Bool) async {
+    await changeMediaPreviews { config in
+      config.showsInviteAvatars = shows
+    } save: { repository throws(SettingsError) in
+      try await repository.setShowsInviteAvatars(shows)
+    }
+  }
+
+  private func changeMediaPreviews(
+    _ edit: (inout MediaPreviewConfig) -> Void,
+    save: @MainActor (any MediaPreviewRepository) async throws(SettingsError) -> Void
+  ) async {
+    guard let mediaPreviews, let previous = mediaPreviewConfig else { return }
+    var next = previous
+    edit(&next)
+    mediaPreviewConfig = next
+    mediaPreviewError = nil
+    do throws(SettingsError) {
+      try await save(mediaPreviews)
+    } catch {
+      mediaPreviewConfig = mediaPreviews.lastKnown()
+      mediaPreviewError = localized("Could not change the media setting. Please try again.")
+    }
+  }
+
   public private(set) var mediaRetention: MediaRetention?
 
   public func loadMediaRetention() async {
