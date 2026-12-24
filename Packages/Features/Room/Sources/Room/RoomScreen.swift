@@ -58,7 +58,15 @@ public struct RoomScreen: View {
             .transition(.move(edge: .top).combined(with: .opacity))
         }
         if let warning = viewModel.identityWarnings.first {
-          IdentityWarningBanner(warning: warning) { Task { await viewModel.accept(warning) } }
+          IdentityWarningBanner(warning: warning, onVerify: viewModel.verifyAction(for: warning)) {
+            Task { await viewModel.accept(warning) }
+          }
+          .transition(.move(edge: .top).combined(with: .opacity))
+        }
+        if let request = viewModel.verificationPrompt,
+          let verification = viewModel.personVerification
+        {
+          VerificationRequestBanner(request: request, verification: verification)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
         if let roomCall, roomCall.isAvailable, roomCall.state.isActive || roomCall.activeCall != nil
@@ -217,6 +225,7 @@ public struct RoomScreen: View {
     .animation(.spring(response: 0.4, dampingFraction: 0.8), value: viewModel.toast)
     .animation(.spring(response: 0.4, dampingFraction: 0.85), value: viewModel.pinned)
     .task { await viewModel.refreshSessionWarning() }
+    .task(id: viewModel.verificationWork) { await viewModel.prepareVerification() }
     .task { viewModel.joinRequests?.start() }
     .navigationDestination(isPresented: $showsJoinRequests) {
       if let joinRequests = viewModel.joinRequests {

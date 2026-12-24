@@ -19,6 +19,150 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn thoại chưa được gửi" } }
       }
     },
+    "Change": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Modifier" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thay đổi" } }
+      }
+    },
+    "Only people you invite can join from now on. People already in this chat stay.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Désormais, seules les personnes que vous invitez peuvent rejoindre. Les personnes déjà présentes restent." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ giờ chỉ những người bạn mời mới có thể tham gia. Những người đã ở trong cuộc trò chuyện vẫn ở lại." } }
+      }
+    },
+    "This chat is too old to let space members join.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette discussion est trop ancienne pour que les membres de l’espace puissent la rejoindre." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cuộc trò chuyện này quá cũ để cho phép thành viên không gian tham gia." } }
+      }
+    },
+    "Members of %@ can join this chat without an invitation.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les membres de %@ peuvent rejoindre cette discussion sans invitation." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên của %@ có thể tham gia cuộc trò chuyện này mà không cần lời mời." } }
+      }
+    },
+    "Anyone can become a member of %@.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Tout le monde peut devenir membre de %@." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bất kỳ ai cũng có thể trở thành thành viên của %@." } }
+      }
+    },
+    "New members cannot read messages sent before they joined.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres ne peuvent pas lire les messages envoyés avant leur arrivée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới không thể đọc tin nhắn được gửi trước khi họ tham gia." } }
+      }
+    },
+    "New members get earlier messages but may not be able to decrypt them.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres reçoivent les messages précédents mais ne pourront peut-être pas les déchiffrer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới nhận được tin nhắn cũ nhưng có thể không giải mã được." } }
+      }
+    },
+    "New members can read earlier messages.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres peuvent lire les messages précédents." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới có thể đọc các tin nhắn trước đó." } }
+      }
+    },
+    "Let members of %@ join": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser les membres de %@ à rejoindre" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cho phép thành viên của %@ tham gia" } }
+      }
+    },
+    "Let space members join?": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser les membres de l’espace à rejoindre ?" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cho phép thành viên không gian tham gia?" } }
+      }
+    },
+    "Allow": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cho phép" } }
+      }
+    },
+    "Verifying opens an encrypted direct chat with them if there is none yet.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "La vérification ouvre une discussion directe chiffrée avec cette personne s’il n’en existe pas encore." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Việc xác minh sẽ mở cuộc trò chuyện trực tiếp được mã hóa với người này nếu chưa có." } }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Réessayer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thử lại" } }
+      }
+    },
+    "Could not read this person’s verification.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de lire la vérification de cette personne." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không đọc được trạng thái xác minh của người này." } }
+      }
+    },
+    "Verify this device before you verify other people.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifiez cet appareil avant de vérifier d’autres personnes." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy xác minh thiết bị này trước khi xác minh người khác." } }
+      }
+    },
+    "This person has no encryption identity, so they can’t be verified.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette personne n’a pas d’identité de chiffrement et ne peut donc pas être vérifiée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Người này không có danh tính mã hóa nên không thể xác minh." } }
+      }
+    },
+    "Not verified": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Non vérifié" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chưa xác minh" } }
+      }
+    },
+    "Verified": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifié" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã xác minh" } }
+      }
+    },
+    "Verification": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérification" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xác minh" } }
+      }
+    },
+    "Ignore": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ignorer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bỏ qua" } }
+      }
+    },
+    "Refuse": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Refuser" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ chối" } }
+      }
+    },
+    "%@ wants to verify you.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ souhaite vous vérifier." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ muốn xác minh bạn." } }
+      }
+    },
+    "Verify again": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifier à nouveau" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xác minh lại" } }
+      }
+    },
+    "The problem with this message changed, so nothing was sent. Check it again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Le problème de ce message a changé : rien n’a été envoyé. Vérifiez-le à nouveau." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Sự cố của tin nhắn này đã thay đổi nên chưa gửi gì. Hãy kiểm tra lại." } }
+      }
+    },
     "Even optimised, this may be larger than the server allows (%@).": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Même optimisé, cela pourrait dépasser ce que le serveur autorise (%@)." } },
@@ -4957,34 +5101,34 @@
         }
       }
     },
-    "You will stop treating these people as verified, and they will be able to read this message. Someone else could be using their account.": {
+    "You will stop treating these people as verified, and they will be able to read this message. Someone else could be using their account. This applies in every chat and can’t be undone here.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ces personnes ne seront plus considérées comme vérifiées et pourront lire ce message. Quelqu’un d’autre utilise peut-être leur compte."
+            "value": "Ces personnes ne seront plus considérées comme vérifiées et pourront lire ce message. Quelqu’un d’autre utilise peut-être leur compte. Cela s’applique à toutes les discussions et ne peut pas être annulé ici."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Những người này sẽ không còn được coi là đã xác minh và sẽ đọc được tin nhắn này. Có thể người khác đang dùng tài khoản của họ."
+            "value": "Những người này sẽ không còn được coi là đã xác minh và sẽ đọc được tin nhắn này. Có thể người khác đang dùng tài khoản của họ. Điều này áp dụng cho mọi cuộc trò chuyện và không thể hoàn tác tại đây."
           }
         }
       }
     },
-    "These devices will be able to read this message and the next ones you send from this device, even though they are not verified.": {
+    "These devices will be able to read this message and the next ones you send from this device, even though they are not verified. This applies in every chat and can’t be undone here.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ces appareils pourront lire ce message et les suivants envoyés depuis cet appareil, bien qu’ils ne soient pas vérifiés."
+            "value": "Ces appareils pourront lire ce message et les suivants envoyés depuis cet appareil, bien qu’ils ne soient pas vérifiés. Cela s’applique à toutes les discussions et ne peut pas être annulé ici."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Các thiết bị này sẽ đọc được tin nhắn này và các tin sau bạn gửi từ thiết bị này, dù chúng chưa được xác minh."
+            "value": "Các thiết bị này sẽ đọc được tin nhắn này và các tin sau bạn gửi từ thiết bị này, dù chúng chưa được xác minh. Điều này áp dụng cho mọi cuộc trò chuyện và không thể hoàn tác tại đây."
           }
         }
       }

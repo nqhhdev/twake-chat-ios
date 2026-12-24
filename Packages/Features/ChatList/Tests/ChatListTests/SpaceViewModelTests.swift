@@ -23,10 +23,16 @@ struct SpaceViewModelTests {
       return styles[roomId]
     }
     private(set) var created: [String] = []
+    var creationError: SpacesError?
+    var isPublicSpace = false
+    func failCreation(_ error: SpacesError) { creationError = error }
+    func makePublic() { isPublicSpace = true }
+    func isPublic(_ spaceId: String) async -> Bool { isPublicSpace }
 
     func canAddChannel(to spaceId: String) async -> Bool { true }
 
     func createChannel(named name: String, in spaceId: String) async throws(SpacesError) -> String {
+      if let creationError { throw creationError }
       created.append(name)
       return "!new"
     }
@@ -177,6 +183,34 @@ struct SpaceViewModelTests {
     await viewModel.markAllRead()
     #expect(marked.ids == ["!a"])
     #expect(!viewModel.isMarkingRead)
+  }
+
+  @Test func theNewChannelMessageSaysWhoCanJoin() async {
+    let spaces = Spaces()
+    let viewModel = SpaceViewModel(
+      space: space, repository: spaces, picture: { _ in nil }, onOpen: { _ in })
+    await viewModel.load()
+    #expect(viewModel.newChannelMessage == "Members of Team can join.")
+    await spaces.makePublic()
+    await viewModel.load()
+    #expect(
+      viewModel.newChannelMessage
+        == "Members of Team can join. Anyone can become a member of Team.")
+  }
+
+  @Test(arguments: [
+    SpacesError.unsupportedRoomVersion, .refused, .refusedButKept, .notListed, .unconfirmed,
+  ])
+  func aFailedChannelSaysWhyAndOpensNothing(error: SpacesError) async {
+    var opened: [String] = []
+    let spaces = Spaces()
+    await spaces.failCreation(error)
+    let viewModel = SpaceViewModel(
+      space: space, repository: spaces, picture: { _ in nil }, onOpen: { opened.append($0.id) })
+    await viewModel.createChannel(named: "Design")
+    #expect(opened.isEmpty)
+    #expect(viewModel.errorMessage != nil)
+    #expect(viewModel.errorMessage != "Could not create the channel.")
   }
 }
 

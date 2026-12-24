@@ -7,7 +7,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   /// How many members one read takes from the SDK's member iterator.
   static let chunkSize: UInt32 = 500
 
-  private let clientProxy: @Sendable () async -> ClientProxy?
+  let clientProxy: @Sendable () async -> ClientProxy?
   private let mustEncrypt: MustEncryptRooms
   private let presenceStore: PresenceStore
   private let capabilities: (any ServerCapabilitiesRepository)?

@@ -21,6 +21,7 @@ public final class SpaceViewModel {
   public private(set) var isMarkingRead = false
   /// The user may add rooms to this space.
   public private(set) var canAddChannel = false
+  public private(set) var isPublicSpace = false
   public private(set) var isCreating = false
   /// The look the web gives the space (`app.twake.chat.page_style`), drawn as the header; `nil` draws the plain one.
   public private(set) var pageStyle: PageStyle?
@@ -43,6 +44,7 @@ public final class SpaceViewModel {
   public func load() async {
     errorMessage = nil
     canAddChannel = await repository.canAddChannel(to: space.id)
+    isPublicSpace = await repository.isPublic(space.id)
     pageStyle = await repository.pageStyle(of: space.id)
     do {
       let found = try await repository.children(of: space.id)
@@ -136,8 +138,38 @@ public final class SpaceViewModel {
         RoomSummary(
           id: roomId, name: name, lastMessageText: nil, lastMessageSender: nil, lastActivity: nil))
     } catch {
-      errorMessage = localized("Could not create the channel.")
+      let message = creationFailure(error, name: name)
+      await load()
+      errorMessage = message
     }
+  }
+
+  private func creationFailure(_ error: SpacesError, name: String) -> String {
+    switch error {
+    case .unsupportedRoomVersion:
+      localized(
+        "Your server cannot create channels that space members can join. No channel was created.")
+    case .refused:
+      localized("\(space.name) did not accept the channel, so it was removed.")
+    case .refusedButKept:
+      localized(
+        "\(space.name) did not accept the channel. It could not be removed: leave it from your chats."
+      )
+    case .notListed:
+      localized(
+        "\(name) was created but not added to \(space.name). Create it again with the same name to add it."
+      )
+    case .unconfirmed:
+      localized("The server did not answer. Check your chats before you create the channel again.")
+    case .notSignedIn, .requestFailed:
+      localized("Could not create the channel.")
+    }
+  }
+
+  var newChannelMessage: String {
+    isPublicSpace
+      ? localized("Members of \(space.name) can join. Anyone can become a member of \(space.name).")
+      : localized("Members of \(space.name) can join.")
   }
 
   public func makeNewSubspace(onCreated: @escaping @MainActor () -> Void) -> NewSpaceViewModel? {
@@ -266,7 +298,7 @@ struct SpaceScreen: View {
         Task { await viewModel.createChannel(named: name) }
       }
     } message: {
-      Text(localized("Members of \(viewModel.space.name) can find it in the space."))
+      Text(viewModel.newChannelMessage)
     }
     .toolbar {
       if viewModel.canAddChannel {

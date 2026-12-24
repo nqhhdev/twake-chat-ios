@@ -46,12 +46,17 @@ public final class RoomDetailsViewModel {
   /// Opens the direct chat with a user, found or created by the app (ADR 0005); returns whether it worked. `nil`
   /// hides Message on a member's profile.
   @ObservationIgnored let openDirectChat: (@MainActor (String) async -> Bool)?
+  @ObservationIgnored var personVerification: (any PersonVerification)?
   /// Blocks a user everywhere (Matrix ignore); `nil` hides Block on a member's profile.
   @ObservationIgnored private let blockUser: (@MainActor (String) async -> Bool)?
   public private(set) var isSaving = false
   public private(set) var channel: ChannelSettings?
   @ObservationIgnored public var onGifsChanged: (@MainActor (Bool) -> Void)?
   public private(set) var isChangingChannel = false
+
+  @ObservationIgnored public private(set) lazy var spaceAccess = SpaceAccessViewModel(
+    repository: repository, roomId: roomId
+  ) { [weak self] in await self?.load() }
 
   public init(
     roomId: String, repository: any RoomDetailsRepository, onLeft: @escaping @MainActor () -> Void,

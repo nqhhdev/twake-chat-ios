@@ -18,12 +18,12 @@ struct SendFailureTests {
 
   private func message(
     _ failure: SendFailure?, sendState: TimelineMessage.SendState = .failed(isRecoverable: false),
-    eventId: String? = nil
+    eventId: String? = nil, transactionId: String = "txn1"
   ) -> TimelineMessage {
     TimelineMessage(
       eventId: eventId, senderId: "@me:x", senderName: "Me", isOwn: true,
       date: Date(timeIntervalSince1970: 0), body: .text("Hi"), sendState: sendState,
-      transactionId: eventId == nil ? "txn1" : nil, sendFailure: failure)
+      transactionId: eventId == nil ? transactionId : nil, sendFailure: failure)
   }
 
   private func publish(_ message: TimelineMessage, to viewModel: RoomViewModel) async {
@@ -82,9 +82,11 @@ struct SendFailureTests {
   @Test func aResolutionForPeopleTheMessageNoLongerNamesDoesNothing() async {
     let failed = message(.identityChanged(["@bob:x"]))
     let (viewModel, task) = await started(failed)
+    viewModel.showSendFailure(failed)
     await publish(message(.identityChanged(["@bob:x", "@eve:x"])), to: viewModel)
     await viewModel.resolveSendFailure(.withdrawVerification(userIds: ["@bob:x"]), of: failed)
     #expect(resolutions.isEmpty)
+    #expect(viewModel.sendFailureError != nil)
     await stop(task)
   }
 
@@ -96,6 +98,17 @@ struct SendFailureTests {
     await viewModel.resolveSendFailure(.withdrawVerification(userIds: ["@bob:x"]), of: failed)
     #expect(viewModel.isShowingSendFailure(of: failed))
     #expect(viewModel.sendFailureError != nil)
+    await stop(task)
+  }
+
+  @Test func aSlowResolutionLeavesAnotherMessagesSheetOpen() async {
+    let first = message(.identityChanged(["@bob:x"]))
+    let (viewModel, task) = await started(first)
+    viewModel.showSendFailure(first)
+    let other = message(.identityChanged(["@bob:x"]), transactionId: "txn2")
+    repository.onResolve = { await viewModel.showSendFailure(other) }
+    await viewModel.resolveSendFailure(.withdrawVerification(userIds: ["@bob:x"]), of: first)
+    #expect(viewModel.isShowingSendFailure(of: other))
     await stop(task)
   }
 
