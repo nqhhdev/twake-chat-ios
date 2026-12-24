@@ -212,6 +212,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Upload stall samples
+        if: success() && hashFiles('build/hang/stalls.txt') != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-tests-stalls
+          path: build/hang
+          retention-days: 7
+
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v7
