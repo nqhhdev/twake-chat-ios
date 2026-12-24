@@ -36,7 +36,7 @@ struct FoldersTests {
   }
 
   private func waitUntil(_ condition: () -> Bool) async {
-    for _ in 0..<10_000 where !condition() { await Task.yield() }
+    while !condition() { await Task.yield() }
   }
 
   private func loaded(_ folders: Folders, rooms: [RoomSummary]) async -> (

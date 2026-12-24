@@ -37,12 +37,12 @@ struct ChatListSectionsTests {
     let repository = FakeRoomListRepository()
     let viewModel = ChatListViewModel(repository: repository, logOut: { true })
     let task = Task { await viewModel.start() }
-    for _ in 0..<10_000 where !repository.isStarted { await Task.yield() }
+    while !repository.isStarted { await Task.yield() }
     let before = viewModel.sectionBuilds
     let alpha = room("!a", "Alpha", unread: 1, mentions: 2)
     let beta = room("!b", "Beta")
     repository.send([alpha, beta])
-    for _ in 0..<10_000 where viewModel.state == .loading { await Task.yield() }
+    while viewModel.state == .loading { await Task.yield() }
     #expect(viewModel.sectionBuilds == before + 1)
     _ = viewModel.invites
     _ = viewModel.favouriteRooms

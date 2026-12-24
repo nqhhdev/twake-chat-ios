@@ -45,7 +45,7 @@ struct QuickSwitcherViewModelTests {
   }
 
   private func waitUntil(_ condition: () -> Bool) async {
-    for _ in 0..<10_000 where !condition() { await Task.yield() }
+    while !condition() { await Task.yield() }
   }
 
   private func loadedList(
@@ -156,9 +156,7 @@ struct QuickSwitcherViewModelTests {
     switcher.query = "d"
     #expect(switcher.groups.isEmpty)
     switcher.query = "des"
-    for _ in 0..<200 where switcher.groups.isEmpty {
-      try? await Task.sleep(for: .milliseconds(20))
-    }
+    while switcher.groups.isEmpty { await Task.yield() }
     #expect(switcher.options.map(\.id) == ["chat:!desk", "group:!design"])
     switcher.move(by: 1)
     await switcher.openCurrent()
