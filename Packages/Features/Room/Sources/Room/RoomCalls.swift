@@ -96,6 +96,9 @@ public struct CallOverlay: View {
               .accessibilityAction { center.restore() }
           }
         }
+        .overlay {
+          if call.isDeclined { DeclinedNotice() }
+        }
         .overlay(alignment: .top) {
           if !minimized { controls }
         }
@@ -146,6 +149,18 @@ public struct CallOverlay: View {
     }
     .padding(.horizontal, 8)
     .safeAreaPadding(.top)
+  }
+}
+
+private struct DeclinedNotice: View {
+  var body: some View {
+    ZStack {
+      Color.black
+      Text(localized("Declined"))
+        .font(.title2.weight(.semibold))
+        .foregroundStyle(.white)
+    }
+    .onAppear { AccessibilityNotification.Announcement(localized("Declined")).post() }
   }
 }
 

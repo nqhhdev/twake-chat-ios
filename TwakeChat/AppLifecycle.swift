@@ -16,13 +16,57 @@ final class AppLifecycle {
   /// The unread messages of all chats, for the badge.
   var unreadCount: () -> Int = { 0 }
   var badgeTotal: (Int) -> Int = { $0 }
-  private var pausing: Task<Void, Never>?
+  private(set) var pausing: Task<Void, Never>?
+  private(set) var pauseWork: Task<Void, Never>?
   private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
   private var isPaused = false
+  private var isStopped = false
+  private var holds = 0
+  private var syncWork: Task<Void, Never>?
+  private let clock: any Clock<Duration>
+  var isSyncNeeded: () -> Bool = { false }
+  var isInBackground: () -> Bool = { UIApplication.shared.applicationState == .background }
 
-  init(sync: (any SyncLifecycle)?, push: PushCenter) {
+  init(
+    sync: (any SyncLifecycle)?, push: PushCenter,
+    clock: any Clock<Duration> = ContinuousClock()
+  ) {
     self.sync = sync
     self.push = push
+    self.clock = clock
+  }
+
+  func holdSync() async {
+    guard !isStopped else { return }
+    holds += 1
+    await syncing { [weak self] in
+      guard let self, isPaused, !isStopped else { return }
+      await sync?.resumeSync()
+    }
+  }
+
+  func releaseSync() async {
+    holds -= 1
+    await settleSync()
+  }
+
+  func settleSync() async {
+    await syncing { [weak self] in
+      guard let self, !isStopped, holds == 0, !isSyncNeeded() else { return }
+      guard isPaused || (pausing == nil && isInBackground()) else { return }
+      isPaused = true
+      await sync?.pauseSync()
+    }
+  }
+
+  private func syncing(_ work: @escaping @MainActor () async -> Void) async {
+    let previous = syncWork
+    let next = Task { @MainActor in
+      await previous?.value
+      await work()
+    }
+    syncWork = next
+    await next.value
   }
 
   func phaseChanged(to phase: ScenePhase) {
@@ -43,7 +87,7 @@ final class AppLifecycle {
     endBackgroundTask()
     if isPaused {
       isPaused = false
-      Task { await sync?.resumeSync() }
+      Task { await syncing { await self.sync?.resumeSync() } }
     }
     // A token can change between launches; asking again re-registers the pusher with the current one.
     Task { await push.refreshToken() }
@@ -55,9 +99,7 @@ final class AppLifecycle {
     backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Sync") { [weak self] in
       MainActor.assumeIsolated { self?.pauseNow() }
     }
-    pausing = Task { [weak self] in
-      try? await Task.sleep(for: Self.gracePeriod)
-      guard !Task.isCancelled else { return }
+    pausing = clock.after(Self.gracePeriod) { [weak self] in
       self?.pauseNow()
     }
   }
@@ -67,7 +109,8 @@ final class AppLifecycle {
     pausing = nil
     endBackgroundTask()
     isPaused = true
-    await sync?.pauseSync()
+    isStopped = true
+    await syncing { await self.sync?.pauseSync() }
   }
 
   private func pauseNow() {
@@ -75,9 +118,12 @@ final class AppLifecycle {
     pausing = nil
     guard !isPaused else { return }
     isPaused = true
-    Task { [weak self] in
-      await self?.sync?.pauseSync()
-      self?.endBackgroundTask()
+    pauseWork = Task {
+      await syncing {
+        guard self.isPaused, self.holds == 0, !self.isSyncNeeded() else { return }
+        await self.sync?.pauseSync()
+      }
+      endBackgroundTask()
     }
   }
 
@@ -93,15 +139,31 @@ struct SystemBackgroundAssertions: BackgroundAssertions {
     let assertion = BackgroundAssertion(name)
     return { assertion.end() }
   }
+
+  @MainActor func begin(
+    _ name: String, expired: @escaping @MainActor @Sendable () async -> Void
+  ) -> @MainActor @Sendable () -> Void {
+    let assertion = BackgroundAssertion(name, expired: expired)
+    return { assertion.end() }
+  }
 }
 
 @MainActor
 private final class BackgroundAssertion {
   private var task = UIBackgroundTaskIdentifier.invalid
 
-  init(_ name: String) {
+  init(_ name: String, expired: (@MainActor @Sendable () async -> Void)? = nil) {
     task = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
-      MainActor.assumeIsolated { self?.end() }
+      MainActor.assumeIsolated {
+        guard let expired else {
+          self?.end()
+          return
+        }
+        Task { @MainActor in
+          await expired()
+          self?.end()
+        }
+      }
     }
   }
 

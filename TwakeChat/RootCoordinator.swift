@@ -95,6 +95,7 @@ final class RootCoordinator {
     notificationActions: (any NotificationActionRepository)? = nil,
     verification: (any VerificationRepository)? = nil, devices: (any DevicesRepository)? = nil,
     chatDisplay: (any ChatDisplaySettingsStore)? = nil, appLock: AppLock? = nil,
+    lifecycleClock: any Clock<Duration> = ContinuousClock(),
     sync: (any SyncLifecycle)? = nil, sessionExpiry: (any SessionExpiry)? = nil,
     syncStates: @escaping @Sendable () -> AsyncStream<SyncState> = { AsyncStream { $0.finish() } },
     meetCalls: (any MeetCallRepository)? = nil, roomCalls: (any RoomCallRepository)? = nil,
@@ -121,7 +122,7 @@ final class RootCoordinator {
     let pushCenter = PushCenter(repository: push, actions: notificationActions)
     self.sessionExpiry = sessionExpiry
     self.push = pushCenter
-    self.lifecycle = AppLifecycle(sync: sync, push: pushCenter)
+    self.lifecycle = AppLifecycle(sync: sync, push: pushCenter, clock: lifecycleClock)
     self.syncStates = syncStates
     self.verificationRepository = verification
     self.devicesRepository = devices

@@ -85,7 +85,8 @@ struct RoomListProxyTests {
 
   /// On an iPhone the chat list goes away when a chat opens over it, and its view model stops the room list. Sync must
   /// keep running: the open chat's timeline lives on it, and showed no new message, nor its own sent ones, until the
-  /// chat was opened again. The fake server answers sync at once, so a running sync loop keeps asking.
+  /// chat was opened again. The fake server holds the sync request until something new is set, and a running sync loop
+  /// asks again once answered.
   @Test(.timeLimit(.minutes(1)))
   func stoppingTheRoomListKeepsSyncRunning() async throws {
     defer { cleanUp() }
@@ -105,6 +106,8 @@ struct RoomListProxyTests {
     _ = try await roomList.start()
     await roomList.stop()
     let syncCountAtStop = server.requests.filter { $0.contains("/sync") }.count
+    server.answer(
+      pathEndingWith: "/sync", with: #"{"pos":"1","lists":{},"rooms":{},"extensions":{}}"#)
     await server.waitUntil { $0.filter { $0.contains("/sync") }.count > syncCountAtStop }
 
     let syncCount = server.requests.filter { $0.contains("/sync") }.count

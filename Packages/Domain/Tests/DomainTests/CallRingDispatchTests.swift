@@ -149,3 +149,88 @@ private final class FakeRings: CallRingProviding {
     ends.append((id, reason))
   }
 }
+
+@MainActor
+struct CallRingEndingTests {
+  private let now = Date(timeIntervalSince1970: 1_700_000_000)
+  private let start = ContinuousClock.now
+
+  private final class Rings: CallRingProviding {
+    var ends: [CallRingEnd] = []
+    var whileReporting: (() -> Void)?
+
+    func reportIncoming(_ call: ReportedCall) async throws {
+      whileReporting?()
+    }
+
+    func end(_ id: UUID, reason: CallRingEnd) { ends.append(reason) }
+  }
+
+  private func ring(_ eventId: String, room: String = "!r:a") -> CallRing {
+    CallRing(
+      roomId: room, eventId: eventId, roomName: "Team", isVoice: false,
+      expiresAt: now.addingTimeInterval(30))
+  }
+
+  private func dispatcher(
+    _ rings: Rings, finished: Box
+  ) -> CallRingDispatcher {
+    let dispatcher = CallRingDispatcher(
+      provider: rings, wall: { now }, monotonic: { start }, automatic: false)
+    dispatcher.onFinished = { ring, reason in finished.ends.append((ring.eventId, reason)) }
+    return dispatcher
+  }
+
+  private final class Box {
+    var ends: [(String, CallRingEnd?)] = []
+  }
+
+  @Test func aRingEndsOnceWhateverComesFirst() async {
+    let rings = Rings()
+    let finished = Box()
+    let dispatcher = dispatcher(rings, finished: finished)
+    _ = await dispatcher.reportIncoming(ring("$1"))
+    dispatcher.end(eventId: "$1", reason: .answeredElsewhere)
+    dispatcher.end(eventId: "$1", reason: .declinedElsewhere)
+    dispatcher.endRoom("!r:a")
+    #expect(rings.ends == [.answeredElsewhere])
+    #expect(finished.ends.map(\.1) == [.answeredElsewhere])
+  }
+
+  @Test func anEndBeforeTheSystemShowsTheRingIsReportedAfter() async {
+    let rings = Rings()
+    let finished = Box()
+    let dispatcher = dispatcher(rings, finished: finished)
+    var endsWhileReporting: [CallRingEnd] = []
+    rings.whileReporting = {
+      dispatcher.end(eventId: "$1", reason: .declinedElsewhere)
+      endsWhileReporting = rings.ends
+    }
+    _ = await dispatcher.reportIncoming(ring("$1"))
+    #expect(endsWhileReporting.isEmpty)
+    #expect(rings.ends == [.declinedElsewhere])
+    #expect(!dispatcher.isRinging(eventId: "$1"))
+  }
+
+  @Test func ringsOfTwoRoomsStaySeparate() async {
+    let rings = Rings()
+    let dispatcher = dispatcher(rings, finished: Box())
+    _ = await dispatcher.reportIncoming(ring("$1"))
+    _ = await dispatcher.reportIncoming(ring("$2", room: "!other:a"))
+    dispatcher.end(eventId: "$1", reason: .answeredElsewhere)
+    #expect(!dispatcher.isRinging(eventId: "$1"))
+    #expect(dispatcher.isRinging(eventId: "$2"))
+  }
+
+  @Test func aResetEndsEveryRingWithoutReportingIt() async {
+    let rings = Rings()
+    let finished = Box()
+    let dispatcher = dispatcher(rings, finished: finished)
+    _ = await dispatcher.reportIncoming(ring("$1"))
+    _ = await dispatcher.reportIncoming(ring("$2", room: "!other:a"))
+    dispatcher.reset()
+    #expect(rings.ends.isEmpty)
+    #expect(finished.ends.map(\.0).sorted() == ["$1", "$2"])
+    #expect(!dispatcher.isRinging(eventId: "$1"))
+  }
+}

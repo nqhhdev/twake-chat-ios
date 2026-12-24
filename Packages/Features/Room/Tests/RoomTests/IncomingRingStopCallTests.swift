@@ -24,12 +24,13 @@ struct IncomingRingStopCallTests {
   @Test func anIncomingRingEndsWhenTheCallerHangsUp() async {
     let provider = RecordingRings()
     let rings = dispatcher(provider)
-    let system = EndingSystem { rings.endRoom($0) }
-    #expect(await rings.reportIncoming(ring(eventId: "$ring")) == .ringing)
+    let system = EndingSystem { rings.end(eventId: $0, reason: $1) }
+    let ring = ring(eventId: "$ring")
+    #expect(await rings.reportIncoming(ring) == .ringing)
     let (stream, continuation) = AsyncStream<IncomingRingSignal>.makeStream()
     let watch = IncomingRingWatch(signals: stream, stop: { continuation.finish() })
     let followed = Task {
-      await CallCenter().followIncomingRing(roomId: "!r:a", watch: watch, system: system)
+      await CallCenter().followIncomingRing(ring: ring, watch: watch, system: system)
     }
     continuation.yield(
       .snapshot(RoomCallState(isActive: true, participants: ["@caller:a"])))
@@ -42,12 +43,13 @@ struct IncomingRingStopCallTests {
   @Test func anIncomingRingEndsOnAStopRingEvent() async {
     let provider = RecordingRings()
     let rings = dispatcher(provider)
-    let system = EndingSystem { rings.endRoom($0) }
-    #expect(await rings.reportIncoming(ring(eventId: "$stop")) == .ringing)
+    let system = EndingSystem { rings.end(eventId: $0, reason: $1) }
+    let ring = ring(eventId: "$stop")
+    #expect(await rings.reportIncoming(ring) == .ringing)
     let (stream, continuation) = AsyncStream<IncomingRingSignal>.makeStream()
     let watch = IncomingRingWatch(signals: stream, stop: { continuation.finish() })
     let followed = Task {
-      await CallCenter().followIncomingRing(roomId: "!r:a", watch: watch, system: system)
+      await CallCenter().followIncomingRing(ring: ring, watch: watch, system: system)
     }
     continuation.yield(.stopRing)
     await followed.value
@@ -58,12 +60,13 @@ struct IncomingRingStopCallTests {
   @Test func anIdleSnapshotLeavesTheRingGoing() async {
     let provider = RecordingRings()
     let rings = dispatcher(provider)
-    let system = EndingSystem { rings.endRoom($0) }
-    #expect(await rings.reportIncoming(ring(eventId: "$wait")) == .ringing)
+    let system = EndingSystem { rings.end(eventId: $0, reason: $1) }
+    let ring = ring(eventId: "$wait")
+    #expect(await rings.reportIncoming(ring) == .ringing)
     let (stream, continuation) = AsyncStream<IncomingRingSignal>.makeStream()
     let watch = IncomingRingWatch(signals: stream, stop: { continuation.finish() })
     let followed = Task {
-      await CallCenter().followIncomingRing(roomId: "!r:a", watch: watch, system: system)
+      await CallCenter().followIncomingRing(ring: ring, watch: watch, system: system)
     }
     continuation.yield(.snapshot(.idle))
     continuation.finish()
@@ -92,16 +95,18 @@ private final class EndingSystem: CallSystemReporting {
   var onEndedBySystem: (@MainActor (UUID) -> Void)?
   var onMicrophoneMuted: (@MainActor (Bool) -> Void)?
   var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)?
-  private let endIncomingRing: (String) -> Void
+  private let endIncomingRing: (String, CallRingEnd) -> Void
 
-  init(endIncomingRing: @escaping (String) -> Void) {
+  init(endIncomingRing: @escaping (String, CallRingEnd) -> Void) {
     self.endIncomingRing = endIncomingRing
   }
 
   func reportStarted(_ id: UUID, roomId: String, title: String) async {}
   func reportConnected(_ id: UUID) {}
   func reportEnded(_ id: UUID) async {}
-  func endIncoming(roomId: String) { endIncomingRing(roomId) }
+  func endIncoming(eventId: String, as reason: CallRingEnd) {
+    endIncomingRing(eventId, reason)
+  }
   func reportMicrophoneMuted(_ muted: Bool) {}
   func applyOutputRoute(_ route: CallOutputRoute) {}
   func currentOutputRoute() -> CallOutputRoute { .speaker }

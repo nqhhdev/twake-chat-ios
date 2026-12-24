@@ -408,10 +408,20 @@ struct RoomCallViewModelTests {
 
   @Test func aCallThatEndsStopsIncomingRinging() async {
     let system = FakeSystem()
+    let live = RoomCallState(isActive: true, participants: ["@caller:a"])
+    let room = RoomCallViewModel(
+      roomId: "!r", repository: FakeCalls(states: [live, .idle]), system: system,
+      center: CallCenter())
+    await room.watch()
+    #expect(system.events == ["endIncoming !r"])
+  }
+
+  @Test func anIdleStateBeforeAnyCallLeavesTheRingGoing() async {
+    let system = FakeSystem()
     let room = RoomCallViewModel(
       roomId: "!r", repository: FakeCalls(states: [.idle]), system: system, center: CallCenter())
     await room.watch()
-    #expect(system.events == ["endIncoming !r"])
+    #expect(system.events.isEmpty)
   }
 
   @Test func anAnsweredRingWaitsWhileCallsAreUnavailable() async {
