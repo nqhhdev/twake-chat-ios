@@ -4,6 +4,7 @@ enum HeicFixture: CaseIterable {
   case located
   case plain
   case large
+  case transparent
 
   func data() throws -> Data {
     let text =
@@ -11,6 +12,7 @@ enum HeicFixture: CaseIterable {
       case .located: Self.locatedText
       case .plain: Self.plainText
       case .large: Self.largeText
+      case .transparent: Self.transparentText
       }
     guard let packed = Data(base64Encoded: text.joined()) else {
       throw CocoaError(.fileReadCorruptFile)
@@ -94,5 +96,18 @@ enum HeicFixture: CaseIterable {
     "ABUHUHEAFRs3saEWuYhcRC7iACo2ZSIjkZHISGQkMhIHUHEAFRs3saEWuYhcRC4iF7EpExtnkZHISGQk",
     "MhIHUHEAFQdQsaEWuYhcRC4il09eLkf+yaZsQGzK/msZdY+Pj489+QX72tHxnt/BLRi2JpSftEBp+wvs",
     "DS1MibxEXiIvkZfIayKvZ/7FgfWQRxxY/wMH1n8nHrHtE9txkYvIReQicvnYc/k7",
+  ]
+
+  private static let transparentText = [
+    "Y2Bg0EgrqSzISM1MZgCC3Mw0Q99MD1ffzICi3MzENCDbCSLH1JibWpLIAAGKGSk5RVA2Q0FmcgkDGlBJ",
+    "ycxLA9IyKUWpaVAxRiDmKS3KUYCy+QoyS3LhMhaZEB1Am4BYFMhJZYLKZZQlGzIgCTKClMAEpTIRNvAl",
+    "llbkACUZQboYl2QWFBUA6erMguR8oKxwcn5OUV5yTgVQBRMDWwPIOck5OZkMpxkcgGyRzOKCVKhBIL4C",
+    "EHNmFuWD/SZQkFmRCWIwc3BwMIDdDuEzgnjmQHudQbzSojyr3ILUdKuM1LJkKyMDQ1MroFRmihXYqTxA",
+    "zOHHuJSFgfEfyIZCoB+cGZmBbmTYALZW7gPDn78/fjAwcDMvAHpB3IGRh/H/f5ACZpAKZhCSK1BZCJRT",
+    "dmJkRJNYIKLgeLBHuaN6YmpwgYJCAscioDpOF8YDSd2Kgr4T4BaygJy8/wTMwj8YFoIUMINVAA2WE2dy",
+    "gFmIKnEgoJGdmUfgEes716m+BxoaGhRgFiZeOuESnAI0XzGzIBeWZoDRwtbIxMza0cLAxMrM1t7ZAhTU",
+    "yczJByc8F7ACBnB8M+0E0lbgdADifQbSmiB2bkoiLKEVA7GZBuP6Re/ev9v/59z6F9emrbZ58P8xg6xm",
+    "+uPLnv0yP3zEpiyYOf3CR7ZQ3RVnIueuf3/Bmu2D7enlDUCdqkCdrlO62RPtu2/HbP//ja2TWf1PY+TO",
+    "p3rLt/wP2uZ0w2n1RtsDAA==",
   ]
 }

@@ -59,7 +59,7 @@ extension RoomViewModel {
     } catch is CancellationError {
       return
     } catch {
-      errorMessage = Self.locationRefusal(1)
+      errorMessage = Self.refusalMessage([MediaPreparer.refusal(for: error)])
       return
     }
     await upload(
@@ -80,8 +80,15 @@ extension RoomViewModel {
       size: ready.size)
   }
 
-  static func locationRefusal(_ count: Int) -> String {
-    count == 1
+  static func refusalMessage(_ refusals: [MediaPreparer.Refusal]) -> String {
+    if refusals.contains(.noSpace) {
+      return localized("Not sent: there is not enough free space on this device.")
+    }
+    if refusals.allSatisfy({ $0 == .unsupported }) {
+      return localized("Not sent: this format cannot be sent without its location.")
+    }
+    let count = refusals.count
+    return count == 1
       ? localized("This file was not sent: its location could not be removed.")
       : localized("\(count) files were not sent: their location could not be removed.")
   }
@@ -155,7 +162,7 @@ extension RoomViewModel {
     draft = ""
     let limit = await media.maxUploadSize()
     var ready: [AttachmentLoader.Loaded] = []
-    var refused = 0
+    var refused: [MediaPreparer.Refusal] = []
     for item in batch {
       do {
         let one = try await prepared(item)
@@ -163,16 +170,18 @@ extension RoomViewModel {
         ready.append(one)
       } catch is CancellationError {
         (batch + ready).forEach(AttachmentLoader.remove)
+        if draft.isEmpty { draft = caption }
         return
       } catch {
         AttachmentLoader.remove(item)
-        refused += 1
+        refused.append(MediaPreparer.refusal(for: error))
       }
     }
     let batch = ready
     let tooLarge = batch.filter { item in limit.map { (item.size ?? 0) > $0 } ?? false }
     for item in tooLarge { AttachmentLoader.remove(item) }
     let kept = batch.filter { item in !tooLarge.contains { $0.id == item.id } }
+    if kept.isEmpty, draft.isEmpty { draft = caption }
     var limitMessage: String?
     if let limit, !tooLarge.isEmpty {
       let size = Self.sizeText(limit) ?? localized("\(limit) bytes")
@@ -192,7 +201,7 @@ extension RoomViewModel {
       AttachmentLoader.remove(item)
     }
     if let limitMessage { errorMessage = limitMessage }
-    if refused > 0 { errorMessage = Self.locationRefusal(refused) }
+    if !refused.isEmpty { errorMessage = Self.refusalMessage(refused) }
   }
 
   static func albumId(for batch: [AttachmentLoader.Loaded], make: () -> UUID = UUID.init)

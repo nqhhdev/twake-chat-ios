@@ -7069,6 +7069,38 @@
         }
       }
     },
+    "Not sent: there is not enough free space on this device.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : espace libre insuffisant sur cet appareil."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi: thiết bị không đủ dung lượng trống."
+          }
+        }
+      }
+    },
+    "Not sent: this format cannot be sent without its location.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : ce format ne peut pas être envoyé sans son lieu."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi: không gửi được định dạng này mà bỏ thông tin vị trí."
+          }
+        }
+      }
+    },
     "This file is larger than the server allows.": {
       "localizations": {
         "fr": {

@@ -8,17 +8,24 @@ enum TestMedia {
   static let place = "Zzyzxville"
   static let coordinates = "+01.5000+002.5000/"
 
-  static var png: Data { (try? picture(.png)) ?? Data() }
+  static var png: Data {
+    let header = big(8) + big(4) + Data([8, 0, 0, 0, 0])
+    let rows = (Data(count: 36) as NSData)
+    let packed = (try? rows.compressed(using: .zlib) as Data) ?? Data()
+    let pixels = Data([0x78, 0x9C]) + packed + big(0x0024_0001)
+    return Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + pngChunk("IHDR", header)
+      + pngChunk("IDAT", pixels) + pngChunk("IEND", Data())
+  }
   static var gif: Data { (try? picture(.gif)) ?? Data() }
+
+  private static var marker: Data { Data(place.utf8) }
 
   static var xmp: Data {
     Data(
       """
       <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF \
       xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" \
-      xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" \
-      xmlns:exif="http://ns.adobe.com/exif/1.0/" photoshop:City="\(place)" \
-      exif:GPSLatitude="1,30.0N" exif:GPSLongitude="2,30.0E"/></rdf:RDF></x:xmpmeta>
+      xmlns:exif="http://ns.adobe.com/exif/1.0/" exif:Latitude="\(place)"/></rdf:RDF></x:xmpmeta>
       """.utf8)
   }
 
@@ -36,12 +43,12 @@ enum TestMedia {
 
   static func picture(
     _ type: UTType, width: Int = 8, height: Int = 4, located: Bool = false, orientation: Int = 1,
-    frames: Int = 1, colorSpace: CFString = CGColorSpace.sRGB
+    frames: Int = 1
   ) throws -> Data {
-    guard let space = CGColorSpace(name: colorSpace),
+    guard
       let context = CGContext(
-        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
     else { throw CocoaError(.featureUnsupported) }
     context.setFillColor(red: 0.9, green: 0.2, blue: 0.1, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
@@ -54,9 +61,13 @@ enum TestMedia {
     if located {
       properties[kCGImagePropertyGPSDictionary] = [
         kCGImagePropertyGPSLatitude: 1.5, kCGImagePropertyGPSLatitudeRef: "N",
-        kCGImagePropertyGPSLongitude: 2.5, kCGImagePropertyGPSLongitudeRef: "E",
       ]
       properties[kCGImagePropertyIPTCDictionary] = [kCGImagePropertyIPTCCity: place]
+      properties[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifUserComment: place]
+      properties[kCGImagePropertyTIFFDictionary] = [
+        kCGImagePropertyTIFFImageDescription: place, kCGImagePropertyTIFFModel: place,
+      ]
+      properties[kCGImageDestinationEmbedThumbnail] = true
     }
     for _ in 0..<frames {
       CGImageDestinationAddImage(destination, image, properties as CFDictionary)
@@ -65,52 +76,79 @@ enum TestMedia {
     return output as Data
   }
 
-  static func locatedJpeg(orientation: Int = 6) throws -> Data {
+  static func markedJpeg(orientation: Int = 6) throws -> Data {
     var data = try picture(.jpeg, located: true, orientation: orientation)
-    let segment = Data("http://ns.adobe.com/xap/1.0/\0".utf8) + xmp
-    let length = segment.count + 2
-    data.insert(
-      contentsOf: [0xFF, 0xE1, UInt8(length >> 8), UInt8(length & 0xFF)] + segment, at: 2)
-    return data + Data("....ftypmp42 motion \(place)".utf8)
-  }
-
-  static func locatedPng() throws -> Data {
-    var data = try picture(.png, located: true, orientation: 6)
-    let body = Data("XML:com.adobe.xmp\0\0\0\0\0".utf8) + xmp
-    data.insert(contentsOf: pngChunk("iTXt", body), at: data.count - 12)
-    return data
-  }
-
-  static func locatedGif(frames: Int = 3) throws -> Data {
-    var data = try picture(.gif, frames: frames)
-    let magic = [UInt8(1)] + (0...255).reversed().map { UInt8($0) } + [0]
-    let block = Data([0x21, 0xFF, 0x0B]) + Data("XMP DataXMP".utf8) + xmp + Data(magic)
-    data.insert(contentsOf: block, at: data.count - 1)
-    return data
-  }
-
-  static func locatedWebP() throws -> Data {
-    let jpeg = [UInt8](try picture(.jpeg, located: true, orientation: 6))
+    let segments: [(UInt8, String)] = [
+      (0xE0, "JFXX\0"), (0xE1, "Exif\0\0"), (0xE1, "http://ns.adobe.com/xap/1.0/\0"),
+      (0xE1, "http://ns.adobe.com/xmp/extension/\0"), (0xE2, "MPF\0"), (0xE2, "unknown\0"),
+      (0xE7, "unknown\0"), (0xEB, "JP c2pa\0"), (0xED, "Photoshop 3.0\0"), (0xFE, ""),
+    ]
     var position = 2
-    var exif = Data()
-    while position + 4 < jpeg.count, jpeg[position] == 0xFF {
-      let length = Int(jpeg[position + 2]) << 8 | Int(jpeg[position + 3])
-      if jpeg[position + 1] == 0xE1 {
-        exif = Data(jpeg[(position + 10)..<(position + 2 + length)])
-        break
-      }
-      position += 2 + length
+    while position + 4 <= data.count, data[position + 1] != 0xDB {
+      position += 2 + number(data, position + 2, 2)
     }
-    let pixel: [UInt8] = [0x2F, 0, 0, 0, 0x10, 0x07, 0x10, 0x11, 0x11, 0x88, 0x88, 0xFE, 0x07]
-    var chunks = riffChunk("VP8X", Data([0x0C, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
-    chunks += riffChunk("VP8L", Data(pixel))
-    chunks += riffChunk("EXIF", exif)
-    chunks += riffChunk("XMP ", xmp)
-    return Data("RIFF".utf8) + little(chunks.count + 4) + Data("WEBP".utf8) + chunks
+    for (kind, header) in segments {
+      let payload = Data(header.utf8) + xmp + marker
+      let length = payload.count + 2
+      data.insert(
+        contentsOf: [0xFF, kind, UInt8(length >> 8), UInt8(length & 0xFF)] + payload, at: position)
+      position += length + 2
+    }
+    return data + Data("....ftypmp42 motion ".utf8) + marker
+  }
+
+  static func markedPng() throws -> Data {
+    var data = try picture(.png, located: true, orientation: 6)
+    var chunks = pngChunk("tEXt", Data("Comment\0".utf8) + marker)
+    chunks += pngChunk("iTXt", Data("XML:com.adobe.xmp\0\0\0\0\0".utf8) + xmp)
+    let packed = try (marker as NSData).compressed(using: .zlib) as Data
+    chunks += pngChunk("zTXt", Data("Location\0\0".utf8) + packed)
+    chunks += pngChunk("eXIf", marker)
+    chunks += pngChunk("prVt", marker)
+    chunks += pngChunk("tIME", marker)
+    data.insert(contentsOf: chunks, at: data.count - 12)
+    return data + marker
+  }
+
+  static func markedGif(frames: Int = 3) throws -> Data {
+    var data = try picture(.gif, frames: frames)
+    let text = Data([UInt8(marker.count)]) + marker + Data([0])
+    var blocks = Data([0x21, 0xFE]) + text
+    blocks += Data([0x21, 0x01]) + text
+    blocks += Data([0x21, 0xFF, 0x0B]) + Data("XMP DataXMP".utf8) + text
+    blocks += Data([0x21, 0xFF, 0x0B]) + Data("UNKNOWNAPP1".utf8) + text
+    blocks += Data([0x21, 0x99]) + text
+    data.insert(contentsOf: blocks, at: data.count - 1)
+    return data + marker
+  }
+
+  static func markedTiff() throws -> Data {
+    try picture(.tiff, located: true, orientation: 6) + marker
+  }
+
+  static func markedWebP(animated: Bool) throws -> Data {
+    let pixel = Data([
+      0x2F, 0, 0, 0, 0x10, 0x07, 0x10, 0x11, 0x11, 0x88, 0x88, 0xFE, 0x07,
+    ])
+    var chunks = riffChunk("VP8X", Data([animated ? 0x0E : 0x0C, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
+    if animated {
+      chunks += riffChunk("ANIM", Data(count: 6))
+      let header = Data(count: 12) + Data([100, 0, 0, 0])
+      let frame = header + riffChunk("VP8L", pixel) + riffChunk("junk", marker)
+      chunks += riffChunk("ANMF", frame) + riffChunk("ANMF", frame)
+    } else {
+      chunks += riffChunk("VP8L", pixel)
+    }
+    chunks += riffChunk("EXIF", marker) + riffChunk("XMP ", xmp) + riffChunk("junk", marker)
+    return Data("RIFF".utf8) + little(chunks.count + 4) + Data("WEBP".utf8) + chunks + marker
   }
 
   private static func little(_ value: Int) -> Data {
     withUnsafeBytes(of: UInt32(value).littleEndian) { Data($0) }
+  }
+
+  private static func big(_ value: Int) -> Data {
+    withUnsafeBytes(of: UInt32(value).bigEndian) { Data($0) }
   }
 
   private static func riffChunk(_ type: String, _ body: Data) -> Data {
@@ -123,12 +161,12 @@ enum TestMedia {
       checksum ^= UInt32(byte)
       for _ in 0..<8 { checksum = (checksum >> 1) ^ (0xEDB8_8320 & (0 &- (checksum & 1))) }
     }
-    let length = withUnsafeBytes(of: UInt32(body.count).bigEndian) { Data($0) }
-    let crc = withUnsafeBytes(of: (~checksum).bigEndian) { Data($0) }
-    return length + Data(type.utf8) + body + crc
+    return big(body.count) + Data(type.utf8) + body + big(Int(~checksum))
   }
 
-  static func video(_ type: AVFileType, located: Bool, timed: Bool = false) async throws -> URL {
+  static func video(
+    _ type: AVFileType, marked: Bool, handler: String? = nil
+  ) async throws -> URL {
     let url = try folder().appending(path: type == .mov ? "clip.mov" : "clip.mp4")
     let writer = try AVAssetWriter(outputURL: url, fileType: type)
     let video = AVAssetWriterInput(
@@ -136,94 +174,140 @@ enum TestMedia {
       outputSettings: [
         AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 32,
       ])
-    let pixels = AVAssetWriterInputPixelBufferAdaptor(
-      assetWriterInput: video,
-      sourcePixelBufferAttributes: [
-        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32ARGB,
-        kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 32,
+    video.transform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 32, ty: 0)
+    let audio = AVAssetWriterInput(
+      mediaType: .audio,
+      outputSettings: [
+        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1,
       ])
+    let pixels = AVAssetWriterInputPixelBufferAdaptor(
+      assetWriterInput: video, sourcePixelBufferAttributes: nil)
     writer.add(video)
-    if located {
+    writer.add(audio)
+    if marked {
       writer.metadata = [
-        item(.quickTimeMetadataLocationISO6709), item(.quickTimeUserDataLocationISO6709),
-        item(.identifier3GPUserDataLocation),
+        item(.quickTimeMetadataLocationISO6709), item(.commonIdentifierDescription),
       ]
     }
-    let metadata = timed ? try timedInput() : nil
-    if let metadata { writer.add(metadata.assetWriterInput) }
+    let timed = marked ? try timedInput() : nil
+    if let timed { writer.add(timed.assetWriterInput) }
     guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     writer.startSession(atSourceTime: .zero)
     var buffer: CVPixelBuffer?
     CVPixelBufferCreate(nil, 64, 32, kCVPixelFormatType_32ARGB, nil, &buffer)
     guard let buffer else { throw CocoaError(.fileWriteUnknown) }
-    try await waitUntilReady(video, of: writer)
-    pixels.append(buffer, withPresentationTime: .zero)
+    for frame in 0..<4 {
+      try await waitUntilReady(video, of: writer)
+      pixels.append(buffer, withPresentationTime: CMTime(value: Int64(frame), timescale: 4))
+    }
     video.markAsFinished()
-    if let metadata {
-      let group = AVTimedMetadataGroup(
-        items: [item(.quickTimeMetadataLocationISO6709)],
-        timeRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)))
-      try await waitUntilReady(metadata.assetWriterInput, of: writer)
-      metadata.append(group)
-      metadata.assetWriterInput.markAsFinished()
+    try await waitUntilReady(audio, of: writer)
+    audio.append(try silence())
+    audio.markAsFinished()
+    if let timed {
+      try await waitUntilReady(timed.assetWriterInput, of: writer)
+      timed.append(
+        AVTimedMetadataGroup(
+          items: [item(.quickTimeMetadataLocationISO6709)],
+          timeRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1))))
+      timed.assetWriterInput.markAsFinished()
     }
     writer.endSession(atSourceTime: CMTime(value: 1, timescale: 1))
     await writer.finishWriting()
     guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-    if located, type == .mp4 { try addAndroidPlace(to: url) }
+    if marked { try addBoxes(to: url, handler: handler) }
     return url
+  }
+
+  private static func silence() throws -> CMSampleBuffer {
+    var stream = AudioStreamBasicDescription(
+      mSampleRate: 44100, mFormatID: kAudioFormatLinearPCM,
+      mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+      mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1,
+      mBitsPerChannel: 16, mReserved: 0)
+    var format: CMAudioFormatDescription?
+    CMAudioFormatDescriptionCreate(
+      allocator: nil, asbd: &stream, layoutSize: 0, layout: nil, magicCookieSize: 0,
+      magicCookie: nil, extensions: nil, formatDescriptionOut: &format)
+    var block: CMBlockBuffer?
+    CMBlockBufferCreateWithMemoryBlock(
+      allocator: nil, memoryBlock: nil, blockLength: 88200, blockAllocator: nil,
+      customBlockSource: nil, offsetToData: 0, dataLength: 88200,
+      flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
+    var sample: CMSampleBuffer?
+    if let block, let format {
+      CMBlockBufferFillDataBytes(
+        with: 0, blockBuffer: block, offsetIntoDestination: 0, dataLength: 88200)
+      CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+        allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: 44100,
+        presentationTimeStamp: .zero, packetDescriptions: nil, sampleBufferOut: &sample)
+    }
+    guard let sample else { throw CocoaError(.fileWriteUnknown) }
+    return sample
   }
 
   private static func waitUntilReady(_ input: AVAssetWriterInput, of writer: AVAssetWriter)
     async throws
   {
-    while !input.isReadyForMoreMediaData {
-      guard writer.status == .writing else {
-        throw writer.error ?? CocoaError(.fileWriteUnknown)
-      }
+    for _ in 0..<10_000 {
+      if input.isReadyForMoreMediaData { return }
+      guard writer.status == .writing else { break }
       try await Task.sleep(for: .milliseconds(1))
     }
+    throw writer.error ?? CocoaError(.fileWriteUnknown)
   }
 
-  private static func addAndroidPlace(to url: URL) throws {
-    var data = [UInt8](try Data(contentsOf: url))
+  private static func addBoxes(to url: URL, handler: String?) throws {
+    var data = Data(try Data(contentsOf: url))
     var position = 0
-    var movie: Int?
+    var movie: Range<Int>?
     while position + 8 <= data.count {
-      var size = data[position..<position + 4].reduce(0) { $0 << 8 | Int($1) }
-      if size == 1 {
-        size = data[(position + 8)..<(position + 16)].reduce(0) { $0 << 8 | Int($1) }
+      var size = number(data, position, 4)
+      if size == 1 { size = number(data, position + 8, 8) }
+      if data[(position + 4)..<(position + 8)] == Data("moov".utf8) {
+        movie = position..<position + size
       }
-      if data[(position + 4)..<(position + 8)].elementsEqual("moov".utf8) { movie = position }
       guard size >= 8 else { break }
       position += size
     }
     guard let movie else { throw CocoaError(.fileReadCorruptFile) }
-    let size = data[movie..<movie + 4].reduce(0) { $0 << 8 | Int($1) }
-    var header = Array(data[movie..<movie + size])
-    let text = Data(coordinates.utf8)
-    let place = box([0xA9] + Array("xyz".utf8), Data([0, UInt8(text.count), 0x15, 0xC7]) + text)
-    header += [UInt8](box(Array("udta".utf8), place))
-    let grown = withUnsafeBytes(of: UInt32(header.count).bigEndian) { [UInt8]($0) }
-    header.replaceSubrange(0..<4, with: grown)
-    data.replaceSubrange((movie + 4)..<(movie + 8), with: Array("free".utf8))
-    data += header
-    let xmpId: [UInt8] = [
-      0xBE, 0x7A, 0xCF, 0xCB, 0x97, 0xA9, 0x42, 0xE8, 0x9C, 0x71, 0x99, 0x94, 0x91, 0xE3, 0xAF,
-      0xAC,
-    ]
-    data += [UInt8](box(Array("uuid".utf8), Data(xmpId) + xmp))
-    try Data(data).write(to: url)
+    var children = Data()
+    var child = movie.lowerBound + 8
+    while child < movie.upperBound {
+      let size = number(data, child, 4)
+      var bytes = Data(data[child..<child + size])
+      if bytes[4..<8] == Data("trak".utf8) {
+        if let handler, let found = bytes.range(of: Data("mhlrmeta".utf8)) {
+          bytes.replaceSubrange(found.lowerBound + 4..<found.upperBound, with: Data(handler.utf8))
+        } else if let handler, let found = bytes.range(of: Data("\0\0\0\0\0\0\0\0meta".utf8)) {
+          bytes.replaceSubrange(found.upperBound - 4..<found.upperBound, with: Data(handler.utf8))
+        }
+        bytes += box("udta", box("zzzz", marker))
+        bytes.replaceSubrange(0..<4, with: big(bytes.count))
+      }
+      children += bytes
+      child += size
+    }
+    children += box("gps ", marker) + box("zzzz", marker)
+    children += box("udta", box("zzzz", marker) + box("loci", marker))
+    data.replaceSubrange(movie.lowerBound + 4..<movie.lowerBound + 8, with: Data("free".utf8))
+    data += box("moov", children)
+    data += box("uuid", Data(count: 16) + marker) + box("zzzz", marker) + box("free", marker)
+    try data.write(to: url)
   }
 
-  private static func box(_ type: [UInt8], _ body: Data) -> Data {
-    withUnsafeBytes(of: UInt32(body.count + 8).bigEndian) { Data($0) } + Data(type) + body
+  private static func number(_ data: Data, _ offset: Int, _ count: Int) -> Int {
+    data[offset..<offset + count].reduce(0) { $0 << 8 | Int($1) }
+  }
+
+  private static func box(_ type: String, _ body: Data) -> Data {
+    big(body.count + 8) + Data(type.utf8) + body
   }
 
   private static func item(_ identifier: AVMetadataIdentifier) -> AVMetadataItem {
     let item = AVMutableMetadataItem()
     item.identifier = identifier
-    item.value = coordinates as NSString
+    item.value = "\(coordinates)\(place)" as NSString
     item.dataType = kCMMetadataDataType_QuickTimeMetadataLocation_ISO6709 as String
     item.extendedLanguageTag = "und"
     return item

@@ -23,13 +23,15 @@ struct MediaPreparerTests {
 
   private func expectNoPlace(_ url: URL, sourceLocation: SourceLocation = #_sourceLocation) throws {
     let data = try Data(contentsOf: url)
-    #expect(
-      data.range(of: Data(TestMedia.place.utf8)) == nil, sourceLocation: sourceLocation)
-    #expect(data.range(of: Data("GPSL".utf8)) == nil, sourceLocation: sourceLocation)
-    let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
-    for index in 0..<CGImageSourceGetCount(source) {
-      #expect(!PictureMetadata.hasLocation(source, at: index), sourceLocation: sourceLocation)
+    for text in [TestMedia.place, TestMedia.coordinates, "GPSL"] {
+      #expect(data.range(of: Data(text.utf8)) == nil, "\(text)", sourceLocation: sourceLocation)
     }
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      CGImageSourceGetCount(source) > 0
+    else { return }
+    let read = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    #expect(read?[kCGImagePropertyGPSDictionary] == nil, sourceLocation: sourceLocation)
+    #expect(read?[kCGImagePropertyIPTCDictionary] == nil, sourceLocation: sourceLocation)
   }
 
   private func properties(_ url: URL) throws -> [CFString: Any] {
@@ -38,27 +40,43 @@ struct MediaPreparerTests {
       CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
   }
 
-  private func pixels(_ url: URL) throws -> Data {
+  private func frames(_ url: URL) throws -> [Data] {
     let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
-    let decoded = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-    return try #require(decoded.dataProvider?.data) as Data
+    return try (0..<CGImageSourceGetCount(source)).map {
+      let decoded = try #require(CGImageSourceCreateImageAtIndex(source, $0, nil))
+      return try #require(decoded.dataProvider?.data) as Data
+    }
   }
 
-  private func samples(_ url: URL) async throws -> [Data] {
-    let asset = AVURLAsset(url: url)
-    let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
-    let reader = try AVAssetReader(asset: asset)
-    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-    reader.add(output)
-    #expect(reader.startReading())
-    var samples: [Data] = []
-    while let sample = output.copyNextSampleBuffer() {
-      if let block = CMSampleBufferGetDataBuffer(sample) {
-        samples.append(try block.dataBytes())
-      }
+  private func pngChunks(_ data: Data) -> [String] {
+    var position = 8
+    var types: [String] = []
+    while position + 12 <= data.count {
+      let count = data[position..<position + 4].reduce(0) { $0 << 8 | Int($1) }
+      types.append(String(decoding: data[position + 4..<position + 8], as: UTF8.self))
+      position += count + 12
     }
-    #expect(!samples.isEmpty)
-    return samples
+    return types
+  }
+
+  private func samples(_ url: URL) async throws -> [[Data]] {
+    let asset = AVURLAsset(url: url)
+    var all: [[Data]] = []
+    for type in [AVMediaType.video, .audio] {
+      let track = try #require(try await asset.loadTracks(withMediaType: type).first)
+      let reader = try AVAssetReader(asset: asset)
+      let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+      reader.add(output)
+      #expect(reader.startReading())
+      var read: [Data] = []
+      while let sample = output.copyNextSampleBuffer() {
+        read.append(Data("\(CMSampleBufferGetPresentationTimeStamp(sample).seconds)".utf8))
+        if let block = CMSampleBufferGetDataBuffer(sample) { read.append(try block.dataBytes()) }
+      }
+      #expect(!read.isEmpty)
+      all.append(read)
+    }
+    return all
   }
 
   private func leftovers() -> [String] {
@@ -66,32 +84,36 @@ struct MediaPreparerTests {
       atPath: account.path(percentEncoded: false))) ?? []
   }
 
-  @Test(arguments: ["jpg", "png", "tiff", "gif", "webp"])
-  func thePlaceIsRemovedWithoutReencoding(format: String) async throws {
-    let data =
-      switch format {
-      case "jpg": try TestMedia.locatedJpeg()
-      case "png": try TestMedia.locatedPng()
-      case "tiff": try TestMedia.picture(.tiff, located: true, orientation: 6)
-      case "gif": try TestMedia.locatedGif()
-      default: try TestMedia.locatedWebP()
-      }
+  private func marked(_ format: String) throws -> Data {
+    switch format {
+    case "jpg": try TestMedia.markedJpeg()
+    case "png": try TestMedia.markedPng()
+    case "tiff": try TestMedia.markedTiff()
+    case "gif": try TestMedia.markedGif()
+    case "webp": try TestMedia.markedWebP(animated: false)
+    default: try TestMedia.markedWebP(animated: true)
+    }
+  }
+
+  @Test(arguments: ["jpg", "png", "tiff", "gif", "webp", "animated.webp"])
+  func onlyWhatThePictureNeedsIsSent(format: String) async throws {
+    let data = try marked(format)
     let original = try TestMedia.file(data, named: "picture.\(format)")
     #expect(data.range(of: Data(TestMedia.place.utf8)) != nil)
 
     let ready = try await prepare(original, kind: image)
 
-    #expect(ready.isCopy)
     #expect(ready.fileURL.lastPathComponent == "picture.\(format)")
     try expectNoPlace(ready.fileURL)
     #expect(ready.size == (try Data(contentsOf: ready.fileURL)).count)
-    #expect(try pixels(ready.fileURL) == pixels(original))
-    let before = try properties(original)[kCGImagePropertyOrientation] as? Int
-    #expect(try properties(ready.fileURL)[kCGImagePropertyOrientation] as? Int == before)
-    let count = { (url: URL) in
-      CGImageSourceCreateWithURL(url as CFURL, nil).map(CGImageSourceGetCount)
+    #expect(try frames(ready.fileURL) == frames(original))
+    if format != "webp", format != "animated.webp", format != "gif" {
+      #expect(try properties(ready.fileURL)[kCGImagePropertyOrientation] as? Int == 6)
     }
-    #expect(count(ready.fileURL) == count(original))
+    if format == "png" {
+      let needed: Set = ["IHDR", "eXIf", "iCCP", "sRGB", "PLTE", "IDAT", "IEND"]
+      #expect(Set(pngChunks(try Data(contentsOf: ready.fileURL))).isSubset(of: needed))
+    }
   }
 
   @Test(arguments: [true, false])
@@ -111,6 +133,16 @@ struct MediaPreparerTests {
     #expect((read[kCGImagePropertyProfileName] as? String)?.contains("P3") == true)
   }
 
+  @Test func aTransparentHeicBecomesAPng() async throws {
+    let original = try TestMedia.file(HeicFixture.transparent.data(), named: "cut.heic")
+    let ready = try await prepare(original, kind: image)
+    #expect(ready.fileURL.lastPathComponent == "cut.png")
+    #expect(ready.mimeType == "image/png")
+    let source = try #require(CGImageSourceCreateWithURL(ready.fileURL as CFURL, nil))
+    let decoded = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    #expect(decoded.alphaInfo != .noneSkipLast && decoded.alphaInfo != .none)
+  }
+
   @Test func aLargeHeicKeepsItsFullSize() async throws {
     let data = try HeicFixture.large.data()
     let ready = try await prepare(TestMedia.file(data, named: "big.heic"), kind: image)
@@ -118,50 +150,59 @@ struct MediaPreparerTests {
     try expectNoPlace(ready.fileURL)
   }
 
-  @Test(arguments: [UTType.jpeg, .png, .gif, .tiff])
-  func aPictureWithoutAPlaceIsSentAsItIs(type: UTType) async throws {
-    let original = try TestMedia.file(TestMedia.picture(type), named: "plain")
-    let ready = try await prepare(original, kind: image)
-    #expect(!ready.isCopy)
-    #expect(ready.fileURL == original)
-    #expect(leftovers().isEmpty)
-  }
-
   @Test func aDocumentStaysAsItIs() async throws {
-    let data = try TestMedia.locatedJpeg()
+    let data = try TestMedia.markedJpeg()
     let original = try TestMedia.file(data, named: "scan.jpg")
-    let ready = try await prepare(original, kind: .file)
+    let ready = try await MediaPreparer.prepare(
+      original, kind: .file, mimeType: "image/jpeg", size: nil, in: account)
     #expect(ready.fileURL == original)
     #expect(try Data(contentsOf: original) == data)
+    let pdf = try TestMedia.file(Data("%PDF-1.7".utf8), named: "a.pdf")
+    let kept = try await MediaPreparer.prepare(
+      pdf, kind: .file, mimeType: "application/octet-stream", size: nil, in: account)
+    #expect(kept.fileURL == pdf)
   }
 
-  @Test(arguments: [AVFileType.mov, .mp4], [false, true])
-  func theVideoLosesItsPlaceAndKeepsItsPictures(type: AVFileType, timed: Bool) async throws {
-    let original = try await TestMedia.video(type, located: true, timed: timed)
-    let place = Data(TestMedia.coordinates.utf8)
-    #expect(try Data(contentsOf: original).range(of: place) != nil)
+  @Test(arguments: ["photo", "IMG_3.jpg"])
+  func aPictureWithoutNameOrTypeIsStillCleaned(name: String) async throws {
+    let original = try TestMedia.file(TestMedia.markedJpeg(), named: name)
+    let ready = try await MediaPreparer.prepare(
+      original, kind: .file, mimeType: "application/octet-stream", size: nil, in: account)
+    #expect(ready.kind == .image(width: 4, height: 8))
+    #expect(ready.mimeType == "image/jpeg")
+    #expect(ready.fileURL.lastPathComponent == (name == "photo" ? "photo.jpg" : name))
+    try expectNoPlace(ready.fileURL)
+  }
+
+  @Test func aVideoWithoutANameIsStillCleaned() async throws {
+    let source = try await TestMedia.video(.mov, marked: true)
+    let original = try TestMedia.file(Data(contentsOf: source), named: "clip")
+    let ready = try await prepare(original, kind: .file)
+    #expect(ready.kind == .video(width: nil, height: nil, duration: nil))
+    #expect(ready.fileURL.lastPathComponent == "clip.mov")
+    try expectNoPlace(ready.fileURL)
+  }
+
+  @Test(arguments: [AVFileType.mov, .mp4], [nil, "sbtl", "text", "camm"])
+  func onlyThePictureAndSoundOfAVideoAreSent(type: AVFileType, handler: String?) async throws {
+    let original = try await TestMedia.video(type, marked: true, handler: handler)
+    #expect(try Data(contentsOf: original).range(of: Data(TestMedia.place.utf8)) != nil)
 
     let ready = try await prepare(original, kind: video)
 
-    #expect(ready.isCopy)
     #expect(ready.fileURL.lastPathComponent == original.lastPathComponent)
-    let data = try Data(contentsOf: ready.fileURL)
-    #expect(data.range(of: place) == nil)
-    #expect(data.range(of: Data(TestMedia.place.utf8)) == nil)
-    #expect(data.count == (try Data(contentsOf: original)).count)
+    try expectNoPlace(ready.fileURL)
     let asset = AVURLAsset(url: ready.fileURL)
-    let metadata = try await asset.load(.metadata)
-    #expect(!metadata.contains { $0.identifier?.rawValue.contains("location") == true })
-    #expect(try await asset.loadTracks(withMediaType: .video).count == 1)
-    #expect(try await asset.loadTracks(withMediaType: .metadata).isEmpty)
+    #expect(try await asset.load(.metadata).isEmpty)
+    let kinds = try await asset.load(.tracks).map(\.mediaType)
+    #expect(Set(kinds) == [.video, .audio])
+    #expect(kinds.count == 2)
+    let source = AVURLAsset(url: original)
+    let before = try #require(try await source.loadTracks(withMediaType: .video).first)
+    let after = try #require(try await asset.loadTracks(withMediaType: .video).first)
+    #expect(
+      try await after.load(.preferredTransform) == before.load(.preferredTransform))
     #expect(try await samples(ready.fileURL) == samples(original))
-  }
-
-  @Test func aVideoWithoutAPlaceIsSentAsItIs() async throws {
-    let original = try await TestMedia.video(.mp4, located: false)
-    let ready = try await prepare(original, kind: video)
-    #expect(ready.fileURL == original)
-    #expect(leftovers().isEmpty)
   }
 
   @Test(arguments: ["broken.jpg", "clip.mkv"])
@@ -172,8 +213,16 @@ struct MediaPreparerTests {
     #expect(leftovers().isEmpty)
   }
 
+  @Test func eachFailureHasItsOwnReason() {
+    let full = CocoaError(.fileWriteOutOfSpace)
+    #expect(MediaPreparer.refusal(for: full) == .noSpace)
+    #expect(MediaPreparer.refusal(for: POSIXError(.ENOSPC)) == .noSpace)
+    #expect(MediaPreparer.refusal(for: CleaningError.unsupported) == .unsupported)
+    #expect(MediaPreparer.refusal(for: CleaningError.unreadable) == .location)
+  }
+
   @Test func cancellingLeavesNoCopy() async throws {
-    let original = try TestMedia.file(TestMedia.locatedJpeg(), named: "a.jpg")
+    let original = try TestMedia.file(TestMedia.markedJpeg(), named: "a.jpg")
     let task = Task {
       withUnsafeCurrentTask { $0?.cancel() }
       return try await prepare(original, kind: image)
@@ -193,7 +242,7 @@ struct MediaPreparerTests {
     #expect(!FileManager.default.fileExists(atPath: account.path(percentEncoded: false)))
     #expect(!FileManager.default.fileExists(atPath: elsewhere.path(percentEncoded: false)))
     #expect(!FileManager.default.fileExists(atPath: staging.path(percentEncoded: false)))
-    let original = try TestMedia.file(TestMedia.locatedJpeg(), named: "a.jpg")
+    let original = try TestMedia.file(TestMedia.markedJpeg(), named: "a.jpg")
     #expect(AttachmentLoader.load(document: original, in: account) == nil)
     let loaded = await AttachmentLoader.load(
       types: [.jpeg], in: account, movieFile: { nil }, imageFile: { original })
@@ -206,7 +255,7 @@ struct MediaPreparerTests {
   }
 
   @Test func anAvatarCarriesNoPlace() throws {
-    let prepared = try #require(PreparedPicture.prepare(try TestMedia.locatedJpeg()))
+    let prepared = try #require(PreparedPicture.prepare(try TestMedia.markedJpeg()))
     try expectNoPlace(TestMedia.file(prepared.jpeg, named: "avatar.jpg"))
   }
 }
@@ -235,7 +284,9 @@ struct LocationLeakTests {
         let read = CGImageSourceCreateWithURL(sent.fileURL as CFURL, nil)
       else { return }
       sentType = CGImageSourceGetType(read) as String?
-      sentPlace = PictureMetadata.hasLocation(read, at: 0)
+      sentPlace =
+        (CGImageSourceCopyPropertiesAtIndex(read, 0, nil) as? [CFString: Any])?[
+          kCGImagePropertyGPSDictionary] != nil
     }
     let loaded = try #require(
       AttachmentLoader.load(document: source, in: room.outgoingDirectory))
@@ -274,5 +325,17 @@ struct LocationLeakTests {
     #expect(sent(repository).count == 1)
     #expect(
       room.errorMessage == "This file was not sent: its location could not be removed.")
+  }
+
+  @Test func theCaptionComesBackWhenEveryFileIsRefused() async throws {
+    let repository = FakeTimelineRepository()
+    let room = room(repository)
+    let broken = try TestMedia.file(Data([1]), named: "broken.jpg")
+    let item = try #require(
+      AttachmentLoader.load(document: broken, in: room.outgoingDirectory))
+    room.draft = "Look at this"
+    await room.send(batch: [item], caption: "Look at this")
+    #expect(sent(repository).isEmpty)
+    #expect(room.draft == "Look at this")
   }
 }
