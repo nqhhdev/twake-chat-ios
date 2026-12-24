@@ -115,7 +115,7 @@ public final class ChatListViewModel {
     self.openPerson = openPerson
     self.saved = saved
     self.threadPrefs = threadPrefs
-    self.activityReactions = activityReactions
+    activity = ActivityStore(reactions: activityReactions, threads: threadPrefs)
     self.doNotDisturb = doNotDisturb
     self.messageSearch = messageSearch
     self.spaces = spaces
@@ -129,12 +129,7 @@ public final class ChatListViewModel {
   @ObservationIgnored private let messageSearch: (any RoomSearchRepository)?
   @ObservationIgnored let saved: (any SavedMessagesRepository)?
   @ObservationIgnored let threadPrefs: (any ThreadPrefsRepository)?
-  /// The threads the user follows by choice, for the Activity (`Activity.swift`).
-  public internal(set) var followedThreads: [FollowedThread] = []
-  @ObservationIgnored let activityReactions: (any ActivityReactionsRepository)?
-  /// The reactions of other people on the user's messages, for the Activity (`Activity.swift`).
-  public internal(set) var reactions: [ActivityReaction] = []
-  var activityPlan = ActivityPlan()
+  @ObservationIgnored let activity: ActivityStore
   @ObservationIgnored private let people: (any PeopleRepository)?
   @ObservationIgnored private let openPerson: (@MainActor (String) async -> Bool)?
   /// The people the search text finds (the user directory and ToM contacts), for the global search.
@@ -391,7 +386,6 @@ public final class ChatListViewModel {
     }
     for await list in rooms where thisStart == startCount {
       state = list.isEmpty ? .empty : .loaded(list)
-      if activityPlan.appeared { await loadActivity(full: false) }
     }
     if thisStart == startCount { await repository.stop() }
   }
@@ -401,7 +395,9 @@ public final class ChatListViewModel {
     isLoggingOut = true
     defer { isLoggingOut = false }
     logOutErrorMessage = nil
-    if await !logOutAction() {
+    if await logOutAction() {
+      activity.clear()
+    } else {
       logOutErrorMessage = localized("Could not log out. Please try again.")
     }
   }

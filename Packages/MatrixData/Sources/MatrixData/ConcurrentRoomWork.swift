@@ -1,27 +1,22 @@
-import Foundation
-
 enum ConcurrentRoomWork {
   static let limit = 4
 
-  static func collect<T: Sendable>(
-    _ ids: [String], _ work: @escaping @Sendable (String) async -> T
-  ) async -> [T] {
-    await withTaskGroup(of: T.self) { group in
-      var index = 0
-      func enqueue() {
-        guard index < ids.count, !Task.isCancelled else { return }
-        let id = ids[index]
-        index += 1
-        group.addTask { await work(id) }
+  static func collect<Value: Sendable>(
+    _ roomIds: [String], _ work: @escaping @Sendable (String) async -> Value?
+  ) async -> [String: Value] {
+    await withTaskGroup(of: (String, Value?).self) { group in
+      var waiting = roomIds.makeIterator()
+      func addNext() {
+        guard let roomId = waiting.next() else { return }
+        _ = group.addTaskUnlessCancelled { (roomId, await work(roomId)) }
       }
-      for _ in 0..<min(limit, ids.count) { enqueue() }
-      var all: [T] = []
-      while let value = await group.next() {
-        all.append(value)
-        if Task.isCancelled { break }
-        enqueue()
+      for _ in 0..<limit { addNext() }
+      var values: [String: Value] = [:]
+      for await (roomId, value) in group {
+        values[roomId] = value
+        addNext()
       }
-      return all
+      return values
     }
   }
 }

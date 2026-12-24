@@ -15,25 +15,54 @@ public actor ActivityReactionsProxy: ActivityReactionsRepository {
   /// How long a room's timeline may take to hand its first items; a room with nothing cached may send none.
   static let firstItemsTimeout: Duration = .seconds(2)
 
-  public func reactions(inRooms roomIds: [String]) async -> [ActivityReaction] {
+  public func reactions(inRooms roomIds: [String]) async -> [String: [ActivityReaction]] {
     guard let clientProxy = await clientProxy(), let ownUserId = try? clientProxy.userId else {
-      return []
+      return [:]
     }
     let client = clientProxy.client
-    let found = await ConcurrentRoomWork.collect(roomIds) { roomId in
-      await Self.reactions(roomId: roomId, ownUserId: ownUserId, client: client)
+    return await Self.read(roomIds) { roomId in
+      await Self.open(roomId: roomId, client: client)
+    } reactions: { roomId, opened in
+      await Self.reactions(roomId: roomId, opened: opened, ownUserId: ownUserId)
     }
-    return ActivityReactions.newest(found.flatMap { $0 }, ownUserId: ownUserId)
   }
 
-  /// The reactions on the user's messages among the room's cached items; none when the room is not joined here.
-  private static func reactions(roomId: String, ownUserId: String, client: Client) async
-    -> [ActivityReaction]
+  enum Opening<Source: Sendable>: Sendable {
+    case notJoined, failed
+    case opened(Source)
+  }
+
+  static func read<Source: Sendable>(
+    _ roomIds: [String], open: @escaping @Sendable (String) async -> Opening<Source>,
+    reactions: @escaping @Sendable (String, Source) async -> [ActivityReaction]?
+  ) async -> [String: [ActivityReaction]] {
+    await ConcurrentRoomWork.collect(roomIds) { roomId in
+      switch await open(roomId) {
+      case .notJoined: []
+      case .failed: nil
+      case .opened(let source): await reactions(roomId, source)
+      }
+    }
+  }
+
+  private struct Opened: Sendable {
+    let room: Room
+    let timeline: Timeline
+  }
+
+  private static func open(roomId: String, client: Client) async -> Opening<Opened> {
+    guard let room = try? client.getRoom(roomId: roomId) else { return .failed }
+    guard room.membership() == .joined else { return .notJoined }
+    guard let timeline = try? await room.timelineWithConfiguration(configuration: configuration)
+    else { return .failed }
+    return .opened(Opened(room: room, timeline: timeline))
+  }
+
+  private static func reactions(roomId: String, opened: Opened, ownUserId: String) async
+    -> [ActivityReaction]?
   {
-    guard let room = try? client.getRoom(roomId: roomId), room.membership() == .joined,
-      let timeline = try? await room.timelineWithConfiguration(configuration: configuration)
-    else { return [] }
-    let items = await firstItems(of: timeline)
+    guard let items = await firstItems(of: opened.timeline) else { return nil }
+    let room = opened.room
     let roomName = room.displayName() ?? roomId
     var names: [String: String] = [:]
     var result: [ActivityReaction] = []
@@ -49,7 +78,7 @@ public actor ActivityReactionsProxy: ActivityReactionsRepository {
           senderId: found.senderId, senderName: names[found.senderId] ?? found.senderId,
           reactedAt: found.reactedAt, messageText: found.messageText))
     }
-    return result
+    return ActivityReactions.newest(result, ownUserId: ownUserId)
   }
 
   /// The main timeline with the threads' replies in it, as the web reads both; no read receipts.
@@ -59,8 +88,7 @@ public actor ActivityReactionsProxy: ActivityReactionsRepository {
       dateDividerMode: .daily, trackReadReceipts: .disabled, reportUtds: false)
   }
 
-  /// The items the timeline hands first (what the cache holds), or none if it hands nothing in time.
-  private static func firstItems(of timeline: Timeline) async -> [MatrixRustSDK.TimelineItem] {
+  private static func firstItems(of timeline: Timeline) async -> [MatrixRustSDK.TimelineItem]? {
     let (diffs, continuation) = AsyncStream<[TimelineDiff]>.makeStream()
     let handle = await timeline.addListener(listener: DiffListener(continuation))
     defer {
@@ -69,10 +97,11 @@ public actor ActivityReactionsProxy: ActivityReactionsRepository {
     }
     let first = try? await withTimeout(firstItemsTimeout) {
       var iterator = diffs.makeAsyncIterator()
-      return await iterator.next() ?? []
+      return await iterator.next()
     }
+    guard !Task.isCancelled, let batch = first ?? nil else { return nil }
     var items: [MatrixRustSDK.TimelineItem] = []
-    for diff in first ?? [] { ListDiff(diff).apply(to: &items) }
+    for diff in batch { ListDiff(diff).apply(to: &items) }
     return items
   }
 
@@ -94,8 +123,9 @@ public actor ActivityReactionsProxy: ActivityReactionsRepository {
 
   static func ownReactions(on event: EventTimelineItem, ownUserId: String) -> [Found] {
     guard event.isOwn, case .eventId(let eventId) = event.eventOrTransactionId,
-      case .msgLike = event.content
+      case .msgLike(let message) = event.content
     else { return [] }
+    if case .redacted = message.kind { return [] }
     let text = TimelineItemMapper.line(of: event.content)
     return event.reactions.flatMap { reaction in
       reaction.senders.filter { $0.senderId != ownUserId }.map { sender in

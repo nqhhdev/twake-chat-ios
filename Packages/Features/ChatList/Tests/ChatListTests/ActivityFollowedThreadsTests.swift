@@ -5,19 +5,6 @@ import Testing
 
 @testable import ChatList
 
-/// A hand-written `ThreadPrefsRepository` (ADR 0010) that answers the followed threads it was given.
-private struct FakeThreadPrefs: ThreadPrefsRepository {
-  let followed: [FollowedThread]
-  var active: [FollowedThread] = []
-
-  func threadPrefs() async -> [ThreadPrefEntry] { followed.map(\.entry) }
-  func setThreadPref(_ pref: ThreadPref, roomId: String, threadId: String)
-    async throws(TimelineError)
-  {}
-  func followedThreads() async -> [FollowedThread] { followed }
-  func activeThreads(inRooms roomIds: [String]) async -> [FollowedThread] { active }
-}
-
 @MainActor
 struct ActivityFollowedThreadsTests {
   private func thread(_ id: String, sender: String?, text: String?) -> FollowedThread {
@@ -30,19 +17,20 @@ struct ActivityFollowedThreadsTests {
     let followed = [
       thread("$2", sender: "Alice", text: "Lunch?"), thread("$1", sender: nil, text: nil),
     ]
-    let viewModel = ChatListViewModel(
-      repository: FakeRoomListRepository(), threadPrefs: FakeThreadPrefs(followed: followed),
-      logOut: { true })
-    #expect(viewModel.followedThreads.isEmpty)
+    let harness = ActivityHarness()
+    harness.threads.followed = followed
+    await harness.start([])
+    #expect(harness.viewModel.followedThreads.isEmpty)
 
-    await viewModel.loadFollowedThreads()
+    await harness.viewModel.refreshActivity()
 
-    #expect(viewModel.followedThreads == followed)
+    #expect(harness.viewModel.followedThreads == followed)
+    harness.stop()
   }
 
   @Test func withoutThreadPrefsThereIsNothingToLoad() async {
     let viewModel = ChatListViewModel(repository: FakeRoomListRepository(), logOut: { true })
-    await viewModel.loadFollowedThreads()
+    await viewModel.refreshActivity()
     #expect(viewModel.followedThreads.isEmpty)
   }
 
@@ -61,11 +49,13 @@ struct ActivityFollowedThreadsTests {
       entry: ThreadPrefEntry(roomId: "!team:example.org", threadId: "$2", pref: .follow),
       roomName: "Team", rootSenderName: "Me", rootText: "Plan", date: Date(),
       latestSenderName: "Bob", latestText: "Done", replyCount: 3)
-    let viewModel = ChatListViewModel(
-      repository: FakeRoomListRepository(),
-      threadPrefs: FakeThreadPrefs(followed: followed, active: [active]), logOut: { true })
-    await viewModel.loadFollowedThreads()
-    #expect(viewModel.followedThreads.map(\.entry.threadId) == ["$2", "$1"])
+    let harness = ActivityHarness()
+    harness.threads.followed = followed
+    harness.threads.active = ["!team:example.org": [active]]
+    await harness.start([ActivityHarness.room("!team:example.org")])
+    await harness.viewModel.refreshActivity()
+    #expect(harness.viewModel.followedThreads.map(\.entry.threadId) == ["$2", "$1"])
+    harness.stop()
   }
 
   @Test func aThreadWithRepliesPreviewsItsLatestReply() {

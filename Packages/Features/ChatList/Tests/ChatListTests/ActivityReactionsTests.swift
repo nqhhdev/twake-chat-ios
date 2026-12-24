@@ -5,20 +5,6 @@ import Testing
 
 @testable import ChatList
 
-/// A hand-written `ActivityReactionsRepository` (ADR 0010) that answers the reactions it was given and keeps the rooms
-/// it was asked about.
-private final class FakeActivityReactions: ActivityReactionsRepository, @unchecked Sendable {
-  let answer: [ActivityReaction]
-  private(set) var askedRooms: [String]?
-
-  init(_ answer: [ActivityReaction]) { self.answer = answer }
-
-  func reactions(inRooms roomIds: [String]) async -> [ActivityReaction] {
-    askedRooms = roomIds
-    return answer
-  }
-}
-
 @MainActor
 struct ActivityReactionsTests {
   private let reaction = ActivityReaction(
@@ -26,20 +12,20 @@ struct ActivityReactionsTests {
     senderName: "Alice", reactedAt: Date(timeIntervalSince1970: 1), messageText: "Lunch?")
 
   @Test func loadsTheReactionsOfTheRepository() async {
-    let repository = FakeActivityReactions([reaction])
-    let viewModel = ChatListViewModel(
-      repository: FakeRoomListRepository(), activityReactions: repository, logOut: { true })
-    #expect(viewModel.reactions.isEmpty)
+    let harness = ActivityHarness()
+    harness.reactions.keys = ["!team:x": ["👍"]]
+    await harness.start([ActivityHarness.room("!team:x")])
+    #expect(harness.viewModel.reactions.isEmpty)
 
-    await viewModel.loadReactions()
+    await harness.viewModel.refreshActivity()
 
-    #expect(viewModel.reactions == [reaction])
-    #expect(repository.askedRooms == [])
+    #expect(harness.viewModel.reactions == [FakeActivityReactions.reaction("!team:x", "👍")])
+    harness.stop()
   }
 
   @Test func withoutARepositoryThereIsNothingToLoad() async {
     let viewModel = ChatListViewModel(repository: FakeRoomListRepository(), logOut: { true })
-    await viewModel.loadReactions()
+    await viewModel.refreshActivity()
     #expect(viewModel.reactions.isEmpty)
   }
 

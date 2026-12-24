@@ -10,8 +10,6 @@ public actor ThreadPrefsProxy: ThreadPrefsRepository {
   private let document: AccountDataDocument
   private let requiresSession: Bool
 
-  static let activeRoomLimit = 10
-
   public init(
     authentication: MatrixAuthenticationRepository,
     capabilities: (any ServerCapabilitiesRepository)? = nil
@@ -147,29 +145,25 @@ public actor ThreadPrefsProxy: ThreadPrefsRepository {
     }
   }
 
-  public func activeThreads(inRooms roomIds: [String]) async -> [FollowedThread] {
-    guard let client = await clientProxy()?.client else { return [] }
+  public func activeThreads(inRooms roomIds: [String]) async -> [String: [FollowedThread]] {
+    guard let client = await clientProxy()?.client else { return [:] }
     let entries = await threadPrefs()
-    let rooms = roomIds.prefix(Self.activeRoomLimit).compactMap {
-      try? client.getRoom(roomId: $0)
-    }
-    let joined = rooms.filter { $0.membership() == .joined }
-    let pages = await ConcurrentRoomWork.collect(joined.map { $0.id() }) { id in
-      guard let room = joined.first(where: { $0.id() == id }) else { return [] }
+    return await ConcurrentRoomWork.collect(roomIds) { roomId in
+      guard let room = try? client.getRoom(roomId: roomId) else { return nil }
+      guard room.membership() == .joined else { return [] }
       return await Self.activeThreads(in: room, entries: entries)
     }
-    return pages.flatMap { $0 }
   }
 
   private static func activeThreads(in room: Room, entries: [ThreadPrefEntry]) async
-    -> [FollowedThread]
+    -> [FollowedThread]?
   {
     let service = room.threadListService()
     do {
       try await service.paginate()
     } catch {
       DebugLog.failure("threadList.paginate", error)
-      return []
+      return nil
     }
     let roomId = room.id()
     let roomName = room.displayName() ?? roomId

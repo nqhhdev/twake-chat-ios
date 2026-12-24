@@ -1,96 +1,261 @@
-import ChatListTestSupport
 import Domain
 import Foundation
 import Testing
 
 @testable import ChatList
 
-private final class CountingReactions: ActivityReactionsRepository, @unchecked Sendable {
-  private(set) var calls: [[String]] = []
-
-  func reactions(inRooms roomIds: [String]) async -> [ActivityReaction] {
-    calls.append(roomIds)
-    return []
-  }
-}
-
-private final class CountingThreads: ThreadPrefsRepository, @unchecked Sendable {
-  private(set) var calls: [[String]] = []
-
-  func threadPrefs() async -> [ThreadPrefEntry] { [] }
-  func setThreadPref(_ pref: ThreadPref, roomId: String, threadId: String)
-    async throws(TimelineError)
-  {}
-  func followedThreads() async -> [FollowedThread] { [] }
-  func activeThreads(inRooms roomIds: [String]) async -> [FollowedThread] {
-    calls.append(roomIds)
-    return []
-  }
-}
-
 @MainActor
 struct ActivityReloadTests {
-  private func room(_ id: String, at seconds: TimeInterval) -> RoomSummary {
-    RoomSummary(
-      id: id, name: id, lastMessageText: nil, lastMessageSender: nil,
-      lastActivity: Date(timeIntervalSince1970: seconds))
+  private let a = ActivityHarness.room("!a:x")
+  private let b = ActivityHarness.room("!b:x")
+
+  private func harness() async -> ActivityHarness {
+    let harness = ActivityHarness()
+    harness.reactions.keys = ["!a:x": ["👍"], "!b:x": ["🎉"]]
+    harness.threads.active = [
+      "!a:x": [FakeActivityThreads.thread("!a:x", "$a")],
+      "!b:x": [FakeActivityThreads.thread("!b:x", "$b")],
+    ]
+    await harness.start([a, b])
+    return harness
   }
 
-  private func waitUntil(_ condition: () -> Bool) async {
-    for _ in 0..<10_000 where !condition() { await Task.yield() }
+  private func keys(_ harness: ActivityHarness) -> [String] {
+    harness.viewModel.reactions.map(\.key).sorted()
   }
 
-  private func viewModel(
-    _ repository: FakeRoomListRepository, _ reactions: CountingReactions,
-    _ threads: CountingThreads
-  ) -> ChatListViewModel {
-    ChatListViewModel(
-      repository: repository, threadPrefs: threads, activityReactions: reactions, logOut: { true })
+  private func threadIds(_ harness: ActivityHarness) -> [String] {
+    harness.viewModel.followedThreads.map(\.entry.threadId).sorted()
   }
 
-  @Test func appearLoadsOnceAndPullToRefreshLoadsAgain() async {
-    let repository = FakeRoomListRepository()
-    let reactions = CountingReactions()
-    let threads = CountingThreads()
-    let viewModel = viewModel(repository, reactions, threads)
-    let task = Task { await viewModel.start() }
-    await waitUntil { repository.isStarted }
-    repository.send([room("!a:example.org", at: 1), room("!b:example.org", at: 2)])
-    await waitUntil { viewModel.joinedRooms.count == 2 }
+  @Test func comingBackFromAChatDoesNotReloadAndPullToRefreshReloadsEverything() async {
+    let harness = await harness()
+    let visit = ActivityVisit()
 
-    await viewModel.activityAppeared()
-    await viewModel.activityAppeared()
+    await harness.viewModel.activityAppeared(visit)
+    await harness.send([a, ActivityHarness.room("!b:x", at: 9)])
+    await harness.viewModel.activityAppeared(visit)
 
-    #expect(reactions.calls.count == 1)
-    #expect(threads.calls.count == 1)
+    #expect(harness.reactions.calls == [["!a:x", "!b:x"]])
 
-    await viewModel.refreshActivity()
+    await harness.viewModel.refreshActivity()
 
-    #expect(reactions.calls.count == 2)
-    #expect(threads.calls.count == 2)
-    #expect(reactions.calls[1] == ["!a:example.org", "!b:example.org"])
-    task.cancel()
-    repository.finish()
+    #expect(harness.reactions.calls.last == ["!a:x", "!b:x"])
+    #expect(harness.threads.calls.count == 2)
+    harness.stop()
   }
 
-  @Test func secondLoadAsksOnlyForRoomsWhoseSummaryChanged() async {
-    let repository = FakeRoomListRepository()
-    let reactions = CountingReactions()
-    let threads = CountingThreads()
-    let viewModel = viewModel(repository, reactions, threads)
-    let unchanged = room("!a:example.org", at: 1)
-    let task = Task { await viewModel.start() }
-    await waitUntil { repository.isStarted }
-    repository.send([unchanged, room("!b:example.org", at: 2)])
-    await waitUntil { viewModel.joinedRooms.count == 2 }
-    await viewModel.activityAppeared()
+  @Test func openingAgainAsksOnlyForChangedRoomsAndReplacesOnlyTheirEntries() async {
+    let harness = await harness()
+    await harness.open()
 
-    repository.send([unchanged, room("!b:example.org", at: 9)])
-    await waitUntil { reactions.calls.count >= 2 }
+    await harness.send([a, ActivityHarness.room("!b:x", at: 9)])
+    #expect(harness.reactions.calls.count == 1)
+    harness.reactions.keys = ["!b:x": ["🔥"]]
+    harness.threads.active = [:]
+    await harness.open()
 
-    #expect(reactions.calls.last == ["!b:example.org"])
-    #expect(threads.calls.last == ["!b:example.org"])
-    task.cancel()
-    repository.finish()
+    #expect(harness.reactions.calls.last == ["!b:x"])
+    #expect(harness.threads.calls.last == ["!b:x"])
+    #expect(keys(harness) == ["👍", "🔥"])
+    #expect(threadIds(harness) == ["$a"])
+    harness.stop()
+  }
+
+  @Test func theLastResultShowsBeforeTheReloadEnds() async {
+    let harness = await harness()
+    await harness.open()
+    await harness.reactions.gate.close()
+
+    let refresh = Task { await harness.viewModel.refreshActivity() }
+    await harness.reactions.gate.waitForArrival()
+
+    #expect(keys(harness) == ["🎉", "👍"])
+    await harness.reactions.gate.open()
+    _ = await refresh.value
+    harness.stop()
+  }
+
+  @Test func aSecondOpenOfThirtyUnchangedRoomsOpensNoTimeline() async {
+    let harness = ActivityHarness()
+    await harness.start((0..<30).map { ActivityHarness.room("!\($0):x") })
+
+    await harness.open()
+    #expect(harness.reactions.openedTimelines == ActivityStore.reactionRoomLimit)
+    #expect(harness.threads.calls.map(\.count) == [ActivityStore.threadRoomLimit])
+
+    await harness.open()
+
+    #expect(harness.reactions.openedTimelines == ActivityStore.reactionRoomLimit)
+    #expect(harness.threads.calls.count == 1)
+    harness.stop()
+  }
+
+  @Test func aLeftOrForgottenRoomLeavesNoEntry() async {
+    let harness = await harness()
+    harness.threads.followed = [FakeActivityThreads.thread("!b:x", "$chosen")]
+    await harness.open()
+
+    await harness.send([a])
+
+    #expect(keys(harness) == ["👍"])
+    #expect(threadIds(harness) == ["$a"])
+    harness.stop()
+  }
+
+  @Test func aMutedRoomLeavesNoEntryAndIsNotAsked() async {
+    let harness = await harness()
+    harness.threads.followed = [FakeActivityThreads.thread("!b:x", "$chosen")]
+    await harness.open()
+
+    await harness.send([a, ActivityHarness.room("!b:x", muted: true)])
+
+    #expect(keys(harness) == ["👍"])
+    #expect(threadIds(harness) == ["$a"])
+
+    await harness.viewModel.refreshActivity()
+
+    #expect(harness.reactions.calls.last == ["!a:x"])
+    #expect(threadIds(harness) == ["$a"])
+    harness.stop()
+  }
+
+  @Test func aRemovedReactionOrRedactedMessageIsGoneOnceItsRoomIsReadAgain() async {
+    let harness = await harness()
+    await harness.open()
+
+    harness.reactions.keys["!a:x"] = []
+    await harness.viewModel.refreshActivity()
+
+    #expect(keys(harness) == ["🎉"])
+    harness.stop()
+  }
+
+  @Test func aThreadUnfollowedSinceIsNotListed() async {
+    let harness = await harness()
+    await harness.open()
+
+    harness.threads.prefs = [ThreadPrefEntry(roomId: "!a:x", threadId: "$a", pref: .unfollow)]
+    await harness.open()
+
+    #expect(threadIds(harness) == ["$b"])
+    harness.stop()
+  }
+
+  @Test func aFailedRoomKeepsItsEntriesAndIsAskedAgain() async {
+    let harness = await harness()
+    await harness.open()
+    harness.reactions.failing = ["!a:x"]
+    harness.threads.failing = ["!a:x"]
+    harness.reactions.keys = [:]
+    harness.threads.active = [:]
+
+    await harness.viewModel.refreshActivity()
+
+    #expect(keys(harness) == ["👍"])
+    #expect(threadIds(harness) == ["$a"])
+
+    harness.reactions.failing = []
+    harness.threads.failing = []
+    await harness.open()
+
+    #expect(harness.reactions.calls.last == ["!a:x"])
+    #expect(harness.threads.calls.last == ["!a:x"])
+    #expect(keys(harness).isEmpty)
+    harness.stop()
+  }
+
+  @Test func aCancelledLoadIsNotSavedAsNoActivity() async {
+    let harness = await harness()
+    let visit = ActivityVisit()
+    await harness.reactions.gate.close()
+
+    let load = Task { await harness.viewModel.activityAppeared(visit) }
+    await harness.reactions.gate.waitForArrival()
+    load.cancel()
+    await harness.reactions.gate.open()
+    await load.value
+
+    #expect(harness.reactions.cancelledCalls == 1)
+    #expect(!visit.isLoaded)
+
+    await harness.viewModel.activityAppeared(visit)
+
+    #expect(harness.reactions.calls.last == ["!a:x", "!b:x"])
+    #expect(keys(harness) == ["🎉", "👍"])
+    harness.stop()
+  }
+
+  @Test func leavingTheScreenCancelsAPullToRefresh() async {
+    let harness = await harness()
+    let visit = ActivityVisit()
+    await harness.reactions.gate.close()
+
+    let pull = Task {
+      await visit.pull { _ = await harness.viewModel.refreshActivity() }
+    }
+    await harness.reactions.gate.waitForArrival()
+    visit.leave()
+    await harness.reactions.gate.open()
+    await pull.value
+
+    #expect(harness.reactions.cancelledCalls == 1)
+    harness.stop()
+  }
+
+  @Test func aSecondLoadWaitsForTheFirstSoTheLimitsHold() async {
+    let harness = await harness()
+    await harness.reactions.gate.close()
+    let first = Task { await harness.viewModel.refreshActivity() }
+    await harness.reactions.gate.waitForArrival()
+
+    let second = Task { await harness.viewModel.refreshActivity() }
+    for _ in 0..<32 { await Task.yield() }
+
+    #expect(harness.reactions.calls.count == 1)
+    await harness.reactions.gate.open()
+    _ = await (first.value, second.value)
+    #expect(harness.reactions.calls.count == 2)
+    harness.stop()
+  }
+
+  @Test func signingOutEmptiesTheActivityAlsoOfALoadStillRunning() async {
+    let harness = await harness()
+    harness.threads.followed = [FakeActivityThreads.thread("!a:x", "$chosen")]
+    await harness.open()
+    await harness.reactions.gate.close()
+    let refresh = Task { await harness.viewModel.refreshActivity() }
+    await harness.reactions.gate.waitForArrival()
+
+    await harness.viewModel.logOut()
+    await harness.reactions.gate.open()
+    _ = await refresh.value
+
+    #expect(harness.viewModel.reactions.isEmpty)
+    #expect(harness.viewModel.followedThreads.isEmpty)
+    harness.stop()
+  }
+
+  @Test func aFailedSignOutKeepsTheActivity() async {
+    let harness = await harness()
+    await harness.open()
+    harness.logOutSucceeds = false
+
+    await harness.viewModel.logOut()
+
+    #expect(keys(harness) == ["🎉", "👍"])
+    harness.stop()
+  }
+
+  @Test func anotherAccountStartsWithNothing() async {
+    let first = await harness()
+    await first.open()
+    let second = ActivityHarness()
+    await second.start([a, b])
+
+    #expect(second.viewModel.reactions.isEmpty)
+    #expect(second.viewModel.followedThreads.isEmpty)
+    first.stop()
+    second.stop()
   }
 }
