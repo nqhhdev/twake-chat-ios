@@ -4,7 +4,6 @@ import SwiftUI
 
 struct StorageSettingsScreen: View {
   let viewModel: SettingsViewModel
-  @State private var isConfirming = false
   @State private var isAddingEmail = false
   @State private var newEmail = ""
   @State private var isAddingPhone = false
@@ -66,8 +65,10 @@ struct StorageSettingsScreen: View {
             ProgressView()
           }
         }
-        Button(localized("Clear Cache"), role: .destructive) { isConfirming = true }
-          .disabled(viewModel.isClearingCache)
+        Button(localized("Clear Cache"), role: .destructive) {
+          Task { await viewModel.askToClearCache() }
+        }
+        .disabled(viewModel.isClearingCache)
       } footer: {
         Text(
           localized(
@@ -111,11 +112,7 @@ struct StorageSettingsScreen: View {
       async let retention: Void = viewModel.loadMediaRetention()
       _ = await (size, addresses, visibility, retention)
     }
-    .confirmationDialog(
-      localized("Clear the cache?"), isPresented: $isConfirming, titleVisibility: .visible
-    ) {
-      Button(localized("Clear Cache"), role: .destructive) { Task { await viewModel.clearCache() } }
-    }
+    .modifier(ClearCacheDialog(viewModel: viewModel))
     .overlay { if viewModel.isChangingAddresses { ProgressView().controlSize(.large) } }
     .modifier(LinkedAddressDialogs(viewModel: viewModel))
     .alert(localized("Add an e-mail"), isPresented: $isAddingEmail) {
@@ -156,6 +153,42 @@ struct StorageSettingsScreen: View {
       }
     } message: {
       Text(localized("People will no longer find you by it."))
+    }
+  }
+}
+
+private struct ClearCacheDialog: ViewModifier {
+  let viewModel: SettingsViewModel
+
+  func body(content: Content) -> some View {
+    content.alert(
+      localized("Clear the cache?"),
+      isPresented: Binding(
+        get: { viewModel.clearPrompt != nil },
+        set: { _ in }),
+      presenting: viewModel.clearPrompt
+    ) { prompt in
+      Button(
+        prompt.losesNothing ? localized("Clear Cache") : localized("Delete and clear"),
+        role: .destructive
+      ) {
+        Task { await viewModel.clearCache() }
+      }
+      Button(localized("Cancel"), role: .cancel) { viewModel.cancelClearingCache() }
+    } message: { prompt in
+      if let lost = prompt.lost {
+        if !lost.isEmpty {
+          Text(
+            localized(
+              "Messages not sent yet: \(lost.messages). Drafts: \(lost.drafts). Clearing the cache deletes them for good."
+            ))
+        }
+      } else {
+        Text(
+          localized(
+            "Could not check for messages not sent yet or drafts. Clearing the cache may delete them."
+          ))
+      }
     }
   }
 }

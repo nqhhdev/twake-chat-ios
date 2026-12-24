@@ -393,11 +393,11 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   }
 
   public func clearCache() async throws(SettingsError) {
-    guard let client = await clientProxy() else { throw .notSignedIn }
-    do { try await client.clearCaches() } catch {
-      DebugLog.failure("clearCaches", error)
-      throw .requestFailed
-    }
+    try await authentication.clearCache()
+  }
+
+  public func unsentWork() async -> UnsentWork? {
+    await authentication.unsentWork()
   }
 
   public func mediaRetention() async -> MediaRetention? {

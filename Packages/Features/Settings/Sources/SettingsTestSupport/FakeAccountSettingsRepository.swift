@@ -107,6 +107,10 @@ public final class FakeAccountSettingsRepository: AccountSettingsRepository, @un
 
   public func clearCache() async throws(SettingsError) { cacheBytes = 0 }
 
+  public var unsent: UnsentWork? = UnsentWork()
+
+  public func unsentWork() async -> UnsentWork? { unsent }
+
   public var retention: MediaRetention? = .standard
   public var retentionFails = false
 

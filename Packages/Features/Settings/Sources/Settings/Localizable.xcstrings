@@ -3284,6 +3284,70 @@
           }
         }
       }
+    },
+    "End the call before clearing the cache.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminez l’appel avant de vider le cache."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy kết thúc cuộc gọi trước khi xóa bộ nhớ đệm."
+          }
+        }
+      }
+    },
+    "Delete and clear": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer et vider"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xóa và dọn bộ nhớ đệm"
+          }
+        }
+      }
+    },
+    "Messages not sent yet: %lld. Drafts: %lld. Clearing the cache deletes them for good.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages pas encore envoyés : %1$lld. Brouillons : %2$lld. Vider le cache les supprime définitivement."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tin nhắn chưa gửi: %1$lld. Bản nháp: %2$lld. Xóa bộ nhớ đệm sẽ xóa chúng vĩnh viễn."
+          }
+        }
+      }
+    },
+    "Could not check for messages not sent yet or drafts. Clearing the cache may delete them.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de vérifier les messages non envoyés ou les brouillons. Vider le cache pourrait les supprimer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể kiểm tra tin nhắn chưa gửi hoặc bản nháp. Xóa bộ nhớ đệm có thể xóa chúng."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

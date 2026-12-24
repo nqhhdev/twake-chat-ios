@@ -12,12 +12,22 @@ final class AccountsCoordinator {
   enum Notice: Equatable {
     case alreadyAdded(String)
     case full
+    case cacheNotCleared
+
+    var title: String {
+      switch self {
+      case .alreadyAdded, .full: String(localized: "Account not added")
+      case .cacheNotCleared: String(localized: "Cache not cleared")
+      }
+    }
 
     var message: String {
       switch self {
       case .alreadyAdded(let userId):
         String(localized: "\(userId) is already signed in on this device.")
       case .full: String(localized: "You can add up to \(AccountList.maximum) accounts.")
+      case .cacheNotCleared:
+        String(localized: "The cache could not be cleared completely. Please try again.")
       }
     }
   }
@@ -363,7 +373,17 @@ final class AccountsCoordinator {
       }
       guard slot == rootSlot, let next = list.active, next.slot != slot else { return }
       await install(makeRoot(next.slot, relay.forward(next.slot)), slot: next.slot)
+    case .storeCleared(let failed):
+      if failed { notice = .cacheNotCleared }
+      if slot == rootSlot { await rebuild(slot) }
     }
+  }
+
+  private func rebuild(_ slot: AccountSlot) async {
+    let fresh = makeRoot(slot, relay.forward(slot))
+    fresh.unsavedRecoveryKey = root.unsavedRecoveryKey
+    await install(fresh, slot: slot)
+    if fresh.lifecycle.isInBackground() { fresh.lifecycle.phaseChanged(to: .background) }
   }
 
   private func reloadList() {
@@ -436,7 +456,7 @@ struct AccountsView: View {
             }
         }
       }
-      .alert("Account not added", isPresented: hasNotice) {
+      .alert(accounts.notice?.title ?? "", isPresented: hasNotice) {
         Button("OK", role: .cancel) {}
       } message: {
         Text(accounts.notice?.message ?? "")

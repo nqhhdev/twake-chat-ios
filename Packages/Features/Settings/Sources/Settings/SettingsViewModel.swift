@@ -366,11 +366,46 @@ public final class SettingsViewModel {
     cacheSize = await repository.cacheSize()
   }
 
-  public func clearCache() async {
-    guard !isClearingCache else { return }
+  public struct ClearPrompt: Equatable {
+    public let lost: UnsentWork?
+
+    public var losesNothing: Bool { lost?.isEmpty == true }
+  }
+
+  public private(set) var clearPrompt: ClearPrompt?
+  @ObservationIgnored public var isInCall: @MainActor () -> Bool = { false }
+
+  public func askToClearCache() async {
+    guard !isClearingCache, mayClearCache() else { return }
     isClearingCache = true
     defer { isClearingCache = false }
+    clearPrompt = ClearPrompt(lost: await repository.unsentWork())
+  }
+
+  public func cancelClearingCache() {
+    clearPrompt = nil
+  }
+
+  private func mayClearCache() -> Bool {
     errorMessage = nil
+    guard !isInCall() else {
+      errorMessage = localized("End the call before clearing the cache.")
+      return false
+    }
+    return true
+  }
+
+  public func clearCache() async {
+    let agreed = clearPrompt
+    clearPrompt = nil
+    guard !isClearingCache, mayClearCache() else { return }
+    isClearingCache = true
+    defer { isClearingCache = false }
+    let current = ClearPrompt(lost: await repository.unsentWork())
+    guard current.losesNothing || current == agreed else {
+      clearPrompt = current
+      return
+    }
     do {
       try await repository.clearCache()
       cacheSize = await repository.cacheSize()

@@ -123,6 +123,8 @@ public protocol AccountSettingsRepository: Sendable {
   /// Empties the cached messages and media; they load again from the server. Keys and the session stay.
   func clearCache() async throws(SettingsError)
 
+  func unsentWork() async -> UnsentWork?
+
   func mediaRetention() async -> MediaRetention?
 
   func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError)
@@ -179,6 +181,7 @@ extension AccountSettingsRepository {
   }
   public func cacheSize() async -> Int? { nil }
   public func clearCache() async throws(SettingsError) { throw .requestFailed }
+  public func unsentWork() async -> UnsentWork? { UnsentWork() }
   public func mediaRetention() async -> MediaRetention? { nil }
   public func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError) {
     throw .requestFailed

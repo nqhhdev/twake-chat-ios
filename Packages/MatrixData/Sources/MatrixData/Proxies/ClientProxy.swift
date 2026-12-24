@@ -198,10 +198,33 @@ public final class ClientProxy: Sendable {
     await sync.pause()
   }
 
-  /// Empties the SDK's caches (events and media; never the keys or the session). The SDK stops the running sync
-  /// service first and starts it again after.
   func clearCaches() async throws {
+    sendQueues?.stop()
+    await sync.pause()
     try await client.clearCaches(syncService: await sync.current())
+  }
+
+  func unsentWork(threadDrafts: Set<ThreadDraft>) async -> UnsentWork? {
+    let unsent = UnsentCounter()
+    do {
+      try await client.subscribeToSendQueueUpdates(listener: unsent).cancel()
+      var drafts = 0
+      for room in client.rooms() {
+        if try await Self.hasDraft(in: room, threadRoot: nil) { drafts += 1 }
+      }
+      for draft in threadDrafts {
+        guard let room = try client.getRoom(roomId: draft.roomId) else { continue }
+        if try await Self.hasDraft(in: room, threadRoot: draft.threadRoot) { drafts += 1 }
+      }
+      return UnsentWork(messages: unsent.count + work.withLock { $0 }, drafts: drafts)
+    } catch {
+      DebugLog.failure("unsentWork", error)
+      return nil
+    }
+  }
+
+  private static func hasDraft(in room: Room, threadRoot: String?) async throws -> Bool {
+    try await room.loadComposerDraft(threadRoot: threadRoot)?.plainText.isEmpty == false
   }
 
   /// Starts the paused sync service again. Does nothing when sync was never started or was stopped for good.
