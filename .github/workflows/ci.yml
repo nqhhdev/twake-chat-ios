@@ -91,11 +91,23 @@ jobs:
       - name: Privacy manifests (#317)
         run: scripts/check-privacy-manifest.sh
 
+      - name: Privacy manifest check tests
+        run: scripts/tests/check_privacy_manifest_test.sh
+
       - name: ADR status vs index (#301)
         run: scripts/check-adr-status.sh
 
       - name: ADR status check tests
         run: scripts/tests/check_adr_status_test.sh
+
+      - name: Platform setup acceptance (ADR 0004, ADR 0009)
+        run: Tests/Acceptance/platform.sh
+
+      - name: Sign-in acceptance (ADR 0021)
+        run: Tests/Acceptance/authentication.sh
+
+      - name: Coverage report tests (#351)
+        run: scripts/tests/coverage_report_test.sh
 
   build:
     name: build
@@ -147,8 +159,8 @@ jobs:
 
       - name: Host tests (Domain, AppShared)
         run: |
-          swift test --package-path Packages/Domain
-          swift test --package-path Packages/AppShared
+          swift test --package-path Packages/Domain --enable-code-coverage
+          swift test --package-path Packages/AppShared --enable-code-coverage
 
       - name: Simulator tests (TwakeChat test plan)
         run: |
@@ -159,6 +171,38 @@ jobs:
             -destination "$SIMULATOR_DESTINATION" \
             -resultBundlePath build/TestResults.xcresult \
             | xcbeautify --renderer github-actions
+
+      - name: Coverage report (#351)
+        if: success() || failure()
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          mkdir -p build/coverage
+          xcrun xccov view --report --json build/TestResults.xcresult > build/coverage/simulator.json \
+            || rm -f build/coverage/simulator.json
+          profile="$(ls -t build/DerivedData/Build/ProfileData/*/Coverage.profdata | head -n 1 || true)"
+          frameworks=build/DerivedData/Build/Products/Debug-iphonesimulator/PackageFrameworks
+          for framework in "$frameworks"/MatrixData_*.framework; do
+            xcrun llvm-cov export -summary-only -instr-profile "$profile" \
+              "$framework/$(basename "$framework" .framework)" > build/coverage/matrixdata.json \
+              || rm -f build/coverage/matrixdata.json
+          done
+          for package in Domain AppShared; do
+            json="$(swift test --package-path "Packages/$package" --show-codecov-path)"
+            cp "$json" "build/coverage/host-$package.json" || true
+          done
+          scripts/coverage-report.sh . build/coverage/simulator.json build/coverage/matrixdata.json \
+            build/coverage/host-Domain.json build/coverage/host-AppShared.json | tee build/coverage/coverage.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: success() || failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: build/coverage
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload test results
         if: failure()

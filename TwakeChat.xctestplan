@@ -9,6 +9,7 @@
     }
   ],
   "defaultOptions" : {
+    "codeCoverage" : true,
     "defaultTestExecutionTimeAllowance" : 300,
     "testTimeoutsEnabled" : true
   },

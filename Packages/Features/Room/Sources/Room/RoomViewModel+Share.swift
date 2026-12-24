@@ -16,7 +16,9 @@ extension RoomViewModel {
       draft = draft.isEmpty ? text : draft + "\n" + text
     }
     for file in share.files {
-      guard let loaded = AttachmentLoader.load(document: file) else { continue }
+      guard let loaded = AttachmentLoader.load(document: file, in: outgoingDirectory) else {
+        continue
+      }
       await send(
         attachment: loaded.kind, fileURL: loaded.fileURL, mimeType: loaded.mimeType,
         size: loaded.size)

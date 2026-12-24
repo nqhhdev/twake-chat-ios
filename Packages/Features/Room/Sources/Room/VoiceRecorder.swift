@@ -1,4 +1,5 @@
 import AVFoundation
+import Domain
 import Foundation
 import Observation
 
@@ -25,7 +26,7 @@ final class VoiceRecorder {
   /// Recordings shorter than this are dropped, as an accidental tap.
   static let minimumDuration: TimeInterval = 0.8
 
-  func start() async {
+  func start(in account: URL) async {
     guard !isRecording else { return }
     guard await AVAudioApplication.requestRecordPermission() else {
       permissionDenied = true
@@ -35,9 +36,7 @@ final class VoiceRecorder {
     do {
       try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
       try session.setActive(true)
-      let folder = FileManager.default.temporaryDirectory.appending(
-        path: "voice/\(UUID().uuidString)")
-      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let folder = try OutgoingFiles.newFolder(in: account)
       let recorder = try AVAudioRecorder(
         url: folder.appending(path: "Voice message.m4a"),
         settings: [
@@ -46,6 +45,7 @@ final class VoiceRecorder {
         ])
       recorder.isMeteringEnabled = true
       guard recorder.record() else { return }
+      OutgoingFiles.protect(recorder.url)
       self.recorder = recorder
       samples = []
       elapsed = 0
