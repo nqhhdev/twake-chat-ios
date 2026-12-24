@@ -53,6 +53,10 @@ public final class RoomDetailsViewModel {
   @ObservationIgnored public var onGifsChanged: (@MainActor (Bool) -> Void)?
   public private(set) var isChangingChannel = false
 
+  @ObservationIgnored public private(set) lazy var spaceAccess = SpaceAccessViewModel(
+    repository: repository, roomId: roomId
+  ) { [weak self] in await self?.load() }
+
   public init(
     roomId: String, repository: any RoomDetailsRepository, onLeft: @escaping @MainActor () -> Void,
     invitePeople: InvitePeople? = nil, media: (any MediaRepository)? = nil,

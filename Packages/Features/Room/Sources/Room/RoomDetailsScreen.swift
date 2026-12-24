@@ -129,6 +129,7 @@ public struct RoomDetailsScreen: View {
             }
           }
         }
+        SpaceAccessSection(viewModel: viewModel.spaceAccess)
         if let joinRequests = viewModel.joinRequests, joinRequests.showsBanner {
           Section {
             NavigationLink {
@@ -207,6 +208,7 @@ public struct RoomDetailsScreen: View {
           }
         }
       }
+      .task(id: details.joinRule) { await viewModel.spaceAccess.load(for: details) }
       .searchable(text: $viewModel.memberQuery, prompt: localized("Search members"))
       .confirmationDialog(
         localized("Turn on encryption?"), isPresented: $isConfirmingEncryption,

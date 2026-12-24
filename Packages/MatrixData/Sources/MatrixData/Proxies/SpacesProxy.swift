@@ -9,9 +9,12 @@ public actor SpacesProxy: SpacesRepository {
   static let maxPages = 10
 
   private let clientProxy: @Sendable () async -> ClientProxy?
+  private let mustEncrypt: MustEncryptRooms
+  private let channels = SpaceChannelCreator()
 
   public init(authentication: MatrixAuthenticationRepository) {
     clientProxy = { await authentication.clientProxy }
+    mustEncrypt = authentication.mustEncryptRooms
   }
 
   public func children(of spaceId: String) async throws(SpacesError) -> [SpaceChild] {
@@ -68,21 +71,31 @@ public actor SpacesProxy: SpacesRepository {
     return await client.spaceService().editableSpaces().contains { $0.roomId == spaceId }
   }
 
+  public func isPublic(_ spaceId: String) async -> Bool {
+    guard let client = await clientProxy()?.client,
+      let info = try? await client.getRoom(roomId: spaceId)?.roomInfo()
+    else { return false }
+    return info.joinRule == .public
+  }
+
   public func createChannel(named name: String, in spaceId: String) async throws(SpacesError)
     -> String
   {
-    guard let client = await clientProxy()?.client else { throw .notSignedIn }
-    do {
-      let roomId = try await client.createRoom(
-        request: CreateRoomParameters(
-          name: name.trimmingCharacters(in: .whitespacesAndNewlines), isEncrypted: true,
-          isDirect: false, visibility: .private, preset: .privateChat))
-      try await client.spaceService().addChildToSpace(childId: roomId, spaceId: spaceId)
-      return roomId
-    } catch {
-      DebugLog.failure("createChannel", error)
-      throw .requestFailed
-    }
+    guard let proxy = await clientProxy() else { throw .notSignedIn }
+    let client = proxy.client
+    let host = HomeserverChannelHost(
+      make: ClientServerRequest.maker(client: client), session: .shared,
+      ownServer: (try? client.userId()).flatMap { id in
+        id.firstIndex(of: ":").map { String(id[id.index(after: $0)...]) }
+      },
+      mustEncrypt: mustEncrypt,
+      isLeft: { roomId in
+        guard let room = try? client.getRoom(roomId: roomId) else { return false }
+        return room.membership() != .joined
+      })
+    let roomId = try await channels.create(named: name, in: spaceId, host: host)
+    _ = try? await proxy.room(id: roomId)
+    return roomId
   }
 
   public func createSpace(_ space: NewSpace, picture: PictureUpload?) async throws(SpacesError)
