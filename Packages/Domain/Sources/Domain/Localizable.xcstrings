@@ -585,22 +585,6 @@
         }
       }
     },
-    "You are the only owner. Once you leave, nobody else can change the roles or settings of this chat.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vous êtes le seul propriétaire. Après votre départ, personne d’autre ne pourra modifier les rôles ni les réglages de cette discussion."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bạn là chủ sở hữu duy nhất. Sau khi bạn rời đi, không ai khác có thể thay đổi vai trò hay cài đặt của cuộc trò chuyện này."
-          }
-        }
-      }
-    },
     "%lld unsent changes will not be sent.": {
       "localizations": {
         "en": {
@@ -643,6 +627,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld thay đổi chưa gửi sẽ không được gửi."
+          }
+        }
+      }
+    },
+    "You are the only owner. Once you leave, nobody else can manage roles.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous êtes le seul propriétaire. Après votre départ, personne d’autre ne pourra gérer les rôles."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn là chủ sở hữu duy nhất. Sau khi bạn rời đi, không ai khác có thể quản lý vai trò."
+          }
+        }
+      }
+    },
+    "Some changes may still be sent if you come back.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certaines modifications peuvent encore être envoyées si vous revenez."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một số thay đổi vẫn có thể được gửi nếu bạn quay lại."
           }
         }
       }

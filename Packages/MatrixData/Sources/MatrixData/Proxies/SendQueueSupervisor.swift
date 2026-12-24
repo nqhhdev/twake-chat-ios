@@ -155,10 +155,7 @@ final class SendQueueDriver: Sendable {
   private let foreground: AsyncStream<Bool>.Continuation
   private let stopped = OSAllocatedUnfairLock(initialState: false)
 
-  init(
-    client: Client, holds: @escaping @Sendable () -> HeldSendQueues? = { nil },
-    clock: ContinuousClock = ContinuousClock()
-  ) {
+  init(client: Client, clock: ContinuousClock = ContinuousClock()) {
     let failurePipe = AsyncStream<SendQueueFailure>.makeStream(bufferingPolicy: .bufferingNewest(8))
     let networkPipe = SendQueueDriver.networkPaths()
     let foregroundPipe = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -171,7 +168,7 @@ final class SendQueueDriver: Sendable {
     self.bridge = bridge
     handle = client.subscribeToSendQueueStatus(listener: bridge)
     let supervisor = SendQueueSupervisor(
-      enableAll: { await SendQueues.turnOn(client, holds: holds()) },
+      enableAll: { await client.enableAllSendQueues(enable: true) },
       clock: clock
     )
     task = Task {

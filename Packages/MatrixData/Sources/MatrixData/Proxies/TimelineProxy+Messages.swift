@@ -111,7 +111,7 @@ extension TimelineProxy {
 
   public func retrySend(transactionId: String) async {
     guard let opened else { return }
-    resumeSendQueue(of: opened.room)
+    if !opened.room.isSendQueueEnabled() { opened.room.enableSendQueue(enable: true) }
     try? await opened.sendHandles.handle(of: transactionId)?.tryResend()
   }
 
@@ -130,22 +130,7 @@ extension TimelineProxy {
     } catch {
       throw Self.failure("resolveSendFailure", error)
     }
-    resumeSendQueue(of: opened.room)
-  }
-
-  public func hasHeldChanges() async -> Bool {
-    opened?.room.membership() == .joined && holds.contains(roomId)
-  }
-
-  public func sendHeldChanges() async {
-    guard let room = opened?.room, await SendQueues.prepare(room) else { return }
-    holds.remove(roomId)
-    room.enableSendQueue(enable: true)
-  }
-
-  private func resumeSendQueue(of room: Room) {
-    guard !holds.contains(roomId), !room.isSendQueueEnabled() else { return }
-    room.enableSendQueue(enable: true)
+    if !opened.room.isSendQueueEnabled() { opened.room.enableSendQueue(enable: true) }
   }
 
   public func discardUnsent(transactionId: String) async throws(TimelineError) {

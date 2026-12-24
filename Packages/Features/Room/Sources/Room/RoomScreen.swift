@@ -58,10 +58,6 @@ public struct RoomScreen: View {
           SessionWarningBanner(warning: warning) { viewModel.onFixSession?() }
             .transition(.move(edge: .top).combined(with: .opacity))
         }
-        if viewModel.hasHeldChanges {
-          HeldChangesBanner { Task { await viewModel.sendHeldChanges() } }
-            .transition(.move(edge: .top).combined(with: .opacity))
-        }
         if let warning = viewModel.identityWarnings.first {
           IdentityWarningBanner(warning: warning, onVerify: viewModel.verifyAction(for: warning)) {
             Task { await viewModel.accept(warning) }

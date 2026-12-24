@@ -120,7 +120,7 @@ struct LeaveRoomHomeserverTests {
     try await rooms.leave(roomId: Self.roomId)
 
     #expect(await queued(rooms) == LeaveUnsent())
-    #expect(!repository.heldSendQueues.contains(Self.roomId))
+    #expect(await isSending(repository) == true)
     await #expect(throws: TimelineError.requestFailed) { try await timeline.send(text: "Late") }
     #expect(!server.requests.contains { $0.contains("/send/") })
     await timeline.close()
@@ -144,29 +144,29 @@ struct LeaveRoomHomeserverTests {
     try await repository.logout()
   }
 
+  private func isSending(_ repository: MatrixAuthenticationRepository) async -> Bool? {
+    await repository.clientProxy?.isSendQueueEnabled(roomId: Self.roomId)
+  }
+
   @Test
-  func aVoteThatCannotBeRemovedStaysHeld() async throws {
+  func aVoteIsNotPromisedAwayAndTheQueueIsOnAgain() async throws {
     defer { cleanUp() }
     let server = try homeserver()
     defer { server.stop() }
     let (repository, timeline) = try await openedRoom()
     try await timeline.vote(["yes"], in: "$poll")
     let rooms = RoomListProxy(authentication: repository)
+    #expect(await queued(rooms) == LeaveUnsent(lastingChanges: 1))
 
     try await rooms.leave(roomId: Self.roomId)
 
-    #expect(repository.heldSendQueues.contains(Self.roomId))
-    let client = try #require(await repository.clientProxy)
-    await client.enableSendQueues()
-    #expect(
-      await repository.clientProxy?.isSendQueueEnabled(roomId: Self.roomId) == false)
-    #expect(!server.requests.contains { $0.contains("/send/") })
+    #expect(await isSending(repository) == true)
     await timeline.close()
     try await repository.logout()
   }
 
   @Test
-  func aFailedLeaveKeepsEverything() async throws {
+  func aFailedLeaveKeepsEverythingAndTheQueueIsOnAgain() async throws {
     defer { cleanUp() }
     let server = try homeserver(leaveStatus: "400 Bad Request")
     defer { server.stop() }
@@ -178,8 +178,25 @@ struct LeaveRoomHomeserverTests {
       try await rooms.leave(roomId: Self.roomId)
     }
 
+    #expect(await isSending(repository) == true)
     #expect(await queued(rooms) == LeaveUnsent(messages: 1))
-    #expect(!repository.heldSendQueues.contains(Self.roomId))
+    await timeline.close()
+    try await repository.logout()
+  }
+
+  @Test
+  func aReadThatFailsStillLeavesTheQueueOn() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let (repository, timeline) = try await openedRoom()
+    try await timeline.send(text: "One")
+    let client = try #require(await repository.clientProxy)
+    let room = try #require(try client.client.getRoom(roomId: Self.roomId))
+
+    try await RoomLeaving(authentication: repository, queued: { _ in nil }).leave(room)
+
+    #expect(await isSending(repository) == true)
     await timeline.close()
     try await repository.logout()
   }

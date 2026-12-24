@@ -97,7 +97,7 @@ struct LeaveCheckTests {
     #expect(
       warning.lines == [
         "You will no longer receive its messages.",
-        "You are the only owner. Once you leave, nobody else can change the roles or settings of this chat.",
+        "You are the only owner. Once you leave, nobody else can manage roles.",
         "You cannot come back without an invitation.",
       ])
     #expect(warning.canChooseOwner)
@@ -161,6 +161,18 @@ struct LeaveCheckTests {
     let warning = await LeaveCheck.warning(for: [room], in: check)
     #expect(warning.lines.count == 2)
     #expect(warning.lines.last?.contains("change") == true)
+  }
+
+  @Test func aChangeThatStaysIsNotPromisedAway() async {
+    let honest = "Some changes may still be sent if you come back."
+    let staying = StubCheck(
+      standings: ["!a": LeaveStanding()], unsent: ["!a": LeaveUnsent(lastingChanges: 1)])
+    let removable = StubCheck(
+      standings: ["!a": LeaveStanding()], unsent: ["!a": LeaveUnsent(messages: 1, changes: 1)])
+    let kept = await LeaveCheck.warning(for: [room], in: staying)
+    let dropped = await LeaveCheck.warning(for: [room], in: removable)
+    #expect(kept.lines == ["You will no longer receive its messages.", honest])
+    #expect(!dropped.lines.contains(honest))
   }
 
   @Test func severalChatsAreSummedUp() async {

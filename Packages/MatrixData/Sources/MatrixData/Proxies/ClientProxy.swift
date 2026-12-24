@@ -19,7 +19,6 @@ public final class ClientProxy: Sendable {
   /// Keeps the SDK's delegate registration alive for as long as this proxy lives.
   private let authErrorHandle = OSAllocatedUnfairLock<TaskHandle?>(initialState: nil)
   private let sendQueues: SendQueueDriver?
-  private let holds: OSAllocatedUnfairLock<HeldSendQueues?>
   private let work = OSAllocatedUnfairLock(initialState: 0)
 
   private init(client: Client, watchesSendQueue: Bool) {
@@ -30,11 +29,7 @@ public final class ClientProxy: Sendable {
     if watchesSendQueue {
       client.enableSendQueueUploadProgress(enable: true)
     }
-    let holds = OSAllocatedUnfairLock<HeldSendQueues?>(initialState: nil)
-    self.holds = holds
-    sendQueues =
-      watchesSendQueue
-      ? SendQueueDriver(client: client, holds: { holds.withLock { $0 } }) : nil
+    sendQueues = watchesSendQueue ? SendQueueDriver(client: client) : nil
   }
 
   deinit {
@@ -281,10 +276,6 @@ public final class ClientProxy: Sendable {
     return room.isSendQueueEnabled()
   }
 
-  func holdSendQueues(in held: HeldSendQueues) {
-    holds.withLock { $0 = held }
-  }
-
   /// Stops sync for good, then signs this device out on the server. Removing the local store is the caller's job, so it
   /// happens even when this throws; sync is stopped first, and cannot start again on this client, so nothing writes to
   /// the store while it is removed.
@@ -315,8 +306,7 @@ public final class ClientProxy: Sendable {
   }
 
   func enableSendQueues(_ enable: Bool = true) async {
-    guard enable else { return await client.enableAllSendQueues(enable: false) }
-    await SendQueues.turnOn(client, holds: holds.withLock { $0 })
+    await client.enableAllSendQueues(enable: enable)
   }
 
   func setSendQueueForeground(_ active: Bool) {

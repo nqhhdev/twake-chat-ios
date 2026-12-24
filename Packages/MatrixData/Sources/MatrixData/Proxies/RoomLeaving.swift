@@ -7,12 +7,17 @@ struct RoomLeaving: Sendable {
 
   private let clientProxy: @Sendable () async -> ClientProxy?
   private let sends: SendRegister
-  private let holds: HeldSendQueues
+  private let queued: @Sendable (Client) async -> [String: [String]]?
 
-  init(authentication: MatrixAuthenticationRepository) {
+  init(
+    authentication: MatrixAuthenticationRepository,
+    queued: @escaping @Sendable (Client) async -> [String: [String]]? = {
+      await SendQueues.queued($0)
+    }
+  ) {
+    self.queued = queued
     clientProxy = { await authentication.clientProxy }
     sends = authentication.sends
-    holds = authentication.heldSendQueues
   }
 
   func standing(roomId: String) async -> LeaveStanding? {
@@ -48,21 +53,22 @@ struct RoomLeaving: Sendable {
 
   func unsent(in roomIds: [String]) async -> [String: LeaveUnsent]? {
     guard let client = await clientProxy()?.client,
-      let queued = await SendQueues.queued(client)
+      let waitingByRoom = await queued(client)
     else { return nil }
     var found: [String: LeaveUnsent] = [:]
     for roomId in roomIds {
-      let waiting = queued[roomId]?.count ?? 0
-      var messages = 0
+      let waiting = waitingByRoom[roomId]?.count ?? 0
+      var targets: [SendTarget] = []
       if waiting > 0, let room = try? client.getRoom(roomId: roomId),
         let timeline = try? await room.timeline()
       {
-        let pending = await Self.pending(in: timeline, ownUserId: room.ownUserId())
-        messages = min(waiting, pending.count { $0.target == .event })
+        targets = await Self.pending(in: timeline, ownUserId: room.ownUserId()).map(\.target)
       }
+      let removable = min(waiting, targets.count)
+      let messages = min(removable, targets.count { $0 == .event })
       found[roomId] = LeaveUnsent(
-        messages: messages + sends.active(in: roomId), changes: waiting - messages,
-        hasVoiceNote: sends.hasVoiceNote(in: roomId))
+        messages: messages + sends.active(in: roomId), changes: removable - messages,
+        lastingChanges: waiting - removable, hasVoiceNote: sends.hasVoiceNote(in: roomId))
     }
     return found
   }
@@ -80,30 +86,17 @@ struct RoomLeaving: Sendable {
   }
 
   func leave(_ room: Room) async throws {
-    let roomId = room.id()
-    let wasHeld = holds.contains(roomId)
-    let client = await clientProxy()?.client
-    var waiting = false
-    if let client, let queued = await SendQueues.queued(client) {
-      waiting = queued[roomId] != nil
-    }
-    var wasSending = false
-    if waiting, await SendQueues.prepare(room) {
-      holds.add(roomId)
-      wasSending = room.isSendQueueEnabled()
-      room.enableSendQueue(enable: false)
-    }
-    do { try await room.leave() } catch {
-      if !wasHeld { holds.remove(roomId) }
-      if wasSending { room.enableSendQueue(enable: true) }
-      throw error
-    }
-    guard let client else { return }
-    if waiting { await discardQueued(in: room, client: client) }
-    await cancelScheduled(roomId: roomId, client: client)
+    let isPaused = await SendQueues.prepare(room)
+    if isPaused { room.enableSendQueue(enable: false) }
+    defer { if isPaused { room.enableSendQueue(enable: true) } }
+    try await room.leave()
+    guard let client = await clientProxy()?.client else { return }
+    await discardQueued(in: room, client: client)
+    await cancelScheduled(roomId: room.id(), client: client)
   }
 
   private func discardQueued(in room: Room, client: Client) async {
+    guard await queued(client)?[room.id()] != nil else { return }
     do {
       let timeline = try await room.timeline()
       for entry in await Self.pending(in: timeline, ownUserId: room.ownUserId()) {
@@ -116,10 +109,6 @@ struct RoomLeaving: Sendable {
     } catch {
       DebugLog.failure("discardQueuedOnLeave", error)
     }
-    let roomId = room.id()
-    guard let queued = await SendQueues.queued(client), queued[roomId] == nil else { return }
-    holds.remove(roomId)
-    if await SendQueues.prepare(room) { room.enableSendQueue(enable: true) }
   }
 
   private func cancelScheduled(roomId: String, client: Client) async {

@@ -173,7 +173,6 @@ public final class RoomViewModel {
   var unsentVoice: VoiceRecorder.Recording?
   @ObservationIgnored var releaseVoiceNote: (@Sendable () -> Void)?
   @ObservationIgnored var isClosedThread = false
-  public private(set) var hasHeldChanges = false
 
   /// The other person of this direct chat, when it has one.
   @ObservationIgnored var directUserId: String?
@@ -424,11 +423,6 @@ public final class RoomViewModel {
   /// How long to wait after a `roomNotFound` or `unavailable` before opening the timeline again (cold start, #84).
   public var openRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4)]
 
-  public func sendHeldChanges() async {
-    await repository.sendHeldChanges()
-    hasHeldChanges = await repository.hasHeldChanges()
-  }
-
   public func start() async {
     startCount += 1
     let thisStart = startCount
@@ -456,8 +450,6 @@ public final class RoomViewModel {
     guard thisStart == startCount else { return }
     if case .loading = state { keepsShownRows = false }
     await retryDecryption()
-    guard thisStart == startCount else { return }
-    hasHeldChanges = await repository.hasHeldChanges()
     guard thisStart == startCount else { return }
     let changes = await repository.roomChanges()
     guard thisStart == startCount else { return }

@@ -50,11 +50,15 @@ public struct LeaveStanding: Sendable, Equatable {
 public struct LeaveUnsent: Sendable, Equatable {
   public let messages: Int
   public let changes: Int
+  public let lastingChanges: Int
   public let hasVoiceNote: Bool
 
-  public init(messages: Int = 0, changes: Int = 0, hasVoiceNote: Bool = false) {
+  public init(
+    messages: Int = 0, changes: Int = 0, lastingChanges: Int = 0, hasVoiceNote: Bool = false
+  ) {
     self.messages = messages
     self.changes = changes
+    self.lastingChanges = lastingChanges
     self.hasVoiceNote = hasVoiceNote
   }
 }
@@ -93,6 +97,9 @@ public struct LeaveWarning: Sendable, Equatable {
     if messages > 0 { lines.append(localized("\(messages) unsent messages will not be sent.")) }
     let changes = rooms.reduce(0) { $0 + ($1.unsent?.changes ?? 0) }
     if changes > 0 { lines.append(localized("\(changes) unsent changes will not be sent.")) }
+    if rooms.contains(where: { ($0.unsent?.lastingChanges ?? 0) > 0 }) {
+      lines.append(localized("Some changes may still be sent if you come back."))
+    }
     if rooms.contains(where: { $0.unsent?.hasVoiceNote == true }) {
       lines.append(localized("Your recorded voice message will be deleted."))
     }
@@ -125,7 +132,7 @@ public struct LeaveWarning: Sendable, Equatable {
     } else if standing.isLastOwner {
       lines.append(
         localized(
-          "You are the only owner. Once you leave, nobody else can change the roles or settings of this chat."
+          "You are the only owner. Once you leave, nobody else can manage roles."
         ))
     }
     if standing.needsInvitation {
