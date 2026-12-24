@@ -50,6 +50,7 @@ struct TimelinePresenceTests {
     }
     let details = FakeRoomDetailsRepository()
     details.presenceStore = store
+    details.presenceInstant = .now
     let first = viewModel(details)
     await first.refreshPresence(of: "@bob:example.org")
     let reopened = viewModel(details)
