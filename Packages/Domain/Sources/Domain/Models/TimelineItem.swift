@@ -29,8 +29,12 @@ public struct TimelineItem: Sendable, Equatable, Identifiable {
   public let id: String
   public let kind: Kind
   public let visibility: Visibility
+  public var eventId: String?
 
-  public init(id: String, kind: Kind, visibility: Visibility = .always) {
+  public init(
+    id: String, kind: Kind, visibility: Visibility = .always, eventId: String? = nil
+  ) {
+    self.eventId = eventId
     self.id = id
     self.kind = kind
     self.visibility = visibility

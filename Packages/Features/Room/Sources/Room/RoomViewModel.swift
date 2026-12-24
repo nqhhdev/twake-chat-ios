@@ -33,7 +33,7 @@ public final class RoomViewModel {
   @ObservationIgnored private let threadTimeline: ThreadTimeline?
   /// The room's picture, or `nil` when it has none.
   public private(set) var roomAvatar: MediaReference?
-  public private(set) var state: State = .loading {
+  public internal(set) var state: State = .loading {
     didSet { rebuildRows() }
   }
   public var rows: [ChatRow] {
@@ -200,6 +200,24 @@ public final class RoomViewModel {
   /// A message to scroll to once the timeline first shows (the room was opened from a link to it).
   @ObservationIgnored public var pendingEventId: String?
   @ObservationIgnored var pendingShare: IncomingShare?
+
+  public internal(set) var unread = UnreadState()
+  var unreadTarget: String?
+  var isFindingUnread = false
+  @ObservationIgnored var capturesReadPosition = true
+  @ObservationIgnored var sentReceipts = false
+  @ObservationIgnored var isTimelineShown = false
+  @ObservationIgnored var isLeft = false
+  @ObservationIgnored var unreadVisit = 0
+  @ObservationIgnored var now: () -> Date = { Date() }
+  @ObservationIgnored var isHoldingForUnread = false
+  @ObservationIgnored var heldItems: [TimelineItem]?
+  @ObservationIgnored var unreadDeadline: Task<Void, Never>?
+  @ObservationIgnored var unreadPaging: Task<Void, Never>?
+  public var unreadHoldLimit: Duration = .seconds(1)
+  @ObservationIgnored var waitForUnreadLimit: (Duration) async -> Void = { limit in
+    try? await Task.sleep(for: limit)
+  }
 
   @ObservationIgnored let repository: any TimelineRepository
   /// Loads the pictures and files of messages.
@@ -425,6 +443,10 @@ public final class RoomViewModel {
       await mediaGate.follow(joinRuleOf: repository)
     }
     defer { previews.cancel() }
+    stopUnreadHold()
+    await prepareUnread()
+    guard thisStart == startCount else { return }
+    if case .loading = state { keepsShownRows = false }
     await retryDecryption()
     guard thisStart == startCount else { return }
     let changes = await repository.roomChanges()
@@ -489,20 +511,11 @@ public final class RoomViewModel {
       forgetGonePictures(in: list)
       forgetRedactedEntries(in: list)
       forgetOutdatedTranslations(in: list)
-      state = .loaded(list)
-      noteStart(in: list)
-      restoreScroll(in: list)
-      scheduleMarkRead()
-      if let target = pendingEventId, !list.isEmpty {
-        pendingEventId = nil
-        Task { await jump(toEvent: target, maxPages: 50) }
-      }
-      if let share = pendingShare {
-        pendingShare = nil
-        Task { await apply(share) }
-      }
+      receive(list)
     }
     if thisStart == startCount {
+      unreadVisit += 1
+      stopUnreadHold()
       await markReadOnClose()
       // An edit in progress is not a draft; a new message or a reply is kept for the next visit.
       let isEditing = if case .edit = composerMode { true } else { false }
@@ -514,6 +527,22 @@ public final class RoomViewModel {
         await repository.saveDraft(draft)
       }
       await repository.close()
+    }
+  }
+
+  func show(_ list: [TimelineItem]) {
+    updateUnread(in: list)
+    state = .loaded(list)
+    if !list.isEmpty { isTimelineShown = true }
+    restoreScroll(in: list)
+    scheduleMarkRead()
+    if let target = pendingEventId, !list.isEmpty {
+      pendingEventId = nil
+      Task { await jump(toEvent: target, maxPages: 50) }
+    }
+    if let share = pendingShare {
+      pendingShare = nil
+      Task { await apply(share) }
     }
   }
 
@@ -576,23 +605,25 @@ public final class RoomViewModel {
     var settings: ChatDisplaySettings
     var items: [TimelineItem]?
     var gifsOff: Bool
+    var unreadEventId: String?
   }
 
   func rebuildRows() {
     let settings = display()
     let items: [TimelineItem]?
     if case .loaded(let loaded) = state { items = loaded } else { items = nil }
-    let input = RowsInput(settings: settings, items: items, gifsOff: gifsOff)
+    let input = RowsInput(
+      settings: settings, items: items, gifsOff: gifsOff, unreadEventId: unread.firstEventId)
     guard input != appliedRows else { return }
     let applied = appliedRows
     appliedRows = input
     if let applied, applied.settings == settings, applied.items == items,
-      rowSnapshot?.follow(gifsOff: gifsOff) == true
+      applied.unreadEventId == input.unreadEventId, rowSnapshot?.follow(gifsOff: gifsOff) == true
     {
       return
     }
     if let items {
-      let visible = settings.visible(items)
+      let visible = dividingUnread(settings.visible(items))
       if reusesUnchangedRows {
         let reuse = rowSnapshot?.gifsOff == gifsOff ? rowSnapshot : nil
         let published = TimelineRows.publish(visible, gifsOff: gifsOff, reusing: reuse)
@@ -621,7 +652,7 @@ public final class RoomViewModel {
     }
   }
 
-  private func resumeRowWaiters() {
+  func resumeRowWaiters() {
     for waiter in rowsWaiters.values {
       waiter.yield()
       waiter.finish()
@@ -630,13 +661,14 @@ public final class RoomViewModel {
   }
 
   func scheduleMarkRead() {
-    guard isFollowingLive, isSceneActive else { return }
+    guard isFollowingLive, isSceneActive, isTimelineShown else { return }
     markReadTask?.cancel()
     let delay = markReadDelay
     markReadTask = Task { [weak self] in
       guard let self else { return }
       await self.waitForMarkRead(delay)
       guard !Task.isCancelled, self.isFollowingLive, self.isSceneActive else { return }
+      self.sentReceipts = true
       await self.repository.markAsRead()
     }
   }
@@ -656,7 +688,8 @@ public final class RoomViewModel {
     markReadTask?.cancel()
     markReadTask = nil
     await pending?.value
-    guard isFollowingLive, isSceneActive else { return }
+    guard isFollowingLive, isSceneActive, isTimelineShown else { return }
+    sentReceipts = true
     await repository.markAsRead()
   }
 
