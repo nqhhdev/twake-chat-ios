@@ -269,9 +269,8 @@ struct MessageRow: View {
           }
           .buttonStyle(.plain)
         }
-        if let link, let preview = viewModel.shownPreview(of: link) {
-          LinkPreviewCard(preview: preview, width: contentWidth, viewModel: viewModel)
-            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+        if let link {
+          LinkPreviewSlot(url: link, width: contentWidth, viewModel: viewModel)
         }
       }
       HStack(spacing: 4) {

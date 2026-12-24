@@ -12,6 +12,7 @@ public actor MediaProxy: MediaRepository {
   private let clientProvider: @Sendable () async -> Client?
   private let thumbnails = NSCache<NSString, NSData>()
   private let oversized = NSCache<NSString, NSNull>()
+  private let memoryWarnings: MemoryWarnings
 
   static let cachedMediaLimit = 20 * 1024 * 1024
 
@@ -37,12 +38,15 @@ public actor MediaProxy: MediaRepository {
     outgoingDirectory = authentication.outgoingDirectory
     thumbnails.totalCostLimit = 64 * 1024 * 1024
     oversized.countLimit = Self.rememberedRefusals
+    memoryWarnings = MemoryWarnings()
+    Self.trim(thumbnails, on: memoryWarnings)
   }
 
   init(
     files: any MediaFiles, accountId: @escaping @Sendable () async -> String? = { nil },
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
-    outgoingDirectory: URL = OutgoingFiles.directory(for: "default")
+    outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
+    notifications: NotificationCenter = .default
   ) {
     self.outgoingDirectory = outgoingDirectory
     clientProvider = { nil }
@@ -51,6 +55,13 @@ public actor MediaProxy: MediaRepository {
     self.temporaryFiles = temporaryFiles
     thumbnails.totalCostLimit = 64 * 1024 * 1024
     oversized.countLimit = Self.rememberedRefusals
+    memoryWarnings = MemoryWarnings(notifications)
+    Self.trim(thumbnails, on: memoryWarnings)
+  }
+
+  private static func trim(_ cache: NSCache<NSString, NSData>, on warnings: MemoryWarnings) {
+    nonisolated(unsafe) let cache = cache
+    warnings.follow { cache.removeAllObjects() }
   }
 
   static func cachesFile(ofSize size: Int?) -> Bool {

@@ -17,6 +17,21 @@ extension RoomViewModel {
     "emote:\(emotePixels):" + source
   }
 
+  func emotesAppeared(_ sources: [String]) {
+    for source in sources { emotesOnScreen[source, default: 0] += 1 }
+  }
+
+  func emotesDisappeared(_ sources: [String]) {
+    for source in sources {
+      guard let count = emotesOnScreen[source] else { continue }
+      emotesOnScreen[source] = count > 1 ? count - 1 : nil
+    }
+  }
+
+  func dropEmoteImagesOffScreen() {
+    emoteImages.removeAll(except: Set(emotesOnScreen.keys))
+  }
+
   func loadEmoteImage(_ source: String) async {
     guard emoteImages[source] == nil, emoteLoads.insert(source).inserted else { return }
     defer { emoteLoads.remove(source) }
@@ -43,6 +58,21 @@ extension RoomViewModel {
   }
 }
 
+private struct EmotesOnScreen: ViewModifier {
+  let sources: [String]
+  let viewModel: RoomViewModel
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { viewModel.emotesAppeared(sources) }
+      .onDisappear { viewModel.emotesDisappeared(sources) }
+      .onChange(of: sources) { old, new in
+        viewModel.emotesDisappeared(old)
+        viewModel.emotesAppeared(new)
+      }
+  }
+}
+
 struct EmoteImage: View {
   let source: String
   let viewModel: RoomViewModel
@@ -62,6 +92,7 @@ struct EmoteImage: View {
     }
     .frame(width: side, height: side)
     .task(id: source) { await viewModel.loadEmoteImage(source) }
+    .modifier(EmotesOnScreen(sources: [source], viewModel: viewModel))
   }
 }
 
@@ -77,6 +108,8 @@ struct EmoteText: View {
           await viewModel.loadEmoteImage(source)
         }
       }
+      .modifier(
+        EmotesOnScreen(sources: RoomViewModel.emoteSources(in: text), viewModel: viewModel))
   }
 
   private var composed: Text {

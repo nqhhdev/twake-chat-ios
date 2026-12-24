@@ -13,6 +13,10 @@ final class PerKeyState<Value: Equatable> {
     slots.removeValue(forKey: key)?.value = nil
   }
 
+  func removeAll(except kept: Set<String>) {
+    for key in Array(slots.keys) where !kept.contains(key) { remove(key) }
+  }
+
   private func slot(_ key: String) -> StateSlot<Value> {
     if let slot = slots[key] { return slot }
     let slot = StateSlot<Value>()

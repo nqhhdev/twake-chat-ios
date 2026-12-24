@@ -1,6 +1,7 @@
 import DesignSystem
 import Domain
 import SwiftUI
+import UIKit
 
 /// A chat, laid out as the Flutter app's chat page: the timeline, newest at the bottom, with Twake bubbles (own
 /// messages on the right), day dividers and room events as centred notices, then the composer. Bubbles are at most
@@ -366,6 +367,10 @@ public struct RoomScreen: View {
       }
     }
     .task(id: viewModel.roomId) { await viewModel.start() }
+    .onReceive(
+      NotificationCenter.default.publisher(
+        for: UIApplication.didReceiveMemoryWarningNotification)
+    ) { _ in viewModel.dropEmoteImagesOffScreen() }
     // Cancels the 15 s poll when the scene leaves the foreground (issue #111).
     .task(id: presenceTaskID) {
       guard isSceneActive else { return }
