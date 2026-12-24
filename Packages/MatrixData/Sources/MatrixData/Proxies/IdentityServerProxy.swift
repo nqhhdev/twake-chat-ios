@@ -6,7 +6,7 @@ public actor IdentityServerProxy: IdentityRepository {
 
   struct AccountState: Sendable {
     var userId: String?
-    var service: IdentityService??
+    var discovery = IdentityDiscovery()
     var token: String?
     var pepper: String?
     var terms = IdentityTerms()
@@ -24,10 +24,6 @@ public actor IdentityServerProxy: IdentityRepository {
   private let contactMatches: ContactMatchCache
   private var account = AccountState()
 
-  private var service: IdentityService?? {
-    get { account.service }
-    set { account.service = newValue }
-  }
   private var token: String? {
     get { account.token }
     set { account.token = newValue }
@@ -286,35 +282,26 @@ public actor IdentityServerProxy: IdentityRepository {
   private func service(_ client: ClientProxy) async -> IdentityService? {
     guard let userId = try? client.userId else { return nil }
     account = account.forAccount(userId)
-    if let service { return service }
-    let found = await discover(client).flatMap {
-      IdentityService(baseURL: $0, transport: transport)
-    }
-    service = .some(found)
-    return found
-  }
-
-  private func discover(_ client: ClientProxy) async -> URL? {
-    guard let userId = try? client.userId else { return nil }
-    var accountData: Data?
-    if let request = ClientServerRequest.make(
-      client: client.client,
-      path: "user/\(ClientServerRequest.encode(userId))/account_data/m.identity_server"),
-      let (status, data) = await ClientServerRequest.answer(request), status == 200
-    {
-      accountData = data
-    }
-    if let accountData, case .some(.none) = IdentityService.baseURL(fromAccountData: accountData) {
+    let capabilities = capabilities
+    let choice = await account.discovery.choose(
+      accountData: {
+        guard
+          let request = ClientServerRequest.make(
+            client: client.client,
+            path: "user/\(ClientServerRequest.encode(userId))/account_data/m.identity_server")
+        else { return nil }
+        return await ClientServerRequest.answer(request)
+      },
+      announced: { await capabilities.current().identityServer })
+    switch choice {
+    case .server(let url):
+      return IdentityService(baseURL: url, transport: transport)
+    case .declined:
       contactMatches.remove(userId)
+      return nil
+    case .nothing, .unreadable:
+      return nil
     }
-    return Self.server(accountData: accountData, capabilities: await capabilities.current())
-  }
-
-  static func server(accountData: Data?, capabilities: ServerCapabilities) -> URL? {
-    if let accountData, let chosen = IdentityService.baseURL(fromAccountData: accountData) {
-      return chosen
-    }
-    return capabilities.identityServer
   }
 
   static func acceptedTerms(from answer: (Int, Data)?) -> [String]? {

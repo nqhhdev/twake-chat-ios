@@ -105,14 +105,6 @@ struct IdentityService: Sendable {
     return URL(string: base)
   }
 
-  static func baseURL(fromAccountData data: Data) -> URL?? {
-    guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-      return nil
-    }
-    guard let base = object["base_url"] as? String else { return .some(nil) }
-    return .some(URL(string: base))
-  }
-
   static func error(status: Int, data: Data) -> IdentityError {
     switch (status, errorCode(data)) {
     case (403, "M_TERMS_NOT_SIGNED"): .termsNotAccepted
