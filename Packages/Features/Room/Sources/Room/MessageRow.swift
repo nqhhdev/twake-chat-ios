@@ -335,7 +335,7 @@ struct MessageRow: View {
       Image(systemName: symbol)
         .foregroundStyle(
           message.sendState == .failed(isRecoverable: false)
-            ? SysColors.error : SysColors.textSecondary
+            ? SysColors.error : SurfaceColors.secondaryText
         )
         .contentTransition(.symbolEffect(.replace))
         .animation(.default, value: message.sendState)
