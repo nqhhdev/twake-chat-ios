@@ -1,3 +1,4 @@
+import AVFoundation
 import CallKit
 import Domain
 import Foundation
@@ -84,6 +85,18 @@ public final class CallKitProvider: NSObject, CallProviding {
 
 extension CallKitProvider: CXProviderDelegate {
   nonisolated public func providerDidReset(_ provider: CXProvider) {}
+
+  nonisolated public func provider(
+    _ provider: CXProvider, didActivate audioSession: AVAudioSession
+  ) {
+    MainActor.assumeIsolated { events?.providerActivatedAudio() }
+  }
+
+  nonisolated public func provider(
+    _ provider: CXProvider, didDeactivate audioSession: AVAudioSession
+  ) {
+    MainActor.assumeIsolated { events?.providerDeactivatedAudio() }
+  }
 
   nonisolated public func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
     let video = action.isVideo

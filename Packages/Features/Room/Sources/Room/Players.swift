@@ -40,13 +40,7 @@ struct AudioMessageRow: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var colorScheme
   @Environment(CallCenter.self) private var callCenter
-  @State private var player: AVAudioPlayer?
-  @State private var audioFile: DownloadedMedia?
-  @State private var isLoading = false
-  @State private var isPlaying = false
-  @State private var holdsAudioSession = false
-  @State private var progress: Double = 0
-  @State private var duration: TimeInterval = 0
+  @State private var unsentKey = UUID().uuidString
   private let speedSetting = PlaybackSpeedSetting.shared
   private let bars: [CGFloat]
 
@@ -60,7 +54,16 @@ struct AudioMessageRow: View {
       }
   }
 
-  private var length: TimeInterval { duration > 0 ? duration : message.voice?.duration ?? 0 }
+  private var player: VoiceMessagePlayer { callCenter.voicePlayer }
+  private var key: String { message.eventId ?? message.transactionId ?? unsentKey }
+  private var isCurrent: Bool { player.messageId == key }
+  private var isLoading: Bool { player.loadingId == key }
+  private var isPlaying: Bool { isCurrent && player.isPlaying }
+  private var progress: Double { isCurrent ? player.progress : 0 }
+
+  private var length: TimeInterval {
+    isCurrent && player.duration > 0 ? player.duration : message.voice?.duration ?? 0
+  }
 
   private var waveformWidth: CGFloat {
     guard bars.count > 1 else { return CGFloat(bars.count) * 3 }
@@ -147,90 +150,25 @@ struct AudioMessageRow: View {
       .accessibilityValue(speedSetting.speed.label)
     }
     .task(id: isPlaying) {
-      // Follows the player while it plays.
-      while isPlaying, let player {
-        progress = player.duration > 0 ? player.currentTime / player.duration : 0
-        if !player.isPlaying {
-          isPlaying = false
-          progress = 0
-          releaseAudioSession()
-        }
+      while isPlaying, !Task.isCancelled {
+        player.tick()
         try? await Task.sleep(for: .milliseconds(50))
       }
-    }
-    .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) {
-      notification in
-      guard Self.interruptionBegan(notification) else { return }
-      if isPlaying {
-        player?.pause()
-        isPlaying = false
-      }
-      releaseAudioSession(interrupted: true)
-    }
-    .onDisappear {
-      player?.stop()
-      audioFile = nil
-      releaseAudioSession()
     }
   }
 
   private func toggle() {
-    if let player {
-      if player.isPlaying {
-        player.pause()
-        isPlaying = false
-        releaseAudioSession()
-      } else {
-        // Another message may have changed the speed since this one paused.
-        claimAudioSession()
-        player.rate = speedSetting.speed.rawValue
-        player.play()
-        isPlaying = true
-      }
-      return
-    }
     Task {
-      isLoading = true
-      defer { isLoading = false }
-      guard let file = await viewModel.file(of: message),
-        let loaded = try? AVAudioPlayer(contentsOf: file.url)
-      else { return }
-      claimAudioSession()
-      loaded.enableRate = true
-      loaded.rate = speedSetting.speed.rawValue
-      audioFile = file
-      player = loaded
-      duration = loaded.duration
-      loaded.play()
-      isPlaying = true
+      let played = await player.toggle(
+        key, in: viewModel.roomId, rate: speedSetting.speed.rawValue
+      ) { await viewModel.file(of: message) }
+      if !played { viewModel.showToast(localized("Voice messages are paused during a call")) }
     }
-  }
-
-  private func claimAudioSession() {
-    guard !holdsAudioSession, callCenter.call == nil else { return }
-    VoicePlaybackAudioSession.shared.begin()
-    holdsAudioSession = true
-  }
-
-  private func releaseAudioSession(interrupted: Bool = false) {
-    guard holdsAudioSession else { return }
-    holdsAudioSession = false
-    if interrupted {
-      VoicePlaybackAudioSession.shared.interrupted()
-    } else {
-      VoicePlaybackAudioSession.shared.end(restore: callCenter.call == nil)
-    }
-  }
-
-  private static func interruptionBegan(_ notification: Notification) -> Bool {
-    let value = notification.userInfo?[AVAudioSessionInterruptionTypeKey]
-    let raw = (value as? NSNumber)?.uintValue ?? (value as? UInt)
-    return raw == AVAudioSession.InterruptionType.began.rawValue
   }
 
   private func turnSpeed() {
     speedSetting.turn()
-    player?.rate = speedSetting.speed.rawValue
+    if isCurrent { player.setRate(speedSetting.speed.rawValue) }
   }
 
   static func time(_ seconds: TimeInterval) -> String {
@@ -245,6 +183,7 @@ struct VideoPlayerScreen: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(CallCenter.self) private var callCenter
   @State private var player: AVPlayer?
+  @State private var holdsAudio = false
 
   var body: some View {
     ZStack(alignment: .topLeading) {
@@ -265,13 +204,16 @@ struct VideoPlayerScreen: View {
       .padding(16)
     }
     .onAppear {
-      if callCenter.call == nil {
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-      }
+      callCenter.voicePlayer.stop()
       let player = AVPlayer(url: url)
       self.player = player
+      holdsAudio = callCenter.audio.beginPlayback { player.pause() }
       player.play()
     }
-    .onDisappear { player?.pause() }
+    .onDisappear {
+      player?.pause()
+      if holdsAudio { callCenter.audio.endPlayback() }
+      holdsAudio = false
+    }
   }
 }
