@@ -6,6 +6,7 @@ public actor MediaPreviewProxy: MediaPreviewRepository {
   private let authentication: MatrixAuthenticationRepository
   private var followers: [UUID: AsyncStream<Domain.MediaPreviewConfig>.Continuation] = [:]
   private var pending = PendingMediaPreview()
+  private let writer = MediaPreviewWriter()
 
   public init(authentication: MatrixAuthenticationRepository) {
     self.authentication = authentication
@@ -58,14 +59,25 @@ public actor MediaPreviewProxy: MediaPreviewRepository {
     try await change(.inviteAvatars(shows))
   }
 
+  public func forget() {
+    pending.release()
+  }
+
   private func change(_ change: MediaPreviewChange) async throws(SettingsError) {
-    guard let client = await authentication.clientProxy?.client else { throw .notSignedIn }
-    let replaced = [await stored(in: client), lastKnown()]
-    try await MediaPreviewDocument.write(change, to: HomeserverMediaPreviewAccount(client: client))
+    guard let client = await authentication.clientProxy?.client,
+      let userId = try? client.userId()
+    else { throw .notSignedIn }
+    try await writer.write(change, to: HomeserverMediaPreviewAccount(client: client))
+    guard await isSignedIn(userId) else { return }
     var config = lastKnown() ?? .standard
     change.apply(to: &config)
-    pending.hold(config, over: replaced)
+    pending.hold(config, account: userId)
     publish(config)
+  }
+
+  private func isSignedIn(_ userId: String) async -> Bool {
+    let current = await authentication.clientProxy?.client
+    return (try? current?.userId()) == userId
   }
 
   private func ask(_ client: Client, for id: UUID) async {
@@ -87,7 +99,18 @@ public actor MediaPreviewProxy: MediaPreviewRepository {
   }
 
   private func refresh(from client: Client, to id: UUID) async {
-    guard let config = pending.resolve(await stored(in: client)) else { return }
+    let read = await stored(in: client)
+    guard let userId = try? client.userId(), await isSignedIn(userId) else { return }
+    let config: Domain.MediaPreviewConfig?
+    switch pending.resolve(read, account: userId) {
+    case .use(let value):
+      config = value
+    case .askServer(let held):
+      let answer = try? await MediaPreviewDocument.current(
+        in: HomeserverMediaPreviewAccount(client: client))
+      config = pending.answered(answer, asked: held, account: userId)
+    }
+    guard let config, await isSignedIn(userId) else { return }
     authentication.mediaPreviewCache.write(config)
     followers[id]?.yield(config)
   }

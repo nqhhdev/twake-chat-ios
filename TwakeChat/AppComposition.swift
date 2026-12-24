@@ -82,11 +82,13 @@ struct AppComposition: Sendable {
     let linkPreviews = LinkPreviewProxy(authentication: repository)
     let spaces = SpacesProxy(authentication: repository)
     let reports = ReportProxy(authentication: repository)
-    Task { [weak linkPreviews, weak spaces, weak reports] in
+    let mediaPreviews = MediaPreviewProxy(authentication: repository)
+    Task { [weak linkPreviews, weak spaces, weak reports, weak mediaPreviews] in
       for await _ in signOuts.stream {
         await reports?.forget()
         await linkPreviews?.forget()
         await spaces?.forget()
+        await mediaPreviews?.forget()
       }
     }
     let syncBroadcast = repository.syncStates
@@ -156,7 +158,7 @@ struct AppComposition: Sendable {
       capabilities: capabilities, accountDeletion: devices,
       analytics: AnalyticsProxy(authentication: repository),
       knockRequests: KnockRequestsProxy(authentication: repository),
-      mediaPreviews: MediaPreviewProxy(authentication: repository), client: repository,
+      mediaPreviews: mediaPreviews, client: repository,
       messageIndex: messageIndex)
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }

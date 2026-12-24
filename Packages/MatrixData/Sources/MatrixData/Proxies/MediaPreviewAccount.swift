@@ -102,24 +102,63 @@ enum MediaPreviewDocument {
   }
 }
 
-struct PendingMediaPreview: Sendable {
-  private var held: Domain.MediaPreviewConfig?
-  private var stale: [Domain.MediaPreviewConfig?] = []
+actor MediaPreviewWriter {
+  private var last: Task<Result<Void, SettingsError>, Never>?
+  private(set) var accepted = 0
 
-  mutating func hold(
-    _ config: Domain.MediaPreviewConfig, over replaced: [Domain.MediaPreviewConfig?]
-  ) {
-    stale += replaced + (held.map { [$0] } ?? [])
-    stale.removeAll { $0 == config }
+  func write(_ change: MediaPreviewChange, to account: any MediaPreviewAccount)
+    async throws(SettingsError)
+  {
+    let previous = last
+    let next = Task { () -> Result<Void, SettingsError> in
+      _ = await previous?.value
+      do throws(SettingsError) {
+        try await MediaPreviewDocument.write(change, to: account)
+        return .success(())
+      } catch {
+        return .failure(error)
+      }
+    }
+    last = next
+    accepted += 1
+    try await next.value.get()
+  }
+}
+
+struct PendingMediaPreview: Sendable {
+  enum Resolution: Equatable {
+    case use(Domain.MediaPreviewConfig?)
+    case askServer(otherwise: Domain.MediaPreviewConfig)
+  }
+
+  private var account: String?
+  private var held: Domain.MediaPreviewConfig?
+
+  mutating func hold(_ config: Domain.MediaPreviewConfig, account: String) {
+    self.account = account
     held = config
   }
 
-  mutating func resolve(_ stored: Domain.MediaPreviewConfig?) -> Domain.MediaPreviewConfig? {
-    guard let held else { return stored }
-    if stored == nil || stale.contains(stored) { return held }
-    self.held = nil
-    stale = []
-    return stored
+  mutating func resolve(_ stored: Domain.MediaPreviewConfig?, account: String) -> Resolution {
+    guard let held, self.account == account, stored != held else {
+      release()
+      return .use(stored)
+    }
+    return .askServer(otherwise: held)
+  }
+
+  mutating func answered(
+    _ answer: Domain.MediaPreviewConfig?, asked: Domain.MediaPreviewConfig, account: String
+  ) -> Domain.MediaPreviewConfig {
+    if self.account == account, let held, held != asked { return held }
+    guard let answer else { return asked }
+    if answer != asked { release() }
+    return answer
+  }
+
+  mutating func release() {
+    account = nil
+    held = nil
   }
 }
 

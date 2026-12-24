@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -76,20 +77,59 @@ struct MediaPreviewProxyTests {
     #expect(await account.events[MediaPreviewDocument.unstableType] == before)
   }
 
-  @Test func aChangedValueIsKeptUntilTheStoreAgrees() {
-    let old = MediaPreviewConfig.standard
-    let first = MediaPreviewConfig(previews: .never)
-    let second = MediaPreviewConfig(previews: .privateChats)
-    let other = MediaPreviewConfig(showsInviteAvatars: false)
+  @Test(arguments: [false, true])
+  func changesRunOneAfterAnother(firstFails: Bool) async throws {
+    let account = FakeAccount(
+      [MediaPreviewDocument.stableType: "{}"], holdingFirstWrite: true,
+      failingFirstWrite: firstFails)
+    let writer = MediaPreviewWriter()
+    let first = Task { try await writer.write(.previews(.never), to: account) }
+    await waitUntil { await account.isHolding }
+    let second = Task { try await writer.write(.inviteAvatars(false), to: account) }
+    await waitUntil { await writer.accepted == 2 }
+
+    await account.release()
+    let firstResult = await first.result
+    try await second.value
+
+    var failed = false
+    do { try firstResult.get() } catch { failed = true }
+    #expect(failed == firstFails)
+    #expect(
+      try await MediaPreviewDocument.current(in: account)
+        == MediaPreviewConfig(
+          previews: firstFails ? .always : .never, showsInviteAvatars: false))
+  }
+
+  @Test func aHeldValueStaysWithItsAccount() {
+    let changed = MediaPreviewConfig(previews: .never)
     var pending = PendingMediaPreview()
-    pending.hold(first, over: [old])
-    #expect(pending.resolve(old) == first)
-    pending.hold(second, over: [old, first])
-    #expect(pending.resolve(first) == second)
-    #expect(pending.resolve(nil) == second)
-    #expect(pending.resolve(second) == second)
-    #expect(pending.resolve(other) == other)
-    #expect(pending.resolve(old) == old)
+    pending.hold(changed, account: "@a:x")
+    #expect(pending.resolve(nil, account: "@b:x") == .use(nil))
+    #expect(pending.resolve(nil, account: "@a:x") == .use(nil))
+    pending.hold(changed, account: "@a:x")
+    pending.release()
+    #expect(pending.resolve(nil, account: "@a:x") == .use(nil))
+  }
+
+  @Test func aHeldValueNeverWinsOverTheServer() {
+    let old = MediaPreviewConfig.standard
+    let changed = MediaPreviewConfig(previews: .never)
+    var pending = PendingMediaPreview()
+    pending.hold(changed, account: "@a:x")
+    #expect(pending.resolve(old, account: "@a:x") == .askServer(otherwise: changed))
+    #expect(pending.answered(nil, asked: changed, account: "@a:x") == changed)
+    #expect(pending.answered(changed, asked: changed, account: "@a:x") == changed)
+    #expect(pending.answered(old, asked: changed, account: "@a:x") == old)
+    #expect(pending.resolve(old, account: "@a:x") == .use(old))
+  }
+
+  @Test func theSyncShowingTheValueLetsItGo() {
+    let changed = MediaPreviewConfig(previews: .never)
+    var pending = PendingMediaPreview()
+    pending.hold(changed, account: "@a:x")
+    #expect(pending.resolve(changed, account: "@a:x") == .use(changed))
+    #expect(pending.resolve(.standard, account: "@a:x") == .use(.standard))
   }
 
   @Test func onlyTheJoinRulesOfTheProposalMakeARoomPrivate() {
@@ -126,18 +166,41 @@ private actor FakeAccount: MediaPreviewAccount {
 
   private(set) var events: [String: String]
   private(set) var written: [String] = []
+  private(set) var isHolding = false
   private let refused: String?
+  private var holdsNext: Bool
+  private var failsNext: Bool
+  private var held: CheckedContinuation<Void, Never>?
 
-  init(_ events: [String: String] = [:], refusing: String? = nil) {
+  init(
+    _ events: [String: String] = [:], refusing: String? = nil, holdingFirstWrite: Bool = false,
+    failingFirstWrite: Bool = false
+  ) {
     self.events = events
     refused = refusing
+    holdsNext = holdingFirstWrite
+    failsNext = failingFirstWrite
   }
 
   func content(ofType type: String) async throws -> String? { events[type] }
 
   func setContent(_ content: String, ofType type: String) async throws {
-    if type == refused { throw Refused() }
+    var fails = false
+    if holdsNext {
+      holdsNext = false
+      fails = failsNext
+      await withCheckedContinuation { continuation in
+        held = continuation
+        isHolding = true
+      }
+    }
+    if fails || type == refused { throw Refused() }
     events[type] = content
     written.append(type)
+  }
+
+  func release() {
+    held?.resume()
+    held = nil
   }
 }
