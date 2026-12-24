@@ -568,7 +568,13 @@ public final class RoomViewModel {
     if case .loaded(let loaded) = state { items = loaded } else { items = nil }
     let input = RowsInput(settings: settings, items: items, gifsOff: gifsOff)
     guard input != appliedRows else { return }
+    let applied = appliedRows
     appliedRows = input
+    if let applied, applied.settings == settings, applied.items == items,
+      rowSnapshot?.follow(gifsOff: gifsOff) == true
+    {
+      return
+    }
     if let items {
       let visible = settings.visible(items)
       if reusesUnchangedRows {

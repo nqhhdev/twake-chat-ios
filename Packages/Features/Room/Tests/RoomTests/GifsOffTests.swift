@@ -138,6 +138,23 @@ struct GifsOffTests {
     #expect(on.allSatisfy { if case .album = $0 { true } else { false } })
   }
 
+  @Test func gifsShownBeforeTheRuleAnswersAreRegroupedWhenItDoes() async {
+    let (room, timeline) = room(gifsOn: true)
+    let gate = AsyncStream<Void>.makeStream()
+    timeline.beforeGifRule = {
+      for await _ in gate.stream { break }
+    }
+    let task = Task { await room.start() }
+    while !timeline.calls.contains(.open) { await Task.yield() }
+    timeline.publish([picture("1", mimeType: "image/gif"), picture("2", mimeType: "image/gif")])
+    while room.rows.count != 2 { await Task.yield() }
+    gate.continuation.yield()
+    while !room.gifsRuleKnown { await Task.yield() }
+    #expect(room.rows.count == 1)
+    timeline.finish()
+    await task.value
+  }
+
   @Test func theMediaTabLeavesGifsOutWhenGifsAreOff() {
     let items = [picture("1", mimeType: "image/gif"), picture("2", mimeType: "image/png")]
     #expect(RoomContentViewModel.entries(in: items, kind: .media, gifsOff: true).map(\.id) == ["2"])

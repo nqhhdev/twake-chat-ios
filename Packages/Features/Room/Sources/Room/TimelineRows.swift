@@ -103,6 +103,15 @@ public enum TimelineRows {
     var gifsOff: Bool
     var preservedRowCount: Int
     var rebuiltItemCount: Int
+
+    mutating func follow(gifsOff: Bool) -> Bool {
+      let holdsGif = items.contains {
+        if case .message(let message) = $0.kind { RoomViewModel.isGif(message) } else { false }
+      }
+      guard !holdsGif else { return false }
+      self.gifsOff = gifsOff
+      return true
+    }
   }
 
   public static func rows(from items: [TimelineItem], gifsOff: Bool = false) -> [ChatRow] {

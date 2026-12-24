@@ -1365,13 +1365,20 @@ struct TimelineRowBuildTests {
     await task.value
   }
 
-  @Test func appendingOneItemKeepsEarlierRowIdentities() async {
+  @Test(arguments: [false, true])
+  func appendingOneItemKeepsEarlierRowIdentities(gifRuleAnswersLast: Bool) async {
     let repository = FakeTimelineRepository()
+    repository.gifsOn = true
+    let gate = AsyncStream<Void>.makeStream()
+    repository.beforeGifRule = {
+      for await _ in gate.stream { break }
+    }
+    if !gifRuleAnswersLast { gate.continuation.yield() }
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
     while !repository.calls.contains(.open) { await Task.yield() }
-    while !viewModel.gifsRuleKnown { await Task.yield() }
+    while !gifRuleAnswersLast, !viewModel.gifsRuleKnown { await Task.yield() }
     let items = (0..<20).map { index in
       TimelineItem(
         id: "\(index)",
@@ -1393,6 +1400,9 @@ struct TimelineRowBuildTests {
               date: date.addingTimeInterval(20 * 600), body: .text("hello"))))
       ])
     while viewModel.rows.count != items.count + 1 { await Task.yield() }
+    gate.continuation.yield()
+    while !viewModel.gifsRuleKnown { await Task.yield() }
+    #expect(!viewModel.gifsOff)
     #expect(viewModel.rowSnapshot?.preservedRowCount == kept.count)
     #expect(viewModel.rowSnapshot?.rebuiltItemCount == 1)
     #expect(Array(viewModel.rows.prefix(kept.count)) == kept)
