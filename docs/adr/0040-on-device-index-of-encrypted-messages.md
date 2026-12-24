@@ -49,11 +49,14 @@ The owner's direction of 2026-11-25, verbatim:
    running room list drops the room, and otherwise when the index opens or when a search would show it. Rooms the
    client does not know are purged after the index opens, only once the room list has loaded and the homeserver has
    answered `joined_rooms`. A removed room takes no writes until it is joined again. An index written by an earlier
-   build is kept, rebuilt and vacuumed once.
-6. **Retention (Proposed, amended 2026-12-24, #296).** At most 50 000 messages and 100 MB of used database pages; the
-   oldest messages go first. Both numbers are the example of issue #296 and await the owner's decision. They are
-   applied when the index opens and after every 1 000 written messages, which also runs FTS5 `optimize`, on the
-   index's own actor rather than in a background task.
+   build is kept, rebuilt and vacuumed once. A removal is first noted, ids only, in a fixed-size file beside the index,
+   so it survives a full disk and a kill; search leaves noted ids and rooms out until they are applied, and the index
+   is deleted when the note cannot be written.
+6. **Retention (amended 2026-12-24, #296).** No limit, owner decision of 2026-12-24: no message is removed for its age
+   or for the size of the index. The removals of point 5 and sign-out stay. FTS5 `optimize` runs after
+   every 1 000 written messages, on the index's own actor. When the disk is full a write fails and is rolled back;
+   search keeps reading what is there. Messages an earlier build dropped come back only when a timeline shows them
+   again.
 7. **Storage.** Write-ahead log with `synchronous=NORMAL`: a power loss may lose the last writes, which the timeline
    records again. A file SQLite reports as corrupt is deleted and started again, and refills as timelines open.
 
@@ -62,8 +65,9 @@ The owner's direction of 2026-11-25, verbatim:
 dependency, no server change, nothing to clean beyond what logout already deletes.
 
 **Costly.** Only messages the app has decrypted in a timeline are found: a room never opened since install, or
-history never scrolled to, is missing until opened or searched in, as are messages past the retention limits. Notifications decrypted by the extension are not
-indexed. The index holds plaintext of encrypted messages on disk, protected by the device like the SDK's own caches.
+history never scrolled to, is missing until opened or searched in. Notifications decrypted by the extension are not
+indexed. The index has no size limit (owner decision of 2026-12-24), so it grows with the history read: about 80 MB
+for 200 000 short messages. The index holds plaintext of encrypted messages on disk, protected by the device like the SDK's own caches.
 
 **Alternatives rejected.** Opening every encrypted room in the background to backfill: heavy on battery and data,
 and the SDK sync would fight it. A separate key for the index: the SDK store beside it is no better protected, so it
