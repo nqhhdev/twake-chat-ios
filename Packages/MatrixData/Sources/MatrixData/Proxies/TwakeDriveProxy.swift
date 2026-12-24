@@ -135,6 +135,7 @@ public actor TwakeDriveProxy: TwakeDriveRepository {
     guard let link = document.downloadLink, link.scheme == "https",
       let file = await downloader(link)
     else { throw .downloadFailed }
+    defer { try? FileManager.default.removeItem(at: file) }
     let size =
       (try? FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.size]
         as? Int) ?? 0

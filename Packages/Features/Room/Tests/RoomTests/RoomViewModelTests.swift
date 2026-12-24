@@ -926,14 +926,15 @@ struct RoomAttachmentAndTypingTests {
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
   }
 
-  @Test func anAttachmentIsSentAsAReplyWhenReplying() async {
+  @Test func anAttachmentIsSentAsAReplyWhenReplying() async throws {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
     viewModel.reply(
       to: TimelineMessage(
         eventId: "$1", senderId: "@b", senderName: "Bob", isOwn: false, date: .now,
         body: .text("look")))
-    let url = URL(filePath: "/tmp/a.jpg")
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).png")
+    try TestMedia.png.write(to: url)
     await viewModel.send(
       attachment: .image(width: 10, height: 20), fileURL: url, mimeType: "image/jpeg", size: 3)
     #expect(
@@ -1224,7 +1225,7 @@ struct SendBatchTests {
     let folder = FileManager.default.temporaryDirectory.appending(path: "batch-\(UUID())")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let url = folder.appending(path: name)
-    try Data([1]).write(to: url)
+    try TestMedia.png.write(to: url)
     return AttachmentLoader.Loaded(
       kind: .image(width: 1, height: 1), fileURL: url, mimeType: "image/png", size: 1)
   }

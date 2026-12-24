@@ -331,6 +331,22 @@
         }
       }
     },
+    "%lld files were not sent: their location could not be removed.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fichiers n’ont pas été envoyés : impossible d’en retirer le lieu."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi %lld tệp: không xoá được thông tin vị trí."
+          }
+        }
+      }
+    },
     "%lld files are larger than the server allows (%@).": {
       "localizations": {
         "fr": {
@@ -7033,6 +7049,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tệp này lớn hơn mức máy chủ cho phép (%@)."
+          }
+        }
+      }
+    },
+    "This file was not sent: its location could not be removed.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce fichier n’a pas été envoyé : impossible d’en retirer le lieu."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi tệp này: không xoá được thông tin vị trí."
+          }
+        }
+      }
+    },
+    "Not sent: there is not enough free space on this device.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : espace libre insuffisant sur cet appareil."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi: thiết bị không đủ dung lượng trống."
+          }
+        }
+      }
+    },
+    "Not sent: this format cannot be sent without its location.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : ce format ne peut pas être envoyé sans son lieu."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi: không gửi được định dạng này mà bỏ thông tin vị trí."
           }
         }
       }

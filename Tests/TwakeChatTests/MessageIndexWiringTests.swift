@@ -95,10 +95,11 @@ struct MessageIndexWiringTests {
     }
     defer { watching.cancel() }
     await waitUntil { listed.withLock { $0 } == [Self.joined, Self.kicked] }
-    for _ in 0..<300 where holds("zqunknownsecret") {
+    await waitUntil {
+      guard holds("zqunknownsecret") else { return true }
       _ = await index.search("nothing", roomId: nil)
       await index.finishRoomSweep()
-      try await Task.sleep(for: .milliseconds(100))
+      return false
     }
     #expect(!holds("zqunknownsecret"))
     #expect(holds("zqjoinedsecret"))
@@ -108,9 +109,7 @@ struct MessageIndexWiringTests {
       pathEndingWith: "/sync",
       with: Self.sync(2, count: 1, rooms: [Self.room(Self.kicked, "leave", 3, initial: false)]))
     await waitUntil { !listed.withLock { $0.contains(Self.kicked) } }
-    for _ in 0..<300 where holds("zqkickedsecret") {
-      try await Task.sleep(for: .milliseconds(100))
-    }
+    await waitUntil { !holds("zqkickedsecret") }
     #expect(!holds("zqkickedsecret"))
     #expect(holds("zqjoinedsecret"))
 

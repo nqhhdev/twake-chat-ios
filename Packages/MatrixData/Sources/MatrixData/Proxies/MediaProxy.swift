@@ -222,7 +222,8 @@ private struct SDKMediaFiles: MediaFiles {
   let client: Client
 
   func getMediaContent(source: String) async throws -> Data {
-    try await client.getMediaContent(mediaSource: try MediaProxy.mediaSource(source))
+    try await client.getMediaContent(
+      mediaSource: try MediaProxy.mediaSource(source), progressWatcher: nil)
   }
 
   func getMediaThumbnail(source: String, width: Int, height: Int) async throws -> Data {
@@ -236,7 +237,7 @@ private struct SDKMediaFiles: MediaFiles {
   ) async throws -> DownloadedMedia {
     let handle = try await client.getMediaFile(
       mediaSource: try MediaProxy.mediaSource(source), filename: filename, mimeType: mimeType,
-      useCache: useCache, tempDir: tempDir)
+      useCache: useCache, tempDir: tempDir, progressWatcher: nil)
     return DownloadedMedia(url: URL(fileURLWithPath: try handle.path()), retain: handle)
   }
 }
