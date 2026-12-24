@@ -12,6 +12,8 @@ public final class FakeMediaRepository: MediaRepository, @unchecked Sendable {
   private var _maxInFlight = 0
   private var waiting: [CheckedContinuation<Void, Never>] = []
 
+  public let outgoingDirectory = OutgoingFiles.directory(for: "test-\(UUID().uuidString)")
+
   public init() {}
 
   public var result: Result<Data, MediaError> {

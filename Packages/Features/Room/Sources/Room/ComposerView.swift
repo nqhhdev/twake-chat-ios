@@ -63,7 +63,7 @@ struct ComposerView: View {
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
       if viewModel.uploadCount > 0 {
-        ProgressView(localized("Sending…"))
+        sendingIndicator
           .textStyle(TextStyles.bodySmall)
           .padding(.vertical, 4)
           .transition(.opacity)
@@ -164,6 +164,15 @@ struct ComposerView: View {
     selection = TextSelection(insertionPoint: caret.lowerBound)
   }
 
+  @ViewBuilder private var sendingIndicator: some View {
+    if let progress = viewModel.uploadProgress {
+      ProgressView(value: progress) { Text(localized("Sending…")) }
+        .padding(.horizontal, RoomMetrics.gutter)
+    } else {
+      ProgressView(localized("Sending…"))
+    }
+  }
+
   private var field: some View {
     TextField(
       localized("Type a message"), text: $viewModel.draft, selection: $selection, axis: .vertical
@@ -220,7 +229,7 @@ struct ComposerView: View {
         DragGesture(minimumDistance: 0)
           .onChanged { value in
             if !recorder.isRecording, dragOffset == 0, value.translation == .zero {
-              Task { await recorder.start() }
+              Task { await recorder.start(in: viewModel.outgoingDirectory) }
             }
             dragOffset = min(0, value.translation.width)
           }

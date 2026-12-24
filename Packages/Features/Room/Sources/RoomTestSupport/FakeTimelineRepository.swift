@@ -230,8 +230,15 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     try actionResult.get()
   }
 
-  public func sendAttachment(_ attachment: OutgoingAttachment) async throws(TimelineError) {
+  public var reportedUploadProgress: [Double] = []
+  public var beforeAttachmentSent: (@Sendable () async -> Void)?
+
+  public func sendAttachment(
+    _ attachment: OutgoingAttachment, progress: @escaping UploadProgress
+  ) async throws(TimelineError) {
     record(.attachment(attachment))
+    reportedUploadProgress.forEach(progress)
+    await beforeAttachmentSent?()
     try actionResult.get()
   }
 

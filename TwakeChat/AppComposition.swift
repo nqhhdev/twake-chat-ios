@@ -31,7 +31,8 @@ struct AppComposition: Sendable {
           TwakeDriveProxy.forget(userId: userId, in: driveSecrets)
         }
         onSessionChange(change)
-      })
+      },
+      outgoingDirectory: OutgoingFiles.directory(for: slot.id))
     func url(_ key: String) -> URL? {
       (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap {
         $0.isEmpty ? nil : URL(string: $0)

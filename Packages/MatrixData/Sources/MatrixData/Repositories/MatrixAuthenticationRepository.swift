@@ -35,6 +35,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private var isSigningIn = false
   private let onSessionChange: @Sendable (SessionChange) -> Void
   private let temporaryFiles: TemporaryFiles
+  public nonisolated let outgoingDirectory: URL
   private let restoreClient: @Sendable (StoredSession) async throws -> ClientProxy
   private var restoreInFlight: Task<ClientProxy, any Error>?
   private var restoreGeneration = 0
@@ -46,13 +47,14 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     discovery: HomeserverDiscovery = HomeserverDiscovery(),
     signsOutWithoutStore: Bool = false,
     onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in },
-    temporaryFiles: TemporaryFiles = TemporaryFiles()
+    temporaryFiles: TemporaryFiles = TemporaryFiles(),
+    outgoingDirectory: URL = OutgoingFiles.directory(for: "default")
   ) {
     self.init(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
       initialDeviceName: initialDeviceName, discovery: discovery,
       signsOutWithoutStore: signsOutWithoutStore, onSessionChange: onSessionChange,
-      temporaryFiles: temporaryFiles, restoreClient: nil)
+      temporaryFiles: temporaryFiles, outgoingDirectory: outgoingDirectory, restoreClient: nil)
   }
 
   init(
@@ -62,6 +64,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     signsOutWithoutStore: Bool = false,
     onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in },
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
+    outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
     restoreClient: (@Sendable (StoredSession) async throws -> ClientProxy)?
   ) {
     self.onSessionChange = onSessionChange
@@ -72,6 +75,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.lockHolderName = lockHolderName
     self.initialDeviceName = initialDeviceName
     self.temporaryFiles = temporaryFiles
+    self.outgoingDirectory = outgoingDirectory
     self.restoreClient =
       restoreClient
       ?? { stored in
@@ -224,6 +228,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     } catch {
       localError = error
     }
+    try? FileManager.default.removeItem(at: outgoingDirectory)
     if let signedOutUserId {
       try? temporaryFiles.removeAll(for: signedOutUserId)
     }

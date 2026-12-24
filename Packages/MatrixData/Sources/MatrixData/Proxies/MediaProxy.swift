@@ -17,6 +17,7 @@ public actor MediaProxy: MediaRepository {
   private let files: @Sendable () async throws(MediaError) -> any MediaFiles
   private let accountId: @Sendable () async -> String?
   private let temporaryFiles: TemporaryFiles
+  public nonisolated let outgoingDirectory: URL
 
   public init(
     authentication: MatrixAuthenticationRepository,
@@ -32,13 +33,16 @@ public actor MediaProxy: MediaRepository {
       return SDKMediaFiles(client: client)
     }
     self.temporaryFiles = temporaryFiles
+    outgoingDirectory = authentication.outgoingDirectory
     thumbnails.totalCostLimit = 64 * 1024 * 1024
   }
 
   init(
     files: any MediaFiles, accountId: @escaping @Sendable () async -> String? = { nil },
-    temporaryFiles: TemporaryFiles = TemporaryFiles()
+    temporaryFiles: TemporaryFiles = TemporaryFiles(),
+    outgoingDirectory: URL = OutgoingFiles.directory(for: "default")
   ) {
+    self.outgoingDirectory = outgoingDirectory
     clientProvider = { nil }
     self.accountId = accountId
     self.files = { () async throws(MediaError) -> any MediaFiles in files }

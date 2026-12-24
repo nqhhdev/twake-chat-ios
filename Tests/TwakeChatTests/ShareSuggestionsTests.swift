@@ -22,6 +22,7 @@ struct ShareSuggestionsTests {
   }
 
   actor CountingMedia: MediaRepository {
+    nonisolated let outgoingDirectory = OutgoingFiles.directory(for: "counting")
     var thumbnails = 0
     let fails: Bool
 

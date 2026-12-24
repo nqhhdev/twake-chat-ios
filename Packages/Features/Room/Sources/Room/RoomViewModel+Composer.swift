@@ -59,15 +59,34 @@ extension RoomViewModel {
     errorMessage = nil
     uploadCount += 1
     sendCount += 1
-    defer { uploadCount -= 1 }
+    let upload = UUID()
+    currentUpload = upload
+    uploadProgress = nil
+    defer {
+      uploadCount -= 1
+      if currentUpload == upload {
+        currentUpload = nil
+        uploadProgress = nil
+      }
+    }
     do {
       try await repository.sendAttachment(
         OutgoingAttachment(
           kind: kind, fileURL: fileURL, mimeType: mimeType, size: size, caption: caption,
-          replyTo: replyTo, batchId: batchId))
+          replyTo: replyTo, batchId: batchId)
+      ) { [weak self] fraction in
+        Task { @MainActor in self?.upload(upload, didReach: fraction) }
+      }
     } catch {
       errorMessage = Self.attachmentFailureMessage(error)
     }
+  }
+
+  var outgoingDirectory: URL { media.outgoingDirectory }
+
+  private func upload(_ upload: UUID, didReach fraction: Double) {
+    guard currentUpload == upload else { return }
+    uploadProgress = max(uploadProgress ?? 0, fraction)
   }
 
   /// Why an attachment was not sent, as the composer shows it.

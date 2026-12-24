@@ -18,25 +18,31 @@ struct AttachmentTypeTests {
     }
   }
 
-  @Test func thePictureBytesWinOverTheListedTypes() {
-    let type = AttachmentType.of(data: png, offered: [.heic, .jpeg])
+  private func type(of data: Data, offered: [UTType]) throws -> UTType {
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try data.write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    return AttachmentType.of(contentsOf: url, offered: offered)
+  }
+
+  @Test func thePictureBytesWinOverTheListedTypes() throws {
+    let type = try type(of: png, offered: [.heic, .jpeg])
     #expect(type == .png)
     #expect(type.preferredMIMEType == "image/png")
     #expect(type.preferredFilenameExtension == "png")
   }
 
-  @Test func aVideoTakesTheFirstListedPictureOrVideoType() {
-    let type = AttachmentType.of(
-      data: Data(count: 32), offered: [.data, .quickTimeMovie, .mpeg4Movie])
+  @Test func aVideoTakesTheFirstListedPictureOrVideoType() throws {
+    let type = try type(of: Data(count: 32), offered: [.data, .quickTimeMovie, .mpeg4Movie])
     #expect(type == .quickTimeMovie)
     #expect(type.preferredMIMEType == "video/quicktime")
     // A video's bytes are never read as a picture.
-    #expect(AttachmentType.of(data: png, offered: [.quickTimeMovie]) == .quickTimeMovie)
+    #expect(try self.type(of: png, offered: [.quickTimeMovie]) == .quickTimeMovie)
   }
 
-  @Test func withNothingUsableItFallsBackToTheFirstListedTypeThenJPEG() {
-    #expect(AttachmentType.of(data: Data(count: 32), offered: [.data]) == .data)
-    #expect(AttachmentType.of(data: Data(count: 32), offered: []) == .jpeg)
+  @Test func withNothingUsableItFallsBackToTheFirstListedTypeThenJPEG() throws {
+    #expect(try type(of: Data(count: 32), offered: [.data]) == .data)
+    #expect(try type(of: Data(count: 32), offered: []) == .jpeg)
   }
 
   @Test func aDocumentIsTypedByItsFile() throws {
