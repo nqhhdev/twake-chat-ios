@@ -3,13 +3,11 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-/// The app's life in the background and foreground. Going to the background, sync keeps running for a short grace period
-/// (a background task, so a message being sent finishes) and is then paused; the app icon badge shows the unread count.
-/// Coming back, sync resumes at once and the device token is refreshed. Without a lifecycle (tests), it does nothing.
 @MainActor
 final class AppLifecycle {
   /// How long sync keeps running once the app leaves the screen.
   static let gracePeriod: Duration = .seconds(20)
+  static let sendSettleDelay: Duration = .seconds(1)
 
   private let sync: (any SyncLifecycle)?
   private let push: PushCenter
@@ -18,22 +16,25 @@ final class AppLifecycle {
   var badgeTotal: (Int) -> Int = { $0 }
   private(set) var pausing: Task<Void, Never>?
   private(set) var pauseWork: Task<Void, Never>?
-  private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+  private var endAssertion: (@MainActor @Sendable () -> Void)?
   private var isPaused = false
   private var isStopped = false
   private var holds = 0
   private var syncWork: Task<Void, Never>?
   private let clock: any Clock<Duration>
+  private let assertions: any BackgroundAssertions
   var isSyncNeeded: () -> Bool = { false }
   var isInBackground: () -> Bool = { UIApplication.shared.applicationState == .background }
 
   init(
     sync: (any SyncLifecycle)?, push: PushCenter,
-    clock: any Clock<Duration> = ContinuousClock()
+    clock: any Clock<Duration> = ContinuousClock(),
+    assertions: any BackgroundAssertions = SystemBackgroundAssertions()
   ) {
     self.sync = sync
     self.push = push
     self.clock = clock
+    self.assertions = assertions
   }
 
   func holdSync() async {
@@ -55,6 +56,7 @@ final class AppLifecycle {
       guard let self, !isStopped, holds == 0, !isSyncNeeded() else { return }
       guard isPaused || (pausing == nil && isInBackground()) else { return }
       isPaused = true
+      await sync?.setSendQueueForeground(false)
       await sync?.pauseSync()
     }
   }
@@ -75,7 +77,6 @@ final class AppLifecycle {
       Task { await sync?.setSendQueueForeground(true) }
       enterForeground()
     case .background:
-      Task { await sync?.setSendQueueForeground(false) }
       enterBackground()
     default: break
     }
@@ -87,7 +88,12 @@ final class AppLifecycle {
     endBackgroundTask()
     if isPaused {
       isPaused = false
-      Task { await syncing { await self.sync?.resumeSync() } }
+      Task {
+        await syncing {
+          await self.sync?.resumeSync()
+          await self.sync?.setSendQueueForeground(true)
+        }
+      }
     }
     // A token can change between launches; asking again re-registers the pusher with the current one.
     Task { await push.refreshToken() }
@@ -95,11 +101,21 @@ final class AppLifecycle {
 
   private func enterBackground() {
     Task { try? await UNUserNotificationCenter.current().setBadgeCount(badgeTotal(unreadCount())) }
-    guard sync != nil, pausing == nil else { return }
-    backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Sync") { [weak self] in
-      MainActor.assumeIsolated { self?.pauseNow() }
+    guard let sync, pausing == nil else { return }
+    endBackgroundTask()
+    endAssertion = assertions.begin("Sync") { [weak self] in
+      await self?.assertionExpired()
     }
-    pausing = clock.after(Self.gracePeriod) { [weak self] in
+    let timer = clock.after(Self.gracePeriod) {}
+    pausing = Task { @MainActor [weak self] in
+      await withTaskCancellationHandler {
+        await timer.value
+      } onCancel: {
+        timer.cancel()
+      }
+      guard !Task.isCancelled else { return }
+      await self?.sendsDrained(sync)
+      guard !Task.isCancelled else { return }
       self?.pauseNow()
     }
   }
@@ -113,24 +129,53 @@ final class AppLifecycle {
     await syncing { await self.sync?.pauseSync() }
   }
 
+  private func sendsDrained(_ sync: any SyncLifecycle) async {
+    var wasSending = false
+    while !Task.isCancelled {
+      for await count in await sync.pendingSendCounts() {
+        guard count > 0 else { break }
+        wasSending = true
+      }
+      guard wasSending, !Task.isCancelled else { return }
+      try? await clock.sleep(for: Self.sendSettleDelay)
+      var latest = 0
+      for await count in await sync.pendingSendCounts() {
+        latest = count
+        break
+      }
+      if latest == 0 { return }
+    }
+  }
+
+  private func assertionExpired() async {
+    pauseNow()
+    await pauseWork?.value
+  }
+
   private func pauseNow() {
     pausing?.cancel()
     pausing = nil
-    guard !isPaused else { return }
+    let end = endAssertion
+    endAssertion = nil
+    let isNew = !isPaused
     isPaused = true
+    let previous = pauseWork
     pauseWork = Task {
-      await syncing {
-        guard self.isPaused, self.holds == 0, !self.isSyncNeeded() else { return }
-        await self.sync?.pauseSync()
+      await previous?.value
+      if isNew {
+        await syncing {
+          guard self.isPaused, self.holds == 0, !self.isSyncNeeded() else { return }
+          await self.sync?.setSendQueueForeground(false)
+          await self.sync?.pauseSync()
+        }
       }
-      endBackgroundTask()
+      end?()
     }
   }
 
   private func endBackgroundTask() {
-    guard backgroundTask != .invalid else { return }
-    UIApplication.shared.endBackgroundTask(backgroundTask)
-    backgroundTask = .invalid
+    endAssertion?()
+    endAssertion = nil
   }
 }
 

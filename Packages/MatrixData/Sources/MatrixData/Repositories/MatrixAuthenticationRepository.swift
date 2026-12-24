@@ -13,7 +13,11 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     didSet {
       syncForwarding?.cancel()
       syncForwarding = nil
+      sendWatch?.cancel()
+      sendWatch = nil
+      sends.forgetQueue()
       guard let proxy else { return }
+      if lockHolderName == "app" { Task { await watchSends(of: proxy) } }
       signedInWaiters.publish(proxy)
       proxy.onSessionExpired { [weak self, weak proxy] in
         Task { await self?.sessionExpired(on: proxy) }
@@ -28,6 +32,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     }
   }
   private var syncForwarding: Task<Void, Never>?
+  private var sendWatch: TaskHandle?
   public nonisolated let syncStates = SyncStateBroadcast()
   private var isLoggingOut = false
   private var isClosed = false
@@ -274,6 +279,12 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     await proxy?.isOffline() ?? false
   }
 
+  private func watchSends(of watched: ClientProxy) async {
+    guard let handle = await watched.watchSends(into: sends) else { return }
+    guard watched === proxy, sendWatch == nil else { return handle.cancel() }
+    sendWatch = handle
+  }
+
   public func clearCache(
     unless isInCall: @escaping @Sendable () async -> Bool = { false }
   ) async throws(SettingsError) {
@@ -427,6 +438,10 @@ extension MatrixAuthenticationRepository: SyncLifecycle {
 
   public func setSendQueueForeground(_ active: Bool) async {
     proxy?.setSendQueueForeground(active)
+  }
+
+  public func pendingSendCounts() async -> AsyncStream<Int> {
+    sends.changes()
   }
 }
 
