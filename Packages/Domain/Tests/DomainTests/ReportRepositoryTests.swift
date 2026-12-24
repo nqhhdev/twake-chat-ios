@@ -1,0 +1,26 @@
+import Domain
+import Testing
+
+struct ReportRepositoryTests {
+  @Test func onlyAnUnrecognizedEndpointIsUnsupported() {
+    #expect(ReportError(serverCode: "M_UNRECOGNIZED") == .unsupported)
+    #expect(ReportError(serverCode: "M_NOT_FOUND") == .requestFailed)
+    #expect(ReportError(serverCode: "M_LIMIT_EXCEEDED") == .requestFailed)
+    #expect(ReportError(serverCode: "") == .requestFailed)
+  }
+
+  @Test func anUnknownAnswerIsNotRemembered() {
+    var memory = ReportSupportMemory()
+    memory.remember(.supported, .room, account: "@a:example.org")
+    memory.remember(.unknown, .room, account: "@a:example.org")
+    #expect(memory.support(.room, account: "@a:example.org") == .supported)
+  }
+
+  @Test func eachAccountAndKindHasItsOwnAnswer() {
+    var memory = ReportSupportMemory()
+    memory.remember(.unsupported, .person, account: "@a:example.org")
+    #expect(memory.support(.person, account: "@a:example.org") == .unsupported)
+    #expect(memory.support(.room, account: "@a:example.org") == .unknown)
+    #expect(memory.support(.person, account: "@b:other.org") == .unknown)
+  }
+}

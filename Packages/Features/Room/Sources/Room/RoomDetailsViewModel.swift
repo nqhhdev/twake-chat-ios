@@ -20,6 +20,8 @@ public final class RoomDetailsViewModel {
   public private(set) var isLeaving = false
   public private(set) var errorMessage: String?
   public var memberQuery = ""
+  public private(set) var roomReportSupport = ReportSupport.unknown
+  public private(set) var personReportSupport = ReportSupport.unknown
   /// The room's notification mode, and whether it follows the account's default.
   public private(set) var notificationMode: NotificationMode?
   public private(set) var followsDefault = true
@@ -182,6 +184,7 @@ public final class RoomDetailsViewModel {
     }
     members = (try? await repository.members(roomId: roomId)) ?? []
     await loadChannel()
+    await loadReportSupport()
     if let current = try? await repository.notificationMode(roomId: roomId) {
       notificationMode = current.mode
       followsDefault = current.isDefault
@@ -359,16 +362,63 @@ public final class RoomDetailsViewModel {
     return true
   }
 
-  public func leave() async {
-    guard !isLeaving else { return }
+  var canReportRoom: Bool { repository.reports != nil && roomReportSupport == .supported }
+
+  func canReport(_ member: RoomMember) -> Bool {
+    repository.reports != nil && !member.isOwn && personReportSupport != .unsupported
+  }
+
+  func loadReportSupport() async {
+    guard let reports = repository.reports else { return }
+    roomReportSupport = await reports.roomReportSupport()
+    personReportSupport = await reports.personReportSupport()
+  }
+
+  func roomReport() -> ReportFlow? {
+    guard let reports = repository.reports, canReportRoom else { return nil }
+    let leaveStep = ReportStep(.leave) { [weak self] in await self?.leave() ?? false }
+    return ReportFlow(
+      title: localized("Report chat"),
+      choices: [ReportChoice(localized("Leave this chat"), isOn: true, step: leaveStep)]
+    ) { [weak self, roomId] reason in
+      do throws(ReportError) {
+        try await reports.reportRoom(roomId: roomId, reason: reason)
+        return .sent
+      } catch {
+        guard error == .unsupported else { return .failed }
+        self?.roomReportSupport = .unsupported
+        return .unsupported
+      }
+    }
+  }
+
+  func personReport(_ member: RoomMember) -> ReportFlow? {
+    guard let reports = repository.reports, canReport(member) else { return nil }
+    return ReportFlow(title: localized("Report person")) { [weak self] reason in
+      do throws(ReportError) {
+        try await reports.reportPerson(userId: member.id, reason: reason)
+        return .sent
+      } catch {
+        guard error == .unsupported else { return .failed }
+        self?.personReportSupport = .unsupported
+        return .unsupported
+      }
+    }
+  }
+
+  @discardableResult
+  public func leave() async -> Bool {
+    guard !isLeaving else { return false }
     isLeaving = true
     defer { isLeaving = false }
     errorMessage = nil
     do {
       try await repository.leave(roomId: roomId)
       onLeft()
+      return true
     } catch {
       errorMessage = localized("Could not leave the chat. Please try again.")
+      return false
     }
   }
 }

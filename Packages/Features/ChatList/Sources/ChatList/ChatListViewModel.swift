@@ -1,3 +1,4 @@
+import DesignSystem
 import Domain
 import Foundation
 import Observation
@@ -102,6 +103,8 @@ public final class ChatListViewModel {
     threadPrefs: (any ThreadPrefsRepository)? = nil,
     activityReactions: (any ActivityReactionsRepository)? = nil,
     people: (any PeopleRepository)? = nil,
+    reports: (any ReportRepository)? = nil,
+    block: (@Sendable (String) async -> Bool)? = nil,
     openPerson: (@MainActor (String) async -> Bool)? = nil,
     previewTimeline: (@MainActor (String) -> any TimelineRepository)? = nil,
     presence: (@Sendable (String) async -> Presence?)? = nil,
@@ -113,6 +116,8 @@ public final class ChatListViewModel {
     self.presence = presence
     self.previewTimeline = previewTimeline
     self.people = people
+    self.reports = reports
+    self.blockPerson = block
     self.openPerson = openPerson
     self.saved = saved
     self.threadPrefs = threadPrefs
@@ -133,6 +138,10 @@ public final class ChatListViewModel {
   @ObservationIgnored let threadPrefs: (any ThreadPrefsRepository)?
   @ObservationIgnored let activity: ActivityStore
   @ObservationIgnored private let people: (any PeopleRepository)?
+  @ObservationIgnored private let reports: (any ReportRepository)?
+  @ObservationIgnored private let blockPerson: (@Sendable (String) async -> Bool)?
+  public private(set) var canReportRooms = false
+  public var inviteReport: ReportFlow?
   @ObservationIgnored private let openPerson: (@MainActor (String) async -> Bool)?
   /// The people the search text finds (the user directory and ToM contacts), for the global search.
   public private(set) var peopleResults: [Person] = []
@@ -348,8 +357,40 @@ public final class ChatListViewModel {
   }
 
   /// Joins the invited room (`accept`) or refuses it; the room list then shows the room joined, or drops it.
-  public func answerInvite(_ room: RoomSummary, accept: Bool) async {
-    guard !answering.contains(room.id) else { return }
+  public func refreshReportSupport() async {
+    guard let reports else { return }
+    canReportRooms = await reports.roomReportSupport() == .supported
+  }
+
+  public func openReport(of invite: RoomSummary) async {
+    guard let reports, canReportRooms else { return }
+    let inviter = await reports.inviter(roomId: invite.id)
+    guard inviteReport == nil else { return }
+    let decline = ReportStep(.decline) { [weak self] in
+      await self?.answerInvite(invite, accept: false) ?? false
+    }
+    var choices: [ReportChoice] = []
+    if let inviter, let blockPerson {
+      let block = ReportStep(.block) { await blockPerson(inviter.id) }
+      choices = [ReportChoice(localized("Block \(inviter.name)"), isOn: false, step: block)]
+    }
+    inviteReport = ReportFlow(
+      title: localized("Report invitation"), steps: [decline], choices: choices
+    ) { [weak self] reason in
+      do throws(ReportError) {
+        try await reports.reportRoom(roomId: invite.id, reason: reason)
+        return .sent
+      } catch {
+        guard error == .unsupported else { return .failed }
+        self?.canReportRooms = false
+        return .unsupported
+      }
+    }
+  }
+
+  @discardableResult
+  public func answerInvite(_ room: RoomSummary, accept: Bool) async -> Bool {
+    guard !answering.contains(room.id) else { return false }
     answering.insert(room.id)
     defer { answering.remove(room.id) }
     inviteErrorMessage = nil
@@ -363,7 +404,9 @@ public final class ChatListViewModel {
       inviteErrorMessage =
         accept
         ? localized("Could not join the room.") : localized("Could not decline the invitation.")
+      return false
     }
+    return true
   }
 
   /// Loads a room's picture as data, for the avatar.

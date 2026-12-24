@@ -19,6 +19,7 @@ let package = Package(
     ),
     .target(
       name: "DomainTestSupport",
+      dependencies: ["Domain"],
       path: "TestSupport",
       swiftSettings: [.treatAllWarnings(as: .error)]
     ),

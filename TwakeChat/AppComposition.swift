@@ -109,6 +109,7 @@ struct AppComposition: Sendable {
         authentication: repository,
         capabilities: capabilities,
         index: messageIndex,
+        reports: ReportProxy(authentication: repository),
         isActive: {
           let active = {
             MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }

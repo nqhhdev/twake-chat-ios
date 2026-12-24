@@ -34,6 +34,7 @@ let package = Package(
         "ChatList", "ChatListTestSupport",
         .product(name: "DomainTestSupport", package: "Domain"),
         .product(name: "Domain", package: "Domain"),
+        .product(name: "DesignSystem", package: "DesignSystem"),
       ],
       swiftSettings: [.treatAllWarnings(as: .error)]
     ),
