@@ -1,5 +1,7 @@
 import Foundation
 
+public typealias UploadProgress = @Sendable (Double) -> Void
+
 /// What the room screen needs from the data layer for one room: its timeline, kept up to date, and the actions on it.
 /// Implemented in MatrixData; no SDK type appears here (ADR 0006). One instance serves one room.
 public protocol TimelineRepository: Sendable {
@@ -17,7 +19,9 @@ public protocol TimelineRepository: Sendable {
   func send(emote text: String) async throws(TimelineError)
 
   /// Uploads and sends a picture, video, voice message or file; the timeline shows it as sending until it is done.
-  func sendAttachment(_ attachment: OutgoingAttachment) async throws(TimelineError)
+  func sendAttachment(
+    _ attachment: OutgoingAttachment, progress: @escaping UploadProgress
+  ) async throws(TimelineError)
 
   /// Sends a poll (MSC3381).
   func createPoll(_ draft: PollDraft) async throws(TimelineError)
@@ -257,5 +261,11 @@ public struct ThreadListEntry: Sendable, Equatable, Identifiable {
     self.latestSenderName = latestSenderName
     self.latestText = latestText
     self.latestDate = latestDate ?? date
+  }
+}
+
+extension TimelineRepository {
+  public func sendAttachment(_ attachment: OutgoingAttachment) async throws(TimelineError) {
+    try await sendAttachment(attachment) { _ in }
   }
 }

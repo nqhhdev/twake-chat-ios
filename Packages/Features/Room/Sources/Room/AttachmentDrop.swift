@@ -1,4 +1,5 @@
 import DesignSystem
+import Domain
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -37,7 +38,7 @@ enum AttachmentDrop {
 
   @MainActor
   static func load(
-    _ providers: [NSItemProvider],
+    _ providers: [NSItemProvider], in account: URL,
     then deliver: @escaping @MainActor ([AttachmentLoader.Loaded]) -> Void
   ) {
     let files = providers.compactMap { provider in
@@ -49,23 +50,21 @@ enum AttachmentDrop {
       let name = fileName(suggested: provider.suggestedName, type: type)
       _ = provider.loadFileRepresentation(for: type, openInPlace: false) {
         @Sendable url, _, _ in
-        let loaded = url.flatMap { stage($0, named: name) }
+        let loaded = url.flatMap { stage($0, named: name, in: account) }
         Task { @MainActor in gathering.receive(loaded, at: index) }
       }
     }
   }
 
-  static func stage(_ url: URL, named name: String) -> AttachmentLoader.Loaded? {
-    let folder = FileManager.default.temporaryDirectory.appending(
-      path: "dropped/\(UUID().uuidString)")
+  static func stage(_ url: URL, named name: String, in account: URL)
+    -> AttachmentLoader.Loaded?
+  {
+    guard let folder = try? OutgoingFiles.newFolder(in: account) else { return nil }
     defer { try? FileManager.default.removeItem(at: folder) }
-    guard
-      (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true))
-        != nil
-    else { return nil }
     let named = folder.appending(path: name)
     guard (try? FileManager.default.copyItem(at: url, to: named)) != nil else { return nil }
-    return AttachmentLoader.load(document: named)
+    OutgoingFiles.protect(named)
+    return AttachmentLoader.load(document: named, in: account)
   }
 }
 
@@ -142,7 +141,7 @@ struct AttachmentDropModifier: ViewModifier {
         delegate: AttachmentDropDelegate(
           isEnabled: viewModel.acceptsDroppedFiles, isTargeted: $isTargeted
         ) { providers in
-          AttachmentDrop.load(providers) { loaded in
+          AttachmentDrop.load(providers, in: viewModel.outgoingDirectory) { loaded in
             let loaded = viewModel.sendable(loaded)
             if !loaded.isEmpty { preview = PickedBatch(items: loaded) }
           }

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
@@ -41,5 +42,49 @@ struct ImageDecodingTests {
       destination, image, [kCGImageDestinationLossyCompressionQuality: 0.5] as CFDictionary)
     guard CGImageDestinationFinalize(destination) else { return nil }
     return data as Data
+  }
+}
+
+struct ShownSizeTests {
+  @Test(arguments: [(1, 40, 20), (3, 40, 20), (6, 20, 40), (8, 20, 40)])
+  func theSizeIsReadWithItsOrientation(orientation: Int, width: Int, height: Int) throws {
+    let url = try picture(orientation: orientation)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let size = try #require(ImageDecoding.shownSize(of: url))
+    #expect(size.width == width)
+    #expect(size.height == height)
+  }
+
+  @Test func theSizeNeedsOnlyTheHeaderNotThePixels() throws {
+    let url = try picture(orientation: 1)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let whole = try Data(contentsOf: url)
+    let scan = try #require(whole.range(of: Data([0xFF, 0xDA])))
+    try whole.prefix(scan.upperBound + 12).write(to: url)
+    let size = try #require(ImageDecoding.shownSize(of: url))
+    #expect(size.width == 40)
+    #expect(size.height == 20)
+  }
+
+  @Test func aFileThatIsNoPictureHasNoSize() throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try Data("plain".utf8).write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    #expect(ImageDecoding.shownSize(of: url) == nil)
+  }
+
+  private func picture(orientation: Int) throws -> URL {
+    let context = try #require(
+      CGContext(
+        data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    let image = try #require(context.makeImage())
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).jpg")
+    let destination = try #require(
+      CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(
+      destination, image, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+    #expect(CGImageDestinationFinalize(destination))
+    return url
   }
 }

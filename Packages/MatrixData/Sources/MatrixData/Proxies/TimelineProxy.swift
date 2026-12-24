@@ -184,11 +184,13 @@ public actor TimelineProxy: TimelineRepository {
     }
   }
 
-  public func sendAttachment(_ attachment: OutgoingAttachment) async throws(TimelineError) {
+  public func sendAttachment(
+    _ attachment: OutgoingAttachment, progress: @escaping UploadProgress
+  ) async throws(TimelineError) {
     if let batchId = attachment.batchId {
       switch attachment.kind {
       case .image, .video:
-        try await sendAlbumItem(attachment, batchId: batchId)
+        try await sendAlbumItem(attachment, batchId: batchId, progress: progress)
         return
       default: break
       }
