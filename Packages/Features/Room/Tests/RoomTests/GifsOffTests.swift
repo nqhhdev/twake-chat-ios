@@ -72,7 +72,7 @@ struct GifsOffTests {
     let folder = FileManager.default.temporaryDirectory.appending(path: "gifs-\(UUID())")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let url = folder.appending(path: name)
-    try Data([1]).write(to: url)
+    try (mimeType == "image/gif" ? TestMedia.gif : TestMedia.png).write(to: url)
     return AttachmentLoader.Loaded(
       kind: .image(width: 1, height: 1), fileURL: url, mimeType: mimeType, size: 1)
   }
