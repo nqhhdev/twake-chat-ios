@@ -106,7 +106,7 @@ struct AudioMessageRow: View {
                 width: barWidth,
                 height: max(height, 1)
               )
-              let token = played ? SysColors.primary : SysColors.outline
+              let token = played ? SysColors.primary : SurfaceColors.waveformRest
               graphics.fill(
                 Path(roundedRect: rect, cornerRadius: barWidth / 2),
                 with: .color(token.color(for: colorScheme))
@@ -117,7 +117,7 @@ struct AudioMessageRow: View {
         }
         Text(Self.time(isPlaying || progress > 0 ? length * (1 - progress) : length))
           .textStyle(TextStyles.labelSmall)
-          .foregroundStyle(SysColors.textSecondary)
+          .foregroundStyle(SurfaceColors.secondaryText)
           .monospacedDigit()
         switch viewModel.transcription(of: message) {
         case .transcribing:
@@ -126,7 +126,7 @@ struct AudioMessageRow: View {
             Text(localized("Transcribing…"))
           }
           .textStyle(TextStyles.labelSmall)
-          .foregroundStyle(SysColors.textSecondary)
+          .foregroundStyle(SurfaceColors.secondaryText)
         case .transcribed(let text):
           Text(text)
             .textStyle(TextStyles.bodySmall)
@@ -140,7 +140,7 @@ struct AudioMessageRow: View {
       Button(action: turnSpeed) {
         Text(speedSetting.speed.label)
           .textStyle(TextStyles.labelSmall)
-          .foregroundStyle(SysColors.primary)
+          .foregroundStyle(SurfaceColors.accent)
           .monospacedDigit()
           .frame(minWidth: 36, minHeight: 24)
           .background(SysColors.primaryContainer, in: Capsule())

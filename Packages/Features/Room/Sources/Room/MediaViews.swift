@@ -147,7 +147,7 @@ struct MessageMediaView: View {
             .foregroundStyle(SysColors.onSurface)
             .lineLimit(2)
           if let size = RoomViewModel.sizeText(media.size) {
-            Text(size).textStyle(TextStyles.labelSmall).foregroundStyle(SysColors.textSecondary)
+            Text(size).textStyle(TextStyles.labelSmall).foregroundStyle(SurfaceColors.secondaryText)
           }
         }
       }
@@ -697,7 +697,7 @@ struct HiddenGifNotice: View {
   var body: some View {
     Label(localized("GIF hidden"), systemImage: "eye.slash")
       .textStyle(TextStyles.bodyMedium)
-      .foregroundStyle(SysColors.textSecondary)
+      .foregroundStyle(SurfaceColors.secondaryText)
       .padding(.horizontal, 12)
       .padding(.vertical, 10)
       .background(SysColors.surface, in: .rect(cornerRadius: 12))

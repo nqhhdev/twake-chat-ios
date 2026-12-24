@@ -143,7 +143,7 @@ struct RowObservationTests {
 
     await publish([message(3)], to: repository, in: room)
     await publish([message(1, body: .text("Bonsoir")), voice], to: repository, in: room)
-    #expect(room.translation(of: text) == .translated("Hello"))
+    #expect(room.translation(of: text) == nil)
     #expect(room.transcription(of: voice) == .transcribed("Noon"))
     #expect(room.translation(of: message(3)) == nil)
 

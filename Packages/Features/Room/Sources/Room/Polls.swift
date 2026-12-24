@@ -16,7 +16,7 @@ struct PollView: View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Image(systemName: poll.isEnded ? "chart.bar.xaxis" : "chart.bar")
-          .foregroundStyle(SysColors.primary)
+          .foregroundStyle(SurfaceColors.accent)
         Text(poll.question)
           .textStyle(TextStyles.titleSmall)
           .foregroundStyle(SysColors.onSurface)
@@ -27,7 +27,7 @@ struct PollView: View {
       }
       Text(footer)
         .textStyle(TextStyles.labelSmall)
-        .foregroundStyle(SysColors.textSecondary)
+        .foregroundStyle(SurfaceColors.secondaryText)
         .contentTransition(.numericText(value: Double(poll.voterCount)))
     }
     .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: poll)
@@ -56,7 +56,7 @@ struct PollView: View {
       VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 8) {
           Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-            .foregroundStyle(chosen ? SysColors.primary : SysColors.textSecondary)
+            .foregroundStyle(chosen ? SurfaceColors.accent : SurfaceColors.secondaryText)
             .contentTransition(.symbolEffect(.replace))
           Text(answer.text)
             .textStyle(won ? TextStyles.labelLarge : TextStyles.bodyMedium)
@@ -69,18 +69,18 @@ struct PollView: View {
           if poll.showsResults {
             Text(verbatim: "\(answer.voterIds.count)")
               .textStyle(TextStyles.labelMedium)
-              .foregroundStyle(SysColors.textSecondary)
+              .foregroundStyle(SurfaceColors.secondaryText)
               .contentTransition(.numericText(value: Double(answer.voterIds.count)))
           }
         }
         GeometryReader { proxy in
-          Capsule().fill(SysColors.textSecondary.opacity(0.15))
+          Capsule().fill(SurfaceColors.secondaryText.opacity(0.15))
             .overlay(alignment: .leading) {
               Capsule()
                 .fill(
                   won || chosen
                     ? AnyShapeStyle(SysColors.primary)
-                    : AnyShapeStyle(SysColors.textSecondary.opacity(0.6))
+                    : AnyShapeStyle(SurfaceColors.secondaryText.opacity(0.6))
                 )
                 .frame(width: proxy.size.width * share)
             }

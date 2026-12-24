@@ -110,6 +110,7 @@ public final class RoomViewModel {
   let presenceDots = PerKeyState<Presence.Dot>()
   public internal(set) var emotes: [Emote] = []
   let translations = PerKeyState<MessageTranslation>()
+  @ObservationIgnored var translationSources: [String: String] = [:]
   let transcriptions = PerKeyState<MessageTranscription>()
   @ObservationIgnored var transcriber: any VoiceTranscribing = SpeechTranscriber()
   public internal(set) var canSchedule = false
@@ -415,6 +416,7 @@ public final class RoomViewModel {
       keepsShownRows = false
       forgetGonePictures(in: list)
       forgetRedactedEntries(in: list)
+      forgetOutdatedTranslations(in: list)
       state = .loaded(list)
       noteStart(in: list)
       restoreScroll(in: list)
@@ -462,6 +464,16 @@ public final class RoomViewModel {
       guard let id = message.eventId else { continue }
       translations.remove(id)
       transcriptions.remove(id)
+    }
+  }
+
+  private func forgetOutdatedTranslations(in list: [TimelineItem]) {
+    for case .message(let message) in list.lazy.map(\.kind) {
+      guard let id = message.eventId, let source = translationSources[id],
+        source != Self.translationSource(of: message)
+      else { continue }
+      translationSources[id] = nil
+      translations.remove(id)
     }
   }
 
