@@ -77,12 +77,13 @@ struct AccountsCoordinatorTests {
   private func coordinator(
     _ roots: Roots, legacyUserId: String? = "@alice:a", callCenter: CallCenter = CallCenter(),
     removed: Removed = Removed(), callSystem: CallKitReporter? = nil,
-    clock: any Clock<Duration> = TestClock()
+    clock: any Clock<Duration> = TestClock(), stored: [UUID] = []
   ) -> AccountsCoordinator {
     AccountsCoordinator(
       registry: registry, legacyUserId: legacyUserId, badges: badges,
       inbox: inbox, callCenter: callCenter,
       callSystem: callSystem ?? CallKitReporter(provider: FakeCallProvider()), clock: clock,
+      storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
       makeRoot: roots.make)
   }
@@ -390,6 +391,16 @@ struct AccountsCoordinatorTests {
     #expect(accounts.activeUserId == "@alice:a")
     #expect(accounts.callCenter.pendingJoinRoomId == "!call:a")
     accounts.callCenter.pendingJoinRoomId = nil
+  }
+
+  @Test func launchRemovesOnlyTheWebStoresOfAccountsNoLongerSignedIn() async throws {
+    defer { cleanUp() }
+    let gone = MeetWebData.identifier(userId: "@gone:a")
+    let kept = MeetWebData.identifier(userId: "@alice:a")
+    let removed = Removed()
+    let accounts = coordinator(Roots(inbox: inbox), removed: removed, stored: [kept, gone])
+    await accounts.webDataSweep?.value
+    #expect(removed.identifiers == [gone])
   }
 
   private func ringing(_ provider: FakeCallProvider, _ reporter: CallKitReporter) async throws

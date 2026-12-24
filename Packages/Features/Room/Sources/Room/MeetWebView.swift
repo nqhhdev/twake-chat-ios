@@ -25,6 +25,16 @@ public enum MeetWebData {
     return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
   }
 
+  public static func orphans(_ stored: [UUID], signedInUserIds: [String]) -> [UUID] {
+    let kept = Set(signedInUserIds.map { identifier(userId: $0) })
+    return stored.filter { !kept.contains($0) }
+  }
+
+  @MainActor
+  public static func stored() async -> [UUID] {
+    await WKWebsiteDataStore.allDataStoreIdentifiers
+  }
+
   @MainActor
   public static func remove(_ identifier: UUID) async {
     await WKWebsiteDataStore(forIdentifier: identifier).removeData(

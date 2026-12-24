@@ -42,6 +42,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private let callSystem: CallKitReporter
   @ObservationIgnored private let clock: any Clock<Duration>
   @ObservationIgnored private(set) var joinExpiry: Task<Void, Never>?
+  @ObservationIgnored private(set) var webDataSweep: Task<Void, Never>?
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
 
   init(
@@ -49,6 +50,7 @@ final class AccountsCoordinator {
     calls: AccountCallAvailability? = nil, inbox: SharedInbox? = SharedInbox.inAppGroup(),
     callCenter: CallCenter, callSystem: CallKitReporter,
     clock: any Clock<Duration> = ContinuousClock(),
+    storedWebData: @escaping @MainActor () async -> [UUID] = { await MeetWebData.stored() },
     removeWebData: @escaping @MainActor (UUID) async -> Void = { await MeetWebData.remove($0) },
     makeRoot: @escaping MakeRoot
   ) {
@@ -88,6 +90,17 @@ final class AccountsCoordinator {
       Task { await self?.decline(ring) }
     }
     root.shareSuggestions.accountUserId = activeUserId
+    webDataSweep = Task { [weak self] in
+      let stored = await storedWebData()
+      await self?.removeOrphanedWebData(stored)
+    }
+  }
+
+  private func removeOrphanedWebData(_ stored: [UUID]) async {
+    guard let known = registry.load() else { return }
+    for identifier in MeetWebData.orphans(stored, signedInUserIds: known.accounts.map(\.userId)) {
+      await removeWebData(identifier)
+    }
   }
 
   var canAddAccount: Bool { !list.isFull && adding == nil }
