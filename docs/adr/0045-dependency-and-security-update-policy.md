@@ -7,12 +7,16 @@ status: draft
 ---
 # ADR 0045: Watch dependencies for advisories and upgrade within a deadline
 
-**Status:** Proposed, 2026-12-24 (#361). If accepted it adds to ADR 0003 and ADR 0043, which stay: the pin remains
-exact and an upgrade remains its own pull request. ADR 0015 is already superseded by ADR 0043.
+**Status:** Proposed, 2026-12-24 (#361). If accepted it adds to ADR 0003 and ADR 0046, which stay: the pin remains
+exact and an upgrade remains its own pull request. ADR 0015 and ADR 0043 are already superseded.
 
 ## Context
 - The app has one Swift package dependency, `matrix-rust-components-swift`, pinned exactly. CI uses actions by major
   tag, some from third parties. No `dependabot.yml` exists and nothing watches advisories.
+- On 2026-12-17 matrix-rust-sdk published
+  [advisories](https://github.com/matrix-org/matrix-rust-sdk/security/advisories), five of them critical. The pin of
+  that day was affected, and nothing in the repository reported it. [ADR 0046](0046-pin-matrix-rust-components-swift-26-12-21.md)
+  moved to a fixed release on 2026-12-24.
 - Dependabot [supports Swift packages](https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories).
   The SDK's advisories are filed against the Rust crates, not against the Swift package, and GitHub's advisory database
   listed none for the Swift package on 2026-12-24. A Dependabot alert therefore cannot be relied on for the SDK.
@@ -22,7 +26,7 @@ exact and an upgrade remains its own pull request. ADR 0015 is already supersede
 ## Decision
 1. **Update proposals.** Dependabot, weekly, for `github-actions` and for `swift` in `Packages/MatrixData`. Actions are
    pinned by commit SHA. An SDK pull request is labelled `area:sdk` and is never merged automatically: it needs the
-   checks ADR 0043 names (sign-in, restore, extension decryption).
+   server checks: sign-in, restore, extension decryption.
 2. **Advisory watch.** A scheduled workflow reads matrix-rust-sdk's security advisories daily and opens an issue for
    each new one, with the pinned crate version.
 3. **Deadlines**, from publication to a merged upgrade: 7 days for high and critical, 30 days for the rest. If no

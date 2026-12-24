@@ -245,7 +245,7 @@ and it defines default push rules for invites only, none for declines. It rename
 **Recommendation: A**, then run the two-device check of #271.
 
 ### D4: Voice calls
-The pinned SDK (26.11.23) has `startCallDmVoice` and `joinExistingDmVoice`. The app passes only video intents to
+The pinned SDK (26.12.21) has `startCallDmVoice` and `joinExistingDmVoice`. The app passes only video intents to
 Element Call. It has no voice intent for a room that is not a direct chat.
 
 | Option | Cost |

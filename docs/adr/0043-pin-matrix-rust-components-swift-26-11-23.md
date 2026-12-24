@@ -7,7 +7,7 @@ status: draft
 ---
 # ADR 0043: Pin matrix-rust-components-swift at exactly 26.11.23
 
-**Status:** Proposed.
+**Status:** Superseded by [ADR 0046](0046-pin-matrix-rust-components-swift-26-12-21.md).
 
 ## Context
 [ADR 0015](0015-pin-matrix-rust-components-swift-26-04-01.md) pinned `matrix-rust-components-swift` at `26.04.01`, matching the Flutter app's extension. That tag predates `matrix-sdk-crypto` 0.16.1 / 0.17.0, which fix CVE-2026-45056 (Olm sender spoof via `sender_device_keys`) and CVE-2026-45057 (unencrypted edit treated as the latest event). The Swift package's latest 26.11.x tag is `26.11.23` (package revision `73da84886b8858695e579b6d50d5c845704dc11f`, matrix-rust-sdk `f4a94ad6`). [ADR 0003](0003-matrix-rust-sdk.md) already says an upgrade is its own change and stays exact-pinned.
