@@ -62,4 +62,67 @@ struct MeetLinkTests {
     #expect(
       MeetLink.slug(of: URL(string: "https://example.org/abc-defg-hij")!, base: nested) == nil)
   }
+
+  private static let origin = URL(string: "https://meet.example.org")!
+
+  @Test(arguments: [
+    ("https", "meet.example.org", 0, true),
+    ("https", "MEET.example.org", 443, true),
+    ("http", "meet.example.org", 0, false),
+    ("https", "meet.example.org", 8443, false),
+    ("https", "meet.example.org.evil.org", 0, false),
+    ("https", "evil.org", 0, false),
+  ])
+  func onlyTheMeetOriginIsTheMeetOrigin(scheme: String, host: String, port: Int, same: Bool) {
+    #expect(
+      MeetLink.isSameOrigin(scheme: scheme, host: host, port: port, base: Self.origin) == same)
+  }
+
+  @Test(arguments: [
+    ("https://meet.example.org/abc-defg-hij", true, false, MeetLink.Navigation.load),
+    ("https://sso.example.org/login", false, false, .load),
+    ("https://other.example.org/page", true, false, .openOutside),
+    ("https://other.example.org/page", false, true, .openOutside),
+    ("https://meet.example.org/help", true, true, .loadInPlace),
+    ("mailto:someone@example.org", true, false, .openOutside),
+  ])
+  func otherLinksOpenOutsideTheCallWindow(
+    url: String, isLinkTap: Bool, opensNewWindow: Bool, expected: MeetLink.Navigation
+  ) {
+    #expect(
+      MeetLink.navigation(
+        to: URL(string: url)!, from: Self.origin, base: Self.origin, isLinkTap: isLinkTap,
+        opensNewWindow: opensNewWindow) == expected)
+  }
+
+  @Test(arguments: [
+    ("https://meet.example.org/abc-defg-hij", false),
+    ("https://meet.example.org/abc-defg-hij/?x=1", false),
+    ("https://meet.example.org/feedback", true),
+    ("https://meet.example.org/", true),
+    ("https://sso.example.org/login", false),
+  ])
+  func leavingTheRoomPageEndsTheCall(url: String, left: Bool) {
+    let room = URL(string: "https://meet.example.org/abc-defg-hij")!
+    #expect(MeetLink.hasLeft(room: room, current: URL(string: url)!, base: Self.origin) == left)
+  }
+
+  @Test func theSignInProvidersLinksStayInTheWindowUntilItReturnsToMeet() {
+    let provider = URL(string: "https://sso.example.org/login")!
+    let other = URL(string: "https://idp.other.org/authorize")!
+    for opensNewWindow in [false, true] {
+      #expect(
+        MeetLink.navigation(
+          to: other, from: provider, base: Self.origin, isLinkTap: true,
+          opensNewWindow: opensNewWindow) != .openOutside)
+    }
+    let back = URL(string: "https://meet.example.org/abc-defg-hij")!
+    #expect(
+      MeetLink.navigation(
+        to: back, from: other, base: Self.origin, isLinkTap: true, opensNewWindow: false) == .load)
+    #expect(
+      MeetLink.navigation(
+        to: other, from: back, base: Self.origin, isLinkTap: true, opensNewWindow: false)
+        == .openOutside)
+  }
 }

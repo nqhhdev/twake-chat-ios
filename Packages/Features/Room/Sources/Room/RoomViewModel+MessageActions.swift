@@ -49,7 +49,7 @@ extension RoomViewModel {
 
   /// Sends again the message that failed to send.
   public func retry(_ message: TimelineMessage) async {
-    guard message.sendState == .failed(isRecoverable: false),
+    guard message.sendState == .failed(isRecoverable: false) || message.explainedFailure != nil,
       let transactionId = message.transactionId
     else { return }
     await repository.retrySend(transactionId: transactionId)

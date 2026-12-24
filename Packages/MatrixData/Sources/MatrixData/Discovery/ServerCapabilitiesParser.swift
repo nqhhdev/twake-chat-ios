@@ -18,7 +18,8 @@ enum ServerCapabilitiesParser {
         invitationsEnabled: chat["enable_invitations"] as? Bool ?? false,
         sideService: baseURL(chat["side_service"]) ?? baseURL(chat["assistants"]),
         webURL: nonEmpty(chat["web_url"]).flatMap(URL.init(string:)),
-        driveEnabled: chat["enable_twake_drive"] as? Bool ?? false),
+        driveEnabled: chat["enable_twake_drive"] as? Bool ?? false,
+        meetURL: baseURL(chat["meet"])),
       unstableFeatures: unstableFeatures(versions),
       build: build,
       authenticationIssuer: wellKnown.flatMap(HomeserverDiscovery.authenticationIssuer))
@@ -58,7 +59,7 @@ enum ServerCapabilitiesParser {
     guard let foci = value as? [Any] else { return [] }
     return foci.compactMap { entry in
       guard let focus = entry as? [String: Any], focus["type"] as? String == "livekit",
-        let text = nonEmpty(focus["livekit_service_url"]) ?? nonEmpty(focus["livekit_base_url"])
+        let text = nonEmpty(focus["livekit_base_url"])
       else { return nil }
       return URL(string: text)
     }
