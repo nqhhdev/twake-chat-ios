@@ -249,33 +249,32 @@ struct WrappingStack: Layout {
   }
 }
 
-/// The card under a message's first web link (Flutter `TwakeLinkPreview`): the page's picture, site, title and
-/// description, as the homeserver previews it. It shows nothing until the preview arrives, or when there is none; a tap
-/// opens the link.
+struct LinkPreviewTask: ViewModifier {
+  let url: URL?
+  let viewModel: RoomViewModel
+
+  func body(content: Content) -> some View {
+    content.task(id: url) {
+      guard let url else { return }
+      await viewModel.loadLinkPreview(of: url)
+    }
+  }
+}
+
 struct LinkPreviewCard: View {
-  let url: URL
+  let preview: LinkPreview
   let width: CGFloat
   let viewModel: RoomViewModel
-  @State private var preview: LinkPreview?
   @Environment(\.openURL) private var openURL
 
   var body: some View {
-    Group {
-      if let preview {
-        Button {
-          guard viewModel.focus == nil else { return }
-          openURL(preview.url)
-        } label: {
-          card(preview)
-        }
-        .buttonStyle(.plain)
-        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-      }
+    Button {
+      guard viewModel.focus == nil else { return }
+      openURL(preview.url)
+    } label: {
+      card(preview)
     }
-    .task(id: url) {
-      let loaded = await viewModel.linkPreview(of: url)
-      withAnimation(.easeOut(duration: 0.2)) { preview = loaded }
-    }
+    .buttonStyle(.plain)
   }
 
   private func card(_ preview: LinkPreview) -> some View {

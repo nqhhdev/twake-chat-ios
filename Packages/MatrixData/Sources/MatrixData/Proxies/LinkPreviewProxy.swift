@@ -6,31 +6,87 @@ import MatrixRustSDK
 /// the older `/_matrix/media/v3` for a server that lacks it), called with the session's access token as
 /// `DevicesProxy` does. Each link is asked once per launch. Nothing here logs: links are the user's.
 public actor LinkPreviewProxy: LinkPreviewRepository {
-  private let clientProxy: @Sendable () async -> ClientProxy?
+  struct Account: Sendable {
+    let homeserver: URL
+    let accessToken: String
+  }
+
+  private struct Pending {
+    let task: Task<LinkPreview?, Never>
+    var waiters: Set<UUID>
+  }
+
+  private let isUnencrypted: @Sendable (String) async -> Bool
+  private let account: @Sendable () async -> Account?
   private let session: URLSession
   private var cache: [URL: LinkPreview?] = [:]
+  private var pending: [URL: Pending] = [:]
 
   public init(authentication: MatrixAuthenticationRepository) {
-    clientProxy = { await authentication.clientProxy }
+    isUnencrypted = { roomId in
+      guard let room = try? await authentication.clientProxy?.client.getRoom(roomId: roomId)
+      else { return false }
+      return (try? await room.latestEncryptionState()) == .notEncrypted
+    }
+    account = {
+      guard let signedIn = try? await authentication.clientProxy?.client.session(),
+        let homeserver = URL(string: signedIn.homeserverUrl)
+      else { return nil }
+      return Account(homeserver: homeserver, accessToken: signedIn.accessToken)
+    }
     session = .shared
   }
 
+  init(
+    session: URLSession, isUnencrypted: @escaping @Sendable (String) async -> Bool,
+    account: @escaping @Sendable () async -> Account?
+  ) {
+    self.session = session
+    self.isUnencrypted = isUnencrypted
+    self.account = account
+  }
+
   public func preview(of url: URL, inRoom roomId: String) async -> LinkPreview? {
-    guard let room = try? await clientProxy()?.client.getRoom(roomId: roomId),
-      (try? await room.latestEncryptionState()) == .notEncrypted
-    else { return nil }
+    guard await isUnencrypted(roomId), !Task.isCancelled else { return nil }
     if let cached = cache[url] { return cached }
+    let waiter = UUID()
+    let task = join(url, waiter: waiter)
+    return await withTaskCancellationHandler {
+      await task.value
+    } onCancel: {
+      Task { await self.leave(url, waiter: waiter) }
+    }
+  }
+
+  private func join(_ url: URL, waiter: UUID) -> Task<LinkPreview?, Never> {
+    if var running = pending[url] {
+      running.waiters.insert(waiter)
+      pending[url] = running
+      return running.task
+    }
+    let task = Task { await load(url) }
+    pending[url] = Pending(task: task, waiters: [waiter])
+    return task
+  }
+
+  private func load(_ url: URL) async -> LinkPreview? {
     let preview = await fetch(url)
+    guard !Task.isCancelled else { return nil }
     cache[url] = preview
+    pending[url] = nil
     return preview
   }
 
+  private func leave(_ url: URL, waiter: UUID) {
+    guard pending[url]?.waiters.remove(waiter) != nil, pending[url]?.waiters.isEmpty == true
+    else { return }
+    pending.removeValue(forKey: url)?.task.cancel()
+  }
+
   private func fetch(_ url: URL) async -> LinkPreview? {
-    guard let client = await clientProxy(), let signedIn = try? client.client.session(),
-      let base = URL(string: signedIn.homeserverUrl)
-    else { return nil }
+    guard let signedIn = await account() else { return nil }
     for path in ["_matrix/client/v1/media/preview_url", "_matrix/media/v3/preview_url"] {
-      var endpoint = base.appending(path: path)
+      var endpoint = signedIn.homeserver.appending(path: path)
       endpoint.append(queryItems: [URLQueryItem(name: "url", value: url.absoluteString)])
       var request = URLRequest(url: endpoint)
       request.setValue("Bearer \(signedIn.accessToken)", forHTTPHeaderField: "Authorization")
