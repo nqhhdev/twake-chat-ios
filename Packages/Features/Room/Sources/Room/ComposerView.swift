@@ -74,6 +74,10 @@ struct ComposerView: View {
         FormatBar { format in apply(format, to: range) }
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
+      if let recording = viewModel.unsentVoice {
+        unsentVoiceRow(recording)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
       HStack(alignment: .bottom, spacing: 8) {
         if recorder.isRecording {
           recordingBar
@@ -95,7 +99,7 @@ struct ComposerView: View {
     .onChange(of: isHolding) { _, holding in
       if !holding { holdDidEnd() }
     }
-    .onDisappear { recorder.holdChanged(false) }
+    .onDisappear { viewModel.stopRecording(recorder) }
     .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.canSend)
     .animation(.spring(response: 0.3, dampingFraction: 0.8), value: recorder.isRecording)
     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.composerMode)
@@ -252,13 +256,9 @@ struct ComposerView: View {
           .onEnded { _ in
             let cancelled = -dragOffset >= Self.cancelDistance
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { dragOffset = 0 }
-            guard let recording = recorder.stop(keep: !cancelled) else { return }
-            Task {
-              await viewModel.send(
-                attachment: .voice(duration: recording.duration, waveform: recording.waveform),
-                fileURL: recording.url, mimeType: "audio/mp4", size: nil)
-              try? FileManager.default.removeItem(at: recording.url.deletingLastPathComponent())
-            }
+            guard let recording = viewModel.releaseRecording(recorder, cancelled: cancelled)
+            else { return }
+            Task { await viewModel.send(voice: recording) }
           }
       )
       .opacity(callCenter.call == nil ? 1 : 0.4)
@@ -268,7 +268,7 @@ struct ComposerView: View {
 
   private func holdDidEnd() {
     Task {
-      recorder.holdChanged(false)
+      viewModel.stopRecording(recorder)
       withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { dragOffset = 0 }
     }
   }
@@ -310,6 +310,27 @@ struct ComposerView: View {
     .frame(height: 44)
     .background(SysColors.surface, in: .rect(cornerRadius: 24))
     .transition(.move(edge: .trailing).combined(with: .opacity))
+  }
+
+  private func unsentVoiceRow(_ recording: VoiceRecorder.Recording) -> some View {
+    HStack(spacing: 8) {
+      Label(localized("Voice message not sent"), systemImage: "mic")
+        .labelStyle(.titleAndIcon)
+        .textStyle(TextStyles.bodyMedium)
+      Text(AudioMessageRow.time(recording.duration))
+        .textStyle(TextStyles.bodyMedium)
+        .monospacedDigit()
+      Spacer()
+      Button(localized("Delete voice message"), systemImage: "trash", role: .destructive) {
+        viewModel.discardUnsentVoice()
+      }
+      Button(localized("Send voice message"), systemImage: "arrow.up.circle.fill") {
+        Task { await viewModel.sendUnsentVoice() }
+      }
+    }
+    .labelStyle(.iconOnly)
+    .padding(.horizontal, RoomMetrics.barInset)
+    .padding(.vertical, 4)
   }
 
   private var isEditing: Bool {

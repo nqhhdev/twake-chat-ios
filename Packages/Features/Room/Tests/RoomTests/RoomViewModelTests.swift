@@ -1099,24 +1099,20 @@ struct RoomPinAndForwardTests {
       eventId: id, senderId: "@b", senderName: "Bob", isOwn: false, date: .now, body: .text(text))
   }
 
-  @Test func pinningReloadsThePinsAndShowsTheLatest() async {
+  @Test func pinningAsksTheRepositoryAndSaysSo() async {
     let repository = FakeTimelineRepository()
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
-    repository.pinned = [message("$1", "first"), message("$2", "second")]
     await viewModel.togglePin(message("$3"))
     #expect(repository.calls == [.pin(true, "$3")])
-    #expect(viewModel.currentPinned?.eventId == "$2")
-    #expect(viewModel.isPinned(message("$1")))
     #expect(viewModel.toast == "Pinned")
   }
 
   @Test func theBannerCyclesBackwardsThroughThePins() async {
     let repository = FakeTimelineRepository()
-    repository.pinned = [message("$1"), message("$2"), message("$3")]
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
-    await viewModel.loadPinned()
+    viewModel.show(pinned: [message("$1"), message("$2"), message("$3")])
     #expect(viewModel.pinnedIndex == 2)
     viewModel.showPreviousPinned()
     viewModel.showPreviousPinned()
@@ -1126,10 +1122,9 @@ struct RoomPinAndForwardTests {
 
   @Test func unpinningAPinnedMessage() async {
     let repository = FakeTimelineRepository()
-    repository.pinned = [message("$1")]
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
-    await viewModel.loadPinned()
+    viewModel.show(pinned: [message("$1")])
     await viewModel.togglePin(message("$1"))
     #expect(repository.calls == [.pin(false, "$1")])
   }

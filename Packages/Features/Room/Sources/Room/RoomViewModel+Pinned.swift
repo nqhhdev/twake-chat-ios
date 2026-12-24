@@ -9,9 +9,18 @@ extension RoomViewModel {
     pinned.isEmpty ? nil : pinned[min(pinnedIndex, pinned.count - 1)]
   }
 
-  public func loadPinned() async {
-    pinned = await repository.pinnedMessages()
-    pinnedIndex = max(0, pinned.count - 1)
+  func show(pinned list: [TimelineMessage]) {
+    let shownId = currentPinned?.eventId
+    let known = Set(pinned.map(\.eventId))
+    let hasNewerPin = list.last.map { !known.contains($0.eventId) } ?? false
+    pinned = list
+    if !hasNewerPin, let kept = list.firstIndex(where: { $0.eventId == shownId }) {
+      pinnedIndex = kept
+    } else if hasNewerPin {
+      pinnedIndex = list.count - 1
+    } else {
+      pinnedIndex = max(0, min(pinnedIndex, list.count - 1))
+    }
   }
 
   /// The banner's tap: show the pin before this one, wrapping round, as Telegram cycles its pins.
@@ -29,7 +38,6 @@ extension RoomViewModel {
     let pin = !isPinned(message)
     do {
       try await repository.setPinned(pin, eventId: eventId)
-      await loadPinned()
       showToast(pin ? localized("Pinned") : localized("Unpinned"))
     } catch {
       errorMessage = localized("Could not pin the message.")

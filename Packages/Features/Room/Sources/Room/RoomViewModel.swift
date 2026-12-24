@@ -27,7 +27,9 @@ public final class RoomViewModel {
   /// The root of the thread this screen shows, or `nil` for the room's main timeline.
   public let threadRootId: String?
   /// The thread pushed from this room, while it shows.
-  public var openedThread: RoomViewModel?
+  public var openedThread: RoomViewModel? {
+    didSet { if oldValue !== openedThread { oldValue?.discardUnsentVoice() } }
+  }
   @ObservationIgnored private let threadTimeline: ThreadTimeline?
   /// The room's picture, or `nil` when it has none.
   public private(set) var roomAvatar: MediaReference?
@@ -101,6 +103,7 @@ public final class RoomViewModel {
   public internal(set) var pinnedIndex = 0
   /// The user may delete other people's messages, as a moderator; loaded with the timeline.
   public private(set) var canRedactOthers = false
+  public private(set) var canPin = true
   @ObservationIgnored let saved: (any SavedMessagesRepository)?
   @ObservationIgnored let threadPrefs: (any ThreadPrefsRepository)?
   /// On a thread's screen: what the user chose for it, shared with the web app; `nil` when nothing was chosen.
@@ -162,6 +165,7 @@ public final class RoomViewModel {
   public internal(set) var blockedUserId: String?
   /// The user may post in this room; in a Broadcast only moderators do, and the composer gives way to a note.
   public private(set) var canSendMessages = true
+  var unsentVoice: VoiceRecorder.Recording?
 
   /// The other person of this direct chat, when it has one.
   @ObservationIgnored var directUserId: String?
@@ -391,6 +395,11 @@ public final class RoomViewModel {
       return
     }
     await retryDecryption()
+    guard thisStart == startCount else { return }
+    let changes = await repository.roomChanges()
+    guard thisStart == startCount else { return }
+    let pinUpdates = await repository.pinnedUpdates()
+    guard thisStart == startCount else { return }
     let typing = Task { [repository] in
       for await names in await repository.typingMembers() {
         await MainActor.run { withTypingAnimation { self.typingNames = names } }
@@ -407,14 +416,21 @@ public final class RoomViewModel {
       }
     }
     defer { identities.cancel() }
+    let roomState = Task { [weak self] in
+      await self?.loadRoomState()
+      for await _ in changes { await self?.loadRoomState() }
+    }
+    defer { roomState.cancel() }
+    let pins = Task { [weak self] in
+      for await list in pinUpdates { self?.show(pinned: list) }
+    }
+    defer { pins.cancel() }
     // The draft left in this room, here or on another device, comes back in the composer.
     if draft.isEmpty, let saved = await repository.loadDraft() { draft = saved }
     // What decorates the room loads beside the timeline, so the messages show without waiting for it (one of these
     // asks the server).
     let extras = Task { [weak self] in
       guard let self else { return }
-      async let pinned: Void = loadPinned()
-      async let roomState: Void = loadRoomState()
       async let reactions: Void = loadRecentReactions()
       async let saved: Void = loadSaved()
       async let threadPref: Void = loadThreadPref()
@@ -425,8 +441,7 @@ public final class RoomViewModel {
       async let driveAvailability: Void = loadDriveAvailability()
       let commands = await repository.botCommands()
       _ = await (
-        pinned, roomState, reactions, saved, threadPref, gifs, stickers, emotes, scheduling,
-        driveAvailability
+        reactions, saved, threadPref, gifs, stickers, emotes, scheduling, driveAvailability
       )
       botCommands = commands
     }
@@ -640,7 +655,7 @@ public final class RoomViewModel {
       let details = try? await detailsRepository.details(roomId: roomId)
     else { return }
     canRedactOthers = details.canRedactOthers
-    canSendMessages = details.canSendMessages
+    canPin = details.canPin
     directUserId = details.directUserId
     isEncrypted = details.isEncrypted
     canNotifyRoom = details.canNotifyRoom
@@ -649,12 +664,13 @@ public final class RoomViewModel {
     memberCount = details.isDirect ? nil : details.joinedMemberCount
     // A notification may have opened this screen with a placeholder name ("Chat" / the alert title).
     if !details.name.isEmpty { roomName = details.name }
-    if let avatar = details.avatar { roomAvatar = avatar }
+    roomAvatar = details.avatar
     var blocked: String?
     if let userId = details.directUserId, let blocking, await blocking.isBlocked(userId) {
       blocked = userId
     }
     withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+      canSendMessages = details.canSendMessages
       successorRoomId = details.successorRoomId
       blockedUserId = blocked
     }

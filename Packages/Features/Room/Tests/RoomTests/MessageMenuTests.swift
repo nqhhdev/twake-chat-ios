@@ -79,6 +79,42 @@ struct MessageMenuTests {
     #expect(actions(failed, in: viewModel()) == [.sendFailure, .copy, .selectText, .delete])
   }
 
+  @Test func aRoomWhereTheUserCannotPinOffersNoPin() async {
+    let details = FakeRoomDetailsRepository()
+    details.detailsResult = .success(
+      RoomDetails(
+        id: "!r", name: "News", topic: nil, alias: nil, isDirect: false, isEncrypted: false,
+        isPublic: true, joinedMemberCount: 40, canPin: false))
+    let room = viewModel(details: details)
+    await room.loadRoomState()
+    let kinds = actions(message(), in: room)
+    #expect(!kinds.contains(.pin))
+    #expect(kinds.contains(.reply))
+  }
+
+  @Test func aRedactedPictureLeavesTheAlbumOfAnOpenMenu() async {
+    let repository = FakeTimelineRepository()
+    let room = viewModel(repository: repository)
+    let task = Task { await room.start() }
+    while !repository.calls.contains(.open) { await Task.yield() }
+    let first = message(body: .image(caption: nil))
+    let second = message(eventId: "$2", body: .image(caption: nil))
+    let album = AlbumRowModel(id: "a", messages: [first, second], position: .init(isFirst: true, isLast: true))
+    let items = [
+      TimelineItem(id: "$1", kind: .message(first)),
+      TimelineItem(id: "$2", kind: .message(message(eventId: "$2", body: .redacted))),
+    ]
+    repository.publish(items)
+    while room.state != .loaded(items) { await Task.yield() }
+
+    #expect(room.presentAlbum(album)?.messages == [first])
+    #expect(room.presentMedia(of: first, album: album) == [first])
+    #expect(room.presentMedia(of: second, album: nil).isEmpty)
+
+    repository.finish()
+    await task.value
+  }
+
   @Test func aMenuOpenedBeforeARedactionFollowsIt() async {
     let repository = FakeTimelineRepository()
     let room = viewModel(repository: repository)

@@ -115,9 +115,10 @@ struct MessageActionPager: Equatable {
     page = (shown(of: count) + 1) % count
   }
 
-  mutating func back() -> Bool {
-    guard page > 0 else { return false }
-    page -= 1
+  mutating func back(count: Int) -> Bool {
+    let current = shown(of: count)
+    guard current > 0 else { return false }
+    page = current - 1
     return true
   }
 }

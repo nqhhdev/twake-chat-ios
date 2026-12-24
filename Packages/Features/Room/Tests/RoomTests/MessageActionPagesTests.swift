@@ -129,12 +129,12 @@ struct MessageActionPagesTests {
 
   @Test func moreGoesRoundAndBackGoesOnePageEarlier() {
     var pager = MessageActionPager()
-    let leftFirstPage = pager.back()
+    let leftFirstPage = pager.back(count: 3)
     #expect(!leftFirstPage)
     pager.advance(count: 3)
     pager.advance(count: 3)
     #expect(pager.page == 2)
-    let wentBack = pager.back()
+    let wentBack = pager.back(count: 3)
     #expect(wentBack)
     #expect(pager.page == 1)
     pager.advance(count: 3)
@@ -148,5 +148,17 @@ struct MessageActionPagesTests {
     pager.advance(count: 3)
     #expect(pager.shown(of: 2) == 1)
     #expect(pager.shown(of: 0) == 0)
+  }
+
+  @Test func backStepsFromThePageThatIsShownWhenPagesVanish() {
+    var pager = MessageActionPager()
+    pager.advance(count: 3)
+    pager.advance(count: 3)
+    let steppedBack = pager.back(count: 2)
+    #expect(steppedBack)
+    #expect(pager.page == 0)
+    pager.advance(count: 2)
+    let fromTheOnlyPage = pager.back(count: 1)
+    #expect(!fromTheOnlyPage)
   }
 }

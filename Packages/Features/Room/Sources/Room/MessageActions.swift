@@ -45,7 +45,7 @@ struct MessageActionsOverlay: View {
 
   private var message: TimelineMessage { viewModel.presentMessage(focus.message) }
   private var media: [TimelineMessage] {
-    focus.album?.messages.map { viewModel.presentMessage($0) } ?? [message]
+    viewModel.presentMedia(of: focus.message, album: focus.album)
   }
   private var pages: [[MessageActionKind]] {
     MessageActionPages.make(viewModel.actionContext(for: message, media: media))
@@ -60,6 +60,7 @@ struct MessageActionsOverlay: View {
     GeometryReader { proxy in
       let origin = proxy.frame(in: .global).origin
       let layout = layout(in: proxy.size.height, originY: origin.y)
+      let album = viewModel.presentAlbum(focus.album)
       ZStack(alignment: .topLeading) {
         Rectangle()
           .fill(.ultraThinMaterial)
@@ -79,8 +80,9 @@ struct MessageActionsOverlay: View {
           // A tall message (an album, a long text) shrinks from its top corner to fit, as iMessage does, rather than
           // being cut; the row keeps its own height so nothing stretches.
           MessageRow(
-            message: message, position: focus.position, isRead: focus.isRead,
-            bubbleWidth: bubbleWidth, viewModel: viewModel, album: focus.album, isPreview: true
+            message: album?.messages.first ?? message, position: focus.position,
+            isRead: focus.isRead, bubbleWidth: bubbleWidth, viewModel: viewModel, album: album,
+            isPreview: true
           )
           .frame(width: focus.frame.width, height: focus.frame.height, alignment: .top)
           // The lifted copy is only a picture of the message: links and media in it do not respond.
@@ -370,7 +372,7 @@ struct MessageActionsOverlay: View {
 
   private func goBack() {
     var earlier = pager
-    guard earlier.back() else { return close() }
+    guard earlier.back(count: pages.count) else { return close() }
     withAnimation(pageAnimation) { pager = earlier }
     announcePage(of: pages.count)
   }

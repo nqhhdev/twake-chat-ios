@@ -37,6 +37,7 @@ public struct RoomDetails: Sendable, Equatable {
   public let canNotifyRoom: Bool
   /// Only moderators and administrators post (`events_default` 50 or more): a Broadcast, as `RoomSummary.isBroadcast`.
   public let isBroadcast: Bool
+  public let canPin: Bool
 
   /// Who can join a room.
   public enum JoinRule: Sendable, Equatable, CaseIterable {
@@ -55,8 +56,9 @@ public struct RoomDetails: Sendable, Equatable {
     avatar: MediaReference? = nil, joinRule: JoinRule? = nil, canChangeAccess: Bool = false,
     canEnableEncryption: Bool = false, canBan: Bool = false, canRedactOthers: Bool = false,
     successorRoomId: String? = nil, directUserId: String? = nil, canSendMessages: Bool = true,
-    canNotifyRoom: Bool = false, isBroadcast: Bool = false
+    canNotifyRoom: Bool = false, isBroadcast: Bool = false, canPin: Bool = true
   ) {
+    self.canPin = canPin
     self.canNotifyRoom = canNotifyRoom
     self.isBroadcast = isBroadcast
     self.canSendMessages = canSendMessages

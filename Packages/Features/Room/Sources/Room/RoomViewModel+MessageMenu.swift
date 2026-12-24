@@ -13,8 +13,17 @@ extension RoomViewModel {
     return message
   }
 
-  var showsComposer: Bool {
-    !isArchived && successorLink == nil && canSendMessages && blockedUserId == nil
+  func presentAlbum(_ album: AlbumRowModel?) -> AlbumRowModel? {
+    guard let album else { return nil }
+    let messages = album.messages.map { presentMessage($0) }.filter { $0.body != .redacted }
+    guard !messages.isEmpty else { return nil }
+    return AlbumRowModel(
+      id: album.id, messages: messages, position: album.position, isRead: album.isRead)
+  }
+
+  func presentMedia(of message: TimelineMessage, album: AlbumRowModel?) -> [TimelineMessage] {
+    if album != nil { return presentAlbum(album)?.messages ?? [] }
+    return [presentMessage(message)].filter { $0.body != .redacted }
   }
 
   func actionContext(
@@ -30,10 +39,10 @@ extension RoomViewModel {
     context.hasText = Self.text(of: message.body) != nil
     context.hasSelectableText =
       MessageBody.selectableText(of: message.body, formatted: message.formatted) != nil
-    context.hasMedia = message.media != nil
+    context.hasMedia = media.contains { $0.media != nil }
     context.canSaveToPhotos = Self.canSaveToPhotos(media)
-    context.canCompose = showsComposer
-    context.canPin = !isArchived
+    context.canCompose = !isArchived && !isComposerReplaced
+    context.canPin = canPin && !isArchived
     context.canOpenThreads = canOpenThreads
     context.canSave = canSave
     context.isSaved = isSaved(message)
@@ -43,7 +52,7 @@ extension RoomViewModel {
     context.canTranslate = canTranslate(message)
     if case .translated = translation(of: message) { context.isTranslated = true }
     context.isEdited = message.isEdited && message.body != .redacted
-    context.canEndPoll = canEndPoll(message) && showsComposer
+    context.canEndPoll = canEndPoll(message) && context.canCompose
     context.canDelete = canDelete(message) && !(isArchived && message.eventId != nil)
     return context
   }

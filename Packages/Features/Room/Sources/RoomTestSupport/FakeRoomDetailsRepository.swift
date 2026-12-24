@@ -62,8 +62,20 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
 
   public var leftRooms: [String] { lock.withLock { _leftRooms } }
 
+  private var _detailsCalls = 0
+  private var _beforeDetails: (@Sendable () async -> Void)?
+
+  public var detailsCalls: Int { lock.withLock { _detailsCalls } }
+
+  public var beforeDetails: (@Sendable () async -> Void)? {
+    get { lock.withLock { _beforeDetails } }
+    set { lock.withLock { _beforeDetails = newValue } }
+  }
+
   public func details(roomId: String) async throws(RoomDetailsError) -> RoomDetails {
-    try detailsResult.get()
+    lock.withLock { _detailsCalls += 1 }
+    await beforeDetails?()
+    return try detailsResult.get()
   }
 
   public func members(roomId: String) async throws(RoomDetailsError) -> [RoomMember] {
