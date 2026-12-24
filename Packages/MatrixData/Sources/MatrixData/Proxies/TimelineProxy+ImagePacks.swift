@@ -83,6 +83,7 @@ extension TimelineProxy {
   }
 
   public func send(sticker: Sticker) async throws(TimelineError) {
+    try await requireEncryption()
     let room = try openedState().room
     let content = ImagePackMapper.stickerContent(sticker, threadRoot: threadRoot)
     guard let data = try? JSONSerialization.data(withJSONObject: content),

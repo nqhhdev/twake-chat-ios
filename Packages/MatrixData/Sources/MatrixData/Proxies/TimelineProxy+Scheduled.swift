@@ -25,6 +25,7 @@ extension TimelineProxy {
 
   public func schedule(text: String, at date: Date, replyTo: String?) async throws(ScheduleError) {
     guard let opened else { throw .failed }
+    guard await mustEncrypt.allowsSending(into: opened.room) else { throw .notEncrypted }
     guard (try? await opened.room.latestEncryptionState()) == .notEncrypted else {
       throw .encryptedRoom
     }

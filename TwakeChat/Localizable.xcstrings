@@ -417,6 +417,22 @@
         }
       }
     },
+    "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette discussion n’est pas encore chiffrée, rien n’a été envoyé. Activez le chiffrement dans les infos de la discussion, ou quittez la discussion."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc trò chuyện này chưa được mã hóa nên chưa gửi gì. Hãy bật mã hóa trong thông tin cuộc trò chuyện hoặc rời cuộc trò chuyện."
+          }
+        }
+      }
+    },
     "This chat is private: someone in it has to invite you.": {
       "localizations": {
         "fr": {

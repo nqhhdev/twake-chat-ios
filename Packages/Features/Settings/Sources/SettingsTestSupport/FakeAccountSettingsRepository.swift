@@ -220,6 +220,15 @@ public final class FakeAccountSettingsRepository: AccountSettingsRepository, @un
   }
   public func recoveryStatus() async -> RecoveryStatus { status }
 
+  private var _isVerified = true
+
+  public var isVerified: Bool {
+    get { lock.withLock { _isVerified } }
+    set { lock.withLock { _isVerified = newValue } }
+  }
+
+  public func isDeviceVerified() async -> Bool { isVerified }
+
   public func recover(recoveryKey: String) async throws(SettingsError) {
     try recoverResult.get()
     status = .enabled

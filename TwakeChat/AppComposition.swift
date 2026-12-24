@@ -136,7 +136,8 @@ struct AppComposition: Sendable {
           authentication: repository, fallbackURL: url("ElementCallURL"),
           clientId: Bundle.main.bundleIdentifier ?? "app.twake.ios.chat",
           background: SystemBackgroundAssertions()),
-        record: { [calls] in calls?.recordKnown($0, for: slot) }),
+        record: { [calls] in calls?.recordKnown($0, for: slot) },
+        allows: { await repository.allowsSending(roomId: $0) }),
       identity: IdentityServerProxy(
         authentication: repository, capabilities: capabilities, contactMatches: contactMatches),
       addressBook: SystemAddressBook(),
@@ -165,6 +166,7 @@ extension MessageIndex: Closable {}
 struct RecordedRoomCalls: RoomCallRepository {
   let base: any RoomCallRepository
   let record: @Sendable (Bool?) -> Void
+  var allows: @Sendable (String) async -> Bool = { _ in true }
 
   func availability() async -> CallAvailability {
     let value = await base.availability()
@@ -191,6 +193,7 @@ struct RecordedRoomCalls: RoomCallRepository {
   func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
     -> any CallWidgetSession
   {
-    try await base.open(roomId: roomId, intent: intent)
+    guard await allows(roomId) else { throw .notEncrypted }
+    return try await base.open(roomId: roomId, intent: intent)
   }
 }

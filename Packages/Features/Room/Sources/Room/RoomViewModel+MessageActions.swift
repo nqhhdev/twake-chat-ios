@@ -135,16 +135,17 @@ extension RoomViewModel {
   /// Forwards several messages to one room, oldest first.
   public func forward(_ messages: [TimelineMessage], to room: RoomSummary) async {
     let (messages, refusedGifs) = await withoutRefusedGifs(messages, to: room)
-    var failed = false
+    var failure: TimelineError?
     for message in messages {
       guard let eventId = message.eventId else { continue }
-      do { try await repository.forward(eventId: eventId, to: room.id) } catch { failed = true }
+      do { try await repository.forward(eventId: eventId, to: room.id) } catch { failure = error }
     }
     endSelecting()
     if refusedGifs {
       errorMessage = Self.gifsOffForwardRefusal(room)
-    } else if failed {
-      errorMessage = localized("Could not forward every message.")
+    } else if let failure {
+      errorMessage = Self.sendFailure(
+        failure, else: localized("Could not forward every message."))
     } else {
       showToast(localized("Forwarded to \(room.name)"))
     }
@@ -160,7 +161,7 @@ extension RoomViewModel {
       try await repository.forward(eventId: eventId, to: room.id)
       showToast(localized("Forwarded to \(room.name)"))
     } catch {
-      errorMessage = localized("Could not forward the message.")
+      errorMessage = Self.sendFailure(error, else: localized("Could not forward the message."))
     }
   }
 
@@ -243,7 +244,7 @@ extension RoomViewModel {
         await repository.addRecentReaction(key)
       }
     } catch {
-      errorMessage = localized("Could not send the reaction.")
+      errorMessage = Self.sendFailure(error, else: localized("Could not send the reaction."))
     }
   }
 

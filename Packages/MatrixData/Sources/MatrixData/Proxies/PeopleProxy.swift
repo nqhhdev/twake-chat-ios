@@ -8,6 +8,7 @@ public actor PeopleProxy: PeopleRepository {
   static let searchLimit: UInt64 = 30
 
   private let clientProxy: @Sendable () async -> ClientProxy?
+  private let mustEncrypt: MustEncryptRooms
   private let lookup = TwakeContactLookup()
   private let capabilities: any ServerCapabilitiesRepository
 
@@ -16,6 +17,7 @@ public actor PeopleProxy: PeopleRepository {
     capabilities: any ServerCapabilitiesRepository
   ) {
     clientProxy = { await authentication.clientProxy }
+    mustEncrypt = authentication.mustEncryptRooms
     self.capabilities = capabilities
   }
 
@@ -79,7 +81,10 @@ public actor PeopleProxy: PeopleRepository {
       guard let room = try client.client.getRoom(roomId: roomId) else {
         throw PeopleError.requestFailed
       }
+      guard await mustEncrypt.allowsSending(into: room) else { throw PeopleError.notEncrypted }
       _ = try await room.timeline().send(msg: TimelineProxy.content(firstMessage))
+    } catch PeopleError.notEncrypted {
+      throw .notEncrypted
     } catch {
       throw .requestFailed
     }
@@ -112,6 +117,9 @@ public actor PeopleProxy: PeopleRepository {
         json: Self.broadcastBody(draft, inviting: userIds)),
       let roomId = await ClientServerRequest.object(request)?["room_id"] as? String
     else { throw .requestFailed }
+    if draft.access == .invitation {
+      do { try mustEncrypt.add(roomId) } catch { throw .requestFailed }
+    }
     return roomId
   }
 

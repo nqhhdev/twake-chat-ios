@@ -88,6 +88,15 @@ struct SettingsViewModelTests {
     #expect(imported.value)
   }
 
+  @Test func aRecoveryThatLeavesTheDeviceUnverifiedSaysSo() async {
+    let repository = FakeAccountSettingsRepository()
+    repository.isVerified = false
+    let viewModel = viewModel(repository)
+    await viewModel.recover(with: "EsTc abcd")
+    #expect(!viewModel.didRecover)
+    #expect(viewModel.errorMessage?.contains("still not verified") == true)
+  }
+
   @Test func aWrongRecoveryKeySaysSo() async {
     let repository = FakeAccountSettingsRepository()
     repository.recoverResult = .failure(.wrongRecoveryKey)
