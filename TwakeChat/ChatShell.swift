@@ -227,7 +227,19 @@ struct ChatShell: View {
       )
       .twakeTabBarMinimizesOnScroll()
       .tint(SysColors.primary)
+      .modifier(
+        StopsVoiceOnLeavingRoom(
+          roomId: Self.openRoom(
+            room?.roomId, on: destination, isPushed: isRoomPushed, isTwoColumn: layout.isTwoColumn),
+          player: callCenter.voicePlayer))
     }
+  }
+
+  static func openRoom(
+    _ roomId: String?, on destination: Destination, isPushed: Bool, isTwoColumn: Bool
+  ) -> String? {
+    guard destination == .chats, isTwoColumn || isPushed else { return nil }
+    return roomId
   }
 
   /// Settings: on a phone a pushed page; from 905 pt the list with the chosen page beside it, as iPad Settings.
@@ -295,7 +307,6 @@ struct ChatShell: View {
             .id(room.roomId)
             .onAppear { push.openRoomId = room.roomId }
             .onDisappear {
-              callCenter.voicePlayer.stop(roomId: room.roomId)
               if push.openRoomId == room.roomId { push.openRoomId = nil }
             }
           } else {
@@ -320,7 +331,6 @@ struct ChatShell: View {
               .id(room.roomId)
               .onAppear { push.openRoomId = room.roomId }
               .onDisappear {
-                callCenter.voicePlayer.stop(roomId: room.roomId)
                 if push.openRoomId == room.roomId { push.openRoomId = nil }
               }
               .toolbar(.hidden, for: .tabBar)
@@ -394,5 +404,18 @@ struct ChatShell: View {
       room = made
     }
     isRoomPushed = true
+  }
+}
+
+private struct StopsVoiceOnLeavingRoom: ViewModifier {
+  let roomId: String?
+  let player: VoiceMessagePlayer
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: roomId) { closed, _ in
+        if let closed { player.stop(roomId: closed) }
+      }
+      .onDisappear { player.stop() }
   }
 }

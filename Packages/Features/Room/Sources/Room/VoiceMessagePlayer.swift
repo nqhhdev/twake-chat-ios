@@ -8,7 +8,7 @@ protocol VoicePlayback: AnyObject {
   var duration: TimeInterval { get }
   var rate: Float { get set }
   var onFinished: (@MainActor () -> Void)? { get set }
-  func play()
+  func play() -> Bool
   func pause()
   func stop()
 }
@@ -31,7 +31,7 @@ private final class SystemVoicePlayback: NSObject, VoicePlayback, AVAudioPlayerD
     set { player.rate = newValue }
   }
 
-  func play() { player.play() }
+  func play() -> Bool { player.play() }
   func pause() { player.pause() }
   func stop() { player.stop() }
 
@@ -82,8 +82,8 @@ public final class VoiceMessagePlayer: NSObject {
       return resume(rate: rate)
     }
     guard loadingId != id else { return true }
-    stop()
     guard !audio.isInCall else { return false }
+    stop()
     loadingId = id
     roomId = room
     let loaded = await load()
@@ -114,7 +114,7 @@ public final class VoiceMessagePlayer: NSObject {
     audio.endPlayback()
   }
 
-  func stop() {
+  public func stop() {
     let wasPlaying = isPlaying
     playback?.stop()
     playback = nil
@@ -138,7 +138,10 @@ public final class VoiceMessagePlayer: NSObject {
       return !audio.isInCall
     }
     playback?.rate = rate
-    playback?.play()
+    guard playback?.play() == true else {
+      audio.endPlayback()
+      return false
+    }
     isPlaying = true
     return true
   }
