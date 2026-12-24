@@ -1,63 +1,72 @@
 #!/usr/bin/env bash
 # Until LIMIT seconds pass, samples the app that hosts the tests every SAMPLE_INTERVAL seconds into OUT_DIR, keeping
-# the newest SAMPLE_KEEP, so a failed run shows what its main thread was doing. If nothing stopped it by then, samples
-# the running test processes and interrupts the caller's xcodebuild, which then still writes its result bundle. Start
-# it in the background beside xcodebuild and kill it when xcodebuild ends.
+# the newest SAMPLE_KEEP, so a failed run shows what its main thread was doing. A sample can take longer than the
+# interval, so the next one does not wait for it; one still running after SAMPLE_LIMIT seconds is killed and its file
+# says so. If nothing stopped it by then, samples the running test processes and interrupts the caller's xcodebuild,
+# which then still writes its result bundle. Start it in the background beside xcodebuild and kill it when xcodebuild
+# ends.
 # Usage: scripts/stop-hung-tests.sh LIMIT OUT_DIR
 set -u
 limit="$1"
 out="$2"
 interval="${SAMPLE_INTERVAL:-30}"
-keep="${SAMPLE_KEEP:-20}"
+keep="${SAMPLE_KEEP:-50}"
+each="${SAMPLE_LIMIT:-90}"
 taken=0
-timer=""
-samples=""
-deadline=""
 
 stopped() {
-  kill $timer $samples $deadline 2>/dev/null
+  kill $(jobs -p) 2>/dev/null
+  wait
   if ((taken > 0)); then
-    echo "Took $taken samples of the test host, $(grep -l 'com.apple.main-thread' "$out"/host-*.txt 2>/dev/null |
-      wc -l | tr -d ' ') of the kept ones show its main thread."
+    echo "Took $taken samples of the test host, $(count 'com.apple.main-thread') of the kept ones show its main" \
+      "thread, $(count 'sample wrote nothing') wrote nothing."
   fi
   exit 0
 }
 trap stopped TERM INT
 
-# take PATTERN SECONDS NAME: samples every matching process into OUT_DIR/NAME-pid.txt, stopping a sample that sticks.
+count() {
+  grep -l "$1" "$out"/host-*.txt 2>/dev/null | wc -l | tr -d ' '
+}
+
+# take SECONDS NAME PID...: samples the processes at once into OUT_DIR/NAME-pid.txt. Run it in the background.
 take() {
-  local pid
-  samples=""
-  for pid in $(pgrep -f "$1"); do
-    mkdir -p "$out"
-    sample "$pid" "$2" -file "$out/$3-$pid.txt" >/dev/null 2>&1 &
+  local seconds="$1" name="$2" pid samples="" deadline=""
+  shift 2
+  trap 'kill $samples $deadline 2>/dev/null; exit 0' TERM
+  mkdir -p "$out"
+  for pid in "$@"; do
+    sample "$pid" "$seconds" -file "$out/$name-$pid.txt" >/dev/null 2>&1 &
     samples="$samples $!"
   done
-  [[ -n "$samples" ]] || return 1
   (
     trap 'kill $! 2>/dev/null; exit 0' TERM
-    sleep "${SAMPLE_LIMIT:-60}" &
+    sleep "$each" &
     wait $! && kill -9 $samples
   ) >/dev/null 2>&1 &
   deadline=$!
   wait $samples
   kill "$deadline" 2>/dev/null
-  samples=""
+  for pid in "$@"; do
+    [[ -s "$out/$name-$pid.txt" ]] ||
+      echo "sample wrote nothing for pid $pid within ${each}s; load: $(sysctl -n vm.loadavg 2>/dev/null)" \
+        >"$out/$name-$pid.txt"
+  done
 }
 
 while ((SECONDS < limit)); do
   left=$((limit - SECONDS))
   sleep $((left < interval ? left : interval)) &
-  timer=$!
-  wait "$timer"
+  wait $!
   ((SECONDS < limit)) || break
-  if take 'TwakeChat\.app/TwakeChat' 1 "host-$((taken + 1))"; then
-    taken=$((taken + 1))
-    rm -f "$out/host-$((taken - keep))-"*.txt
-  fi
+  pids="$(pgrep -f 'TwakeChat\.app/TwakeChat')" || continue
+  taken=$((taken + 1))
+  rm -f "$out/host-$((taken - keep))-"*.txt
+  take 1 "host-$taken" $pids &
 done
 
 echo "::error::Tests still running after ${limit}s: interrupting xcodebuild. Stacks are in $out."
 mkdir -p "$out"
-take 'TwakeChat\.app/TwakeChat|Agents/xctest' 5 sample
+pids="$(pgrep -f 'TwakeChat\.app/TwakeChat|Agents/xctest')" && take 5 sample $pids &
+wait
 pkill -INT -P "$PPID" -x xcodebuild

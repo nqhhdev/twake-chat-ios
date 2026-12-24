@@ -46,11 +46,16 @@ public struct KeychainSessionStore: Sendable {
   private let service: String
   private let accessGroup: String
   private let account: String
+  private let items: any KeychainItems
 
-  public init(service: String, accessGroup: String, account: String = defaultAccount) {
+  public init(
+    service: String, accessGroup: String, account: String = defaultAccount,
+    items: any KeychainItems = SystemKeychainItems()
+  ) {
     self.service = service
     self.accessGroup = accessGroup
     self.account = account
+    self.items = items
   }
 
   public func save(_ session: StoredSession) throws {
@@ -65,7 +70,7 @@ public struct KeychainSessionStore: Sendable {
       add[kSecValueData as String] = data
       add[kSecAttrLabel as String] = label
       add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-      let addStatus = SecItemAdd(add as CFDictionary, nil)
+      let addStatus = items.add(add)
       switch addStatus {
       case errSecSuccess:
         return
@@ -108,7 +113,7 @@ public struct KeychainSessionStore: Sendable {
 
   private func update(_ data: Data, label: String, matching query: [String: Any]) -> OSStatus {
     let attributes: [String: Any] = [kSecValueData as String: data, kSecAttrLabel as String: label]
-    return SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+    return items.update(query, to: attributes)
   }
 
   public func load() throws -> StoredSession? {
@@ -116,7 +121,7 @@ public struct KeychainSessionStore: Sendable {
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
     var result: CFTypeRef?
-    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    let status = items.copyMatching(query, into: &result)
     switch status {
     case errSecSuccess:
       guard let data = result as? Data else {
@@ -135,7 +140,7 @@ public struct KeychainSessionStore: Sendable {
   }
 
   public func delete() throws {
-    let status = SecItemDelete(baseQuery() as CFDictionary)
+    let status = items.delete(baseQuery())
     guard status == errSecSuccess || status == errSecItemNotFound else {
       throw KeychainSessionStoreError(status: status)
     }

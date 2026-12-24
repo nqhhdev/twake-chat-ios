@@ -45,6 +45,18 @@ kept=("$work"/ring/host-*.txt)
 grep -q 'show its main thread' "$work/ring.log" || fail "the sampler says what it took"
 [[ ! -e "$work/killed" ]] || fail "sampling does not interrupt xcodebuild"
 
+printf '#!/bin/sh\necho "$4" >>"%s/started"\nexec sleep 483\n' "$work" >"$work/bin/sample"
+SAMPLE_INTERVAL=1 SAMPLE_LIMIT=3 "$script" 60 "$work/slow" >"$work/slow.log" 2>/dev/null &
+watchdog=$!
+sleep 7
+kill "$watchdog"
+wait "$watchdog" || fail "a sampler with slow samples exits 0"
+(($(wc -l <"$work/started") >= 5)) || fail "a slow sample does not delay the next one"
+grep -q 'wrote nothing' "$work/slow/host-1-4242.txt" || fail "a killed sample leaves a note"
+grep -q 'wrote nothing' "$work/slow.log" || fail "the sampler counts the samples that wrote nothing"
+sleep 1
+! ps -A -o args= | grep -qx 'sleep 483' || fail "a stopped sampler leaves no sample running"
+
 printf '#!/bin/sh\nexec sleep 60\n' >"$work/bin/sample"
 started=$SECONDS
 SAMPLE_LIMIT=1 "$script" 1 "$work/stuck" >"$work/stuck.log" 2>/dev/null
