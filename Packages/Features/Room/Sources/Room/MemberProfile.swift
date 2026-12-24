@@ -75,6 +75,9 @@ struct MemberProfileScreen: View {
           Text(member.id).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
         }
       }
+      if let verification = viewModel.personVerification, !member.isOwn {
+        PersonVerificationSection(userId: member.id, verification: verification)
+      }
       if let common, !common.isEmpty, !member.isOwn {
         Section(
           localized("\(common.count) groups in common")

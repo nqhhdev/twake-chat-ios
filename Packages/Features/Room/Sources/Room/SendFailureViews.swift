@@ -55,32 +55,50 @@ struct SendFailureSheet: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
-        Text(viewModel.sendFailureReason(failure))
-          .font(.headline)
-          .accessibilityAddTraits(.isHeader)
-        Text(explanation)
-        ForEach(affected, id: \.self) { line in
-          Text(line).font(.footnote).foregroundStyle(SysColors.textSecondary)
+        if let resolution = confirming {
+          confirmation(of: resolution)
+        } else {
+          Text(viewModel.sendFailureReason(failure))
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
+          Text(explanation)
+          affectedList
+          errorText
+          actions
         }
-        if let error = viewModel.sendFailureError {
-          Text(error).foregroundStyle(SysColors.error)
-        }
-        actions
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(20)
     }
     .presentationDetents([.medium, .large])
-    .alert(
-      confirmationTitle, isPresented: isConfirming, presenting: confirming
-    ) { resolution in
-      Button(title(of: resolution), role: .destructive) {
+  }
+
+  private var affectedList: some View {
+    ForEach(affected, id: \.self) { line in
+      Text(line).font(.footnote).foregroundStyle(SysColors.textSecondary)
+    }
+  }
+
+  @ViewBuilder private var errorText: some View {
+    if let error = viewModel.sendFailureError {
+      Text(error).foregroundStyle(SysColors.error)
+    }
+  }
+
+  @ViewBuilder private func confirmation(of resolution: SendResolution) -> some View {
+    Text(confirmationTitle(of: resolution))
+      .font(.headline)
+      .accessibilityAddTraits(.isHeader)
+    Text(warning(of: resolution))
+    affectedList
+    VStack(spacing: 8) {
+      action(title(of: resolution), icon: "paperplane", role: .destructive) {
+        confirming = nil
         Task { await viewModel.resolveSendFailure(resolution, of: message) }
       }
-      Button(localized("Cancel"), role: .cancel) {}
-    } message: { resolution in
-      Text(warning(of: resolution) + "\n\n" + affected.joined(separator: "\n"))
+      action(localized("Cancel"), icon: "xmark", role: .cancel) { confirming = nil }
     }
+    .padding(.top, 8)
   }
 
   @ViewBuilder private var actions: some View {
@@ -164,18 +182,10 @@ struct SendFailureSheet: View {
     return name == userId ? userId : "\(name) (\(userId))"
   }
 
-  private var isConfirming: Binding<Bool> {
-    Binding {
-      confirming != nil
-    } set: { shows in
-      if !shows { confirming = nil }
-    }
-  }
-
-  private var confirmationTitle: String {
-    switch confirming {
+  private func confirmationTitle(of resolution: SendResolution) -> String {
+    switch resolution {
     case .trustDevices: localized("Send to unverified devices?")
-    case .withdrawVerification, nil: localized("Send without verification?")
+    case .withdrawVerification: localized("Send without verification?")
     }
   }
 
@@ -190,11 +200,11 @@ struct SendFailureSheet: View {
     switch resolution {
     case .withdrawVerification:
       localized(
-        "You will stop treating these people as verified, and they will be able to read this message. Someone else could be using their account."
+        "You will stop treating these people as verified, and they will be able to read this message. Someone else could be using their account. This applies in every chat and can’t be undone here."
       )
     case .trustDevices:
       localized(
-        "These devices will be able to read this message and the next ones you send from this device, even though they are not verified."
+        "These devices will be able to read this message and the next ones you send from this device, even though they are not verified. This applies in every chat and can’t be undone here."
       )
     }
   }

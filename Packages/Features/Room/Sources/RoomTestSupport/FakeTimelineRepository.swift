@@ -150,6 +150,12 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     try actionResult.get()
   }
 
+  public var onResolve: (@Sendable () async -> Void)? {
+    get { lock.withLock { _onResolve } }
+    set { lock.withLock { _onResolve = newValue } }
+  }
+  private var _onResolve: (@Sendable () async -> Void)?
+
   private let lock = NSLock()
   private var _calls: [Call] = []
   private var _openResult: Result<Void, TimelineError> = .success(())
@@ -265,6 +271,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   public func pinnedMessages() async -> [TimelineMessage] { pinned }
 
   private var _draft: String?
+  private var _savedDrafts: [String] = []
 
   /// The draft the fake keeps.
   public var draft: String? {
@@ -273,7 +280,12 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
 
   public func loadDraft() async -> String? { draft }
-  public func saveDraft(_ text: String) async { draft = text.isEmpty ? nil : text }
+  public var savedDrafts: [String] { lock.withLock { _savedDrafts } }
+
+  public func saveDraft(_ text: String) async {
+    lock.withLock { _savedDrafts.append(text) }
+    draft = text.isEmpty ? nil : text
+  }
 
   public func forward(eventId: String, to roomId: String) async throws(TimelineError) {
     record(.forward(eventId, roomId))
@@ -339,6 +351,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {
     record(.resolve(transactionId, action))
+    await onResolve?()
     try actionResult.get()
   }
 

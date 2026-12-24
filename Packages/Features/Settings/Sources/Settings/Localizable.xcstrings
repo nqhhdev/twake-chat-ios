@@ -1,6 +1,60 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Try again": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Réessayer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thử lại" } }
+      }
+    },
+    "You and %@ asked at the same time, so both requests stopped. Try again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vous et %@ avez fait la demande en même temps : les deux se sont arrêtées. Réessayez." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bạn và %@ đã yêu cầu cùng lúc nên cả hai yêu cầu đều dừng. Hãy thử lại." } }
+      }
+    },
+    "%@ already cancelled that request.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ a déjà annulé cette demande." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ đã hủy yêu cầu đó." } }
+      }
+    },
+    "The verification with %@ finished.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "La vérification avec %@ est terminée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã hoàn tất xác minh với %@." } }
+      }
+    },
+    "%@ is verified.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ est vérifié." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ đã được xác minh." } }
+      }
+    },
+    "Ask %@ to check that the same numbers show.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Demandez à %@ de vérifier que les mêmes nombres s’affichent." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy nhờ %@ kiểm tra rằng các con số giống nhau hiện ra." } }
+      }
+    },
+    "Ask %@ to check that the same emojis show, in the same order.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Demandez à %@ de vérifier que les mêmes émojis s’affichent, dans le même ordre." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy nhờ %@ kiểm tra rằng các biểu tượng cảm xúc giống nhau hiện ra, theo cùng thứ tự." } }
+      }
+    },
+    "Waiting for %@ to accept.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "En attente de l’acceptation de %@." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang chờ %@ chấp nhận." } }
+      }
+    },
+    "Verify a person": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifier une personne" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xác minh một người" } }
+      }
+    },
     "A verified device is trusted by your other devices and can read your older encrypted messages.": {
       "localizations": {
         "fr": {
@@ -3169,6 +3223,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đã sao chép. Khóa sẽ bị xóa khỏi bảng nhớ tạm sau 1 phút."
+          }
+        }
+      }
+    },
+    "7 days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 jours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 ngày"
+          }
+        }
+      }
+    },
+    "30 days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 jours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 ngày"
+          }
+        }
+      }
+    },
+    "90 days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 jours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 ngày"
+          }
+        }
+      }
+    },
+    "Forever": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mãi mãi"
+          }
+        }
+      }
+    },
+    "Keep media": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserver les médias"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu giữ nội dung đa phương tiện"
+          }
+        }
+      }
+    },
+    "Could not change how long media is kept. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de modifier la durée de conservation des médias. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể thay đổi thời gian lưu giữ nội dung đa phương tiện. Vui lòng thử lại."
+          }
+        }
+      }
+    },
+    "Media not opened for this long is removed from this device, and the cache is kept under 1 GB. Files above 100 MB are not kept on this device. Removed media is downloaded again when you open it, unless the server has deleted it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les médias non ouverts depuis cette durée sont supprimés de cet appareil, et le cache reste inférieur à 1 Go. Les fichiers de plus de 100 Mo ne sont pas conservés sur cet appareil. Les médias supprimés sont téléchargés à nouveau lorsque vous les ouvrez, sauf si le serveur les a supprimés."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nội dung đa phương tiện không được mở trong khoảng thời gian này sẽ bị xóa khỏi thiết bị, và bộ nhớ đệm được giữ dưới 1 GB. Tệp lớn hơn 100 MB không được lưu trên thiết bị này. Nội dung đã xóa sẽ được tải lại khi bạn mở, trừ khi máy chủ đã xóa nó."
           }
         }
       }
