@@ -54,8 +54,21 @@ The owner's direction of 2026-11-25, verbatim:
    `NSContactsUsageDescription`), asked only when the user taps "Find people from your contacts". The addresses are
    normalised (e-mail lowercased; phones to E.164, a national number taking the calling code of the device's region,
    and skipped when the region is unknown), hashed per the spec (`sha256` of `"<address> <medium> <pepper>"`,
-   unpadded URL-safe base64), and sent in batches of 500. Plain-text lookup (`none`) is never used. Nothing is
-   stored: matches live in memory while the Contacts tab is open, and the identity server token stays in memory.
+   unpadded URL-safe base64), and sent in batches of 500. Plain-text lookup (`none`) is never used. The identity server
+   token stays in memory.
+   **Added 2026-12-24 (issue #347, proposed):** answers are cached per account so the Contacts tab does not ask again on
+   every visit. The cache is a file in the app group, with complete file protection and excluded from backup. It holds
+   the address hashes with the matched Matrix id or "no match", the pepper, the identity server, the time of the last
+   full lookup and the Contacts history token, never a phone number, e-mail address or name. Only addresses it does not
+   know are looked up; everything is looked up again after 24 hours, on a new pepper or identity server, and when the
+   history token has expired. It is emptied on sign-out, when the Contacts permission is revoked or a limited selection
+   shrinks, and when contacts visibility is set to nobody. A permission taken away is noticed at the next start of the
+   app or visit of the tab. The accepted-terms status is kept for the session and read again after
+   `M_TERMS_NOT_SIGNED`.
+   **Amendment, 2026-12-24 (proposed):** the hashes are not anonymous. The file also holds the pepper, and phone numbers
+   are few enough to guess, so whoever can read the file can recover them. What protects it is the file protection and
+   the exclusion from backup, not the hashing. Pulling the Contacts list down looks everything up again. A lookup that
+   fails part way keeps the answers it got and asks for the rest next time.
 5. **Invites.** A looked-up address with an account becomes that Matrix user: a direct chat or a normal invite. An
    address without one is invited as a third party: in an existing room with `POST /rooms/{id}/invite`, in a new
    group or Broadcast right after creation, and as a new encrypted direct chat with `invite_3pid`. E-mail and phone

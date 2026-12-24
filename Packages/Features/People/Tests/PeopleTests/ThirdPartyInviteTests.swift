@@ -243,4 +243,136 @@ struct PhoneContactsViewModelTests {
     await contacts.load()
     #expect(contacts.state == .loaded)
   }
+
+  @Test func theBookIsReadAgainOnlyAfterItsHistoryMoved() async {
+    let book = FakeAddressBook(entries: [alice])
+    book.token = Data([1])
+    let identity = FakeIdentityRepository()
+    let contacts = PhoneContactsViewModel(addressBook: book, identity: identity)
+    await contacts.load()
+    await contacts.load()
+    #expect(book.reads == 1)
+    book.entries = [alice, nobody]
+    book.token = Data([2])
+    await contacts.load()
+    #expect(book.reads == 2)
+    #expect(contacts.invitable.map(\.contact.name) == ["Alice", "Zed"])
+  }
+
+  @Test(arguments: [false, true])
+  func anExpiredHistoryAsksForAFullPass(expired: Bool) async {
+    let book = FakeAddressBook(entries: [alice])
+    book.token = Data([2])
+    book.expired = expired
+    let identity = FakeIdentityRepository()
+    identity.cached = ContactMatches(historyToken: Data([1]))
+    let contacts = PhoneContactsViewModel(addressBook: book, identity: identity)
+    await contacts.load()
+    #expect(identity.matchRequests.map(\.isFullPass) == [expired])
+  }
+
+  @Test(arguments: [AddressBookAccess.denied, .notDetermined])
+  func losingThePermissionEmptiesTheMatches(access: AddressBookAccess) async {
+    let book = FakeAddressBook(entries: [alice])
+    let identity = FakeIdentityRepository()
+    let contacts = PhoneContactsViewModel(addressBook: book, identity: identity)
+    await contacts.load()
+    #expect(identity.forgotten == 0)
+    book.permission = access
+    await contacts.load()
+    #expect(identity.forgotten == 1)
+    #expect(contacts.invitable.isEmpty)
+  }
+
+  @Test func aLimitedBookIsReadOnEveryVisit() async {
+    let book = FakeAddressBook(access: .limited, entries: [alice])
+    book.token = Data([1])
+    let identity = FakeIdentityRepository()
+    let contacts = PhoneContactsViewModel(addressBook: book, identity: identity)
+    await contacts.load()
+    await contacts.load()
+    #expect(book.reads == 2)
+    #expect(identity.matchRequests.map(\.isLimitedAccess) == [true, true])
+  }
+
+  @Test func cachedMatchesStayWhenTheServerCannotBeReached() async {
+    let identity = FakeIdentityRepository()
+    identity.serverStatus = .unavailable
+    let address = ContactAddress.email("alice@example.org")!
+    identity.cached = ContactMatches(
+      answered: [address], userIds: [address: "@alice:example.org"])
+    let contacts = PhoneContactsViewModel(
+      addressBook: FakeAddressBook(entries: [alice]), identity: identity)
+    await contacts.load()
+    #expect(contacts.state == .loaded)
+    #expect(contacts.onMatrix.map(\.userId) == ["@alice:example.org"])
+    #expect(identity.lookups.isEmpty)
+  }
+
+  @Test func aPageNeverHidesRowsAlreadyShown() async {
+    let identity = FakeIdentityRepository()
+    let address = ContactAddress.email("alice@example.org")!
+    identity.cached = ContactMatches(
+      answered: [address], userIds: [address: "@alice:example.org"])
+    identity.page = ContactMatches(answered: [ContactAddress.email("zed@example.org")!])
+    identity.known = [address: "@alice:example.org"]
+    let contacts = PhoneContactsViewModel(
+      addressBook: FakeAddressBook(entries: [alice, nobody]), identity: identity)
+    let seen = Seen()
+    identity.afterPage = { [weak contacts] in
+      let users = await contacts?.onMatrix.map(\.userId) ?? []
+      await seen.set(users)
+    }
+    await contacts.load()
+    #expect(await seen.users == ["@alice:example.org"])
+  }
+
+  @Test func aNewVisitIsNotDroppedWhileACancelledOneFinishes() async {
+    let identity = FakeIdentityRepository()
+    let gate = Gate()
+    identity.beforeFirstMatch = { await gate.wait() }
+    let contacts = PhoneContactsViewModel(
+      addressBook: FakeAddressBook(entries: [alice]), identity: identity)
+    let left = Task { await contacts.load() }
+    while await !gate.isWaiting { await Task.yield() }
+    left.cancel()
+    let back = Task { await contacts.load() }
+    for _ in 0..<20 { await Task.yield() }
+    await gate.open()
+    await back.value
+    await left.value
+    #expect(identity.matchRequests.count == 2)
+    #expect(contacts.state == .loaded)
+  }
+
+  @Test func aPullToRefreshAsksForAUserRefresh() async {
+    let identity = FakeIdentityRepository()
+    let contacts = PhoneContactsViewModel(
+      addressBook: FakeAddressBook(entries: [alice]), identity: identity)
+    await contacts.load()
+    await contacts.refresh()
+    #expect(identity.matchRequests.map(\.isUserRefresh) == [false, true])
+  }
+}
+
+private actor Gate {
+  private var continuation: CheckedContinuation<Void, Never>?
+  var isWaiting: Bool { continuation != nil }
+
+  func wait() async {
+    await withCheckedContinuation { continuation = $0 }
+  }
+
+  func open() {
+    continuation?.resume()
+    continuation = nil
+  }
+}
+
+private actor Seen {
+  var users: [String?] = []
+
+  func set(_ users: [String?]) {
+    self.users = users
+  }
 }
