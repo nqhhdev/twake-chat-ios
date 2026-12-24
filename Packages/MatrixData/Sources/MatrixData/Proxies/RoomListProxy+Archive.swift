@@ -44,6 +44,7 @@ extension RoomListProxy: ArchivedRoomsRepository {
   }
 
   public func forget(roomId: String) async throws(Domain.RoomListError) {
+    await index?.removeRoomUnlessJoined(roomId)
     guard let room = try? await clientProxy()?.client.getRoom(roomId: roomId) else {
       // Only in the account data archive (left on another device): dropping it there is all there is to do.
       await updateArchive(roomId: roomId, with: nil)

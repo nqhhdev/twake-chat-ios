@@ -85,7 +85,7 @@ public enum MatrixHTML {
   }
 
   /// Finds web addresses in text written outside a link.
-  static let linkDetector = try? NSDataDetector(
+  public static let linkDetector = try? NSDataDetector(
     types: NSTextCheckingResult.CheckingType.link.rawValue)
 }
 

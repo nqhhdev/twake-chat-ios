@@ -158,13 +158,8 @@ public final class RoomContentViewModel {
   }
 
   /// The first web link in a text (Flutter `firstValidUrl`), or `nil`.
-  static func firstLink(in text: String) -> URL? {
-    guard
-      let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-    else { return nil }
-    return detector.matches(in: text, range: NSRange(text.startIndex..., in: text))
-      .lazy.compactMap(\.url)
-      .first { ["http", "https"].contains($0.scheme?.lowercased() ?? "") }
+  static func firstLink(in text: String, cache: MessageTextCache = .shared) -> URL? {
+    cache.link(in: text)
   }
 }
 

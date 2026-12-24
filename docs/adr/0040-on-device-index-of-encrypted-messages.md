@@ -30,7 +30,8 @@ The owner's direction of 2026-11-25, verbatim:
 1. **What is indexed.** For a room the SDK reports as encrypted, every sent message a timeline of the app decrypts
    (the chat, a thread, a media tab, and the in-chat search, which pages back to the start) is recorded: event id,
    room, sender id and name, time, and the message text (text, emote, notice, location, caption, file name, poll
-   question). An edit replaces the text; a redaction removes the row. Unencrypted rooms are not indexed: the server
+   question). An edit replaces the text; a redaction, or an edit that leaves no text, removes the row. Unencrypted rooms are not indexed:
+   the server
    searches them.
 2. **Where.** `message-index.sqlite3` in the account's store directory, an FTS5 table with the `unicode61` tokenizer
    (`remove_diacritics 2`), searched by word prefixes (every word must match). The index is opened per signed-in
@@ -40,14 +41,28 @@ The owner's direction of 2026-11-25, verbatim:
    without duplicates; if the server fails, the index's hits still show. The in-chat search of an encrypted room adds
    the index's hits for that room to the loaded messages, filtered by the same words, newest first.
 4. **Privacy.** The index never leaves the device and is never logged ([ADR 0009](0009-push-gateway-and-nse-decryption.md)).
-   It relies on iOS data protection like the SDK store; it is not encrypted separately.
+   It relies on iOS data protection like the SDK store; it is not encrypted separately. The database and its `-wal`
+   and `-shm` files are protected until the first unlock and excluded from backups.
+5. **Removal (amended 2026-12-24, #296).** An edit, a redaction and leaving a room take the old text out of the files,
+   not only out of the results: SQLite and FTS5 `secure_delete` are on, and every removal ends with a truncating
+   checkpoint of the write-ahead log. Deleting a chat from the Archive purges it. A kick or ban is purged when the
+   running room list drops the room, and otherwise when the index opens or when a search would show it. Rooms the
+   client does not know are purged after the index opens, only once the room list has loaded and the homeserver has
+   answered `joined_rooms`. A removed room takes no writes until it is joined again. An index written by an earlier
+   build is kept, rebuilt and vacuumed once.
+6. **Retention (Proposed, amended 2026-12-24, #296).** At most 50 000 messages and 100 MB of used database pages; the
+   oldest messages go first. Both numbers are the example of issue #296 and await the owner's decision. They are
+   applied when the index opens and after every 1 000 written messages, which also runs FTS5 `optimize`, on the
+   index's own actor rather than in a background task.
+7. **Storage.** Write-ahead log with `synchronous=NORMAL`: a power loss may lose the last writes, which the timeline
+   records again. A file SQLite reports as corrupt is deleted and started again, and refills as timelines open.
 
 ## Consequences
 **Good.** Encrypted messages are found from the chat list and found again in a chat without paging back. No new
 dependency, no server change, nothing to clean beyond what logout already deletes.
 
 **Costly.** Only messages the app has decrypted in a timeline are found: a room never opened since install, or
-history never scrolled to, is missing until opened or searched in. Notifications decrypted by the extension are not
+history never scrolled to, is missing until opened or searched in, as are messages past the retention limits. Notifications decrypted by the extension are not
 indexed. The index holds plaintext of encrypted messages on disk, protected by the device like the SDK's own caches.
 
 **Alternatives rejected.** Opening every encrypted room in the background to backfill: heavy on battery and data,

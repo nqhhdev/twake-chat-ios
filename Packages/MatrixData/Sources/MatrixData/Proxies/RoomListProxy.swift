@@ -10,11 +10,13 @@ public actor RoomListProxy: RoomListRepository {
   static let pageSize = UInt32(RoomListPage.size)
 
   let clientProxy: @Sendable () async -> ClientProxy?
+  let index: MessageIndex?
   private var subscription: Subscription?
 
   /// - Parameter authentication: Gives the signed-in client; the room list starts only after login or restore.
-  public init(authentication: MatrixAuthenticationRepository) {
+  public init(authentication: MatrixAuthenticationRepository, index: MessageIndex? = nil) {
     clientProxy = { await authentication.clientProxy }
+    self.index = index
   }
 
   public func start() async throws(Domain.RoomListError) -> AsyncStream<[RoomSummary]> {
@@ -34,7 +36,7 @@ public actor RoomListProxy: RoomListRepository {
     // The listeners are called on SDK threads and mapping awaits each room's latest event, so updates and typing are
     // queued and applied in order by one task. The task keeps the client alive until it ends, so no SDK room it holds
     // outlives the client; it cancels the typing subscriptions before it ends.
-    let applying = Task { [client, service] in
+    let applying = Task { [client, service, index] in
       var summaries: [RoomSummary] = []
       var askedPreviews: Set<String> = []
       var typing = RoomListTyping(client: client, events: updatesContinuation)
@@ -47,10 +49,12 @@ public actor RoomListProxy: RoomListRepository {
         guard !Task.isCancelled else { continue }
         switch event {
         case .entries(let batch):
+          let listed = summaries.map(\.id)
           for update in batch {
             await ListDiff(update).map(RoomSummaryMapper.summary(for:)).apply(to: &summaries)
           }
           typing.follow(summaries)
+          await index?.purgeLeft(among: Array(Set(listed).subtracting(summaries.map(\.id))))
           // The list syncs one event per room. When that event is nothing a row can show (a reaction, an edit, a
           // room event), the row stayed blank until the chat was opened. A room subscription syncs more of its
           // timeline, from which the SDK finds and stores the latest message (Element X subscribes to the rooms
@@ -179,6 +183,7 @@ public actor RoomListProxy: RoomListRepository {
     let room = try await room(roomId)
     let info = try? await room.roomInfo()
     do { try await room.leave() } catch { throw .requestFailed }
+    await index?.removeRoom(roomId)
     guard let client = await clientProxy()?.client else { return }
     await ArchiveAccountData.archive(room, info: info, client: client)
   }
@@ -275,6 +280,7 @@ public actor RoomListProxy: RoomListRepository {
       throw .requestFailed
     }
     do { try await room.leave() } catch { throw .requestFailed }
+    await index?.removeRoom(roomId)
   }
 
   /// Stops following the room list and releases the SDK list. Sync keeps running: a chat opened over the chat list
