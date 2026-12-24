@@ -47,18 +47,13 @@ sleep 1
 rm "$work/killed"
 
 touch "$work/busy-host"
-echo "Test run started." >>"$work/output"
 SAMPLE_INTERVAL=1 STALL_CPU_PERCENT=50 run_for 5 busy
 compgen -G "$work/busy/host-*" >/dev/null && fail "no sample while the test host works"
 grep -q 'load average' "$work/busy/load.txt" || fail "the load is recorded while the tests run"
 (($(wc -l <"$work/busy/load.txt") > 6)) || fail "the busiest processes are recorded"
 rm "$work/busy-host"
 
-echo started >"$work/output"
-SAMPLE_INTERVAL=1 run_for 4 early-idle
-compgen -G "$work/early-idle/host-*" >/dev/null && fail "no sample before the test run starts"
-
-printf 'Test run started.\nTest first() passed after 1 seconds.\n' >"$work/output"
+printf 'Test first() passed after 1 seconds.\n' >"$work/output"
 (for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
   echo log >>"$work/output"
   sleep 0.5

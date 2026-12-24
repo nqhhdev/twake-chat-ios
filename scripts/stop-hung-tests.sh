@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Until LIMIT seconds pass, records every SAMPLE_INTERVAL seconds the load and the busiest processes in
-# OUT_DIR/load.txt. Once TEST_OUTPUT shows a started test run and the app that hosts the tests has used under
-# STALL_CPU_PERCENT of one core for a whole interval, it samples it: one sample per interval and one at a time, at low
-# priority, at most STALL_SAMPLES for one stall, keeping the newest SAMPLE_KEEP. The log output is no sign of a stall:
-# the SDK keeps logging while the tests stand still. OUT_DIR/stalls.txt and the job log get the time and the last
-# finished test of each sample. A sample still running after SAMPLE_LIMIT seconds is killed and its file says so. If
+# OUT_DIR/load.txt. Once the app that hosts the tests has used under STALL_CPU_PERCENT of one core for a whole
+# interval, it samples it: one sample per interval and one at a time, at low priority, at most STALL_SAMPLES for one
+# stall, keeping the newest SAMPLE_KEEP. TEST_OUTPUT does not decide: the SDK keeps logging while the tests stand
+# still, and the test lines can arrive only after a stall. OUT_DIR/stalls.txt and the job log get the time and the
+# last finished test known by then. A sample still running after SAMPLE_LIMIT seconds is killed and its file says so. If
 # nothing stopped it by LIMIT, samples the running test processes and interrupts the caller's xcodebuild, which then
 # still writes its result bundle. Start it in the background beside xcodebuild and kill it when xcodebuild ends.
 # Usage: scripts/stop-hung-tests.sh LIMIT OUT_DIR TEST_OUTPUT
@@ -98,7 +98,6 @@ while ((SECONDS < limit)); do
   pids="$(pgrep -f 'TwakeChat\.app/TwakeChat' | tr '\n' ' ')"
   used="$(cpu_time $pids)"
   [[ -n "$pids" && "$pids" == "$before_pids" ]] || { in_stall=0; continue; }
-  grep -aq 'Test run started' "$output" 2>/dev/null || continue
   spent="$(awk -v now="$used" -v before="$before" 'BEGIN { printf "%.2f", now - before }')"
   if ! awk -v spent="$spent" -v since="$since" -v percent="$percent" 'BEGIN { exit !(spent * 100 < since * percent) }'; then
     in_stall=0
