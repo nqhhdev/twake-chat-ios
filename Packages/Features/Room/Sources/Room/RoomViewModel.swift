@@ -125,6 +125,7 @@ public final class RoomViewModel {
   public internal(set) var emotes: [Emote] = []
   let translations = PerKeyState<MessageTranslation>()
   let shownPreviews = PerKeyState<LinkPreview>()
+  let previewsWithoutCard = PerKeyState<Bool>()
   @ObservationIgnored var translationSources: [String: String] = [:]
   let transcriptions = PerKeyState<MessageTranscription>()
   @ObservationIgnored var transcriber: any VoiceTranscribing = SpeechTranscriber()
@@ -132,6 +133,8 @@ public final class RoomViewModel {
   public internal(set) var scheduled: [ScheduledMessage] = []
   let emoteImages = PerKeyState<UIImage>()
   @ObservationIgnored var emoteLoads: Set<String> = []
+  @ObservationIgnored var emotesOnScreen: [String: Int] = [:]
+  @ObservationIgnored var reservedPreviews: Set<String> = []
   @ObservationIgnored var presenceFetchedAt: [String: ContinuousClock.Instant] = [:]
 
   /// The message whose edit history the sheet shows.
@@ -354,10 +357,27 @@ public final class RoomViewModel {
   }
 
   func loadLinkPreview(of url: URL) async {
-    guard shownPreview(of: url) == nil,
-      let preview = await linkPreviews?.preview(of: url, inRoom: roomId), !Task.isCancelled
-    else { return }
-    withAnimation(.easeOut(duration: 0.2)) { shownPreviews[url.absoluteString] = preview }
+    guard shownPreview(of: url) == nil, let linkPreviews else { return }
+    let preview = await linkPreviews.preview(of: url, inRoom: roomId)
+    guard !Task.isCancelled else { return }
+    let key = url.absoluteString
+    previewsWithoutCard[key] = preview == nil
+    guard let preview else { return }
+    let isReserved = reservedPreviews.contains(key)
+    withAnimation(isReserved ? nil : .easeOut(duration: 0.2)) { shownPreviews[key] = preview }
+  }
+
+  func reservedCardHeight(of url: URL, width: CGFloat) -> CGFloat? {
+    let key = url.absoluteString
+    guard previewsWithoutCard[key] != true,
+      let height = linkPreviews?.cardHeight(of: url, inRoom: roomId, width: Double(width))
+    else { return nil }
+    reservedPreviews.insert(key)
+    return CGFloat(height)
+  }
+
+  func noteCardHeight(_ height: CGFloat, of url: URL, width: CGFloat) {
+    linkPreviews?.noteCardHeight(Double(height), of: url, inRoom: roomId, width: Double(width))
   }
 
   /// Whether the app gave a way to search inside the room.

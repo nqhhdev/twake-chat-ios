@@ -261,6 +261,28 @@ struct LinkPreviewTask: ViewModifier {
   }
 }
 
+struct LinkPreviewSlot: View {
+  let url: URL
+  let width: CGFloat
+  let viewModel: RoomViewModel
+
+  var body: some View {
+    if let preview = viewModel.shownPreview(of: url) {
+      LinkPreviewCard(preview: preview, width: width, viewModel: viewModel)
+        .onGeometryChange(for: CGFloat.self) {
+          $0.size.height
+        } action: {
+          viewModel.noteCardHeight($0, of: url, width: width)
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+    } else if let height = viewModel.reservedCardHeight(of: url, width: width) {
+      Color.clear
+        .frame(width: width, height: height)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
 struct LinkPreviewCard: View {
   let preview: LinkPreview
   let width: CGFloat

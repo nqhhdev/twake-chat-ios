@@ -1,3 +1,4 @@
+import AppShared
 import Domain
 import Foundation
 import Intents
@@ -79,6 +80,18 @@ struct ShareSuggestionsTests {
     #expect(await media.thumbnails == 1)
     let intent = try #require(recorder.donated.last?.intent as? INSendMessageIntent)
     #expect(intent.image(forParameterNamed: \.speakableGroupName) != nil)
+  }
+
+  @Test func aMemoryWarningDropsTheKeptPictures() async {
+    let center = NotificationCenter()
+    let suggestions = ShareSuggestions(system: Recorder().system, notifications: center)
+    let avatar = MediaReference(source: "mxc://x/a")
+    await suggestions.suggest(roomId: "!a:x", name: "Team", avatar: avatar, media: CountingMedia())
+    #expect(suggestions.cachedAvatarCount == 1)
+
+    center.post(name: MemoryWarnings.name, object: nil)
+    for _ in 0..<1_000 where suggestions.cachedAvatarCount > 0 { await Task.yield() }
+    #expect(suggestions.cachedAvatarCount == 0)
   }
 
   @Test func aPictureThatFailsToLoadStillDonatesTheChat() async throws {
