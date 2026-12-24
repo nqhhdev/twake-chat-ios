@@ -113,6 +113,51 @@ tree unknown-product
 put unknown-product TwakeChat.xcodeproj/project.pbxproj "$(product TwakeChatNSE; product TwakeChatShare)"
 fails_with unknown-product "no target TwakeChat in"
 
+tree suite-without-1c8f
+put suite-without-1c8f Packages/Shared/Sources/Shared/Shared.swift 'let d = UserDefaults(suiteName: group)'
+fails_with suite-without-1c8f "TwakeChatNSE" "1C8F.1" "Shared.swift:1"
+
+tree suite-split-lines
+put suite-split-lines TwakeChatShare/Main.swift $'let d = UserDefaults.init(\n  suiteName: group)'
+fails_with suite-split-lines "TwakeChatShare" "1C8F.1"
+
+tree suite-with-1c8f
+put suite-with-1c8f Packages/Shared/Sources/Shared/Shared.swift 'let d = UserDefaults(suiteName: group)'
+for dir in TwakeChat TwakeChatNSE TwakeChatShare; do
+  put suite-with-1c8f "$dir/PrivacyInfo.xcprivacy" "$(manifest UserDefaults | sed 's/X\.1/1C8F.1/')"
+done
+run suite-with-1c8f
+expect suite-with-1c8f "exits 0" test "$status" -eq 0
+
+for symbol in 'Darwin.stat(path, &info)' 'Darwin.lstat(path, &info)' '"\(Darwin.stat(path, &info))"'; do
+  name="darwin-$cases"
+  tree "$name"
+  put "$name" TwakeChatShare/PrivacyInfo.xcprivacy "$(manifest)"
+  put "$name" TwakeChatShare/Main.swift "let x = $symbol"
+  fails_with "$name" "TwakeChatShare uses NSPrivacyAccessedAPICategoryFileTimestamp"
+done
+
+tree comments-and-strings
+put comments-and-strings TwakeChatShare/PrivacyInfo.xcprivacy "$(manifest)"
+put comments-and-strings TwakeChatShare/Main.swift "$(cat <<'SWIFT'
+// UserDefaults(suiteName: x) and systemUptime
+/* outer /* systemUptime */ still a comment: activeInputModes */
+let a = "see // UserDefaults and \" systemUptime"
+let b = """
+  UserDefaults(suiteName: x) "activeInputModes"
+  """
+let c = #"systemUptime \(activeInputModes)"#
+SWIFT
+)"
+put comments-and-strings TwakeChatShare/Shim.c $'char q = \'"\'; // systemUptime\nconst char *s = "mach_absolute_time";'
+run comments-and-strings
+expect comments-and-strings "exits 0" test "$status" -eq 0
+
+tree code-after-string
+put code-after-string TwakeChatShare/PrivacyInfo.xcprivacy "$(manifest)"
+put code-after-string TwakeChatShare/Main.swift 'let a = "https://x"; let t = ProcessInfo.processInfo.systemUptime'
+fails_with code-after-string "NSPrivacyAccessedAPICategorySystemBootTime" "Main.swift:1"
+
 if [ "$failures" -ne 0 ]; then
   echo "check_privacy_manifest_test failed: $failures/$cases"
   exit 1
