@@ -65,7 +65,7 @@ struct ElementCallReleaseTests {
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
     _ = try #require(try await repository.restoreSession())
     let client = try #require(await repository.clientProxy)
-    _ = try #require(try await client.room(id: Self.roomId))
+    _ = try await client.room(id: Self.roomId)
     let calls = ElementCallProxy(
       authentication: repository, fallbackURL: nil, clientId: "tests",
       background: IdleAssertions())
