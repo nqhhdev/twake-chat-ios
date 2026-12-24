@@ -52,8 +52,7 @@ struct RoomReadReceiptTests {
     await publish(repository, ["$1", "$2"], on: viewModel)
     await publish(repository, ["$1", "$2", "$3"], on: viewModel)
     gate.release()
-    let deadline = ContinuousClock.now + .seconds(2)
-    while marks(repository) < 1, ContinuousClock.now < deadline { await Task.yield() }
+    await waitUntil { marks(repository) >= 1 }
     #expect(marks(repository) == 1)
     repository.finish()
     await task.value
@@ -70,8 +69,7 @@ struct RoomReadReceiptTests {
     await publish(repository, ["$root", "$reply"], on: viewModel)
     await publish(repository, ["$root", "$reply", "$later"], on: viewModel)
     gate.release()
-    let deadline = ContinuousClock.now + .seconds(2)
-    while marks(repository) < 1, ContinuousClock.now < deadline { await Task.yield() }
+    await waitUntil { marks(repository) >= 1 }
     #expect(marks(repository) == 1)
     repository.finish()
     await task.value
@@ -91,8 +89,7 @@ struct RoomReadReceiptTests {
     #expect(marks(repository) == 0)
     viewModel.isFollowingLive = true
     gate.release()
-    let deadline = ContinuousClock.now + .seconds(2)
-    while marks(repository) < 1, ContinuousClock.now < deadline { await Task.yield() }
+    await waitUntil { marks(repository) >= 1 }
     #expect(marks(repository) == 1)
     repository.finish()
     await task.value

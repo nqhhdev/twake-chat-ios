@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import SwiftUI
@@ -90,6 +91,7 @@ struct AppLifecycleTests {
     let sync = RecordingSync()
     let lifecycle = AppLifecycle(sync: sync, push: PushCenter(repository: nil))
     lifecycle.phaseChanged(to: .active)
+    await waitUntil { await sync.calls.contains("foreground") }
     for _ in 0..<50 { await Task.yield() }
     #expect(await sync.calls == ["foreground"])
   }
