@@ -70,8 +70,11 @@ and `twake.app` list only `livekit_base_url` (Meet), which is not a token servic
   Service Extension decrypts it like any message. No VoIP push is sent by any server.
   - The extension turns it into a `CallRing` (room, event, room name, voice or video, expiry, account) when the ring
     has not expired (and expires within 90 s) and the account's server offers calls: the app records, per account,
-    whether its well-known has a token service (`AccountCallAvailability`, the App Group's `UserDefaults`). A server
-    without one never rings; the push shows as "Incoming video call".
+    whether its well-known has a token service (`AccountCallAvailability`, the App Group's `UserDefaults`). It asks
+    again for every signed-in account at launch and when the app returns to the foreground, including accounts that
+    are not on screen. A discovery that fails (the device is offline) leaves the stored value unchanged: available,
+    unavailable, or not yet known. A missing suite fails instead of writing to `UserDefaults.standard`, which the
+    extension cannot read. A server without a token service never rings; the push shows as "Incoming video call".
   - The extension hands the ring to the app with `CXProvider.reportNewIncomingVoIPPushPayload` (iOS 14.5, Apple's
     "Sending end-to-end encrypted VoIP calls", the path Element X takes) and shows nothing. The app, started or woken
     in the background, receives it in `PKPushRegistry`'s `didReceiveIncomingPushWith` (PushKit registered for
@@ -87,7 +90,8 @@ and `twake.app` list only `livekit_base_url` (Meet), which is not a token servic
   - Answer: the app switches to the ring's account, opens the room and joins the call (`CallCenter.pendingJoinRoomId`,
     joined with `CallIntent.join`), and the CallKit call it answered becomes the call's (`CallIdentities`), so the
     system shows one call. A call not joined within 30 s is ended. Decline: `Room.declineCall` with the ring's event
-    (MSC4310), on the account on screen; a ring of another account is only dismissed. An unanswered ring stops at its
+    (MSC4310), on the account on screen; a ring of another account: see the amendment on several
+    accounts (#264). An unanswered ring stops at its
     expiry (`.unanswered`). While the app is running it also stops at once with `.remoteEnded` when the caller hangs
     up (the room call was active, then is not) or an MSC4075 stop-ring arrives: a withdrawn `m.rtc.invite` or
     `m.rtc.notification` (empty content, or only a sticky key), or a notification whose `lifetime` is 0. A locked or
@@ -159,6 +163,26 @@ Safari. It also applies to such a card on a server that has Element Call.
 
 **Consequences.** The user signs in to Meet once in the app, apart from Safari. An "open Meet calls in the browser" setting is not
 built. Not read, as neither client reads it: MSC4143's `/rtc/transports` endpoint.
+
+## Amendment, 2026-12-24: calls with several accounts (Proposed, #264)
+Decided without the owner, under the owner's standing direction of 2026-11-25. It replaces "a ring of another account
+is only dismissed", which the app had already changed to switching to that account and declining there.
+
+- **Availability.** It is `available`, `unavailable` or `unknown`. The app asks the `.well-known` of every signed-in
+  account each time it becomes active, without opening their sessions. No answer, a status other than 200 or 404, or a
+  body that cannot be read is `unknown`, and `unknown` never overwrites a stored value. Nothing stored means the
+  account rings.
+- **Shared defaults.** A missing App Group suite stops a Debug build. A Release build reads and writes nothing in its
+  place: it never uses the app's own defaults, which the extension cannot read.
+- **Decline for an account that is not on screen.** The app restores that account's session in a second, short-lived
+  client with the store lock (`lockHolderName: "decline"`, ADR 0007) and bounded requests, sends
+  `org.matrix.msc4310.rtc.decline` directly (not through the send queue, so it is on the server before the client is
+  released), and releases it. The account on screen and its call stay. Declines of one account run one after the
+  other, and showing that account waits for them.
+- **A ring of an account that is not on screen is not watched.** Watching needs that account's sync running for as
+  long as the ring, up to 90 s. It stops at its expiry. Before recording it as missed, the app reads the ring, the
+  room state and the ring's relations from the server with the stored token; answered or declined by the user
+  elsewhere records nothing. Without an answer from the server (offline, expired token) it is recorded as missed.
 
 ## When to revisit
 When the SDK gains a native call API, when Twake hosts Element Call, or when the push work above is planned.

@@ -191,7 +191,7 @@ struct MessageRow: View {
       if !message.isOwn, position.isFirst {
         Text(message.senderName)
           .textStyle(TextStyles.labelMedium)
-          .foregroundStyle(SysColors.primary)
+          .foregroundStyle(SurfaceColors.accent)
           .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
@@ -202,9 +202,9 @@ struct MessageRow: View {
           RoundedRectangle(cornerRadius: 1.5).fill(SysColors.primary).frame(width: 3)
           VStack(alignment: .leading, spacing: 0) {
             Text(reply.senderName).textStyle(TextStyles.labelMedium).foregroundStyle(
-              SysColors.primary)
+              SurfaceColors.accent)
             Text(reply.text ?? "…").textStyle(TextStyles.bodySmall).foregroundStyle(
-              SysColors.textSecondary
+              SurfaceColors.secondaryText
             )
             .lineLimit(2)
           }
@@ -240,12 +240,14 @@ struct MessageRow: View {
         CallLinkCard(link: link, isPreview: isPreview)
       } else if case .translated(let translated) = viewModel.translation(of: message) {
         TranslatedText(text: translated) { viewModel.showOriginal(message) }
+          .tint(SurfaceColors.accent)
       } else {
         MessageBody(
           content: message.body, formatted: message.formatted,
           isDeviceVerified: viewModel.sessionWarning == nil, emotes: viewModel
         )
         .frame(maxWidth: .infinity, alignment: .leading)
+        .tint(SurfaceColors.accent)
         .opacity(viewModel.translation(of: message) == .translating ? 0.5 : 1)
         .overlay {
           if viewModel.translation(of: message) == .translating { ProgressView() }
@@ -278,13 +280,13 @@ struct MessageRow: View {
         }
       }
       .textStyle(TextStyles.labelSmall)
-      .foregroundStyle(SysColors.textSecondary)
+      .foregroundStyle(SurfaceColors.secondaryText)
       .frame(maxWidth: .infinity, alignment: .trailing)
     }
     .padding(.horizontal, RoomMetrics.bubbleInset)
     .padding(.vertical, RoomMetrics.bubbleVerticalInset)
     .background(
-      message.isOwn ? SysColors.primaryContainer : SysColors.onPrimary,
+      message.isOwn ? SysColors.primaryContainer : SurfaceColors.incomingBubble,
       in: TwakeBubbleShape(isOwn: message.isOwn, isFirst: position.isFirst, isLast: position.isLast)
     )
     .shadow(color: .black.opacity(message.isOwn ? 0 : 0.10), radius: 1, y: 0.5)

@@ -107,7 +107,8 @@ public final class ClientProxy: Sendable {
       lockHolderName: lockHolderName, signingIn: false,
       storedIsNative: session.slidingSyncVersion != .none)
     try await client.restoreSession(session: session)
-    return ClientProxy(client: client, watchesSendQueue: lockHolderName != "nse")
+    return ClientProxy(
+      client: client, watchesSendQueue: !["nse", "decline"].contains(lockHolderName))
   }
 
   /// Starts the client's sync service once and returns its room list service; later calls reuse the running service.
@@ -254,6 +255,10 @@ public final class ClientProxy: Sendable {
       return try await build(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
         lockHolderName: lockHolderName, mode: .restore(.app), storedIsNative: storedIsNative)
+    case .boundedRestoreBuild:
+      return try await build(
+        builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
+        lockHolderName: lockHolderName, mode: .restore(.decline), storedIsNative: storedIsNative)
     case .notificationConstrainedBuild:
       return try await buildNotification(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,

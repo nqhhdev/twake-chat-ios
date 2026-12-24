@@ -37,8 +37,12 @@ final class AccountsCoordinator {
   @ObservationIgnored private let relay: SessionRelay
   @ObservationIgnored private let badges: AccountBadges?
   @ObservationIgnored private let calls: AccountCallAvailability?
+  @ObservationIgnored private let callAvailability: (any CallAvailabilitySource)?
+  @ObservationIgnored private let callDeclining: (any CallDeclining)?
   @ObservationIgnored private let inbox: SharedInbox?
   @ObservationIgnored private var installChain: Task<Void, Never>?
+  @ObservationIgnored private var offscreenDeclines: [AccountSlot: Task<Void, Never>] = [:]
+  @ObservationIgnored private(set) var ringCheck: Task<Void, Never>?
   let callCenter: CallCenter
   @ObservationIgnored private let callSystem: CallKitReporter
   @ObservationIgnored private let clock: any Clock<Duration>
@@ -53,7 +57,9 @@ final class AccountsCoordinator {
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
-    calls: AccountCallAvailability? = nil, inbox: SharedInbox? = SharedInbox.inAppGroup(),
+    calls: AccountCallAvailability? = nil,
+    callAvailability: (any CallAvailabilitySource)? = nil,
+    callDeclining: (any CallDeclining)? = nil, inbox: SharedInbox? = SharedInbox.inAppGroup(),
     callCenter: CallCenter, callSystem: CallKitReporter,
     clock: any Clock<Duration> = ContinuousClock(),
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
@@ -77,6 +83,8 @@ final class AccountsCoordinator {
     self.relay = relay
     self.badges = badges
     self.calls = calls
+    self.callAvailability = callAvailability
+    self.callDeclining = callDeclining
     self.inbox = inbox
     self.callCenter = callCenter
     self.callSystem = callSystem
@@ -98,7 +106,7 @@ final class AccountsCoordinator {
       Task { await self?.followIncoming(ring) }
     }
     callSystem.onIncomingEnded = { [weak self] ring, reason in
-      self?.callCenter.ringEnded(ring, as: reason)
+      self?.incomingEnded(ring, as: reason)
     }
     callSystem.onAnswerEnded = { [weak self] ring, end in
       self?.answerEnded(ring, as: end)
@@ -223,12 +231,69 @@ final class AccountsCoordinator {
     let finished = background.begin("Decline call")
     defer { finished() }
     callCenter.noteRing(ring, outcome: .declined)
-    if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
-    {
-      await switchTo(userId: userId)
+    await installsSettled()
+    if let slot = offscreenSlot(of: ring), let callDeclining {
+      await decline(ring, from: slot, with: callDeclining)
+      return
     }
     await root.push.startSession?()
     await root.roomCalls?.decline(roomId: ring.roomId, notificationEventId: ring.eventId)
+  }
+
+  private func installsSettled() async {
+    var settled: Task<Void, Never>?
+    while let pending = installChain, pending != settled {
+      settled = pending
+      await pending.value
+    }
+  }
+
+  private func offscreenSlot(of ring: CallRing) -> AccountSlot? {
+    guard let userId = ring.accountUserId, userId != activeUserId else { return nil }
+    return list.account(userId: userId)?.slot
+  }
+
+  private func decline(
+    _ ring: CallRing, from slot: AccountSlot, with decliner: any CallDeclining
+  ) async {
+    let previous = offscreenDeclines[slot]
+    let next = Task {
+      await previous?.value
+      await decliner.decline(roomId: ring.roomId, eventId: ring.eventId, accountSlot: slot.id)
+    }
+    offscreenDeclines[slot] = next
+    await next.value
+    if offscreenDeclines[slot] == next { offscreenDeclines[slot] = nil }
+  }
+
+  private func incomingEnded(_ ring: CallRing, as reason: CallRingEnd?) {
+    guard reason == .unanswered, let slot = offscreenSlot(of: ring), let callDeclining else {
+      callCenter.ringEnded(ring, as: reason)
+      return
+    }
+    callCenter.ringEnded(ring, as: nil)
+    let finished = background.begin("Check ring")
+    ringCheck = Task {
+      let elsewhere = await callDeclining.endedElsewhere(
+        roomId: ring.roomId, eventId: ring.eventId, accountSlot: slot.id)
+      if !elsewhere { callCenter.noteRing(ring, outcome: .missed) }
+      finished()
+    }
+  }
+
+  func refreshCallAvailability() async {
+    guard let calls, let callAvailability else { return }
+    await withTaskGroup { group in
+      for account in list.accounts {
+        group.addTask {
+          (account, await callAvailability.availability(forUserId: account.userId))
+        }
+      }
+      for await (account, value) in group
+      where list.account(slot: account.slot)?.userId == account.userId {
+        calls.recordKnown(value.knownAvailable, for: account.slot)
+      }
+    }
   }
 
   func openShare() async {
@@ -313,6 +378,7 @@ final class AccountsCoordinator {
   }
 
   private func apply(_ newRoot: RootCoordinator, slot: AccountSlot) async {
+    await offscreenDeclines[slot]?.value
     await callCenter.end()
     let old = root
     guard old !== newRoot else { return }
