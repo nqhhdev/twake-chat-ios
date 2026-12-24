@@ -297,8 +297,8 @@ public actor MessageIndex {
     guard let url = await location()?.url else { return false }
     let database = await open()
     if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
-      let indexed = database.flatMap { try? indexed(removal, in: $0) } ?? removal
-      guard RemovalNotes(beside: url).add(indexed) else {
+      let found = database.flatMap { try? rows(matching: removal, in: $0) } ?? removal
+      guard RemovalNotes(beside: url).add(found) else {
         drop(url)
         return true
       }
@@ -307,7 +307,7 @@ public actor MessageIndex {
     return perform { try applyRemovals(to: database, at: url) }
   }
 
-  private func indexed(_ removal: RemovalNotes.Pending, in database: IndexDatabase) throws
+  private func rows(matching removal: RemovalNotes.Pending, in database: IndexDatabase) throws
     -> RemovalNotes.Pending
   {
     func present(_ column: String, among keys: [String]) throws -> [String] {

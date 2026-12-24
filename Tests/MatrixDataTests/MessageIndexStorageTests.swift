@@ -121,10 +121,11 @@ struct MessageIndexStorageTests {
         BEGIN SELECT RAISE(ABORT, 'refused'); END
         """
       ], at: url)
-    let removed =
-      target == "event"
-      ? await first.remove(eventIds: ["$s"]) : await first.removeRoom("!secret")
-    #expect(!removed)
+    if target == "event" {
+      #expect(!(await first.remove(eventIds: ["$s"])))
+    } else {
+      #expect(!(await first.removeRoom("!secret")))
+    }
     await first.close()
 
     let second = makeIndex(at: url)
