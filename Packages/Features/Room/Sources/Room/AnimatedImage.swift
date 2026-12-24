@@ -43,6 +43,9 @@ enum AnimatedImageDecoder {
 final class EncodedImageCache: @unchecked Sendable {
   static let shared = EncodedImageCache()
   private let store = NSCache<NSString, NSData>()
+  private let lock = NSLock()
+  private var session = 0
+  private var isClosed = false
 
   init() {
     store.totalCostLimit = 8 * 1024 * 1024
@@ -53,21 +56,43 @@ final class EncodedImageCache: @unchecked Sendable {
     }
   }
 
+  var generation: Int { lock.withLock { session } }
+
   func data(for key: String) -> Data? {
     store.object(forKey: key as NSString).map { Data(referencing: $0) }
   }
 
-  func store(_ data: Data, for key: String) {
-    store.setObject(data as NSData, forKey: key as NSString, cost: data.count)
+  func store(_ data: Data, for key: String, loadedIn generation: Int) {
+    lock.withLock {
+      guard !isClosed, generation == session else { return }
+      store.setObject(data as NSData, forKey: key as NSString, cost: data.count)
+    }
+  }
+
+  func removeAll() {
+    lock.withLock {
+      session += 1
+      store.removeAllObjects()
+    }
+  }
+
+  func close() {
+    lock.withLock { isClosed = true }
+    removeAll()
+  }
+
+  func open() {
+    lock.withLock { isClosed = false }
   }
 
   func load(_ url: URL) async -> Data? {
     let key = url.absoluteString
     if let cached = data(for: key) { return cached }
+    let started = generation
     guard let (bytes, response) = try? await URLSession.shared.data(from: url),
       (response as? HTTPURLResponse)?.statusCode == 200
     else { return nil }
-    store(bytes, for: key)
+    store(bytes, for: key, loadedIn: started)
     return bytes
   }
 }
@@ -75,16 +100,19 @@ final class EncodedImageCache: @unchecked Sendable {
 enum StickerMedia {
   static let thumbnailSide = 160
 
-  static func bytes(_ media: MediaReference, repository: any MediaRepository) async -> Data? {
+  static func bytes(
+    _ media: MediaReference, repository: any MediaRepository, cache: EncodedImageCache = .shared
+  ) async -> Data? {
     let key = media.thumbnailSource ?? media.source
-    if let cached = EncodedImageCache.shared.data(for: key) { return cached }
+    if let cached = cache.data(for: key) { return cached }
+    let started = cache.generation
     var loaded: Data?
     if media.thumbnailSource != nil {
       loaded = try? await repository.thumbnail(
         media, width: thumbnailSide, height: thumbnailSide)
     }
     if loaded == nil { loaded = try? await repository.content(media) }
-    if let loaded { EncodedImageCache.shared.store(loaded, for: key) }
+    if let loaded { cache.store(loaded, for: key, loadedIn: started) }
     return loaded
   }
 }

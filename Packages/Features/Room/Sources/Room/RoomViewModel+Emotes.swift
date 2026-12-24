@@ -21,11 +21,13 @@ extension RoomViewModel {
     guard emoteImages[source] == nil, emoteLoads.insert(source).inserted else { return }
     defer { emoteLoads.remove(source) }
     let reference = MediaReference(source: source, mimeType: "image/*")
+    let started = EncodedImageCache.shared.generation
     guard
       let data = try? await media.thumbnail(
         reference, width: Self.emotePixels, height: Self.emotePixels)
     else { return }
-    EncodedImageCache.shared.store(data, for: Self.emoteCacheKey(source))
+    EncodedImageCache.shared.store(
+      data, for: Self.emoteCacheKey(source), loadedIn: started)
     let pixels = Self.emotePixels
     let still = await Task.detached {
       AnimatedImageDecoder.frame(from: data, maxPixelSize: pixels, index: 0).map {
