@@ -14,6 +14,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       syncForwarding?.cancel()
       syncForwarding = nil
       guard let proxy else { return }
+      signedInWaiters.publish(proxy)
       proxy.onSessionExpired { [weak self, weak proxy] in
         Task { await self?.sessionExpired(on: proxy) }
       }
@@ -86,6 +87,12 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   }
 
   public var clientProxy: ClientProxy? { proxy }
+
+  private var signedInWaiters = ValueWaiters<ClientProxy>()
+
+  func signedInClients() -> AsyncStream<ClientProxy> {
+    signedInWaiters.values(current: proxy)
+  }
 
   nonisolated var messageIndexURL: URL {
     storeDirectory.appending(path: "message-index.sqlite3", directoryHint: .notDirectory)

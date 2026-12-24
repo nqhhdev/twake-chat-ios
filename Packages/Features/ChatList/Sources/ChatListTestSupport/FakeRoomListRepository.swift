@@ -79,6 +79,47 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     lock.withLock { _retriedDecryption.append(roomIds) }
   }
 
+  private var _known: [RoomSummary] = []
+  private var _nameQueries: [String] = []
+  private var _summaryRequests: [String] = []
+  private var _loadMoreCount = 0
+  private var _searches: [String: AsyncStream<[RoomSummary]>.Continuation] = [:]
+
+  public var known: [RoomSummary] {
+    get { lock.withLock { _known } }
+    set { lock.withLock { _known = newValue } }
+  }
+
+  public var nameQueries: [String] { lock.withLock { _nameQueries } }
+  public var summaryRequests: [String] { lock.withLock { _summaryRequests } }
+  public var loadMoreCount: Int { lock.withLock { _loadMoreCount } }
+
+  public func loadMore() async {
+    lock.withLock { _loadMoreCount += 1 }
+  }
+
+  public func rooms(named query: String) async -> AsyncStream<[RoomSummary]> {
+    let (stream, continuation) = AsyncStream<[RoomSummary]>.makeStream()
+    let found = lock.withLock {
+      _nameQueries.append(query)
+      _searches[query] = continuation
+      return _known.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+    continuation.yield(found)
+    return stream
+  }
+
+  public func publish(_ rooms: [RoomSummary], forQuery query: String) {
+    _ = lock.withLock { _searches[query] }?.yield(rooms)
+  }
+
+  public func summary(roomId: String) async -> RoomSummary? {
+    lock.withLock {
+      _summaryRequests.append(roomId)
+      return _known.first { $0.id == roomId }
+    }
+  }
+
   public func start() async throws(RoomListError) -> AsyncStream<[RoomSummary]> {
     let error = lock.withLock {
       _startCallCount += 1

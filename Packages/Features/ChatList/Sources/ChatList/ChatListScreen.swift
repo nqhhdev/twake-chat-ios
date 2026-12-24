@@ -59,6 +59,7 @@ public struct ChatListScreen: View {
         prompt: localized("Search chats and messages")
       )
       .task(id: viewModel.query) { await viewModel.searchMessages() }
+      .task(id: viewModel.query) { await viewModel.searchOlderRooms() }
       .task { await connectivity.watch() }
       .task { await viewModel.refreshDoNotDisturb() }
       .task { await viewModel.loadFolders() }
