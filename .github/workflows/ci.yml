@@ -214,6 +214,8 @@ jobs:
 
       - name: Upload stall samples
         if: success() && hashFiles('build/hang/stalls.txt') != ''
+        continue-on-error: true
+        timeout-minutes: 5
         uses: actions/upload-artifact@v7
         with:
           name: unit-tests-stalls

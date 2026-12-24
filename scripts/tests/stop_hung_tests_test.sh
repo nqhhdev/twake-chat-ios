@@ -22,9 +22,10 @@ STUB
 printf '#!/bin/sh\necho "$@" >>"%s/killed"\n' "$work" >"$work/bin/pkill"
 cat >"$work/bin/ps" <<STUB
 #!/bin/sh
+[ ! -e "$work/hang" ] || exec sleep 481
 [ "\$2" = time= ] || exec $(command -v ps) "\$@"
 [ -e "$work/busy-host" ] && echo >>"$work/ticks"
-printf '0:%02d.00\n' "\$(cat "$work/ticks" 2>/dev/null | wc -l)"
+printf '0:%02d.00\n' "\$((\$(cat "$work/base" 2>/dev/null || echo 10) + \$(cat "$work/ticks" 2>/dev/null | wc -l)))"
 STUB
 chmod +x "$work"/bin/*
 export PATH="$work/bin:$PATH"
@@ -83,6 +84,36 @@ grep -q 'show its main thread' "$work/stall.log" || fail "the sampler says what 
 grep -q 'mach_msg2_trap' "$work/stall.log" || fail "the stack reaches the blocking call"
 grep -qE 'otherBranch|workerFrame' "$work/stall.log" && fail "only the main thread's heaviest path is printed"
 [[ ! -e "$work/killed" ]] || fail "sampling does not interrupt xcodebuild"
+
+rm -f "$work/ticks"
+echo 0 >"$work/base"
+SAMPLE_INTERVAL=1 run_for 5 launching
+[[ ! -e "$work/launching/stalls.txt" ]] || fail "a host that has not started its tests is not sampled"
+compgen -G "$work/launching/host-*" >/dev/null && fail "a launching host leaves no sample"
+rm "$work/base"
+
+cp "$work/bin/sample" "$work/sample.ok"
+printf '#!/bin/sh\necho "$4" >>"%s/tried"\n' "$work" >"$work/bin/sample"
+SAMPLE_INTERVAL=1 STALL_SAMPLES=2 STALL_TRIES=4 run_for 9 empty
+(($(wc -l <"$work/tried") == 4)) || fail "a sample that writes nothing is tried again, a fixed number of times"
+
+printf '#!/bin/sh\necho "$4" >>"%s/half"\n[ "$(wc -l <"%s/half")" -le 2 ] || exec "%s/sample.ok" "$@"\n' \
+  "$work" "$work" "$work" >"$work/bin/sample"
+SAMPLE_INTERVAL=1 STALL_SAMPLES=2 STALL_TRIES=6 run_for 9 retried
+(($(wc -l <"$work/half") == 4)) || fail "only written samples use up the stall"
+
+cp "$work/bin/pgrep" "$work/pgrep.ok"
+printf '#!/bin/sh\nexec sleep 481\n' >"$work/bin/pgrep"
+touch "$work/hang"
+rm -f "$work/killed"
+started=$SECONDS
+SAMPLE_INTERVAL=1 COMMAND_LIMIT=1 run_for 3 hung
+((SECONDS - started < 20)) || fail "a hung command does not keep the watchdog from stopping"
+SAMPLE_INTERVAL=1 COMMAND_LIMIT=1 "$script" 3 "$work/hung-limit" "$work/output" >"$work/hung-limit.log" 2>/dev/null
+((SECONDS - started < 60)) || fail "a hung command does not delay the stop for long"
+grep -q -- "-INT" "$work/killed" || fail "the interrupt comes although pgrep and ps hang"
+rm "$work/hang" "$work/killed"
+cp "$work/pgrep.ok" "$work/bin/pgrep"
 
 printf '#!/bin/sh\necho "$4" >>"%s/started"\nexec sleep 483\n' "$work" >"$work/bin/sample"
 SAMPLE_INTERVAL=1 SAMPLE_LIMIT=100 run_for 5 single
