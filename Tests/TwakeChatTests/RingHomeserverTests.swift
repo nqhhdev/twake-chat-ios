@@ -167,12 +167,11 @@ struct RingHomeserverTests {
     let watch = await proxy(repository).incomingRingSignals(
       roomId: Self.roomId, ringEventId: "$ring")
     server.answer(pathEndingWith: "/sync", with: sync(2, timeline: [decline(from: Self.me)]))
-    var seen: IncomingRingSignal?
-    for await signal in watch.signals where signal == .declinedElsewhere {
-      seen = signal
-      break
+    let seen = await waitForValue { () -> Bool in
+      for await signal in watch.signals where signal == .declinedElsewhere { return true }
+      return false
     }
-    #expect(seen == .declinedElsewhere)
+    #expect(seen == true)
     watch.cancel()
     try await repository.logout()
   }
@@ -188,12 +187,11 @@ struct RingHomeserverTests {
     let declines = RingObservation.peerDecline(
       of: rings, roomId: Self.roomId, keeping: client, ownUserId: Self.me)
     server.answer(pathEndingWith: "/sync", with: sync(2, timeline: [decline(from: Self.peer)]))
-    var declined = false
-    for await _ in declines {
-      declined = true
-      break
+    let declined = await waitForValue { () -> Bool in
+      for await _ in declines { return true }
+      return false
     }
-    #expect(declined)
+    #expect(declined == true)
     sent.finish()
     try await repository.logout()
   }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 public func waitUntil(
   within limit: Duration = .seconds(240), isolation: isolated (any Actor)? = #isolation,
@@ -29,4 +30,19 @@ public func waitUntil(
       }
     }
   }
+}
+
+@discardableResult
+public func waitForValue<Value: Sendable>(
+  within limit: Duration = .seconds(240), sourceLocation: SourceLocation = #_sourceLocation,
+  of work: @escaping @Sendable () async -> Value
+) async -> Value? {
+  let result = OSAllocatedUnfairLock<Value?>(initialState: nil)
+  let task = Task {
+    let value = await work()
+    result.withLock { $0 = value }
+  }
+  defer { task.cancel() }
+  await waitUntil(within: limit, sourceLocation: sourceLocation) { result.withLock { $0 != nil } }
+  return result.withLock { $0 }
 }

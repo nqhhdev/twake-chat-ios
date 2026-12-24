@@ -1,5 +1,6 @@
 import AppShared
 import Domain
+import DomainTestSupport
 import Foundation
 import MatrixData
 import Testing
@@ -118,7 +119,7 @@ struct RoomListProxyTests {
   // MARK: Tester (TWAK-66, round 2): the `RoomListRepository` contract on the proxy itself.
 
   /// `RoomListRepository`: the stream finishes when `stop()` is called, and a second `start()` finishes the stream of
-  /// the first. The chat list view model relies on both to end its loop. Without them, the time limit fails the test.
+  /// the first. The chat list view model relies on both to end its loop. Without them, the bounded wait fails the test.
   @Test
   func stopAndASecondStartFinishTheStream() async throws {
     defer { cleanUp() }
@@ -134,9 +135,9 @@ struct RoomListProxyTests {
 
     let first = try await roomList.start()
     let second = try await roomList.start()
-    for await _ in first {}
+    await waitForValue { for await _ in first {} }
     await roomList.stop()
-    for await _ in second {}
+    await waitForValue { for await _ in second {} }
 
     try await repository.logout()
   }

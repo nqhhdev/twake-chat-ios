@@ -29,6 +29,11 @@ grep -q '^::error::' "$work/late.log" || fail "a hang is reported"
 grep -q -- "-INT -P $$ -x xcodebuild" "$work/killed" || fail "only the caller's xcodebuild is interrupted"
 rm "$work/killed"
 
+SAMPLE_LIMIT=487 "$script" 1 "$work/tidy" >"$work/tidy.log"
+sleep 1
+! ps -A -o args= | grep -qx 'sleep 487' || fail "the kill timer's sleep ends with its sample"
+rm "$work/killed"
+
 SAMPLE_INTERVAL=1 SAMPLE_KEEP=2 "$script" 60 "$work/ring" >"$work/ring.log" &
 watchdog=$!
 sleep 5

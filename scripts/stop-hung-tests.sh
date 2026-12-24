@@ -34,7 +34,11 @@ take() {
     samples="$samples $!"
   done
   [[ -n "$samples" ]] || return 1
-  (sleep "${SAMPLE_LIMIT:-60}" && kill -9 $samples) >/dev/null 2>&1 &
+  (
+    trap 'kill $! 2>/dev/null; exit 0' TERM
+    sleep "${SAMPLE_LIMIT:-60}" &
+    wait $! && kill -9 $samples
+  ) >/dev/null 2>&1 &
   deadline=$!
   wait $samples
   kill "$deadline" 2>/dev/null

@@ -448,7 +448,7 @@ public struct ChatListScreen: View {
     }
   }
 
-  private func roomButton(_ room: RoomSummary) -> some View {
+  func roomButton(_ room: RoomSummary) -> some View {
     Button {
       open(room)
     } label: {
@@ -481,7 +481,7 @@ public struct ChatListScreen: View {
   }
 
   /// The long-press menu of a chat row.
-  func menuSections(_ room: RoomSummary) -> [[ContextMenuEntry]] {
+  private func menuSections(_ room: RoomSummary) -> [[ContextMenuEntry]] {
     var organise = [readEntry(room), favouriteEntry(room), muteEntry(room)]
     if let folders = foldersEntry(room) { organise.append(folders) }
     organise.append(
