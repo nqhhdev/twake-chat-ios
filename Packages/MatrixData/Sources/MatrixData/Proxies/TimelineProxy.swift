@@ -85,22 +85,23 @@ public actor TimelineProxy: TimelineRepository {
     let sendHandles = SendHandles()
     let recorder = await room.isEncrypted() ? index.map { IndexRecorder(index: $0) } : nil
     let applying = Task { [client, roomId] in
-      var mapped: [Domain.TimelineItem?] = []
-      var published: [Domain.TimelineItem] = []
+      var list = TimelineList()
+      let marks = EventMarks()
       for await batch in diffs {
         guard !Task.isCancelled else { continue }
+        var changes: [ListDiff<Domain.TimelineItem?>] = []
         for diff in batch {
-          await ListDiff(diff).map { item in
-            sendHandles.note(item)
-            return TimelineItemMapper.item(item, ownUserId: ownUserId)
-          }.apply(to: &mapped)
+          changes.append(
+            await ListDiff(diff).map { item in
+              sendHandles.note(item)
+              return TimelineItemMapper.item(item, ownUserId: ownUserId, marks: marks)
+            })
         }
-        let items = mapped.compactMap { $0 }
-        if items != published {
-          published = items
-          itemsContinuation.yield(items)
+        let update = list.apply(changes)
+        if let items = update.items { itemsContinuation.yield(items) }
+        if !update.changed.isEmpty {
+          await recorder?.record(roomId: roomId, items: update.changed)
         }
-        await recorder?.record(roomId: roomId, items: items, onlyChanged: true)
       }
       itemsContinuation.finish()
       withExtendedLifetime(client) {}
