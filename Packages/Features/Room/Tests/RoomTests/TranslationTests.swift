@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -140,7 +141,7 @@ struct TranslationTests {
     let repository = FakeTimelineRepository()
     let room = viewModel(repository: repository)
     let task = Task { await room.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     let bonjour = message()
     await publish(bonjour, to: repository, in: room)
     let edited = message(body: .text("Bonsoir"))
@@ -159,7 +160,7 @@ struct TranslationTests {
     let repository = FakeTimelineRepository()
     let room = viewModel(repository: repository)
     let task = Task { await room.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     let bonjour = message()
     await publish(bonjour, to: repository, in: room)
     let redacted = message(body: .redacted)

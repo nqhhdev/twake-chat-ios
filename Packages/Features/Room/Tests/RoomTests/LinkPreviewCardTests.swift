@@ -51,6 +51,17 @@ struct LinkPreviewCardTests {
       position: .alone, isRead: false, bubbleWidth: 340, viewModel: room)
   }
 
+  private func ownRow(
+    _ link: URL, eventId: String?, sendState: TimelineMessage.SendState, in room: RoomViewModel
+  ) -> MessageRow {
+    MessageRow(
+      message: TimelineMessage(
+        eventId: eventId, senderId: "@me:example.org", senderName: "Me", isOwn: true,
+        date: Date(timeIntervalSince1970: 0), body: .text(link.absoluteString),
+        sendState: sendState),
+      position: .alone, isRead: false, bubbleWidth: 340, viewModel: room)
+  }
+
   private func height(of row: MessageRow) -> CGFloat {
     UIHostingController(rootView: row).sizeThatFits(in: CGSize(width: 393, height: 2_000)).height
   }
@@ -81,6 +92,24 @@ struct LinkPreviewCardTests {
     await until { room.shownPreview(of: link) != nil }
     #expect(previews.asked == [link])
     #expect(height(of: message) > before)
+  }
+
+  @Test func onlyASentMessageAsksForItsPreview() async throws {
+    let previews = Previews()
+    let room = room(previews)
+    let sending = try #require(URL(string: "https://twake.app/sending"))
+    let failed = try #require(URL(string: "https://twake.app/failed"))
+    let unnamed = try #require(URL(string: "https://twake.app/unnamed"))
+    show(
+      VStack {
+        ownRow(sending, eventId: nil, sendState: .sending, in: room)
+        ownRow(failed, eventId: nil, sendState: .failed(isRecoverable: false), in: room)
+        ownRow(unnamed, eventId: nil, sendState: .sent, in: room)
+        ownRow(link, eventId: "$sent", sendState: .sent, in: room)
+      })
+    await until { previews.asked.contains(link) }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(previews.asked == [link])
   }
 
   @Test func aShownPreviewIsNotAskedAgain() async {
