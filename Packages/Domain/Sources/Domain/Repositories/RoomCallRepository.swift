@@ -31,7 +31,14 @@ public protocol CallWidgetSession: Sendable {
   var userId: String { get }
   func messagesToWidget() async -> AsyncStream<String>
   func receiveFromWidget(_ message: String) async
+  func peerDecline() async -> AsyncStream<Void>
   func end() async
+}
+
+extension CallWidgetSession {
+  public func peerDecline() async -> AsyncStream<Void> {
+    AsyncStream { $0.finish() }
+  }
 }
 
 public protocol RoomCallRepository: Sendable {

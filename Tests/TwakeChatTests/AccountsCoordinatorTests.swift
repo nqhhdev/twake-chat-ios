@@ -82,7 +82,8 @@ struct AccountsCoordinatorTests {
     _ roots: Roots, legacyUserId: String? = "@alice:a", callCenter: CallCenter = CallCenter(),
     removed: Removed = Removed(), callSystem: CallKitReporter? = nil,
     clock: any Clock<Duration> = TestClock(), stored: [UUID] = [],
-    messageTexts: MessageTextCache? = nil, images: DecodedImageCache? = nil
+    messageTexts: MessageTextCache? = nil, images: DecodedImageCache? = nil,
+    background: any BackgroundAssertions = RecordingAssertions()
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
@@ -92,6 +93,7 @@ struct AccountsCoordinatorTests {
       temporaryFiles: temporaryFiles, storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
       messageTexts: messageTexts ?? MessageTextCache(), images: images ?? DecodedImageCache(),
+      background: background,
       makeRoot: roots.make)
   }
 
@@ -580,6 +582,75 @@ struct AccountsCoordinatorTests {
     #expect(declined.first?.1 == "$ring")
   }
 
+  @Test func decliningForAnotherAccountHoldsTheBackgroundAcrossTheSwitch() async throws {
+    defer { cleanUp() }
+    let background = RecordingAssertions()
+    let calls = RecordingRoomCalls()
+    let roots = Roots(inbox: inbox)
+    roots.roomCalls = calls
+    let accounts = coordinator(roots, background: background)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    await calls.whileDeclining { await background.open }
+    await accounts.decline(ring(account: "@alice:a"))
+    #expect(await calls.openAssertionsWhenDeclining == ["Decline call"])
+    #expect(background.open.isEmpty)
+    #expect(background.begun == ["Decline call"])
+  }
+
+  @Test(arguments: [(true, false, ["retired"]), (false, false, []), (true, true, [])])
+  func theRingSyncHoldIsReleasedWhenTheBackgroundTimeExpires(
+    inBackground: Bool, callRuns: Bool, paused: [String]
+  ) async throws {
+    defer { cleanUp() }
+    let background = RecordingAssertions()
+    let calls = RecordingRoomCalls()
+    let log = EventLog()
+    let roots = Roots(inbox: inbox)
+    roots.roomCalls = calls
+    roots.sync = RecordingSync(log: log)
+    let reporter = CallKitReporter(provider: FakeCallProvider())
+    let accounts = coordinator(roots, callSystem: reporter, background: background)
+    let lifecycle = accounts.root.lifecycle
+    lifecycle.isInBackground = { inBackground }
+    lifecycle.isSyncNeeded = { callRuns }
+    let ring = ring(account: nil)
+    #expect(await reporter.reportIncoming(ring) == .ringing)
+    var watches = calls.watches.makeAsyncIterator()
+    #expect(await watches.next() == "$ring")
+    #expect(await log.snapshot().isEmpty)
+
+    await background.expire()
+    #expect(await log.snapshot() == paused)
+
+    await log.reset()
+    reporter.endIncoming(eventId: ring.eventId, as: .remoteEnded)
+    try await waitUntil { background.open.isEmpty }
+    #expect(await log.snapshot().isEmpty)
+    await lifecycle.holdSync()
+    await lifecycle.releaseSync()
+    #expect(await log.snapshot() == (inBackground && !callRuns ? ["retired"] : []))
+  }
+
+  @Test func aRingStillRingingIsWatchedAgainAfterSwitchingBack() async throws {
+    defer { cleanUp() }
+    let calls = RecordingRoomCalls()
+    let roots = Roots(inbox: inbox)
+    roots.roomCalls = calls
+    let reporter = CallKitReporter(provider: FakeCallProvider())
+    let accounts = coordinator(roots, callSystem: reporter)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    var watches = calls.watches.makeAsyncIterator()
+    #expect(await reporter.reportIncoming(ring(account: "@bob:b")) == .ringing)
+    #expect(await watches.next() == "$ring")
+    await accounts.switchTo(userId: "@alice:a")
+    await accounts.switchTo(userId: "@bob:b")
+    #expect(await watches.next() == "$ring")
+  }
+
   @Test func tappingARingingNotificationAnswersIt() async throws {
     defer { cleanUp() }
     let (accounts, _) = try await twoAccounts(Roots(inbox: inbox))
@@ -764,13 +835,58 @@ private final class MemoryCallHistory: CallHistoryStoring, @unchecked Sendable {
   }
 }
 
+@MainActor
+private final class RecordingAssertions: BackgroundAssertions {
+  private(set) var begun: [String] = []
+  private(set) var open: [String] = []
+  private var expirations: [@MainActor @Sendable () async -> Void] = []
+
+  nonisolated init() {}
+
+  func begin(
+    _ name: String, expired: @escaping @MainActor @Sendable () async -> Void
+  ) -> @MainActor @Sendable () -> Void {
+    expirations.append(expired)
+    return begin(name)
+  }
+
+  func expire() async {
+    for expired in expirations { await expired() }
+  }
+
+  func begin(_ name: String) -> @MainActor @Sendable () -> Void {
+    begun.append(name)
+    open.append(name)
+    return { self.open.removeAll { $0 == name } }
+  }
+}
+
 private actor RecordingRoomCalls: RoomCallRepository {
   var declined: [(String, String)] = []
+  private(set) var openAssertionsWhenDeclining: [String] = []
+  private var openAssertions: (@Sendable () async -> [String])?
+  nonisolated let watches: AsyncStream<String>
+  private let watched: AsyncStream<String>.Continuation
+  private var kept: [AsyncStream<IncomingRingSignal>.Continuation] = []
+
+  init() {
+    (watches, watched) = AsyncStream<String>.makeStream()
+  }
+
+  func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
+    let (signals, continuation) = AsyncStream<IncomingRingSignal>.makeStream()
+    kept.append(continuation)
+    watched.yield(ringEventId)
+    return IncomingRingWatch(signals: signals) { continuation.finish() }
+  }
+
+  func whileDeclining(_ open: @escaping @Sendable () async -> [String]) { openAssertions = open }
 
   func isAvailable() async -> Bool { true }
 
   func decline(roomId: String, notificationEventId: String) async {
     declined.append((roomId, notificationEventId))
+    openAssertionsWhenDeclining = await openAssertions?() ?? []
   }
 
   func callStates(roomId: String) async -> AsyncStream<RoomCallState> {

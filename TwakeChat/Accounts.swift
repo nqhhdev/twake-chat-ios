@@ -48,6 +48,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
   @ObservationIgnored private let isAccountListLost: Bool
   @ObservationIgnored private let messageTexts: MessageTextCache
+  @ObservationIgnored private let background: any BackgroundAssertions
   @ObservationIgnored private let images: DecodedImageCache
 
   init(
@@ -59,10 +60,12 @@ final class AccountsCoordinator {
     storedWebData: @escaping @MainActor () async -> [UUID] = { await MeetWebData.stored() },
     removeWebData: @escaping @MainActor (UUID) async -> Void = { await MeetWebData.remove($0) },
     messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
+    background: any BackgroundAssertions = SystemBackgroundAssertions(),
     makeRoot: @escaping MakeRoot
   ) {
     self.removeWebData = removeWebData
     self.messageTexts = messageTexts
+    self.background = background
     self.images = images
     let isAccountListLost = registry.isUnreadable
     self.isAccountListLost = isAccountListLost
@@ -85,13 +88,17 @@ final class AccountsCoordinator {
     rootSlot = slot
     root = makeRoot(slot, relay.forward(slot))
     relay.target = self
+    keepSyncWhileCalling(root)
+    callCenter.onCallEnded = { [weak self] in
+      Task { await self?.root.lifecycle.settleSync() }
+    }
     AppDelegate.push = root.push
     AppDelegate.accounts = self
     callSystem.onRinging = { [weak self] ring in
       Task { await self?.followIncoming(ring) }
     }
-    callSystem.onIncomingEnded = { [weak self] roomId in
-      self?.callCenter.stopIncomingRing(roomId: roomId)
+    callSystem.onIncomingEnded = { [weak self] ring, reason in
+      self?.callCenter.ringEnded(ring, as: reason)
     }
     callSystem.onAnswerEnded = { [weak self] ring, end in
       self?.answerEnded(ring, as: end)
@@ -117,22 +124,38 @@ final class AccountsCoordinator {
     }
   }
 
+  private func keepSyncWhileCalling(_ root: RootCoordinator) {
+    root.lifecycle.isSyncNeeded = { [weak callCenter, weak callSystem] in
+      callCenter?.call != nil || callSystem?.isAwaitingAnswer == true
+    }
+  }
+
   var canAddAccount: Bool { !list.isFull && adding == nil }
 
   var activeUserId: String? { list.account(slot: rootSlot)?.userId }
 
   func followIncoming(_ ring: CallRing) async {
     if let userId = ring.accountUserId, userId != activeUserId { return }
-    guard
-      let watch = await root.roomCalls?.incomingRingSignals(
+    let watched = root
+    let hold = RingSyncHold(watched.lifecycle)
+    let finished = background.begin("Watch ring") { await hold.release() }
+    await watched.push.startSession?()
+    await hold.take()
+    await follow(ring, on: watched)
+    await hold.release()
+    finished()
+  }
+
+  private func follow(_ ring: CallRing, on watched: RootCoordinator) async {
+    guard callSystem.isRinging(ring), watched === root,
+      let watch = await watched.roomCalls?.incomingRingSignals(
         roomId: ring.roomId, ringEventId: ring.eventId)
     else { return }
-    guard callSystem.isRinging(ring) else {
+    guard callSystem.isRinging(ring), watched === root else {
       watch.cancel()
       return
     }
-    await callCenter.followIncomingRing(
-      roomId: ring.roomId, watch: watch, system: callSystem)
+    await callCenter.followIncomingRing(ring: ring, watch: watch, system: callSystem)
   }
 
   func switchTo(userId: String) async {
@@ -191,16 +214,20 @@ final class AccountsCoordinator {
     {
       callCenter.pendingJoinRoomId = nil
     }
+    Task { await root.lifecycle.settleSync() }
     if end == .expired { callCenter.noteRing(ring, outcome: .missed) }
   }
 
   func decline(_ ring: CallRing) async {
     if isForSignedOutAccount(ring) { return }
+    let finished = background.begin("Decline call")
+    defer { finished() }
     callCenter.noteRing(ring, outcome: .declined)
     if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
     {
       await switchTo(userId: userId)
     }
+    await root.push.startSession?()
     await root.roomCalls?.decline(roomId: ring.roomId, notificationEventId: ring.eventId)
   }
 
@@ -292,6 +319,7 @@ final class AccountsCoordinator {
     let carriesShare = old.shares.pending != nil || old.shares.suggested != nil
     root = newRoot
     rootSlot = slot
+    keepSyncWhileCalling(newRoot)
     AppDelegate.push = newRoot.push
     newRoot.shareSuggestions.accountUserId = activeUserId
     if carriesShare { newRoot.shares.load() }
@@ -301,6 +329,9 @@ final class AccountsCoordinator {
     messageTexts.open()
     images.removeAll()
     images.open()
+    for ring in callSystem.ringingRings {
+      Task { await followIncoming(ring) }
+    }
   }
 }
 
@@ -382,5 +413,28 @@ struct AccountSwitcherMenu: View {
       }
       .accessibilityLabel("Accounts")
     }
+  }
+}
+
+@MainActor
+private final class RingSyncHold {
+  private let lifecycle: AppLifecycle
+  private var isTaken = false
+  private var isReleased = false
+
+  init(_ lifecycle: AppLifecycle) {
+    self.lifecycle = lifecycle
+  }
+
+  func take() async {
+    guard !isReleased else { return }
+    isTaken = true
+    await lifecycle.holdSync()
+  }
+
+  func release() async {
+    guard !isReleased else { return }
+    isReleased = true
+    if isTaken { await lifecycle.releaseSync() }
   }
 }

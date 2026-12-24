@@ -20,6 +20,7 @@ public protocol CallProviderEvents: AnyObject {
   func providerMuted(_ muted: Bool)
   func providerActivatedAudio()
   func providerDeactivatedAudio()
+  func providerReset()
 }
 
 @MainActor
