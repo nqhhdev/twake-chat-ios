@@ -142,6 +142,10 @@ public struct AccountRegistry: Sendable {
     return try? JSONDecoder().decode(AccountList.self, from: data)
   }
 
+  public var isUnreadable: Bool {
+    FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) && load() == nil
+  }
+
   public func save(_ list: AccountList) throws {
     let directory = fileURL.deletingLastPathComponent()
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

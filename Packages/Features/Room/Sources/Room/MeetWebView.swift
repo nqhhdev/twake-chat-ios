@@ -25,6 +25,17 @@ public enum MeetWebData {
     return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
   }
 
+  public static func orphans(_ stored: [UUID], signedInUserIds: [String]) -> [UUID] {
+    let kept = Set(signedInUserIds.map { identifier(userId: $0) })
+    return stored.filter { !kept.contains($0) }
+  }
+
+  @MainActor
+  public static func stored() async -> [UUID] {
+    _ = WKWebsiteDataStore.default()
+    return await WKWebsiteDataStore.allDataStoreIdentifiers
+  }
+
   @MainActor
   public static func remove(_ identifier: UUID) async {
     await WKWebsiteDataStore(forIdentifier: identifier).removeData(
@@ -70,6 +81,10 @@ final class MeetPageState {
   func settled(_ url: URL) -> Event {
     committed(url)
     guard !isAway, !hasFailed else { return .none }
+    if MeetLink.isSignIn(url) {
+      wasInRoom = false
+      return .none
+    }
     if !MeetLink.hasLeft(room: room, current: url, base: base) {
       wasInRoom = true
       return .joined
@@ -77,8 +92,10 @@ final class MeetPageState {
     return wasInRoom ? .left : .none
   }
 
-  func responded(status: Int) {
-    hasFailed = status >= 400
+  func responded(status: Int, url: URL) {
+    let isForeignSignIn =
+      (status == 401 || status == 403) && !MeetLink.isSameOrigin(url, base: base)
+    hasFailed = status >= 400 && !isForeignSignIn
   }
 
   func failed(_ error: any Error) {
@@ -292,7 +309,7 @@ struct MeetWebView: UIViewRepresentable {
       if navigationResponse.isForMainFrame,
         let response = navigationResponse.response as? HTTPURLResponse
       {
-        state.responded(status: response.statusCode)
+        state.responded(status: response.statusCode, url: response.url ?? base)
       }
       return .allow
     }
