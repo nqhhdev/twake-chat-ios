@@ -13,13 +13,15 @@ public final class DecodedImageCache {
   }
 
   private struct Key: Hashable {
+    let account: String?
     let source: String
     let pixels: Int
 
-    var name: NSString { "\(pixels)|\(source)" as NSString }
+    var name: NSString { "\(pixels)|\(account ?? "")|\(source)" as NSString }
   }
 
   private let storage = NSCache<NSString, UIImage>()
+  private let avatars = NSCache<NSString, UIImage>()
   private var sizes: [String: Set<Int>] = [:]
   private var loads: [Key: Load] = [:]
   private var isClosed = false
@@ -27,10 +29,12 @@ public final class DecodedImageCache {
   private var memoryObserver: (any NSObjectProtocol)?
 
   public init(
-    totalCostLimit: Int = 64 * 1024 * 1024, notifications: NotificationCenter = .default
+    totalCostLimit: Int = 64 * 1024 * 1024, avatarCostLimit: Int = 16 * 1024 * 1024,
+    notifications: NotificationCenter = .default
   ) {
     self.notifications = notifications
     storage.totalCostLimit = totalCostLimit
+    avatars.totalCostLimit = avatarCostLimit
     memoryObserver = notifications.addObserver(
       forName: Self.memoryWarning, object: nil, queue: .main
     ) { [weak self] _ in
@@ -44,23 +48,27 @@ public final class DecodedImageCache {
 
   public var totalCostLimit: Int { storage.totalCostLimit }
 
-  public func image(source: String, pixels: Int) -> UIImage? {
-    storage.object(forKey: Key(source: source, pixels: pixels).name)
+  public var avatarCostLimit: Int { avatars.totalCostLimit }
+
+  public func image(source: String, pixels: Int, account: String? = nil) -> UIImage? {
+    let key = Key(account: account, source: source, pixels: pixels)
+    return partition(of: key).object(forKey: key.name)
   }
 
-  public func store(_ image: UIImage, source: String, pixels: Int) {
+  public func store(_ image: UIImage, source: String, pixels: Int, account: String? = nil) {
     guard !isClosed else { return }
-    sizes[source, default: []].insert(pixels)
-    storage.setObject(
-      image, forKey: Key(source: source, pixels: pixels).name, cost: Self.cost(of: image))
+    if account == nil { sizes[source, default: []].insert(pixels) }
+    let key = Key(account: account, source: source, pixels: pixels)
+    partition(of: key).setObject(image, forKey: key.name, cost: Self.cost(of: image))
   }
 
   public func load(
-    source: String, pixels: Int, produce: @escaping @Sendable () async -> UIImage?
+    source: String, pixels: Int, account: String? = nil,
+    produce: @escaping @Sendable () async -> UIImage?
   ) async -> UIImage? {
-    if let cached = image(source: source, pixels: pixels) { return cached }
+    if let cached = image(source: source, pixels: pixels, account: account) { return cached }
     guard !Task.isCancelled else { return nil }
-    let key = Key(source: source, pixels: pixels)
+    let key = Key(account: account, source: source, pixels: pixels)
     let load = loads[key] ?? start(key, produce: produce)
     load.waiters += 1
     let image = await withTaskCancellationHandler {
@@ -73,9 +81,9 @@ public final class DecodedImageCache {
 
   public func remove(source: String) {
     for pixels in sizes.removeValue(forKey: source) ?? [] {
-      storage.removeObject(forKey: Key(source: source, pixels: pixels).name)
+      storage.removeObject(forKey: Key(account: nil, source: source, pixels: pixels).name)
     }
-    for (key, load) in loads where key.source == source {
+    for (key, load) in loads where key.account == nil && key.source == source {
       load.isStale = true
       loads[key] = nil
     }
@@ -103,13 +111,18 @@ public final class DecodedImageCache {
     return max(1, Int(width * height) * 4)
   }
 
-  func waiters(source: String, pixels: Int) -> Int {
-    loads[Key(source: source, pixels: pixels)]?.waiters ?? 0
+  func waiters(source: String, pixels: Int, account: String? = nil) -> Int {
+    loads[Key(account: account, source: source, pixels: pixels)]?.waiters ?? 0
+  }
+
+  private func partition(of key: Key) -> NSCache<NSString, UIImage> {
+    key.account == nil ? storage : avatars
   }
 
   private func clear() {
     sizes.removeAll()
     storage.removeAllObjects()
+    avatars.removeAllObjects()
   }
 
   private func start(
@@ -119,7 +132,9 @@ public final class DecodedImageCache {
     load.task = Task(priority: .userInitiated) {
       let image = await produce()
       if !load.isStale {
-        if let image { store(image, source: key.source, pixels: key.pixels) }
+        if let image {
+          store(image, source: key.source, pixels: key.pixels, account: key.account)
+        }
         loads[key] = nil
       }
       return image
