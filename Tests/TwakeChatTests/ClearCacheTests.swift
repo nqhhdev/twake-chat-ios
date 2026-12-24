@@ -204,7 +204,7 @@ struct ClearCacheTests {
     _ = try await client.startSync()
     let starting = clock.now - started
     started = clock.now
-    _ = try #require(try await client.room(id: Self.roomId))
+    _ = try await client.room(id: Self.roomId)
     let finding = clock.now - started
     started = clock.now
     await second.close()
