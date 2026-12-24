@@ -22,6 +22,7 @@ public struct VerificationEmoji: Sendable, Equatable, Hashable {
 public enum VerificationStep: Sendable, Equatable {
   /// Another of the user's devices asks to verify this one.
   case incomingRequest(deviceName: String)
+  case personRequest(PersonVerificationRequest)
   /// This device asked; waiting for another device to accept.
   case waitingForOtherDevice
   /// Both devices agreed; the short code is being worked out.
@@ -48,6 +49,10 @@ public protocol VerificationRepository: Sendable {
   func steps() async -> AsyncStream<VerificationStep>
   /// Asks the user's other devices to verify this one.
   func requestVerification() async throws(VerificationError)
+  func trust(of userId: String) async -> PersonTrust
+  func requestVerification(of userId: String) async throws(VerificationError)
+  func acceptRequest(_ request: PersonVerificationRequest) async throws(VerificationError)
+  func refuseRequest(_ request: PersonVerificationRequest) async throws(VerificationError)
   /// Accepts a request from another device.
   func acceptRequest() async throws(VerificationError)
   /// The emojis or numbers match.

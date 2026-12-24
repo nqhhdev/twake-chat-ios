@@ -12,6 +12,22 @@ struct VerificationViewModelTests {
     private var continuation: AsyncStream<VerificationStep>.Continuation?
     private(set) var calls: [String] = []
     var current: DeviceVerificationState = .unverified
+    var identities: [String: PersonTrust] = [:]
+    var requestFails = false
+
+    func setTrust(_ trust: PersonTrust, of userId: String) { identities[userId] = trust }
+    func failRequests() { requestFails = true }
+    func trust(of userId: String) async -> PersonTrust { identities[userId] ?? .unknown }
+    func requestVerification(of userId: String) async throws(VerificationError) {
+      calls.append("request \(userId)")
+      if requestFails { throw .requestFailed }
+    }
+    func acceptRequest(_ request: PersonVerificationRequest) async throws(VerificationError) {
+      calls.append("accept \(request.flowId)")
+    }
+    func refuseRequest(_ request: PersonVerificationRequest) async throws(VerificationError) {
+      calls.append("refuse \(request.flowId)")
+    }
 
     func state() async -> DeviceVerificationState { current }
     func steps() async -> AsyncStream<VerificationStep> {
@@ -66,6 +82,166 @@ struct VerificationViewModelTests {
     #expect(await fake.calls == ["accept", "cancel"])
     await fake.finish()
     await following.value
+  }
+
+  private let bob = "@bob:example.org"
+  private let emojis = [VerificationEmoji(symbol: "🐶", name: "Dog")]
+
+  private func request(_ flowId: String = "flow1") -> PersonVerificationRequest {
+    PersonVerificationRequest(userId: bob, displayName: "Bob", flowId: flowId)
+  }
+
+  private func following(
+    _ fake: FakeVerification, _ viewModel: VerificationViewModel
+  ) async -> Task<Void, Never> {
+    let task = Task { await viewModel.follow() }
+    await waitUntil { await fake.isFollowed }
+    return task
+  }
+
+  private func stop(_ task: Task<Void, Never>, _ fake: FakeVerification) async {
+    await fake.finish()
+    await task.value
+  }
+
+  @Test func aPersonIsVerifiedOnlyWhenTheIdentitySaysSo() async {
+    let fake = FakeVerification()
+    await fake.setTrust(.notVerified, of: bob)
+    let viewModel = VerificationViewModel(repository: fake)
+    let task = await following(fake, viewModel)
+    await viewModel.verify(userId: bob)
+    #expect(viewModel.peer == bob)
+    #expect(viewModel.isPresentingRequest)
+    await fake.send(.emojis(emojis))
+    await waitUntil { viewModel.step == .emojis(emojis) }
+    await viewModel.confirm()
+    await fake.send(.verified)
+    await waitUntil { viewModel.peerTrust == .notVerified }
+    #expect(viewModel.step == .verified)
+    #expect(await viewModel.trust(of: bob) == .notVerified)
+    await fake.setTrust(.verified, of: bob)
+    await viewModel.refreshPeerTrust()
+    #expect(viewModel.peerTrust == .verified)
+    #expect(await viewModel.trust(of: bob) == .verified)
+    #expect(await fake.calls == ["request \(bob)", "confirm"])
+    await stop(task, fake)
+  }
+
+  @Test func aMismatchAndACancelFromTheOtherSideEndTheFlow() async {
+    let fake = FakeVerification()
+    let viewModel = VerificationViewModel(repository: fake)
+    let task = await following(fake, viewModel)
+    await viewModel.verify(userId: bob)
+    await fake.send(.emojis(emojis))
+    await waitUntil { viewModel.step == .emojis(emojis) }
+    await viewModel.decline()
+    await fake.send(.cancelled)
+    await waitUntil { viewModel.step == .cancelled }
+    await fake.send(.verified)
+    await viewModel.dismiss()
+    #expect(viewModel.step == nil)
+    #expect(await fake.calls == ["request \(bob)", "decline"])
+    await stop(task, fake)
+  }
+
+  @Test func aRequestThatCannotStartShowsFailedAndFreesTheFlowWhenClosed() async {
+    let fake = FakeVerification()
+    await fake.failRequests()
+    let viewModel = VerificationViewModel(repository: fake)
+    await viewModel.verify(userId: bob)
+    #expect(viewModel.step == .failed)
+    await viewModel.dismiss()
+    #expect(await fake.calls == ["request \(bob)", "cancel"])
+  }
+
+  @Test func aPersonsRequestOpensNothingUntilAccepted() async {
+    let fake = FakeVerification()
+    let viewModel = VerificationViewModel(repository: fake)
+    let task = await following(fake, viewModel)
+    await fake.send(.personRequest(request()))
+    await waitUntil { viewModel.personRequests == [request()] }
+    #expect(viewModel.step == nil)
+    #expect(!viewModel.isPresentingRequest)
+    #expect(await fake.calls.isEmpty)
+    await viewModel.accept(request())
+    #expect(viewModel.step == .starting)
+    #expect(viewModel.peer == bob)
+    #expect(viewModel.personRequests.isEmpty)
+    #expect(await fake.calls == ["accept flow1"])
+    await stop(task, fake)
+  }
+
+  @Test func refusingAnswersAndIgnoringSendsNothing() async {
+    let fake = FakeVerification()
+    let viewModel = VerificationViewModel(repository: fake)
+    let task = await following(fake, viewModel)
+    await fake.send(.personRequest(request()))
+    await waitUntil { !viewModel.personRequests.isEmpty }
+    viewModel.ignore(request())
+    #expect(await fake.calls.isEmpty)
+    await fake.send(.personRequest(request("flow2")))
+    await waitUntil { !viewModel.personRequests.isEmpty }
+    await viewModel.refuse(request("flow2"))
+    #expect(viewModel.personRequests.isEmpty)
+    #expect(viewModel.step == nil)
+    #expect(await fake.calls == ["refuse flow2"])
+    await stop(task, fake)
+  }
+
+  @Test func theLatestRequestOfOnePersonReplacesTheOther() async {
+    let fake = FakeVerification()
+    let viewModel = VerificationViewModel(repository: fake)
+    let task = await following(fake, viewModel)
+    await fake.send(.personRequest(request()))
+    await fake.send(.personRequest(request("flow2")))
+    await waitUntil { viewModel.personRequests == [request("flow2")] }
+    await viewModel.accept(request())
+    #expect(await fake.calls.isEmpty)
+    await stop(task, fake)
+  }
+
+  @Test func aRequestDuringAnotherFlowNeverTakesItOver() async {
+    let fake = FakeVerification()
+    let viewModel = VerificationViewModel(repository: fake)
+    let task = await following(fake, viewModel)
+    await viewModel.verify(userId: bob)
+    await fake.send(.personRequest(request()))
+    await fake.send(.incomingRequest(deviceName: "Web"))
+    await fake.send(.emojis(emojis))
+    await waitUntil { viewModel.step == .emojis(emojis) }
+    #expect(viewModel.peer == bob)
+    await viewModel.accept(request())
+    await viewModel.refuse(request())
+    #expect(await fake.calls == ["request \(bob)"])
+    await stop(task, fake)
+  }
+
+  @Test func anOwnDeviceRequestIsNotMixedWithAPendingPerson() async {
+    let fake = FakeVerification()
+    let viewModel = VerificationViewModel(repository: fake)
+    let task = await following(fake, viewModel)
+    await fake.send(.personRequest(request()))
+    await fake.send(.incomingRequest(deviceName: "Web"))
+    await waitUntil { viewModel.step == .incomingRequest(deviceName: "Web") }
+    #expect(viewModel.peer == nil)
+    await viewModel.accept()
+    #expect(viewModel.personRequests == [request()])
+    #expect(await fake.calls == ["accept"])
+    await stop(task, fake)
+  }
+
+  @Test func anUnansweredRequestAndAStuckFlowExpire() async {
+    let fake = FakeVerification()
+    let viewModel = VerificationViewModel(repository: fake)
+    viewModel.requestLifetime = .milliseconds(300)
+    let task = await following(fake, viewModel)
+    await fake.send(.personRequest(request()))
+    await waitUntil { !viewModel.personRequests.isEmpty }
+    await waitUntil { viewModel.personRequests.isEmpty }
+    await viewModel.verify(userId: bob)
+    await waitUntil { viewModel.step == .failed }
+    await waitUntil { await fake.calls == ["request \(bob)", "cancel"] }
+    await stop(task, fake)
   }
 
   private struct FakeDevices: DevicesRepository {

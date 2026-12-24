@@ -59,6 +59,7 @@ struct BlockedPersonBar: View {
 /// not be from them until the user accepts the new identity, or checks with them first.
 struct IdentityWarningBanner: View {
   let warning: IdentityWarning
+  let onVerify: (@MainActor () -> Void)?
   let onAccept: () -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -81,11 +82,9 @@ struct IdentityWarningBanner: View {
         Text(localized("Check with them another way before trusting new messages."))
           .font(.footnote)
           .foregroundStyle(SysColors.textSecondary)
-        Button(
-          warning.kind == .verifiedChanged
-            ? localized("Withdraw verification") : localized("OK, I understand")
-        ) {
-          onAccept()
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 8) { actions }
+          VStack(alignment: .leading, spacing: 8) { actions }
         }
         .font(.footnote.weight(.semibold))
         .buttonStyle(.bordered)
@@ -96,6 +95,16 @@ struct IdentityWarningBanner: View {
     .padding(12)
     .background(.bar)
     .accessibilityElement(children: .contain)
+  }
+
+  @ViewBuilder private var actions: some View {
+    if let onVerify {
+      Button(localized("Verify again"), action: onVerify)
+    }
+    Button(
+      warning.kind == .verifiedChanged
+        ? localized("Withdraw verification") : localized("OK, I understand"),
+      action: onAccept)
   }
 }
 
@@ -164,5 +173,43 @@ struct SessionWarningBanner: View {
     case .recoveryIncomplete:
       localized("Encrypted messages may not show until you enter your recovery key.")
     }
+  }
+}
+
+struct VerificationRequestBanner: View {
+  let request: PersonVerificationRequest
+  let verification: any PersonVerification
+
+  private var who: String {
+    guard let name = request.displayName, !name.isEmpty, name != request.userId else {
+      return request.userId
+    }
+    return "\(name) (\(request.userId))"
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Label(localized("\(who) wants to verify you."), systemImage: "lock.shield")
+        .font(.subheadline.weight(.semibold))
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 8) { actions }
+        VStack(alignment: .leading, spacing: 8) { actions }
+      }
+      .font(.footnote.weight(.semibold))
+      .buttonStyle(.bordered)
+      .controlSize(.small)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(12)
+    .background(.bar)
+    .accessibilityElement(children: .contain)
+  }
+
+  @ViewBuilder private var actions: some View {
+    Button(localized("Accept")) { Task { await verification.accept(request) } }
+    Button(localized("Refuse"), role: .destructive) {
+      Task { await verification.refuse(request) }
+    }
+    Button(localized("Ignore")) { verification.ignore(request) }
   }
 }

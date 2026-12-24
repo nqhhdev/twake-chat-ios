@@ -1,6 +1,60 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Verify this device before you verify other people.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifiez cet appareil avant de vérifier d’autres personnes." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy xác minh thiết bị này trước khi xác minh người khác." } }
+      }
+    },
+    "This person has no encryption identity, so they can’t be verified.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette personne n’a pas d’identité de chiffrement et ne peut donc pas être vérifiée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Người này không có danh tính mã hóa nên không thể xác minh." } }
+      }
+    },
+    "Not verified": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Non vérifié" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chưa xác minh" } }
+      }
+    },
+    "Verified": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifié" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã xác minh" } }
+      }
+    },
+    "Verification": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérification" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xác minh" } }
+      }
+    },
+    "Ignore": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ignorer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bỏ qua" } }
+      }
+    },
+    "Refuse": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Refuser" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ chối" } }
+      }
+    },
+    "%@ wants to verify you.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ souhaite vous vérifier." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ muốn xác minh bạn." } }
+      }
+    },
+    "Verify again": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifier à nouveau" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xác minh lại" } }
+      }
+    },
     "The problem with this message changed, so nothing was sent. Check it again.": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Le problème de ce message a changé : rien n’a été envoyé. Vérifiez-le à nouveau." } },

@@ -9,14 +9,19 @@ import SwiftUI
 /// another device asks this one; both show the same emojis, and the user confirms they match. The app keeps one per
 /// sign-in so a request from another device shows wherever the user is.
 @MainActor @Observable
-public final class VerificationViewModel: Identifiable {
+public final class VerificationViewModel: Identifiable, PersonVerification {
   public private(set) var state: DeviceVerificationState = .unknown
   /// The step shown in the verification sheet; `nil` when none is under way.
   public private(set) var step: VerificationStep?
   public private(set) var errorMessage: String?
   /// A request from another device opened the sheet; it stays open through the steps until dismissed.
   public var isPresentingRequest = false
+  public private(set) var peer: String?
+  public private(set) var peerTrust: PersonTrust = .unknown
+  public private(set) var personRequests: [PersonVerificationRequest] = []
 
+  @ObservationIgnored var requestLifetime: Duration = .seconds(600)
+  @ObservationIgnored private var flow = 0
   @ObservationIgnored private let repository: any VerificationRepository
 
   public init(repository: any VerificationRepository) {
@@ -25,14 +30,106 @@ public final class VerificationViewModel: Identifiable {
 
   nonisolated public var id: ObjectIdentifier { ObjectIdentifier(self) }
 
+  private var isFinished: Bool {
+    [.verified, .cancelled, .failed].contains(step)
+  }
+
+  private var isBusy: Bool { step != nil && !isFinished }
+
   /// Follows verification steps until the calling task ends; the app runs it once signed in.
   public func follow() async {
     state = await repository.state()
     for await next in await repository.steps() {
+      switch next {
+      case .personRequest(let request):
+        hold(request)
+        continue
+      case .incomingRequest:
+        if isBusy, peer != nil { continue }
+        flow += 1
+        peer = nil
+        isPresentingRequest = true
+      default:
+        if !isBusy { continue }
+      }
       withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { step = next }
-      if case .incomingRequest = next { isPresentingRequest = true }
-      if next == .verified { state = await repository.state() }
+      if next == .verified {
+        state = await repository.state()
+        if let peer {
+          personRequests.removeAll { $0.userId == peer }
+          await refreshPeerTrust()
+        }
+      }
     }
+  }
+
+  private func hold(_ request: PersonVerificationRequest) {
+    personRequests.removeAll { $0.userId == request.userId }
+    personRequests.append(request)
+    Task { [weak self, requestLifetime] in
+      try? await Task.sleep(for: requestLifetime)
+      self?.ignore(request)
+    }
+  }
+
+  private func begin(with userId: String, at first: VerificationStep) {
+    flow += 1
+    peer = userId
+    peerTrust = .unknown
+    errorMessage = nil
+    step = first
+    isPresentingRequest = true
+    let started = flow
+    Task { [weak self, requestLifetime] in
+      try? await Task.sleep(for: requestLifetime)
+      await self?.expire(started)
+    }
+  }
+
+  private func expire(_ started: Int) async {
+    guard flow == started, isBusy else { return }
+    step = .failed
+    await repository.cancel()
+  }
+
+  public func trust(of userId: String) async -> PersonTrust {
+    await repository.trust(of: userId)
+  }
+
+  public func refreshPeerTrust() async {
+    guard let asked = peer else { return }
+    let found = await repository.trust(of: asked)
+    if peer == asked { peerTrust = found }
+  }
+
+  public func verify(userId: String) async {
+    guard !isBusy else {
+      isPresentingRequest = true
+      return
+    }
+    begin(with: userId, at: .waitingForOtherDevice)
+    do { try await repository.requestVerification(of: userId) } catch { step = .failed }
+  }
+
+  public func accept(_ request: PersonVerificationRequest) async {
+    guard personRequests.contains(request) else { return }
+    guard !isBusy else {
+      isPresentingRequest = true
+      return
+    }
+    ignore(request)
+    begin(with: request.userId, at: .starting)
+    do { try await repository.acceptRequest(request) } catch { step = .failed }
+  }
+
+  public func refuse(_ request: PersonVerificationRequest) async {
+    guard personRequests.contains(request) else { return }
+    ignore(request)
+    if !isBusy { try? await repository.refuseRequest(request) }
+  }
+
+  public func ignore(_ request: PersonVerificationRequest) {
+    personRequests.removeAll { $0 == request }
   }
 
   public func refreshState() async {
@@ -42,6 +139,8 @@ public final class VerificationViewModel: Identifiable {
   /// Asks another of the user's devices to verify this one.
   public func start() async {
     errorMessage = nil
+    flow += 1
+    peer = nil
     step = .waitingForOtherDevice
     do {
       try await repository.requestVerification()
@@ -65,7 +164,7 @@ public final class VerificationViewModel: Identifiable {
 
   /// Closes the sheet; a verification under way is cancelled.
   public func dismiss() async {
-    if let step, ![.verified, .cancelled, .failed].contains(step) { await repository.cancel() }
+    if let step, ![.verified, .cancelled].contains(step) { await repository.cancel() }
     step = nil
     isPresentingRequest = false
   }
@@ -87,7 +186,9 @@ public struct VerificationSheet: View {
       }
       .padding(24)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .navigationTitle(localized("Verify this device"))
+      .navigationTitle(
+        viewModel.peer == nil ? localized("Verify this device") : localized("Verify a person")
+      )
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
@@ -108,17 +209,42 @@ public struct VerificationSheet: View {
     [.verified, .cancelled, .failed].contains(viewModel.step)
   }
 
+  private var waitingText: String {
+    guard let peer = viewModel.peer else {
+      return localized(
+        "Open Twake Chat on another device signed in to your account, and accept the request there."
+      )
+    }
+    return localized("Waiting for \(peer) to accept.")
+  }
+
+  private var emojiText: String {
+    guard let peer = viewModel.peer else {
+      return localized("Check that the same emojis show, in the same order, on the other device.")
+    }
+    return localized("Ask \(peer) to check that the same emojis show, in the same order.")
+  }
+
+  private var numberText: String {
+    guard let peer = viewModel.peer else {
+      return localized("Check that the same numbers show on the other device.")
+    }
+    return localized("Ask \(peer) to check that the same numbers show.")
+  }
+
+  private var verifiedText: String {
+    guard let peer = viewModel.peer else { return localized("This device is verified.") }
+    return viewModel.peerTrust == .verified
+      ? localized("\(peer) is verified.") : localized("The verification with \(peer) finished.")
+  }
+
   @ViewBuilder private var content: some View {
     switch viewModel.step {
-    case .waitingForOtherDevice, nil:
+    case .waitingForOtherDevice, .personRequest, nil:
       ProgressView()
-      Text(
-        localized(
-          "Open Twake Chat on another device signed in to your account, and accept the request there."
-        )
-      )
-      .multilineTextAlignment(.center)
-      .foregroundStyle(SysColors.textSecondary)
+      Text(waitingText)
+        .multilineTextAlignment(.center)
+        .foregroundStyle(SysColors.textSecondary)
     case .incomingRequest(let deviceName):
       Image(systemName: "lock.shield").font(.system(size: 44)).foregroundStyle(SysColors.primary)
       Text(localized("“\(deviceName)” wants to verify this device.")).font(.headline)
@@ -134,7 +260,7 @@ public struct VerificationSheet: View {
       ProgressView()
       Text(localized("Getting the emojis…")).foregroundStyle(SysColors.textSecondary)
     case .emojis(let emojis):
-      Text(localized("Check that the same emojis show, in the same order, on the other device."))
+      Text(emojiText)
         .multilineTextAlignment(.center)
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], spacing: 12) {
         ForEach(Array(emojis.enumerated()), id: \.offset) { _, emoji in
@@ -147,7 +273,7 @@ public struct VerificationSheet: View {
       }
       matchButtons
     case .numbers(let numbers):
-      Text(localized("Check that the same numbers show on the other device."))
+      Text(numberText)
         .multilineTextAlignment(.center)
       Text(numbers.map(String.init).joined(separator: "  "))
         .font(.system(size: 34, weight: .semibold, design: .monospaced))
@@ -155,7 +281,13 @@ public struct VerificationSheet: View {
     case .verified:
       Image(systemName: "checkmark.seal.fill").font(.system(size: 56)).foregroundStyle(
         SysColors.success)
-      Text(localized("This device is verified.")).font(.headline)
+      Text(verifiedText).font(.headline).multilineTextAlignment(.center)
+        .task {
+          for _ in 0..<5 where viewModel.peerTrust != .verified {
+            await viewModel.refreshPeerTrust()
+            try? await Task.sleep(for: .seconds(1))
+          }
+        }
     case .cancelled:
       Image(systemName: "xmark.circle").font(.system(size: 48)).foregroundStyle(
         SysColors.textSecondary)
