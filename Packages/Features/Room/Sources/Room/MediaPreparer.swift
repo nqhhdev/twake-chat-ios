@@ -5,6 +5,16 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+@globalActor
+actor MediaWork {
+  static let shared = MediaWork()
+
+  private let queue = DispatchSerialQueue(
+    label: "app.twake.ios.chat.media-work", qos: .userInitiated)
+
+  nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+}
+
 enum MediaPreparer {
   struct Prepared: Sendable {
     let kind: OutgoingAttachment.Kind
@@ -35,7 +45,7 @@ enum MediaPreparer {
     if case .video = kind {
       prepared = try await video(file, kind: kind, mimeType: mimeType, in: folder)
     } else {
-      prepared = try picture(file, kind: kind, mimeType: mimeType, in: folder)
+      prepared = try await picture(file, kind: kind, mimeType: mimeType, in: folder)
     }
     try Task.checkCancellation()
     guard let prepared else { return unchanged }
@@ -49,7 +59,7 @@ enum MediaPreparer {
   ) async throws -> Prepared? {
     let copy = folder.appending(path: file.lastPathComponent)
     try FileManager.default.copyItem(at: file, to: copy)
-    let changed = try edit(copy, with: VideoLocation.remove)
+    let changed = try await removeVideoLocation(in: copy)
     let asset = AVURLAsset(url: copy)
     for format in try await asset.load(.availableMetadataFormats) {
       for item in try await asset.loadMetadata(for: format) {
@@ -65,6 +75,12 @@ enum MediaPreparer {
       kind: kind, fileURL: copy, mimeType: mimeType, size: fileSize(copy), isCopy: true)
   }
 
+  @MediaWork
+  private static func removeVideoLocation(in file: URL) throws -> Bool {
+    try edit(file, with: VideoLocation.remove)
+  }
+
+  @MediaWork
   private static func picture(
     _ file: URL, kind: OutgoingAttachment.Kind, mimeType: String?, in folder: URL
   ) throws -> Prepared? {
