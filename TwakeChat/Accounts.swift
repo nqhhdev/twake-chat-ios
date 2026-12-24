@@ -42,6 +42,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private let callSystem: CallKitReporter
   @ObservationIgnored private let clock: any Clock<Duration>
   @ObservationIgnored private(set) var joinExpiry: Task<Void, Never>?
+  @ObservationIgnored private(set) var answering: Task<Void, Never>?
   @ObservationIgnored private(set) var webDataSweep: Task<Void, Never>?
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
 
@@ -84,7 +85,8 @@ final class AccountsCoordinator {
       self?.answerEnded(ring, as: end)
     }
     callSystem.onAnswer = { [weak self] ring in
-      Task { await self?.answer(ring) }
+      guard let self, let id = self.callSystem.pendingAnswer(roomId: ring.roomId) else { return }
+      self.answering = Task { await self.join(ring, answered: id) }
     }
     callSystem.onDecline = { [weak self] ring in
       Task { await self?.decline(ring) }
@@ -137,7 +139,10 @@ final class AccountsCoordinator {
   }
 
   func answer(_ ring: CallRing) async {
-    let answered = callSystem.pendingAnswer(roomId: ring.roomId)
+    await join(ring, answered: callSystem.pendingAnswer(roomId: ring.roomId))
+  }
+
+  private func join(_ ring: CallRing, answered: UUID?) async {
     if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
     {
       await switchTo(userId: userId)

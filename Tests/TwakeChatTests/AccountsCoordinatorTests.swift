@@ -436,6 +436,21 @@ struct AccountsCoordinatorTests {
     #expect(accounts.joinExpiry == nil)
   }
 
+  @Test func hangingUpBeforeTheAnswerIsAppliedLeavesNothingToJoin() async throws {
+    defer { cleanUp() }
+    let provider = FakeCallProvider()
+    let reporter = CallKitReporter(provider: provider, clock: TestClock())
+    let center = CallCenter(system: reporter)
+    let accounts = coordinator(Roots(inbox: inbox), callCenter: center, callSystem: reporter)
+    let id = try await ringing(provider, reporter)
+    provider.answer(id)
+    provider.end(id)
+    await accounts.answering?.value
+    #expect(accounts.answering != nil)
+    #expect(center.pendingJoinRoomId == nil)
+    #expect(accounts.joinExpiry == nil)
+  }
+
   @Test func anAnswerThatIsNeverJoinedIsStoredAsMissed() async throws {
     defer { cleanUp() }
     let provider = FakeCallProvider()
