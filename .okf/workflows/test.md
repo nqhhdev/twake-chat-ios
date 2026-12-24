@@ -23,6 +23,8 @@ Run every command from the repository root.
 | Test the no-comments check | `scripts/tests/check_no_comments_test.sh` (throwaway trees under `$TMPDIR`) |
 | No unlocalized SwiftUI literal in package code ([Localization](../engineering/conventions/localization.md)) | `scripts/check-localization.sh [ROOT]` |
 | Test the localization check | `scripts/tests/check_localization_test.sh` (throwaway trees under `$TMPDIR`) |
+| Every target links a `PrivacyInfo.xcprivacy` that declares the required-reason APIs it uses | `scripts/check-privacy-manifest.sh [ROOT]`; test: `scripts/tests/check_privacy_manifest_test.sh` |
+| Coverage table from `xccov` and `llvm-cov` JSON; test: `scripts/tests/coverage_report_test.sh` | `scripts/coverage-report.sh ROOT JSON...` |
 | Staging integration test only ([ADR 0020](../../docs/adr/0020-opt-in-local-staging-integration-tests.md)) | `TEST_RUNNER_MATRIX_HOMESERVER=https://matrix.stg.lin-saas.com TEST_RUNNER_MATRIX_USER=stgtest1 TEST_RUNNER_MATRIX_PASSWORD=… xcodebuild test -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat -only-testing:TwakeChatTests/AuthenticationIntegrationTests -destination 'platform=iOS Simulator,id=<iOS 26 simulator id>'`. Without the variables, the test reads `~/.factos/secrets/twake-chat-ios-staging.env` |
 
 `scripts/test.sh` runs in this order:
@@ -40,10 +42,15 @@ A failure in any step stops the script before the next one. There is no iOS 18 t
 ## In CI
 The `unit tests` job ([Build](build.md#ci), [ADR 0027](../../docs/adr/0027-ci-builds-and-tests-every-pull-request.md))
 runs on every pull request and push to `main`, on `macos-26` with Xcode 26.6:
-1. `swift test --package-path Packages/Domain`, then `Packages/AppShared`, on the host.
+1. `swift test --package-path Packages/Domain`, then `Packages/AppShared`, on the host, with
+   `--enable-code-coverage`.
 2. `xcodebuild test -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat` on
    `platform=iOS Simulator,OS=26.5,name=iPhone 17`, with `-derivedDataPath build/DerivedData`,
    `-clonedSourcePackagesDirPath build/SourcePackages` and `-resultBundlePath build/TestResults.xcresult`.
+3. `scripts/coverage-report.sh` writes the per-target table into the job summary and the `coverage-report` artifact
+   (7 days). It reports only: no number and no failure of this step turns the job red.
+
+The `architecture` job also runs `Tests/Acceptance/platform.sh` and `Tests/Acceptance/authentication.sh`.
 
 It does not call `scripts/test.sh`: the `architecture` job already runs the architecture checks, and the script
 takes no DerivedData path to cache. The staging integration suites (`AuthenticationIntegrationTests`,
@@ -52,6 +59,26 @@ the variables nor the env file. Snapshot tests and the iOS 18.0 deployment-targe
 suite (XCUITest against a local Synapse, `scripts/e2e.sh`, [docs/e2e.md](../../docs/e2e.md)) runs in its own
 workflow, `.github/workflows/e2e.yml`, on `workflow_dispatch` only. Run `scripts/e2e.sh all` locally before
 dispatching it. It is not a required check of `main`.
+
+## Coverage baseline
+Line coverage from CI on 2026-12-24 ([pull request 425](https://github.com/nqhhdev/twake-chat-ios/pull/425), `main` at
+`eedf6ec`). It is a reference point, not a threshold. `Domain` and `AppShared` count their own host tests only; every
+other row is the simulator test plan. No test runs the two extensions.
+
+| Target | Lines | Covered / executable | Measured by |
+|---|---|---|---|
+| AppShared | 66.0% | 341 / 517 | host |
+| Authentication | 38.7% | 443 / 1146 | simulator |
+| ChatList | 20.8% | 1266 / 6082 | simulator |
+| DesignSystem | 36.7% | 309 / 841 | simulator |
+| Domain | 77.6% | 2547 / 3284 | host |
+| MatrixData | 45.0% | 4299 / 9550 | simulator |
+| People | 16.6% | 529 / 3190 | simulator |
+| Room | 22.4% | 4520 / 20197 | simulator |
+| Settings | 13.1% | 605 / 4635 | simulator |
+| TwakeChat | 34.1% | 1169 / 3433 | simulator |
+| TwakeChatNSE | 0.0% | 0 / 283 | simulator |
+| TwakeChatShare | 0.0% | 0 / 130 | simulator |
 
 ## Test targets
 | Target | Lives in | Runs with |
