@@ -63,12 +63,7 @@ struct RoomLeaving: Sendable {
   }
 
   func leave(_ room: Room) async throws {
-    let wasSending = room.isSendQueueEnabled()
-    room.enableSendQueue(enable: false)
-    do { try await room.leave() } catch {
-      if wasSending { room.enableSendQueue(enable: true) }
-      throw error
-    }
+    try await room.leave()
     await discardUnsent(of: room)
   }
 
