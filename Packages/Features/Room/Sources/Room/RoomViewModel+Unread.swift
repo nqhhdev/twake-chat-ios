@@ -19,13 +19,18 @@ extension RoomViewModel {
     guard capturesReadPosition else { return }
     let position = await repository.readPosition()
     capturesReadPosition = false
-    didRestoreScroll = false
-    restoreTarget = nil
+    if isLeft {
+      isLeft = false
+      didRestoreScroll = false
+      restoreTarget = nil
+    }
     sentReceipts = false
     unread = UnreadState(position: position, openedAt: now())
     let isRestoring =
       if case .message = scrollMemory?.position(ofRoom: roomId) { true } else { false }
-    guard pendingEventId == nil, isRestoring || position != nil else { return }
+    guard pendingEventId == nil, !didRestoreScroll, isRestoring || position != nil else {
+      return
+    }
     if case .loaded = state {
       isTimelineShown = false
       state = .loading

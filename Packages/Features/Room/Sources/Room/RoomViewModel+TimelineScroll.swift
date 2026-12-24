@@ -116,7 +116,7 @@ extension RoomViewModel {
   /// Scrolls to a message and flashes it, loading older messages first when it is not loaded yet, as far as
   /// `maxPages` pages (a search result may be further back than a reply).
   public func jump(toEvent eventId: String, maxPages: Int = maxPagesToFind) async {
-    if capturesReadPosition, !isReadingTimeline {
+    if isLeft {
       pendingEventId = eventId
       return
     }

@@ -207,7 +207,7 @@ public final class RoomViewModel {
   @ObservationIgnored var capturesReadPosition = true
   @ObservationIgnored var sentReceipts = false
   @ObservationIgnored var isTimelineShown = false
-  @ObservationIgnored var isReadingTimeline = false
+  @ObservationIgnored var isLeft = false
   @ObservationIgnored var unreadVisit = 0
   @ObservationIgnored var now: () -> Date = { Date() }
   @ObservationIgnored var isHoldingForUnread = false
@@ -435,10 +435,8 @@ public final class RoomViewModel {
       return
     }
     stopUnreadHold()
-    isReadingTimeline = false
     await prepareUnread()
     guard thisStart == startCount else { return }
-    isReadingTimeline = true
     if case .loading = state { keepsShownRows = false }
     await retryDecryption()
     guard thisStart == startCount else { return }
@@ -504,7 +502,6 @@ public final class RoomViewModel {
       receive(list)
     }
     if thisStart == startCount {
-      isReadingTimeline = false
       unreadVisit += 1
       stopUnreadHold()
       await markReadOnClose()
