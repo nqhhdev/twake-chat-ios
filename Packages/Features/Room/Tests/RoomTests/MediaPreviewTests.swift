@@ -1,4 +1,5 @@
 import Domain
+import DomainFakes
 import DomainTestSupport
 import Foundation
 import RoomTestSupport

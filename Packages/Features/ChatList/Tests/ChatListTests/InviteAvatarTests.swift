@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainFakes
 import DomainTestSupport
 import Testing
 

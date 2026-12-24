@@ -33,6 +33,7 @@ let package = Package(
       dependencies: [
         "ChatList", "ChatListTestSupport",
         .product(name: "DomainTestSupport", package: "Domain"),
+        .product(name: "DomainFakes", package: "Domain"),
         .product(name: "Domain", package: "Domain"),
         .product(name: "DesignSystem", package: "DesignSystem"),
       ],
