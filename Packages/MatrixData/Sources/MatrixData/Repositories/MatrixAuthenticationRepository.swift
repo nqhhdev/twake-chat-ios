@@ -304,7 +304,9 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     proxy = nil
     expirations.continuation.finish()
     let finished = await background?.begin("Clear cache")
+    let rememberedRules = gifRules
     let work = Task {
+      rememberedRules.forget()
       var cleared = true
       do {
         try await clearing.clearCaches()

@@ -50,7 +50,45 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
   private var _gifsOn = true
 
-  public func gifsEnabled() async -> Bool { gifsOn }
+  public func gifsEnabled() async -> Bool? {
+    await beforeGifRule?()
+    return isGifRuleUnknown ? rememberedGifs : gifsOn
+  }
+
+  public func rememberedGifRule() async -> Bool? { rememberedGifs }
+
+  public var rememberedGifs: Bool? {
+    get { lock.withLock { _rememberedGifs } }
+    set { lock.withLock { _rememberedGifs = newValue } }
+  }
+  private var _rememberedGifs: Bool?
+
+  public var beforeGifRule: (@Sendable () async -> Void)? {
+    get { lock.withLock { _beforeGifRule } }
+    set { lock.withLock { _beforeGifRule = newValue } }
+  }
+  private var _beforeGifRule: (@Sendable () async -> Void)?
+
+  public var isGifRuleUnknown: Bool {
+    get { lock.withLock { _isGifRuleUnknown } }
+    set { lock.withLock { _isGifRuleUnknown = newValue } }
+  }
+  private var _isGifRuleUnknown = false
+
+  private var gifRuleContinuation: AsyncStream<Void>.Continuation?
+
+  public var isFollowingGifRule: Bool { lock.withLock { gifRuleContinuation != nil } }
+
+  public func changeGifRule() {
+    let continuation = lock.withLock { gifRuleContinuation }
+    continuation?.yield()
+  }
+
+  public func gifRuleChanges() async -> AsyncStream<Void> {
+    let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    lock.withLock { gifRuleContinuation = continuation }
+    return stream
+  }
 
   public var gifsOffRooms: Set<String> {
     get { lock.withLock { _gifsOffRooms } }
@@ -58,7 +96,15 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
   private var _gifsOffRooms: Set<String> = []
 
-  public func gifsEnabled(in roomId: String) async -> Bool { !gifsOffRooms.contains(roomId) }
+  public var gifsUnknownRooms: Set<String> {
+    get { lock.withLock { _gifsUnknownRooms } }
+    set { lock.withLock { _gifsUnknownRooms = newValue } }
+  }
+  private var _gifsUnknownRooms: Set<String> = []
+
+  public func gifsEnabled(in roomId: String) async -> Bool? {
+    gifsUnknownRooms.contains(roomId) ? nil : !gifsOffRooms.contains(roomId)
+  }
 
   public var packs: [StickerPack] {
     get { lock.withLock { _packs } }
@@ -347,8 +393,19 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     draft = text.isEmpty ? nil : text
   }
 
-  public func forward(eventId: String, to roomId: String) async throws(TimelineError) {
-    record(.forward(eventId, roomId))
+  public var forwardFailures: [String: TimelineError] {
+    get { lock.withLock { _forwardFailures } }
+    set { lock.withLock { _forwardFailures = newValue } }
+  }
+  private var _forwardFailures: [String: TimelineError] = [:]
+
+  public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {
+    ForwardContent(eventType: "m.room.message", json: Data(eventId.utf8))
+  }
+
+  public func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
+    record(.forward(String(decoding: content.json, as: UTF8.self), roomId))
+    if let failure = forwardFailures[roomId] { throw failure }
     try actionResult.get()
   }
 
@@ -450,6 +507,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   public func close() async {
     record(.close)
     finish()
+    lock.withLock { gifRuleContinuation }?.finish()
     let streams = lock.withLock { (pinsContinuation, changesContinuation) }
     streams.0?.finish()
     streams.1?.finish()

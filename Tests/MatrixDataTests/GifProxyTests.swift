@@ -162,4 +162,20 @@ struct GifProxyTests {
     #expect(TimelineProxy.gifsEnabled(["enabled": true]))
     #expect(TimelineProxy.gifsEnabled([:]))
   }
+
+  @Test func anAnswerThatSaysNothingLeavesTheRuleUnknown() {
+    let off = Data(#"{"enabled":false}"#.utf8)
+    #expect(TimelineProxy.gifsEnabled(status: 200, data: off) == false)
+    #expect(TimelineProxy.gifsEnabled(status: 404, data: Data()) == true)
+    #expect(TimelineProxy.gifsEnabled(status: 500, data: off) == nil)
+    #expect(TimelineProxy.gifsEnabled(status: 200, data: Data()) == nil)
+  }
+
+  @Test func anUnnamedTypeIsReadFromTheFileName() {
+    #expect(TimelineItemMapper.gifAware(nil, fileName: "a.gif") == "image/gif")
+    #expect(
+      TimelineItemMapper.gifAware("application/octet-stream", fileName: "a.GIF") == "image/gif")
+    #expect(TimelineItemMapper.gifAware(nil, fileName: "a.png") == nil)
+    #expect(TimelineItemMapper.gifAware("image/png", fileName: "a.gif") == "image/png")
+  }
 }

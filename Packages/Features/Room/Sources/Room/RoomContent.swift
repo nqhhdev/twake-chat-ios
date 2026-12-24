@@ -40,10 +40,15 @@ public final class RoomContentViewModel {
   public private(set) var reachedStart = false
   public private(set) var failed = false
   public private(set) var errorMessage: String?
+  public private(set) var hidesUncheckedGifs = false
+  @ObservationIgnored private var isGifRuleUnknown = false
+  @ObservationIgnored private var hasGifAnswer = false
 
   @ObservationIgnored private let repository: any TimelineRepository
   @ObservationIgnored let media: any MediaRepository
   @ObservationIgnored private var isOpen = false
+  @ObservationIgnored private var items: [TimelineItem] = []
+  @ObservationIgnored private var gifsOff = true
   @ObservationIgnored private var isLoadingOlder = false
 
   public init(
@@ -64,10 +69,16 @@ public final class RoomContentViewModel {
       return
     }
     isOpen = true
-    let gifsOff = !(await repository.gifsEnabled())
+    let rule = Task { [weak self, repository] in
+      let changes = await repository.gifRuleChanges()
+      await self?.loadGifRule()
+      for await _ in changes { await self?.loadGifRule() }
+    }
+    defer { rule.cancel() }
     var askedForOlderPage = false
     for await list in items {
-      entries = Self.entries(in: list, kind: kind, gifsOff: gifsOff)
+      self.items = list
+      show()
       if list.contains(where: { $0.kind == .timelineStart }) { reachedStart = true }
       if !askedForOlderPage, !reachedStart, !list.isEmpty {
         askedForOlderPage = true
@@ -76,6 +87,24 @@ public final class RoomContentViewModel {
     }
     isOpen = false
     await repository.close()
+  }
+
+  func loadGifRule() async {
+    if !hasGifAnswer, let remembered = await repository.rememberedGifRule(), !hasGifAnswer {
+      gifsOff = !remembered
+      show()
+    }
+    let enabled = await repository.gifsEnabled()
+    hasGifAnswer = true
+    gifsOff = enabled != true
+    isGifRuleUnknown = enabled == nil
+    show()
+  }
+
+  private func show() {
+    entries = Self.entries(in: items, kind: kind, gifsOff: gifsOff)
+    hidesUncheckedGifs =
+      isGifRuleUnknown && entries.count < Self.entries(in: items, kind: kind).count
   }
 
   public func loadOlderWhileVisible() async {
@@ -224,6 +253,10 @@ struct RoomContentScreen: View {
   }
 
   @ViewBuilder private var content: some View {
+    if viewModel.hidesUncheckedGifs {
+      HiddenGifNotice(reason: .unchecked, retry: { Task { await viewModel.loadGifRule() } })
+        .padding(.top, 8)
+    }
     if viewModel.failed {
       ContentUnavailableView(
         localized("Could not load this chat"), systemImage: "exclamationmark.triangle")

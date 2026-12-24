@@ -52,7 +52,7 @@ struct MessageSelectionBar: View {
       Button(localized("Forward"), systemImage: "arrowshape.turn.up.right") {
         onForward(viewModel.orderedSelection)
       }
-      .disabled(count == 0)
+      .disabled(!viewModel.orderedSelection.contains(where: RoomViewModel.canForward))
       Button(localized("Delete"), systemImage: "trash", role: .destructive) {
         isConfirmingDelete = true
       }

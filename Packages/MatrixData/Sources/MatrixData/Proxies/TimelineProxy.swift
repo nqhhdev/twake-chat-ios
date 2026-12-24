@@ -17,6 +17,7 @@ public actor TimelineProxy: TimelineRepository {
   let clientProxy: @Sendable () async -> ClientProxy?
   let mustEncrypt: MustEncryptRooms
   let threadDrafts: ThreadDrafts
+  let gifRules: GifRules
   private let sends: SendRegister
   let index: MessageIndex?
   var opened: Opened?
@@ -46,6 +47,7 @@ public actor TimelineProxy: TimelineRepository {
     clientProxy = { await authentication.clientProxy }
     mustEncrypt = authentication.mustEncryptRooms
     threadDrafts = authentication.threadDrafts
+    gifRules = authentication.gifRules
     sends = authentication.sends
   }
 
@@ -95,6 +97,7 @@ public actor TimelineProxy: TimelineRepository {
     let applying = Task { [client, roomId] in
       var list = TimelineList()
       let marks = EventMarks()
+      let gifRules = GifRuleEvents()
       for await batch in diffs {
         guard !Task.isCancelled else { continue }
         var changes: [ListDiff<Domain.TimelineItem?>] = []
@@ -102,8 +105,12 @@ public actor TimelineProxy: TimelineRepository {
           changes.append(
             await ListDiff(diff).map { item in
               sendHandles.note(item)
+              gifRules.note(item)
               return TimelineItemMapper.item(item, ownUserId: ownUserId, marks: marks)
             })
+        }
+        if gifRules.takeNew(), let ownUserId {
+          await GifRuleFeed.shared.changed(accountId: ownUserId, roomId: roomId)
         }
         let update = list.apply(changes)
         if let items = update.items { itemsContinuation.yield(items) }

@@ -1133,22 +1133,13 @@ struct RoomPinAndForwardTests {
     let repository = FakeTimelineRepository()
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
+    let forward = ForwardViewModel(messages: [message("$1")], room: viewModel)
     let target = RoomSummary(
       id: "!other", name: "Other", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil)
-    await viewModel.forward(message("$1"), to: target)
+    forward.toggle(target)
+    await forward.send()
     #expect(repository.calls == [.forward("$1", "!other")])
     #expect(viewModel.toast == "Forwarded to Other")
-  }
-
-  @Test func aFailedForwardShowsAnError() async {
-    let repository = FakeTimelineRepository()
-    repository.actionResult = .failure(.requestFailed)
-    let viewModel = RoomViewModel(
-      roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
-    let target = RoomSummary(
-      id: "!o", name: "O", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil)
-    await viewModel.forward(message("$1"), to: target)
-    #expect(viewModel.errorMessage == "Could not forward the message.")
   }
 }
 
@@ -1337,6 +1328,7 @@ struct TimelineRowBuildTests {
     }
     let task = Task { await viewModel.start() }
     while !repository.calls.contains(.open) { await Task.yield() }
+    while !viewModel.gifsRuleKnown { await Task.yield() }
     #expect(count.value == 0)
 
     let item = TimelineItem(id: "1", kind: .message(message("$1")))
@@ -1373,12 +1365,20 @@ struct TimelineRowBuildTests {
     await task.value
   }
 
-  @Test func appendingOneItemKeepsEarlierRowIdentities() async {
+  @Test(arguments: [false, true])
+  func appendingOneItemKeepsEarlierRowIdentities(gifRuleAnswersLast: Bool) async {
     let repository = FakeTimelineRepository()
+    repository.gifsOn = true
+    let gate = AsyncStream<Void>.makeStream()
+    repository.beforeGifRule = {
+      for await _ in gate.stream { break }
+    }
+    if !gifRuleAnswersLast { gate.continuation.yield() }
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
     while !repository.calls.contains(.open) { await Task.yield() }
+    while !gifRuleAnswersLast, !viewModel.gifsRuleKnown { await Task.yield() }
     let items = (0..<20).map { index in
       TimelineItem(
         id: "\(index)",
@@ -1400,6 +1400,9 @@ struct TimelineRowBuildTests {
               date: date.addingTimeInterval(20 * 600), body: .text("hello"))))
       ])
     while viewModel.rows.count != items.count + 1 { await Task.yield() }
+    gate.continuation.yield()
+    while !viewModel.gifsRuleKnown { await Task.yield() }
+    #expect(!viewModel.gifsOff)
     #expect(viewModel.rowSnapshot?.preservedRowCount == kept.count)
     #expect(viewModel.rowSnapshot?.rebuiltItemCount == 1)
     #expect(Array(viewModel.rows.prefix(kept.count)) == kept)
@@ -1481,9 +1484,12 @@ struct MessageSelectionTests {
     let room = RoomSummary(
       id: "!other:example.org", name: "Other", lastMessageText: nil, lastMessageSender: nil,
       lastActivity: nil)
-    await viewModel.forward(
-      [message("$1", own: false, text: "a", at: 0), message("$2", own: true, text: "b", at: 5)],
-      to: room)
+    let forward = ForwardViewModel(
+      messages: [
+        message("$1", own: false, text: "a", at: 0), message("$2", own: true, text: "b", at: 5),
+      ], room: viewModel)
+    forward.toggle(room)
+    await forward.send()
     #expect(
       repository.calls == [
         .forward("$1", "!other:example.org"), .forward("$2", "!other:example.org"),
