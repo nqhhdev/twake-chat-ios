@@ -135,13 +135,20 @@ struct RetiredSendTests {
     let server = try homeserver()
     defer { server.stop() }
     let repository = repository()
-    _ = try await signIn(repository)
+    let retiring = try await signIn(repository)
+    try await queueMessage(in: repository, of: retiring)
     let client = try #require(await repository.clientProxy)
+    await client.enableSendQueues()
+    await server.waitUntil { requests in
+      requests.contains { $0.contains("/send/m.room.message/") }
+    }
     #expect(client.isSendQueueEnabled(roomId: Self.roomId) == true)
 
-    await repository.close()
+    await client.close()
 
     #expect(client.isSendQueueEnabled(roomId: Self.roomId) == false)
+    await repository.close()
+    await RetiringClients.end(at: storeDirectory)
   }
 
   @Test
