@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The problem with this message changed, so nothing was sent. Check it again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Le problème de ce message a changé : rien n’a été envoyé. Vérifiez-le à nouveau." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Sự cố của tin nhắn này đã thay đổi nên chưa gửi gì. Hãy kiểm tra lại." } }
+      }
+    },
     "Open in Safari": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Ouvrir dans Safari" } },
@@ -4897,34 +4903,34 @@
         }
       }
     },
-    "You will stop treating these people as verified, and they will be able to read this message. Someone else could be using their account.": {
+    "You will stop treating these people as verified, and they will be able to read this message. Someone else could be using their account. This applies in every chat and can’t be undone here.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ces personnes ne seront plus considérées comme vérifiées et pourront lire ce message. Quelqu’un d’autre utilise peut-être leur compte."
+            "value": "Ces personnes ne seront plus considérées comme vérifiées et pourront lire ce message. Quelqu’un d’autre utilise peut-être leur compte. Cela s’applique à toutes les discussions et ne peut pas être annulé ici."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Những người này sẽ không còn được coi là đã xác minh và sẽ đọc được tin nhắn này. Có thể người khác đang dùng tài khoản của họ."
+            "value": "Những người này sẽ không còn được coi là đã xác minh và sẽ đọc được tin nhắn này. Có thể người khác đang dùng tài khoản của họ. Điều này áp dụng cho mọi cuộc trò chuyện và không thể hoàn tác tại đây."
           }
         }
       }
     },
-    "These devices will be able to read this message and the next ones you send from this device, even though they are not verified.": {
+    "These devices will be able to read this message and the next ones you send from this device, even though they are not verified. This applies in every chat and can’t be undone here.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ces appareils pourront lire ce message et les suivants envoyés depuis cet appareil, bien qu’ils ne soient pas vérifiés."
+            "value": "Ces appareils pourront lire ce message et les suivants envoyés depuis cet appareil, bien qu’ils ne soient pas vérifiés. Cela s’applique à toutes les discussions et ne peut pas être annulé ici."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Các thiết bị này sẽ đọc được tin nhắn này và các tin sau bạn gửi từ thiết bị này, dù chúng chưa được xác minh."
+            "value": "Các thiết bị này sẽ đọc được tin nhắn này và các tin sau bạn gửi từ thiết bị này, dù chúng chưa được xác minh. Điều này áp dụng cho mọi cuộc trò chuyện và không thể hoàn tác tại đây."
           }
         }
       }

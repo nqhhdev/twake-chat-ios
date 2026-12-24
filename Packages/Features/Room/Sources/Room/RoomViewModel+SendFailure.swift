@@ -28,17 +28,25 @@ extension RoomViewModel {
   }
 
   func resolveSendFailure(_ resolution: SendResolution, of message: TimelineMessage) async {
-    guard let transactionId = message.transactionId,
-      let failure = currentMessage(transactionId: transactionId)?.explainedFailure,
+    guard let transactionId = message.transactionId else { return }
+    guard let failure = currentMessage(transactionId: transactionId)?.explainedFailure,
       Self.resolution(for: failure) == resolution
-    else { return }
+    else {
+      if sendFailureId == transactionId {
+        sendFailureError = localized(
+          "The problem with this message changed, so nothing was sent. Check it again.")
+      }
+      return
+    }
     sendFailureError = nil
     do {
       try await repository.resolve(transactionId: transactionId, action: resolution)
-      closeSendFailure()
+      if sendFailureId == transactionId { closeSendFailure() }
       showToast(localized("Sending again"))
     } catch {
-      sendFailureError = localized("Could not send the message.")
+      if sendFailureId == transactionId {
+        sendFailureError = localized("Could not send the message.")
+      }
     }
   }
 
