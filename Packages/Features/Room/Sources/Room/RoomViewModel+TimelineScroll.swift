@@ -135,7 +135,7 @@ extension RoomViewModel {
         return
       }
       if rowsGeneration == generation {
-        await waitForRows(after: generation)
+        await waitForRows(after: generation, upTo: .seconds(1))
       }
     }
     guard let id = rowId(containingEvent: eventId) else { return }
@@ -153,9 +153,10 @@ extension RoomViewModel {
     let day = calendar.startOfDay(for: date)
     var pages = 0
     while !reachedStart, pages < maxPages, oldestMessageDate.map({ $0 >= day }) ?? true {
+      let generation = rowsGeneration
       guard await loadOlder() else { break }
       pages += 1
-      try? await Task.sleep(for: .milliseconds(120))
+      await waitForRows(after: generation, upTo: .milliseconds(120))
     }
     guard let target = firstMessage(onOrAfter: day), let eventId = target.eventId else {
       showToast(localized("No messages from that day"))
