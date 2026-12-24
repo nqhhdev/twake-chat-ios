@@ -165,6 +165,11 @@ jobs:
           swift test --package-path Packages/Domain --enable-code-coverage
           swift test --package-path Packages/AppShared --enable-code-coverage
 
+      - name: Turn off first-boot work in the simulator
+        continue-on-error: true
+        timeout-minutes: 5
+        run: scripts/trim-simulator.sh "$SIMULATOR_DESTINATION"
+
       - name: Simulator tests (TwakeChat test plan)
         timeout-minutes: 30
         run: |
