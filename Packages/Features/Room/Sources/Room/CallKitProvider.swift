@@ -79,12 +79,15 @@ public final class CallKitProvider: NSObject, CallProviding {
     case .failed: .failed
     case .remoteEnded: .remoteEnded
     case .answeredElsewhere: .answeredElsewhere
+    case .declinedElsewhere: .declinedElsewhere
     }
   }
 }
 
 extension CallKitProvider: CXProviderDelegate {
-  nonisolated public func providerDidReset(_ provider: CXProvider) {}
+  nonisolated public func providerDidReset(_ provider: CXProvider) {
+    MainActor.assumeIsolated { events?.providerReset() }
+  }
 
   nonisolated public func provider(
     _ provider: CXProvider, didActivate audioSession: AVAudioSession

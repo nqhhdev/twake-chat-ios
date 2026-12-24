@@ -4,6 +4,8 @@ public enum IncomingRingSignal: Sendable, Equatable {
   case snapshot(RoomCallState)
   case update(RoomCallState)
   case stopRing
+  case answeredElsewhere
+  case declinedElsewhere
 }
 
 public struct IncomingRingWatch: Sendable {
@@ -20,16 +22,20 @@ public struct IncomingRingWatch: Sendable {
 
 public enum IncomingRingStop {
   public static func apply(sawCall: Bool, signal: IncomingRingSignal) -> (
-    sawCall: Bool, end: Bool
+    sawCall: Bool, end: CallRingEnd?
   ) {
     switch signal {
     case .stopRing:
-      return (sawCall, true)
+      return (sawCall, .remoteEnded)
+    case .answeredElsewhere:
+      return (sawCall, .answeredElsewhere)
+    case .declinedElsewhere:
+      return (sawCall, .declinedElsewhere)
     case .snapshot(let state):
-      return (sawCall || state.isActive, false)
+      return (sawCall || state.isActive, nil)
     case .update(let state):
-      if sawCall && !state.isActive { return (false, true) }
-      return (sawCall || state.isActive, false)
+      if sawCall && !state.isActive { return (false, .remoteEnded) }
+      return (sawCall || state.isActive, nil)
     }
   }
 

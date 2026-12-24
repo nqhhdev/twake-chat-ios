@@ -41,6 +41,7 @@ public protocol CallSystemReporting: AnyObject {
   func reportConnected(_ id: UUID)
   func reportEnded(_ id: UUID) async
   func endIncoming(roomId: String)
+  func endIncoming(eventId: String, as reason: CallRingEnd)
   func reportMicrophoneMuted(_ muted: Bool)
   func applyOutputRoute(_ route: CallOutputRoute)
   func currentOutputRoute() -> CallOutputRoute
@@ -51,6 +52,7 @@ public protocol CallSystemReporting: AnyObject {
 
 extension CallSystemReporting {
   public func endIncoming(roomId: String) {}
+  public func endIncoming(eventId: String, as reason: CallRingEnd) {}
   public func reportMicrophoneMuted(_ muted: Bool) {}
   public func applyOutputRoute(_ route: CallOutputRoute) {}
   public func currentOutputRoute() -> CallOutputRoute { .speaker }
@@ -111,6 +113,7 @@ public final class ActiveCall: Identifiable {
   public let id = UUID()
   public let title: String
   public private(set) var hasEnded = false
+  public private(set) var isDeclined = false
   @ObservationIgnored let session: any CallWidgetSession
   let meetBase: URL?
 
@@ -139,6 +142,8 @@ public final class ActiveCall: Identifiable {
   }
 
   func markEnded() { hasEnded = true }
+
+  func markDeclined() { isDeclined = true }
 }
 
 @MainActor @Observable

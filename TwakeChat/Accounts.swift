@@ -47,6 +47,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
   @ObservationIgnored private let isAccountListLost: Bool
   @ObservationIgnored private let messageTexts: MessageTextCache
+  @ObservationIgnored private let background: any BackgroundAssertions
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
@@ -57,10 +58,12 @@ final class AccountsCoordinator {
     storedWebData: @escaping @MainActor () async -> [UUID] = { await MeetWebData.stored() },
     removeWebData: @escaping @MainActor (UUID) async -> Void = { await MeetWebData.remove($0) },
     messageTexts: MessageTextCache = .shared,
+    background: any BackgroundAssertions = SystemBackgroundAssertions(),
     makeRoot: @escaping MakeRoot
   ) {
     self.removeWebData = removeWebData
     self.messageTexts = messageTexts
+    self.background = background
     let isAccountListLost = registry.isUnreadable
     self.isAccountListLost = isAccountListLost
     let list = registry.migrate(legacyUserId: legacyUserId)
@@ -87,8 +90,8 @@ final class AccountsCoordinator {
     callSystem.onRinging = { [weak self] ring in
       Task { await self?.followIncoming(ring) }
     }
-    callSystem.onIncomingEnded = { [weak self] roomId in
-      self?.callCenter.stopIncomingRing(roomId: roomId)
+    callSystem.onIncomingEnded = { [weak self] ring, reason in
+      self?.callCenter.ringEnded(ring, as: reason)
     }
     callSystem.onAnswerEnded = { [weak self] ring, end in
       self?.answerEnded(ring, as: end)
@@ -120,16 +123,17 @@ final class AccountsCoordinator {
 
   func followIncoming(_ ring: CallRing) async {
     if let userId = ring.accountUserId, userId != activeUserId { return }
-    guard
-      let watch = await root.roomCalls?.incomingRingSignals(
+    let watched = root
+    await watched.push.startSession?()
+    guard callSystem.isRinging(ring), watched === root,
+      let watch = await watched.roomCalls?.incomingRingSignals(
         roomId: ring.roomId, ringEventId: ring.eventId)
     else { return }
-    guard callSystem.isRinging(ring) else {
+    guard callSystem.isRinging(ring), watched === root else {
       watch.cancel()
       return
     }
-    await callCenter.followIncomingRing(
-      roomId: ring.roomId, watch: watch, system: callSystem)
+    await callCenter.followIncomingRing(ring: ring, watch: watch, system: callSystem)
   }
 
   func switchTo(userId: String) async {
@@ -193,11 +197,14 @@ final class AccountsCoordinator {
 
   func decline(_ ring: CallRing) async {
     if isForSignedOutAccount(ring) { return }
+    let finished = background.begin("Decline call")
+    defer { finished() }
     callCenter.noteRing(ring, outcome: .declined)
     if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
     {
       await switchTo(userId: userId)
     }
+    await root.push.startSession?()
     await root.roomCalls?.decline(roomId: ring.roomId, notificationEventId: ring.eventId)
   }
 

@@ -12,6 +12,7 @@ public enum CallRingEnd: Sendable, Equatable {
   case failed
   case remoteEnded
   case answeredElsewhere
+  case declinedElsewhere
 }
 
 public struct ReportedCall: Sendable, Equatable {
@@ -49,6 +50,8 @@ public final class CallRingDispatcher {
     let ring: CallRing
     let callId: UUID
     var active: Bool
+    var shown = false
+    var endedEarly: CallRingEnd?
     let deadline: ContinuousClock.Instant
     let forgetAfter: ContinuousClock.Instant
   }
@@ -66,7 +69,7 @@ public final class CallRingDispatcher {
   private var order: [String] = []
   private var timers: [UUID: Task<Void, Never>] = [:]
   private var acknowledgements: Set<UUID> = []
-  public var onFinished: (@MainActor (String) -> Void)?
+  public var onFinished: (@MainActor (CallRing, CallRingEnd?) -> Void)?
 
   public init(
     provider: any CallRingProviding,
@@ -109,7 +112,12 @@ public final class CallRingDispatcher {
       remove(ring.eventId)
       return .failed
     }
-    if life.remaining == 0 {
+    byEvent[ring.eventId]?.shown = true
+    if let reason = byEvent[ring.eventId]?.endedEarly {
+      provider.end(id, reason: reason)
+    } else if byEvent[ring.eventId]?.active != true {
+      return .ringing
+    } else if life.remaining == 0 {
       finish(id, reason: .unanswered)
     } else if automatic {
       arm(id, after: life.remaining)
@@ -155,7 +163,7 @@ public final class CallRingDispatcher {
     byEvent[eventId] = slot
     timers[id]?.cancel()
     timers[id] = nil
-    onFinished?(slot.roomId)
+    onFinished?(slot.ring, nil)
     return slot.ring
   }
 
@@ -169,6 +177,17 @@ public final class CallRingDispatcher {
   public func endRoom(_ roomId: String) {
     let ids = byEvent.values.filter { $0.roomId == roomId && $0.active }.map(\.callId)
     for id in ids { finish(id, reason: .remoteEnded) }
+  }
+
+  public func end(eventId: String, reason: CallRingEnd) {
+    guard let slot = byEvent[eventId], slot.active else { return }
+    finish(slot.callId, reason: reason)
+  }
+
+  public func reset() {
+    acknowledgements.removeAll()
+    let active = byEvent.values.filter(\.active).map(\.callId)
+    for id in active { _ = decline(id) }
   }
 
   public func expireDue() {
@@ -186,11 +205,12 @@ public final class CallRingDispatcher {
   private func finish(_ id: UUID, reason: CallRingEnd) {
     guard let eventId = byCall[id], var slot = byEvent[eventId], slot.active else { return }
     slot.active = false
+    if !slot.shown { slot.endedEarly = reason }
     byEvent[eventId] = slot
     timers[id]?.cancel()
     timers[id] = nil
-    onFinished?(slot.roomId)
-    provider.end(id, reason: reason)
+    onFinished?(slot.ring, reason)
+    if slot.shown { provider.end(id, reason: reason) }
   }
 
   private func purge(at now: ContinuousClock.Instant) {

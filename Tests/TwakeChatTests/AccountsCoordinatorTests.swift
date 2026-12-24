@@ -80,7 +80,8 @@ struct AccountsCoordinatorTests {
     _ roots: Roots, legacyUserId: String? = "@alice:a", callCenter: CallCenter = CallCenter(),
     removed: Removed = Removed(), callSystem: CallKitReporter? = nil,
     clock: any Clock<Duration> = TestClock(), stored: [UUID] = [],
-    messageTexts: MessageTextCache? = nil
+    messageTexts: MessageTextCache? = nil,
+    background: any BackgroundAssertions = RecordingAssertions()
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
@@ -90,6 +91,7 @@ struct AccountsCoordinatorTests {
       temporaryFiles: temporaryFiles, storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
       messageTexts: messageTexts ?? MessageTextCache(),
+      background: background,
       makeRoot: roots.make)
   }
 
@@ -476,6 +478,23 @@ struct AccountsCoordinatorTests {
     #expect(declined.first?.1 == "$ring")
   }
 
+  @Test func decliningForAnotherAccountHoldsTheBackgroundAcrossTheSwitch() async throws {
+    defer { cleanUp() }
+    let background = RecordingAssertions()
+    let calls = RecordingRoomCalls()
+    let roots = Roots(inbox: inbox)
+    roots.roomCalls = calls
+    let accounts = coordinator(roots, background: background)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    await calls.whileDeclining { await background.open }
+    await accounts.decline(ring(account: "@alice:a"))
+    #expect(await calls.openAssertionsWhenDeclining == ["Decline call"])
+    #expect(background.open.isEmpty)
+    #expect(background.begun == ["Decline call"])
+  }
+
   @Test func tappingARingingNotificationAnswersIt() async throws {
     defer { cleanUp() }
     let (accounts, _) = try await twoAccounts(Roots(inbox: inbox))
@@ -660,13 +679,32 @@ private final class MemoryCallHistory: CallHistoryStoring, @unchecked Sendable {
   }
 }
 
+@MainActor
+private final class RecordingAssertions: BackgroundAssertions {
+  private(set) var begun: [String] = []
+  private(set) var open: [String] = []
+
+  nonisolated init() {}
+
+  func begin(_ name: String) -> @MainActor @Sendable () -> Void {
+    begun.append(name)
+    open.append(name)
+    return { self.open.removeAll { $0 == name } }
+  }
+}
+
 private actor RecordingRoomCalls: RoomCallRepository {
   var declined: [(String, String)] = []
+  private(set) var openAssertionsWhenDeclining: [String] = []
+  private var openAssertions: (@Sendable () async -> [String])?
+
+  func whileDeclining(_ open: @escaping @Sendable () async -> [String]) { openAssertions = open }
 
   func isAvailable() async -> Bool { true }
 
   func decline(roomId: String, notificationEventId: String) async {
     declined.append((roomId, notificationEventId))
+    openAssertionsWhenDeclining = await openAssertions?() ?? []
   }
 
   func callStates(roomId: String) async -> AsyncStream<RoomCallState> {

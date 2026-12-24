@@ -10,6 +10,7 @@ public actor ElementCallProxy: RoomCallRepository {
   private let background: any BackgroundAssertions
   private let clock: any Clock<Duration>
   private var found: (userId: String, services: ElementCallDiscovery.Services)?
+  private var watchedRooms: [String: Int] = [:]
 
   public init(
     authentication: MatrixAuthenticationRepository, fallbackURL: URL?, clientId: String,
@@ -76,7 +77,8 @@ public actor ElementCallProxy: RoomCallRepository {
   ) async -> IncomingRingWatch {
     guard
       let client = await clock.whenReady(within: Self.readiness, clientProxy),
-      let room = try? client.client.getRoom(roomId: roomId)
+      let room = try? client.client.getRoom(roomId: roomId),
+      let userId = try? client.userId, let deviceId = try? client.deviceId
     else {
       return IncomingRingWatch(signals: AsyncStream { $0.finish() }, stop: {})
     }
@@ -85,18 +87,79 @@ public actor ElementCallProxy: RoomCallRepository {
       .snapshot(
         RoomCallState(
           isActive: room.hasActiveRoomCall(), participants: room.activeRoomCallParticipants())))
+    let (inputs, feed) = AsyncStream<RingInput>.makeStream()
     let info = room.subscribeToRoomInfoUpdates(
-      listener: CallInfoListener { continuation.yield(.update($0)) })
+      listener: CallInfoListener {
+        continuation.yield(.update($0))
+        feed.yield(.membersChanged)
+      })
+    feed.yield(.membersChanged)
     let handles = Self.stopRingHandles(
       room: room, ringEventId: ringEventId, continuation: continuation)
+    let ringEvent = RingObservation.updates(of: ringEventId, in: room, keeping: client)
+    let forwarding = Task {
+      for await update in ringEvent.updates { feed.yield(.ringEvent(update)) }
+    }
+    let judging = Task {
+      var rule = OwnDeviceRingRule(userId: userId, deviceId: deviceId)
+      for await input in inputs {
+        switch input {
+        case .membersChanged: rule.members = await Self.callMembers(of: room)
+        case .ringEvent(let update):
+          rule.ringSentAt = update.sentAt
+          rule.declinedBy = update.declinedBy
+        }
+        guard !Task.isCancelled else { return }
+        if let signal = rule.signal(now: Date()) {
+          continuation.yield(signal)
+          return
+        }
+      }
+    }
+    let subscribing = Task { await self.watch(roomId, with: client) }
     let cancelHandles: @Sendable () -> Void = {
       info.cancel()
       for handle in handles { handle.cancel() }
+      ringEvent.task.cancel()
+      forwarding.cancel()
+      judging.cancel()
+      feed.finish()
+      Task {
+        await subscribing.value
+        await self.unwatch(roomId, with: client)
+      }
     }
     continuation.onTermination = { _ in cancelHandles() }
-    return IncomingRingWatch(signals: stream) {
-      cancelHandles()
-      continuation.finish()
+    return IncomingRingWatch(signals: stream) { continuation.finish() }
+  }
+
+  private func watch(_ roomId: String, with client: ClientProxy) async {
+    watchedRooms[roomId, default: 0] += 1
+    await applyRoomSubscriptions(with: client)
+  }
+
+  private func unwatch(_ roomId: String, with client: ClientProxy) async {
+    let remaining = (watchedRooms[roomId] ?? 0) - 1
+    watchedRooms[roomId] = remaining > 0 ? remaining : nil
+    await applyRoomSubscriptions(with: client)
+  }
+
+  private func applyRoomSubscriptions(with client: ClientProxy) async {
+    do {
+      try await client.startSync().setRoomSubscriptions(roomIds: Array(watchedRooms.keys))
+    } catch {
+      DebugLog.failure("ringRoomSubscription", error)
+    }
+  }
+
+  private static func callMembers(of room: Room) async -> [CallMemberEvent] {
+    let events = (try? await room.stateEvents(eventType: .callMember)) ?? []
+    return events.compactMap { event in
+      event.timestamp.map {
+        CallMemberEvent(
+          sender: event.sender, contentJSON: event.contentJson,
+          sentAt: Date(timeIntervalSince1970: TimeInterval($0) / 1000))
+      }
     }
   }
 
@@ -153,7 +216,8 @@ public actor ElementCallProxy: RoomCallRepository {
       let capabilities = getElementCallRequiredPermissions(
         ownUserId: userId, ownDeviceId: deviceId)
       return ElementCallSession(
-        url: url, userId: userId, room: room, driver: driver.driver, handle: driver.handle,
+        url: url, userId: userId, client: client, room: room, driver: driver.driver,
+        handle: driver.handle,
         capabilities: capabilities)
     } catch {
       throw .failed
@@ -203,11 +267,18 @@ final class ElementCallSession: CallWidgetSession {
   let userId: String
   private let handle: WidgetDriverHandle
   private let running: Task<Void, Never>
+  private let client: ClientProxy
+  private let room: Room
+  private let rings: AsyncStream<String>
+  private let ringSent: AsyncStream<String>.Continuation
 
   init(
-    url: URL, userId: String, room: Room, driver: WidgetDriver, handle: WidgetDriverHandle,
-    capabilities: WidgetCapabilities
+    url: URL, userId: String, client: ClientProxy, room: Room, driver: WidgetDriver,
+    handle: WidgetDriverHandle, capabilities: WidgetCapabilities
   ) {
+    (rings, ringSent) = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    self.client = client
+    self.room = room
     self.url = url
     self.userId = userId
     self.handle = handle
@@ -217,9 +288,13 @@ final class ElementCallSession: CallWidgetSession {
 
   func messagesToWidget() async -> AsyncStream<String> {
     let handle = handle
+    let ringSent = ringSent
     return AsyncStream { continuation in
       let reading = Task {
         while !Task.isCancelled, let message = await handle.recv() {
+          if let ringEventId = OutgoingRing.eventId(inDriverMessage: message) {
+            ringSent.yield(ringEventId)
+          }
           continuation.yield(message)
         }
         continuation.finish()
@@ -232,9 +307,38 @@ final class ElementCallSession: CallWidgetSession {
     _ = handle.send(msg: message)
   }
 
+  func peerDecline() async -> AsyncStream<Void> {
+    let (stream, continuation) = AsyncStream<Void>.makeStream()
+    let watching = Task { [rings, room, client, userId] in
+      defer { continuation.finish() }
+      for await ringEventId in rings {
+        let observed = RingObservation.updates(of: ringEventId, in: room, keeping: client)
+        defer { observed.task.cancel() }
+        for await update in observed.updates
+        where OutgoingRing.isDeclined(
+          by: update.declinedBy, ownUserId: userId,
+          memberCount: Int(room.activeMembersCount()),
+          participants: room.activeRoomCallParticipants())
+        {
+          continuation.yield(())
+          return
+        }
+        return
+      }
+    }
+    continuation.onTermination = { _ in watching.cancel() }
+    return stream
+  }
+
   func end() async {
     running.cancel()
+    ringSent.finish()
   }
+}
+
+private enum RingInput: Sendable {
+  case membersChanged
+  case ringEvent(RingEventUpdate)
 }
 
 private final class FixedCapabilities: WidgetCapabilitiesProvider {

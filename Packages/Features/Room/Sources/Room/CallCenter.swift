@@ -24,11 +24,19 @@ public final class CallCenter {
   @ObservationIgnored private var hasVideo = true
   @ObservationIgnored private var connected = false
   @ObservationIgnored private var incomingRings: [String: IncomingRingWatch] = [:]
+  @ObservationIgnored private let clock: any Clock<Duration>
+  @ObservationIgnored private(set) var peerWatch: Task<Void, Never>?
+  @ObservationIgnored private(set) var declineNotice: Task<Void, Never>?
+  @ObservationIgnored private(set) var systemEnd: Task<Void, Never>?
+
+  public static let declinedNoticeTime: Duration = .seconds(2)
 
   public init(
     audio: AudioSessionCoordinator, system: (any CallSystemReporting)? = nil,
-    history: (any CallHistoryStoring)? = nil, now: @escaping @Sendable () -> Date = { Date() }
+    history: (any CallHistoryStoring)? = nil, now: @escaping @Sendable () -> Date = { Date() },
+    clock: any Clock<Duration> = ContinuousClock()
   ) {
+    self.clock = clock
     self.audio = audio
     voicePlayer = VoiceMessagePlayer(audio: audio)
     callSystem = system
@@ -66,26 +74,30 @@ public final class CallCenter {
   }
 
   public func followIncomingRing(
-    roomId: String, watch: IncomingRingWatch, system: any CallSystemReporting
+    ring: CallRing, watch: IncomingRingWatch, system: any CallSystemReporting
   ) async {
-    incomingRings[roomId] = watch
+    incomingRings[ring.eventId] = watch
     defer {
-      incomingRings[roomId] = nil
+      incomingRings[ring.eventId] = nil
       watch.cancel()
     }
     var sawCall = false
     for await signal in watch.signals {
+      guard incomingRings[ring.eventId] != nil else { return }
       let step = IncomingRingStop.apply(sawCall: sawCall, signal: signal)
       sawCall = step.sawCall
-      if step.end {
-        system.endIncoming(roomId: roomId)
+      if let reason = step.end {
+        system.endIncoming(eventId: ring.eventId, as: reason)
         return
       }
     }
   }
 
-  public func stopIncomingRing(roomId: String) {
-    incomingRings[roomId]?.cancel()
+  public func ringEnded(_ ring: CallRing, as reason: CallRingEnd?) {
+    incomingRings.removeValue(forKey: ring.eventId)?.cancel()
+    if reason == .remoteEnded || reason == .unanswered {
+      noteRing(ring, outcome: .missed)
+    }
   }
 
   public func stopIncomingRings() {
@@ -124,7 +136,7 @@ public final class CallCenter {
         system?.reportMicrophoneMuted(muted)
       }
     }
-    guard call.hasEnded else { return }
+    guard call.hasEnded, !call.isDeclined else { return }
     await serialized {
       guard self.call?.id == callId else { return }
       await self.endCurrent()
@@ -181,6 +193,7 @@ public final class CallCenter {
     bind(system)
     outputRoute = system?.currentOutputRoute() ?? .speaker
     let id = call.id
+    watchPeer(of: call)
     await system?.reportStarted(id, roomId: roomId, title: call.title)
     if self.call?.id == id {
       outputRoute = system?.currentOutputRoute() ?? outputRoute
@@ -215,6 +228,10 @@ public final class CallCenter {
     let video = hasVideo
     let endedAt = now()
     unbind(system)
+    peerWatch?.cancel()
+    peerWatch = nil
+    declineNotice?.cancel()
+    declineNotice = nil
     self.call = nil
     roomId = nil
     self.system = nil
@@ -235,14 +252,36 @@ public final class CallCenter {
     }
   }
 
+  private func watchPeer(of call: ActiveCall) {
+    let session = call.session
+    let id = call.id
+    peerWatch = Task { [weak self] in
+      for await _ in await session.peerDecline() {
+        self?.peerDeclined(id)
+        return
+      }
+    }
+  }
+
+  private func peerDeclined(_ id: UUID) {
+    guard let call, call.id == id, !call.isDeclined else { return }
+    call.markDeclined()
+    declineNotice = clock.after(Self.declinedNoticeTime) { [weak self] in
+      self?.endFromSystem(id)
+    }
+  }
+
+  private func endFromSystem(_ id: UUID) {
+    systemEnd = Task { await self.endIfCurrent(id) }
+  }
+
   private func resumeCallMedia() {
     call?.postToWidget(CallWidgetAction.deviceMute(audioEnabled: !microphoneMuted))
   }
 
   private func bind(_ system: (any CallSystemReporting)?) {
     system?.onEndedBySystem = { [weak self] endedId in
-      guard let self else { return }
-      Task { await self.endIfCurrent(endedId) }
+      self?.endFromSystem(endedId)
     }
     system?.onMicrophoneMuted = { [weak self] muted in
       self?.setMicrophoneMuted(muted)

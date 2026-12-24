@@ -25,7 +25,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public var onRinging: (@MainActor (CallRing) -> Void)? {
     didSet { deliverHeldRinging() }
   }
-  public var onIncomingEnded: (@MainActor (String) -> Void)?
+  public var onIncomingEnded: (@MainActor (CallRing, CallRingEnd?) -> Void)?
   public var onAnswerEnded: (@MainActor (CallRing, CallAnswerEnd) -> Void)?
   private let provider: any CallProviding
   private let clock: any Clock<Duration>
@@ -53,8 +53,8 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     self.clock = clock
     rings = CallRingDispatcher(provider: RingAdapter(provider: provider), clock: clock)
     super.init()
-    rings.onFinished = { [weak self] roomId in
-      self?.onIncomingEnded?(roomId)
+    rings.onFinished = { [weak self] ring, reason in
+      self?.onIncomingEnded?(ring, reason)
     }
     provider.events = self
     NotificationCenter.default.addObserver(
@@ -109,6 +109,10 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   public func endIncoming(roomId: String) {
     rings.endRoom(roomId)
+  }
+
+  public func endIncoming(eventId: String, as reason: CallRingEnd) {
+    rings.end(eventId: eventId, reason: reason)
   }
 
   public func reportStarted(_ id: UUID, roomId: String, title: String) async {
@@ -219,6 +223,7 @@ extension CallKitReporter: CallProviderEvents {
   public func providerAnswered(_ id: UUID) {
     let plan = CallAudioPlan.forRing(isVoice: rings.ring(forCall: id)?.isVoice)
     guard let ring = rings.answer(id) else {
+      if rings.ring(forCall: id) != nil { return }
       provider.reportEnded(id, reason: .failed)
       return
     }
@@ -254,6 +259,24 @@ extension CallKitReporter: CallProviderEvents {
     if endingFromApp.remove(id) == nil {
       onEndedBySystem?(lifecycle.appId(for: id))
     }
+  }
+
+  public func providerReset() {
+    let ended = callId
+    callId = nil
+    for expiry in expiries.values { expiry.cancel() }
+    expiries.removeAll()
+    let unjoined = lifecycle.reset()
+    standingAnswers.removeAll()
+    heldAnswers.removeAll()
+    heldRinging.removeAll()
+    endingFromApp.removeAll()
+    preferredRoute = nil
+    rings.reset()
+    audio.systemDeactivated()
+    audio.releaseSystemCall()
+    for ring in unjoined { onAnswerEnded?(ring, .endedBySystem) }
+    if let ended { onEndedBySystem?(ended) }
   }
 
   public func providerMuted(_ muted: Bool) {
