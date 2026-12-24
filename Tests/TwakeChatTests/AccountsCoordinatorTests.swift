@@ -119,6 +119,10 @@ struct AccountsCoordinatorTests {
     UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
   }
 
+  private func silentReporter() -> CallKitReporter {
+    CallKitReporter(provider: FakeCallProvider(), clock: TestClock())
+  }
+
   private func twoAccounts(_ roots: Roots, center: CallCenter = CallCenter()) async throws
     -> (AccountsCoordinator, AccountSlot)
   {
@@ -148,7 +152,7 @@ struct AccountsCoordinatorTests {
       registry: registry, legacyUserId: legacyUserId, badges: badges, calls: calls,
       callAvailability: callAvailability, callDeclining: callDeclining, inbox: inbox,
       callCenter: callCenter,
-      callSystem: callSystem ?? CallKitReporter(provider: FakeCallProvider()), clock: clock,
+      callSystem: callSystem ?? silentReporter(), clock: clock,
       temporaryFiles: temporaryFiles, storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
       messageTexts: messageTexts ?? MessageTextCache(), images: images ?? DecodedImageCache(),
@@ -190,7 +194,7 @@ struct AccountsCoordinatorTests {
           refreshToken: nil))
     let accounts = AccountsCoordinator(
       registry: registry, legacyUserId: "@alice:a", badges: badges, inbox: inbox,
-      callCenter: CallCenter(), callSystem: CallKitReporter(provider: FakeCallProvider()),
+      callCenter: CallCenter(), callSystem: silentReporter(),
       temporaryFiles: TemporaryFiles(root: root.appending(path: "Temporary")),
       storedWebData: { [] }, removeWebData: { _ in }, messageTexts: texts,
       images: images,
@@ -287,7 +291,7 @@ struct AccountsCoordinatorTests {
         refreshToken: nil))
     let accounts = AccountsCoordinator(
       registry: registry, legacyUserId: "@alice:a", badges: badges, inbox: inbox,
-      callCenter: CallCenter(), callSystem: CallKitReporter(provider: FakeCallProvider()),
+      callCenter: CallCenter(), callSystem: silentReporter(),
       temporaryFiles: TemporaryFiles(root: root.appending(path: "Temporary")),
       storedWebData: { [] }, removeWebData: { _ in }, messageTexts: MessageTextCache(),
       makeRoot: { _, _ in
@@ -694,7 +698,7 @@ struct AccountsCoordinatorTests {
     let roots = Roots(inbox: inbox)
     roots.roomCalls = calls
     roots.sync = RecordingSync(log: log)
-    let reporter = CallKitReporter(provider: FakeCallProvider())
+    let reporter = silentReporter()
     let accounts = coordinator(roots, callSystem: reporter, background: background)
     let lifecycle = accounts.root.lifecycle
     lifecycle.isInBackground = { inBackground }
@@ -721,7 +725,7 @@ struct AccountsCoordinatorTests {
     let calls = RecordingRoomCalls()
     let roots = Roots(inbox: inbox)
     roots.roomCalls = calls
-    let reporter = CallKitReporter(provider: FakeCallProvider())
+    let reporter = silentReporter()
     let accounts = coordinator(roots, callSystem: reporter)
     accounts.startAddingAccount()
     let slot = try #require(accounts.addingSlot)
@@ -1009,7 +1013,7 @@ struct AccountsCoordinatorTests {
     let decliner = ScriptedDecliner()
     if elsewhere { decliner.answerElsewhere() }
     let store = MemoryCallHistory()
-    let reporter = CallKitReporter(provider: FakeCallProvider(), clock: TestClock())
+    let reporter = silentReporter()
     let background = RecordingAssertions()
     let accounts = coordinator(
       Roots(inbox: inbox), callCenter: CallCenter(history: store), callSystem: reporter,

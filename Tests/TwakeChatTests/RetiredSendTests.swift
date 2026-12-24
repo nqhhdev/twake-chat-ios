@@ -2,6 +2,7 @@ import AppShared
 import Domain
 import DomainTestSupport
 import Foundation
+import RoomTestSupport
 import Testing
 import os
 
@@ -62,11 +63,12 @@ struct RetiredSendTests {
   }
 
   private func repository(
-    limit: Duration = .seconds(3600), holder: String = "tests"
+    limit: Duration = .seconds(3600), clock: any Clock<Duration> = ContinuousClock(),
+    holder: String = "tests"
   ) -> MatrixAuthenticationRepository {
     MatrixAuthenticationRepository(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: holder,
-      retireLimit: limit)
+      retireLimit: limit, retireClock: clock, restoreClient: nil)
   }
 
   private func signIn(_ repository: MatrixAuthenticationRepository) async throws -> Retiring {
@@ -144,14 +146,19 @@ struct RetiredSendTests {
   func anUnansweredSendIsGivenUpAfterTheLimit() async throws {
     defer { cleanUp() }
     let server = try homeserver()
-    let repository = repository(limit: .seconds(3))
+    let clock = TestClock()
+    let repository = repository(limit: .seconds(3), clock: clock)
     let retiring = try await signIn(repository)
     try await queueMessage(in: repository, of: retiring)
     server.stop()
 
     await repository.close()
 
+    await waitUntil { clock.sleeperCount > 0 }
+    clock.advance(by: .milliseconds(2900))
+    await waitUntil { clock.sleeperCount > 0 }
     #expect(retiring.client != nil)
+    clock.advance(by: .milliseconds(7100))
     await waitUntil(within: .seconds(60)) { retiring.client == nil }
   }
 

@@ -248,6 +248,7 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
   private var _presence: Presence?
   private var _presenceCalls: [String] = []
   private var _presenceStore: PresenceStore?
+  private var _presenceInstant: ContinuousClock.Instant?
 
   /// What `presence(of:)` answers.
   public var presence: Presence? {
@@ -263,9 +264,14 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     set { lock.withLock { _presenceStore = newValue } }
   }
 
+  public var presenceInstant: ContinuousClock.Instant? {
+    get { lock.withLock { _presenceInstant } }
+    set { lock.withLock { _presenceInstant = newValue } }
+  }
+
   public func presence(of userId: String) async -> Presence? {
     if let store = lock.withLock({ _presenceStore }) {
-      return await store.presence(of: userId)
+      return await store.presence(of: userId, now: presenceInstant ?? .now)
     }
     lock.withLock { _presenceCalls.append(userId) }
     return presence
