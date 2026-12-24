@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor @Observable
 public final class SpaceAccessViewModel {
   public private(set) var offers: [SpaceAccessOffer] = []
+  public private(set) var isOpenToSpaces = false
   public private(set) var errorMessage: String?
   public private(set) var isChanging = false
 
@@ -25,13 +26,16 @@ public final class SpaceAccessViewModel {
   public func load(for details: RoomDetails) async {
     guard details.canChangeAccess, !details.isDirect else {
       offers = []
+      isOpenToSpaces = false
       return
     }
     await reload()
   }
 
   private func reload() async {
-    offers = await repository.spaceAccessOffers(roomId: roomId)
+    let access = await repository.spaceAccess(roomId: roomId)
+    offers = access.offers
+    isOpenToSpaces = access.isOpenToSpaces
   }
 
   public func allow(_ offer: SpaceAccessOffer) async {
@@ -44,6 +48,21 @@ public final class SpaceAccessViewModel {
     } catch RoomDetailsError.unsupportedRoomVersion {
       errorMessage = localized("This chat is too old to let space members join.")
       return
+    } catch {
+      errorMessage = localized("Could not change who can join. Please try again.")
+      return
+    }
+    await reload()
+    await onChanged()
+  }
+
+  public func inviteOnly() async {
+    guard !isChanging, isOpenToSpaces else { return }
+    isChanging = true
+    defer { isChanging = false }
+    errorMessage = nil
+    do {
+      try await repository.setJoinRule(.invite, roomId: roomId)
     } catch {
       errorMessage = localized("Could not change who can join. Please try again.")
       return
@@ -75,12 +94,16 @@ public final class SpaceAccessViewModel {
 struct SpaceAccessSection: View {
   let viewModel: SpaceAccessViewModel
   @State private var confirming: SpaceAccessOffer?
+  @State private var isConfirmingInviteOnly = false
 
   var body: some View {
-    if !viewModel.offers.isEmpty || viewModel.errorMessage != nil {
+    if !viewModel.offers.isEmpty || viewModel.isOpenToSpaces || viewModel.errorMessage != nil {
       Section {
         ForEach(viewModel.offers) { offer in
           row(offer)
+        }
+        if viewModel.isOpenToSpaces {
+          inviteOnlyRow
         }
       } footer: {
         if let message = viewModel.errorMessage {
@@ -88,6 +111,19 @@ struct SpaceAccessSection: View {
         }
       }
     }
+  }
+
+  private var inviteOnlyRow: some View {
+    Button(localized("Only invited people")) { isConfirmingInviteOnly = true }
+      .disabled(viewModel.isChanging)
+      .alert(localized("Only invited people"), isPresented: $isConfirmingInviteOnly) {
+        Button(localized("Cancel"), role: .cancel) {}
+        Button(localized("Change")) { Task { await viewModel.inviteOnly() } }
+      } message: {
+        Text(
+          localized(
+            "Only people you invite can join from now on. People already in this chat stay."))
+      }
   }
 
   private func row(_ offer: SpaceAccessOffer) -> some View {

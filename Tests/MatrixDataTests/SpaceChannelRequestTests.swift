@@ -10,6 +10,7 @@ struct SpaceChannelRequestTests {
   final class Server: URLProtocol {
     struct State {
       var asked: [String] = []
+      var paths: [String] = []
       var bodies: [String: Data] = [:]
       var answers: [String: (Int, String)] = [:]
     }
@@ -24,6 +25,7 @@ struct SpaceChannelRequestTests {
       let name = "\(request.httpMethod ?? "") \(url.lastPathComponent)"
       let answer = Self.state.withLock { state in
         state.asked.append(name)
+        state.paths.append(url.path(percentEncoded: true))
         if let body { state.bodies[name] = body }
         let match = state.answers.first { url.path().contains($0.key) }
         return match?.value
@@ -68,8 +70,7 @@ struct SpaceChannelRequestTests {
 
   private var host: HomeserverChannelHost {
     HomeserverChannelHost(
-      make: make, session: session, ownServer: "example.org", mustEncrypt: mustEncrypt,
-      isLeft: { _ in false })
+      make: make, session: session, userId: "@ann:example.org", mustEncrypt: mustEncrypt)
   }
 
   private func serve(_ answers: [String: (Int, String)]) {
@@ -104,6 +105,62 @@ struct SpaceChannelRequestTests {
     #expect(state.contains { $0["type"] as? String == "m.space.parent" })
     #expect(state.contains { $0["type"] as? String == "m.room.join_rules" })
     #expect(mustEncrypt.contains("!new"))
+    #expect(
+      Server.state.withLock { $0.paths }.last
+        == "/_matrix/client/v3/rooms/%21space/state/m.space.child/%21new")
+  }
+
+  @Test(arguments: [
+    (#"{"joined_rooms":["!new"]}"#, false), (#"{"joined_rooms":["!other"]}"#, true),
+    (#"{}"#, false),
+  ])
+  func aPendingRoomIsGoneOnlyWhenTheServerSaysSo(json: String, isGone: Bool) async {
+    serve(["joined_rooms": (200, json)])
+    #expect(await host.hasLeft("!new") == isGone)
+  }
+
+  @Test func noAnswerKeepsThePendingRoom() async {
+    serve([:])
+    #expect(await host.hasLeft("!new") == false)
+    serve(["joined_rooms": (500, "{}")])
+    #expect(await host.hasLeft("!new") == false)
+  }
+
+  @Test func aRoomLeftButNotForgottenCountsAsRemoved() async {
+    serve([
+      "capabilities": versions, "createRoom": (200, #"{"room_id":"!new"}"#),
+      "m.space.child": (403, #"{"errcode":"M_FORBIDDEN"}"#), "/leave": (200, "{}"),
+      "/forget": (500, "{}"),
+    ])
+    #expect(await create() == .refused)
+  }
+
+  private let parents = [
+    RoomAccessState.Parent(id: "!space", name: "Team", isPublic: true),
+    RoomAccessState.Parent(id: "!a", name: "Other", isPublic: false),
+  ]
+
+  @Test func offersOnlyTheSpacesThatCannotJoinYet() async {
+    serve([
+      "m.room.join_rules": (
+        200, #"{"join_rule":"restricted","allow":[{"type":"m.room_membership","room_id":"!a"}]}"#
+      ),
+      "m.room.history_visibility": (200, #"{"history_visibility":"joined"}"#),
+    ])
+    let found = await access.access(roomId: "!room", parents: parents, isEncrypted: true)
+    #expect(found.isOpenToSpaces)
+    #expect(
+      found.offers == [
+        SpaceAccessOffer(
+          spaceId: "!space", spaceName: "Team", isSpacePublic: true, isEncrypted: true,
+          sharesEarlierMessages: false)
+      ])
+  }
+
+  @Test func unreadableRulesOfferNothing() async {
+    serve(["m.room.join_rules": (403, #"{"errcode":"M_FORBIDDEN"}"#)])
+    let found = await access.access(roomId: "!room", parents: parents, isEncrypted: false)
+    #expect(found == RoomSpaceAccess())
   }
 
   @Test func aForbiddenChildLeavesAndForgetsTheRoom() async {

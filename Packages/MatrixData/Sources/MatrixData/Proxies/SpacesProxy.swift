@@ -71,6 +71,10 @@ public actor SpacesProxy: SpacesRepository {
     return await client.spaceService().editableSpaces().contains { $0.roomId == spaceId }
   }
 
+  public func forget() async {
+    await channels.forget()
+  }
+
   public func isPublic(_ spaceId: String) async -> Bool {
     guard let client = await clientProxy()?.client,
       let info = try? await client.getRoom(roomId: spaceId)?.roomInfo()
@@ -83,16 +87,10 @@ public actor SpacesProxy: SpacesRepository {
   {
     guard let proxy = await clientProxy() else { throw .notSignedIn }
     let client = proxy.client
+    guard let userId = try? client.userId() else { throw .notSignedIn }
     let host = HomeserverChannelHost(
-      make: ClientServerRequest.maker(client: client), session: .shared,
-      ownServer: (try? client.userId()).flatMap { id in
-        id.firstIndex(of: ":").map { String(id[id.index(after: $0)...]) }
-      },
-      mustEncrypt: mustEncrypt,
-      isLeft: { roomId in
-        guard let room = try? client.getRoom(roomId: roomId) else { return false }
-        return room.membership() != .joined
-      })
+      make: ClientServerRequest.maker(client: client), session: .shared, userId: userId,
+      mustEncrypt: mustEncrypt)
     let roomId = try await channels.create(named: name, in: spaceId, host: host)
     _ = try? await proxy.room(id: roomId)
     return roomId

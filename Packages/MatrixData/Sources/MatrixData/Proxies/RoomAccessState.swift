@@ -12,6 +12,31 @@ struct RoomAccessState: Sendable {
     return object
   }
 
+  struct Parent: Sendable {
+    let id: String
+    let name: String
+    let isPublic: Bool
+  }
+
+  func access(roomId: String, parents: [Parent], isEncrypted: Bool) async -> RoomSpaceAccess {
+    guard let rules = try? await content("m.room.join_rules", roomId: roomId) else {
+      return RoomSpaceAccess()
+    }
+    let isOpen = SpaceAccess.isOpenToSpaces(rules)
+    let missing = parents.filter { SpaceAccess.joinRules(allowing: $0.id, current: rules) != nil }
+    guard !missing.isEmpty,
+      let history = try? await content("m.room.history_visibility", roomId: roomId)
+    else { return RoomSpaceAccess(isOpenToSpaces: isOpen) }
+    let visibility = history["history_visibility"] as? String ?? "shared"
+    let offers = missing.map { parent in
+      SpaceAccessOffer(
+        spaceId: parent.id, spaceName: parent.name, isSpacePublic: parent.isPublic,
+        isEncrypted: isEncrypted,
+        sharesEarlierMessages: visibility == "shared" || visibility == "world_readable")
+    }
+    return RoomSpaceAccess(offers: offers, isOpenToSpaces: isOpen)
+  }
+
   func allow(spaceId: String, roomId: String) async throws(RoomDetailsError) {
     let current = try await content("m.room.join_rules", roomId: roomId)
     guard let changed = SpaceAccess.joinRules(allowing: spaceId, current: current) else { return }

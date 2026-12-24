@@ -47,4 +47,18 @@ struct SpaceAccessViewModelTests {
     #expect(text.contains("Anyone can become a member of Team."))
     #expect(text.contains("may not be able to decrypt"))
   }
+
+  @Test func aRoomOpenToSpacesCanGoBackToInviteOnly() async {
+    let repository = FakeRoomDetailsRepository()
+    repository.isOpenToSpaces = true
+    let viewModel = model(repository)
+    await viewModel.load(for: details(canChangeAccess: false))
+    #expect(!viewModel.isOpenToSpaces)
+    await viewModel.load(for: details(canChangeAccess: true))
+    #expect(viewModel.isOpenToSpaces)
+    repository.isOpenToSpaces = false
+    await viewModel.inviteOnly()
+    #expect(repository.changes == ["join rule invite"])
+    #expect(!viewModel.isOpenToSpaces)
+  }
 }

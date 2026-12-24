@@ -151,7 +151,7 @@ public enum RoomDetailsError: Error, Sendable, Equatable {
 }
 
 extension RoomDetailsRepository {
-  public func spaceAccessOffers(roomId: String) async -> [SpaceAccessOffer] { [] }
+  public func spaceAccess(roomId: String) async -> RoomSpaceAccess { RoomSpaceAccess() }
   public func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError) {
     throw .requestFailed
   }
@@ -200,7 +200,7 @@ public protocol RoomDetailsRepository: Sendable {
     async throws(RoomDetailsError)
   /// Changes who can join.
   func setJoinRule(_ rule: RoomDetails.JoinRule, roomId: String) async throws(RoomDetailsError)
-  func spaceAccessOffers(roomId: String) async -> [SpaceAccessOffer]
+  func spaceAccess(roomId: String) async -> RoomSpaceAccess
   func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError)
   /// Turns end-to-end encryption on; it cannot be turned off.
   func enableEncryption(roomId: String) async throws(RoomDetailsError)

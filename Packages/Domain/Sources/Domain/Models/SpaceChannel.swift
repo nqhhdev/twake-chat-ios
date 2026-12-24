@@ -7,6 +7,7 @@ public enum ChildLink: Sendable, Equatable {
 }
 
 public protocol SpaceChannelHost: Sendable {
+  var userId: String { get }
   func defaultRoomVersion() async throws(SpacesError) -> String
   func createRoom(named name: String, in spaceId: String) async throws(SpacesError) -> String
   func list(_ roomId: String, in spaceId: String) async -> ChildLink
@@ -16,6 +17,7 @@ public protocol SpaceChannelHost: Sendable {
 
 public actor SpaceChannelCreator {
   private struct Key: Hashable {
+    let userId: String
     let spaceId: String
     let name: String
   }
@@ -24,10 +26,16 @@ public actor SpaceChannelCreator {
 
   public init() {}
 
+  public func forget() {
+    unlisted = [:]
+  }
+
   public func create(named name: String, in spaceId: String, host: some SpaceChannelHost)
     async throws(SpacesError) -> String
   {
-    let key = Key(spaceId: spaceId, name: name.trimmingCharacters(in: .whitespacesAndNewlines))
+    let key = Key(
+      userId: host.userId, spaceId: spaceId,
+      name: name.trimmingCharacters(in: .whitespacesAndNewlines))
     var roomId: String
     if let pending = unlisted[key], !(await host.hasLeft(pending)) {
       roomId = pending
@@ -133,6 +141,10 @@ public enum SpaceAccess {
     return content
   }
 
+  public static func isOpenToSpaces(_ content: [String: Any]) -> Bool {
+    ["restricted", "knock_restricted"].contains(content["join_rule"] as? String)
+  }
+
   public static func supports(_ content: [String: Any], roomVersion: String) -> Bool {
     content["join_rule"] as? String == "knock_restricted"
       ? RoomVersion.supportsKnockRestricted(roomVersion)
@@ -158,5 +170,15 @@ public struct SpaceAccessOffer: Sendable, Equatable, Identifiable {
     self.isSpacePublic = isSpacePublic
     self.isEncrypted = isEncrypted
     self.sharesEarlierMessages = sharesEarlierMessages
+  }
+}
+
+public struct RoomSpaceAccess: Sendable, Equatable {
+  public let offers: [SpaceAccessOffer]
+  public let isOpenToSpaces: Bool
+
+  public init(offers: [SpaceAccessOffer] = [], isOpenToSpaces: Bool = false) {
+    self.offers = offers
+    self.isOpenToSpaces = isOpenToSpaces
   }
 }

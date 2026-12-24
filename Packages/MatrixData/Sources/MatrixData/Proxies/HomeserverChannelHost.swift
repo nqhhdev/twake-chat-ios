@@ -6,9 +6,12 @@ struct HomeserverChannelHost: SpaceChannelHost {
 
   let make: MakeRequest
   let session: URLSession
-  let ownServer: String?
+  let userId: String
   let mustEncrypt: MustEncryptRooms
-  let isLeft: @Sendable (String) async -> Bool
+
+  private var ownServer: String? {
+    userId.firstIndex(of: ":").map { String(userId[userId.index(after: $0)...]) }
+  }
 
   func defaultRoomVersion() async throws(SpacesError) -> String {
     guard let (status, object) = await answer("capabilities"), status == 200,
@@ -45,14 +48,16 @@ struct HomeserverChannelHost: SpaceChannelHost {
   }
 
   func hasLeft(_ roomId: String) async -> Bool {
-    await isLeft(roomId)
+    guard let (status, object) = await answer("joined_rooms"), status == 200,
+      let joined = object["joined_rooms"] as? [String]
+    else { return false }
+    return !joined.contains(roomId)
   }
 
   func discard(_ roomId: String) async -> Bool {
     let room = "rooms/\(ClientServerRequest.encode(roomId))"
-    guard await answer("\(room)/leave", method: "POST", json: [:])?.0 == 200,
-      await answer("\(room)/forget", method: "POST", json: [:])?.0 == 200
-    else { return false }
+    guard await answer("\(room)/leave", method: "POST", json: [:])?.0 == 200 else { return false }
+    _ = await answer("\(room)/forget", method: "POST", json: [:])
     mustEncrypt.remove(roomId)
     return true
   }

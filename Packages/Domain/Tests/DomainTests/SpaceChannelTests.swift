@@ -5,6 +5,7 @@ import Testing
 
 struct SpaceChannelTests {
   private actor Host: SpaceChannelHost {
+    nonisolated let userId: String
     var version = "10"
     var links: [ChildLink] = [.listed]
     var removable = true
@@ -12,6 +13,8 @@ struct SpaceChannelTests {
     private(set) var created: [String] = []
     private(set) var listed: [String] = []
     private(set) var discarded: [String] = []
+
+    init(userId: String = "@ann:example.org") { self.userId = userId }
 
     func set(version: String) { self.version = version }
     func set(links: [ChildLink]) { self.links = links }
@@ -115,6 +118,35 @@ struct SpaceChannelTests {
     await host.set(left: true)
     _ = await failure(creator, host)
     #expect(await host.created.count == 2)
+  }
+
+  @Test func anotherAccountNeverGetsThePendingRoom() async {
+    let creator = SpaceChannelCreator()
+    let ann = Host()
+    await ann.set(links: [.failed])
+    _ = await failure(creator, ann)
+    let bob = Host(userId: "@bob:example.org")
+    _ = await failure(creator, bob)
+    #expect(await bob.created == ["Design"])
+  }
+
+  @Test func forgettingDropsThePendingRooms() async {
+    let creator = SpaceChannelCreator()
+    let host = Host()
+    await host.set(links: [.failed])
+    _ = await failure(creator, host)
+    await creator.forget()
+    _ = await failure(creator, host)
+    #expect(await host.created.count == 2)
+  }
+
+  @Test func onlyRestrictedRulesAreOpenToSpaces() {
+    #expect(SpaceAccess.isOpenToSpaces(["join_rule": "restricted"]))
+    #expect(SpaceAccess.isOpenToSpaces(["join_rule": "knock_restricted"]))
+    for rule in ["invite", "knock", "public", "private"] {
+      #expect(!SpaceAccess.isOpenToSpaces(["join_rule": rule]))
+    }
+    #expect(!SpaceAccess.isOpenToSpaces([:]))
   }
 
   private func rules(_ current: [String: Any]) -> [String: Any]? {

@@ -194,6 +194,12 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
 
   private var _spaceOffers: [SpaceAccessOffer] = []
   private var _allowedSpaces: [String] = []
+  private var _isOpenToSpaces = false
+
+  public var isOpenToSpaces: Bool {
+    get { lock.withLock { _isOpenToSpaces } }
+    set { lock.withLock { _isOpenToSpaces = newValue } }
+  }
 
   public var spaceOffers: [SpaceAccessOffer] {
     get { lock.withLock { _spaceOffers } }
@@ -201,7 +207,9 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
   }
   public var allowedSpaces: [String] { lock.withLock { _allowedSpaces } }
 
-  public func spaceAccessOffers(roomId: String) async -> [SpaceAccessOffer] { spaceOffers }
+  public func spaceAccess(roomId: String) async -> RoomSpaceAccess {
+    RoomSpaceAccess(offers: spaceOffers, isOpenToSpaces: isOpenToSpaces)
+  }
 
   public func letSpaceMembersJoin(spaceId: String, roomId: String)
     async throws(RoomDetailsError)

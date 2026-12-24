@@ -3,29 +3,21 @@ import Foundation
 import MatrixRustSDK
 
 extension RoomDetailsProxy {
-  public func spaceAccessOffers(roomId: String) async -> [SpaceAccessOffer] {
+  public func spaceAccess(roomId: String) async -> RoomSpaceAccess {
     guard let client = await clientProxy()?.client,
       let room = try? client.getRoom(roomId: roomId),
       let info = try? await room.roomInfo(), !info.isDirect, !info.isSpace,
       let powerLevels = try? await room.getPowerLevels(),
-      powerLevels.canOwnUserSendState(stateEvent: .roomJoinRules),
-      let spaces = try? await client.spaceService().joinedParentsOfChild(childId: roomId),
-      !spaces.isEmpty
-    else { return [] }
-    let state = accessState(client)
-    guard let rules = try? await state.content("m.room.join_rules", roomId: roomId),
-      let history = try? await state.content("m.room.history_visibility", roomId: roomId)
-    else { return [] }
-    let visibility = history["history_visibility"] as? String ?? "shared"
-    let isEncrypted = await room.isEncrypted()
-    return spaces.filter { SpaceAccess.joinRules(allowing: $0.roomId, current: rules) != nil }
-      .map { space in
-        SpaceAccessOffer(
-          spaceId: space.roomId,
-          spaceName: space.displayName.isEmpty ? space.roomId : space.displayName,
-          isSpacePublic: space.joinRule == .public, isEncrypted: isEncrypted,
-          sharesEarlierMessages: visibility == "shared" || visibility == "world_readable")
-      }
+      powerLevels.canOwnUserSendState(stateEvent: .roomJoinRules)
+    else { return RoomSpaceAccess() }
+    let spaces = (try? await client.spaceService().joinedParentsOfChild(childId: roomId)) ?? []
+    let parents = spaces.map { space in
+      RoomAccessState.Parent(
+        id: space.roomId, name: space.displayName.isEmpty ? space.roomId : space.displayName,
+        isPublic: space.joinRule == .public)
+    }
+    return await accessState(client)
+      .access(roomId: roomId, parents: parents, isEncrypted: await room.isEncrypted())
   }
 
   public func letSpaceMembersJoin(spaceId: String, roomId: String)
