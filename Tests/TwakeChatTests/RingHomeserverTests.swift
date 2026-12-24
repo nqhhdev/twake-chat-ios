@@ -122,9 +122,10 @@ struct RingHomeserverTests {
     return (repository, client)
   }
 
-  private func subscriptions(_ server: FakeHomeserver) -> [String] {
-    let body = server.lastBody(ofPathEndingWith: "/sync")
-    return (body?["room_subscriptions"] as? [String: Any]).map { Array($0.keys) } ?? []
+  nonisolated private func subscriptionRequests(_ server: FakeHomeserver) -> Int {
+    server.bodies(ofPathEndingWith: "/sync").filter {
+      ($0["room_subscriptions"] as? [String: Any])?["!call:example.org"] != nil
+    }.count
   }
 
   private func incomingRing() -> CallRing {
@@ -139,18 +140,18 @@ struct RingHomeserverTests {
     let server = try homeserver(sync(1, timeline: [ring(from: Self.peer)]))
     defer { server.stop() }
     let (repository, _) = try await signedIn(server)
-    let watch = await proxy(repository).incomingRingSignals(
-      roomId: Self.roomId, ringEventId: "$ring")
-    await server.waitUntil { _ in self.isSubscribed(server) }
+    let calls = proxy(repository)
+    let watch = await calls.incomingRingSignals(roomId: Self.roomId, ringEventId: "$ring")
+    await server.waitUntil { _ in self.subscriptionRequests(server) > 0 }
+    #expect(await calls.watchedRooms == [Self.roomId: 1])
     watch.cancel()
-    await server.waitUntil { _ in !self.isSubscribed(server) }
-    #expect(subscriptions(server).isEmpty)
+    while await !calls.watchedRooms.isEmpty, !Task.isCancelled { await Task.yield() }
+    let before = subscriptionRequests(server)
+    let again = await calls.incomingRingSignals(roomId: Self.roomId, ringEventId: "$ring")
+    await server.waitUntil { _ in self.subscriptionRequests(server) > before }
+    #expect(subscriptionRequests(server) > before)
+    again.cancel()
     try await repository.logout()
-  }
-
-  nonisolated private func isSubscribed(_ server: FakeHomeserver) -> Bool {
-    let body = server.lastBody(ofPathEndingWith: "/sync")
-    return (body?["room_subscriptions"] as? [String: Any])?["!call:example.org"] != nil
   }
 
   @Test(.timeLimit(.minutes(1)))

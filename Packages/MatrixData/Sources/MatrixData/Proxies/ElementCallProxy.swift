@@ -10,7 +10,7 @@ public actor ElementCallProxy: RoomCallRepository {
   private let background: any BackgroundAssertions
   private let clock: any Clock<Duration>
   private var found: (userId: String, services: ElementCallDiscovery.Services)?
-  private var watchedRooms: [String: Int] = [:]
+  private(set) var watchedRooms: [String: Int] = [:]
 
   public init(
     authentication: MatrixAuthenticationRepository, fallbackURL: URL?, clientId: String,

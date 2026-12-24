@@ -495,6 +495,13 @@ final class FakeHomeserver: @unchecked Sendable {
     return body.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
   }
 
+  func bodies(ofPathEndingWith suffix: String) -> [[String: Any]] {
+    let bodies = lock.withLock { recordedBodies.filter { $0.request.hasSuffix(suffix) } }
+    return bodies.compactMap {
+      try? JSONSerialization.jsonObject(with: Data($0.body.utf8)) as? [String: Any]
+    }
+  }
+
   init(responses: [String: (status: String, body: String)] = [:]) throws {
     self.responses = responses
     let fd = socket(AF_INET, SOCK_STREAM, 0)
