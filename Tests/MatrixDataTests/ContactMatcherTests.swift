@@ -218,6 +218,21 @@ struct ContactMatcherTests {
     #expect(await server.matcher(shared).cached(request([alice])).answered.isEmpty)
   }
 
+  @Test func signingOutAndHidingFromEveryoneEmptyThatAccountOnly() async throws {
+    let shared = cache
+    for userId in ["@me:example.org", "@you:example.org"] {
+      _ = try await match(server.matcher(shared, userId: userId), [alice])
+    }
+    shared.sessionChanged(.signedIn(userId: "@me:example.org"))
+    shared.visibilityChanged(to: .contacts, of: "@me:example.org")
+    #expect(shared.record(of: "@me:example.org") != nil)
+    shared.visibilityChanged(to: .nobody, of: "@me:example.org")
+    #expect(shared.record(of: "@me:example.org") == nil)
+    #expect(shared.record(of: "@you:example.org") != nil)
+    shared.sessionChanged(.signedOut(userId: "@you:example.org"))
+    #expect(shared.record(of: "@you:example.org") == nil)
+  }
+
   @Test func theFileHoldsNoAddressAndStaysOutOfBackups() async throws {
     server.know(alice, as: "@alice:example.org")
     let shared = cache

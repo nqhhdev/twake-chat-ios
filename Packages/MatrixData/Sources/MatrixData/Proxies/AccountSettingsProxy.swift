@@ -193,7 +193,7 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
     guard
       await lookup.setVisibility(visibility.rawValue, of: userId, tom: tom, accessToken: token)
     else { throw .requestFailed }
-    if visibility == .nobody { contactMatches?.remove(userId) }
+    contactMatches?.visibilityChanged(to: visibility, of: userId)
   }
 
   public func canChangeLinkedAddresses() async -> Bool {

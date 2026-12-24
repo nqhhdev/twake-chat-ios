@@ -1,4 +1,5 @@
 import CryptoKit
+import Domain
 import Foundation
 
 public final class ContactMatchCache: @unchecked Sendable {
@@ -30,6 +31,14 @@ public final class ContactMatchCache: @unchecked Sendable {
       accounts[userId, default: 0] += 1
       try? FileManager.default.removeItem(at: file(userId))
     }
+  }
+
+  public func sessionChanged(_ change: SessionChange) {
+    if case .signedOut(let userId) = change { remove(userId) }
+  }
+
+  func visibilityChanged(to visibility: ContactsVisibility, of userId: String) {
+    if visibility == .nobody { remove(userId) }
   }
 
   public func removeAll() {

@@ -35,8 +35,8 @@ struct AppComposition: Sendable {
       onSessionChange: { change in
         if case .signedOut(let userId) = change {
           TwakeDriveProxy.forget(userId: userId, in: driveSecrets)
-          contactMatches.remove(userId)
         }
+        contactMatches.sessionChanged(change)
         onSessionChange(change)
       },
       outgoingDirectory: OutgoingFiles.directory(for: slot.id))
