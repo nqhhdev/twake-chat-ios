@@ -87,6 +87,8 @@ public final class RoomViewModel {
   public internal(set) var uploadCount = 0
   public internal(set) var uploadProgress: Double?
   @ObservationIgnored var currentUpload: UUID?
+  public internal(set) var compressionProgress: Double?
+  @ObservationIgnored var preparations: [UUID: Task<MediaPreparer.Prepared, any Error>] = [:]
   /// The room's pinned messages, oldest pin first, and the one the banner shows.
   public internal(set) var pinned: [TimelineMessage] = []
   public internal(set) var pinnedIndex = 0

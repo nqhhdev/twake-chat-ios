@@ -171,7 +171,16 @@ struct ComposerView: View {
   }
 
   @ViewBuilder private var sendingIndicator: some View {
-    if let progress = viewModel.uploadProgress {
+    if let progress = viewModel.compressionProgress {
+      HStack(spacing: 10) {
+        UploadProgressRing(progress: progress, diameter: 30, lineWidth: 3)
+          .accessibilityLabel(localized("Compressing…"))
+        Text(localized("Compressing…"))
+        Spacer()
+        Button(localized("Cancel")) { viewModel.cancelCompression() }
+      }
+      .padding(.horizontal, RoomMetrics.gutter)
+    } else if let progress = viewModel.uploadProgress {
       ProgressView(value: progress) { Text(localized("Sending…")) }
         .padding(.horizontal, RoomMetrics.gutter)
     } else {

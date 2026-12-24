@@ -145,6 +145,7 @@ extension RoomViewModel {
             attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
             size: ready.size)
           AttachmentLoader.remove(ready)
+        } catch is CancellationError {
         } catch {
           refused.append(MediaPreparer.refusal(for: error))
         }

@@ -164,17 +164,52 @@ enum TestMedia {
     return big(body.count) + Data(type.utf8) + body + big(Int(~checksum))
   }
 
+  static func noisePicture(
+    _ type: UTType, width: Int, height: Int, located: Bool = false, orientation: Int = 1
+  ) throws -> Data {
+    var bytes = [UInt8](repeating: 0, count: width * height * 4)
+    bytes.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+    let output = NSMutableData()
+    guard
+      let provider = CGDataProvider(data: Data(bytes) as CFData),
+      let image = CGImage(
+        width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+        bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+      let destination = CGImageDestinationCreateWithData(
+        output, type.identifier as CFString, 1, nil)
+    else { throw CocoaError(.featureUnsupported) }
+    var properties: [CFString: Any] = [kCGImagePropertyOrientation: orientation]
+    if located {
+      properties[kCGImagePropertyGPSDictionary] = [
+        kCGImagePropertyGPSLatitude: 1.5, kCGImagePropertyGPSLatitudeRef: "N",
+      ]
+      properties[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifUserComment: place]
+    }
+    CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+    return output as Data
+  }
+
   static func video(
-    _ type: AVFileType, marked: Bool, handler: String? = nil
+    _ type: AVFileType, marked: Bool, handler: String? = nil,
+    width: Int = 64, height: Int = 32, frames: Int = 4
   ) async throws -> URL {
+    let isNoisy = width > 64
     let url = try folder().appending(path: type == .mov ? "clip.mov" : "clip.mp4")
     let writer = try AVAssetWriter(outputURL: url, fileType: type)
     let video = AVAssetWriterInput(
       mediaType: .video,
       outputSettings: [
-        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 32,
+        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width,
+        AVVideoHeightKey: height,
+        AVVideoCompressionPropertiesKey: isNoisy
+          ? [AVVideoMaxKeyFrameIntervalKey: 1, AVVideoAverageBitRateKey: 80_000_000]
+          : [String: Any](),
       ])
-    video.transform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 32, ty: 0)
+    video.transform = CGAffineTransform(
+      a: 0, b: 1, c: -1, d: 0, tx: CGFloat(height), ty: 0)
     let audio = AVAssetWriterInput(
       mediaType: .audio,
       outputSettings: [
@@ -194,11 +229,13 @@ enum TestMedia {
     guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     writer.startSession(atSourceTime: .zero)
     var buffer: CVPixelBuffer?
-    CVPixelBufferCreate(nil, 64, 32, kCVPixelFormatType_32ARGB, nil, &buffer)
+    CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32ARGB, nil, &buffer)
     guard let buffer else { throw CocoaError(.fileWriteUnknown) }
-    for frame in 0..<4 {
+    if isNoisy { fillWithNoise(buffer) }
+    for frame in 0..<frames {
       try await waitUntilReady(video, of: writer)
-      pixels.append(buffer, withPresentationTime: CMTime(value: Int64(frame), timescale: 4))
+      pixels.append(
+        buffer, withPresentationTime: CMTime(value: Int64(frame), timescale: Int32(frames)))
     }
     video.markAsFinished()
     try await waitUntilReady(audio, of: writer)
@@ -217,6 +254,14 @@ enum TestMedia {
     guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     if marked { try addBoxes(to: url, handler: handler) }
     return url
+  }
+
+  private static func fillWithNoise(_ buffer: CVPixelBuffer) {
+    CVPixelBufferLockBaseAddress(buffer, [])
+    defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+    if let base = CVPixelBufferGetBaseAddress(buffer) {
+      arc4random_buf(base, CVPixelBufferGetDataSize(buffer))
+    }
   }
 
   static func slowed(_ source: URL, by factor: Int32) async throws -> URL {

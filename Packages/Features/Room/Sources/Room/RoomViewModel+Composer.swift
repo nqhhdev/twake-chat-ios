@@ -68,12 +68,12 @@ extension RoomViewModel {
     if ready.fileURL != fileURL { AttachmentLoader.remove(ready) }
   }
 
-  func prepared(_ item: AttachmentLoader.Loaded) async throws -> AttachmentLoader.Loaded {
+  func prepared(
+    _ item: AttachmentLoader.Loaded, quality: MediaQuality = .optimised
+  ) async throws -> AttachmentLoader.Loaded {
     uploadCount += 1
     defer { uploadCount -= 1 }
-    let ready = try await MediaPreparer.prepare(
-      item.fileURL, kind: item.kind, mimeType: item.mimeType, size: item.size,
-      in: outgoingDirectory)
+    let ready = try await cancellablePreparation(of: item, quality: quality)
     guard ready.isCopy else { return item }
     return AttachmentLoader.Loaded(
       id: item.id, kind: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
@@ -156,7 +156,8 @@ extension RoomViewModel {
   /// last one, as the Flutter upload manager does. The composer's draft, which the preview offered as the caption, is
   /// cleared; the copied files are deleted once sent.
   func send(
-    batch: [AttachmentLoader.Loaded], caption: String, descriptions: [UUID: String] = [:]
+    batch: [AttachmentLoader.Loaded], caption: String, descriptions: [UUID: String] = [:],
+    quality: MediaQuality = .optimised
   ) async {
     let caption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
     draft = ""
@@ -165,7 +166,7 @@ extension RoomViewModel {
     var refused: [MediaPreparer.Refusal] = []
     for item in batch {
       do {
-        let one = try await prepared(item)
+        let one = try await prepared(item, quality: quality)
         if one.fileURL != item.fileURL { AttachmentLoader.remove(item) }
         ready.append(one)
       } catch is CancellationError {
