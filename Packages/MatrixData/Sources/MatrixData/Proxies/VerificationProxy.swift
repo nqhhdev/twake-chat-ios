@@ -86,7 +86,7 @@ public actor VerificationProxy: VerificationRepository {
 
   public func requestVerification() async throws(VerificationError) {
     let controller = try await activeController()
-    startsSas = false
+    startsSas = true
     do {
       try await controller.requestDeviceVerification()
       continuation?.yield(.waitingForOtherDevice)
