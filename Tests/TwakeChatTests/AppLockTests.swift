@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import SwiftUI
 import Testing
@@ -49,7 +50,7 @@ struct AppLockTests {
     let lock = lock(check, enabled: true)
     #expect(lock.isLocked)
     lock.phaseChanged(to: .active)
-    await settle()
+    await waitUntil { !lock.isLocked && !lock.isUnlocking }
     #expect(check.prompts == 1)
     #expect(!lock.isLocked)
   }
@@ -59,13 +60,13 @@ struct AppLockTests {
     let check = FakeCheck()
     let lock = lock(check, enabled: true)
     lock.phaseChanged(to: .active)
-    await settle()
+    await waitUntil { !lock.isLocked && !lock.isUnlocking }
     lock.phaseChanged(to: .inactive)
     #expect(lock.isCovered && !lock.isLocked)
     lock.phaseChanged(to: .background)
     #expect(lock.isCovered && lock.isLocked)
     lock.phaseChanged(to: .active)
-    await settle()
+    await waitUntil { !lock.isLocked && !lock.isUnlocking }
     #expect(check.prompts == 2)
     #expect(!lock.isCovered && !lock.isLocked)
   }
@@ -76,7 +77,7 @@ struct AppLockTests {
     check.passes = false
     let lock = lock(check, enabled: true)
     lock.phaseChanged(to: .active)
-    await settle()
+    await waitUntil { check.prompts == 1 && !lock.isUnlocking }
     // The system prompt made the app inactive; coming back active must not prompt again.
     lock.phaseChanged(to: .inactive)
     lock.phaseChanged(to: .active)
