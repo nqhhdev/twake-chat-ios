@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -28,13 +29,13 @@ struct SendFailureTests {
   private func publish(_ message: TimelineMessage, to viewModel: RoomViewModel) async {
     let item = TimelineItem(id: "1", kind: .message(message))
     repository.publish([item])
-    while viewModel.state != .loaded([item]) { await Task.yield() }
+    await waitUntil { viewModel.state == .loaded([item]) }
   }
 
   private func started(_ failed: TimelineMessage) async -> (RoomViewModel, Task<Void, Never>) {
     let viewModel = viewModel()
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     await publish(failed, to: viewModel)
     return (viewModel, task)
   }

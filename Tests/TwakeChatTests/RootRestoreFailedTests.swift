@@ -1,6 +1,7 @@
 import Authentication
 import AuthenticationTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -82,7 +83,7 @@ struct RootRestoreFailedTests {
     repository.restoreResult = .success(session)
     repository.holdRestore()
     let retry = Task { await root.start() }
-    while repository.restoreCallCount < 2 { await Task.yield() }
+    await waitUntil { repository.restoreCallCount >= 2 }
     #expect(root.state == .restoring)
     await root.logOutAfterFailedRestore()
     #expect(repository.logoutCallCount == 0)
@@ -103,7 +104,7 @@ struct RootRestoreFailedTests {
 
     repository.holdLogout()
     let logOut = Task { await root.logOutAfterFailedRestore() }
-    while repository.logoutCallCount == 0 { await Task.yield() }
+    await waitUntil { repository.logoutCallCount != 0 }
     await root.start()
     #expect(repository.restoreCallCount == 1)
     repository.releaseLogout()

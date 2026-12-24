@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -15,10 +16,6 @@ struct MarkAllReadTests {
       id: id, name: id, lastMessageText: nil, lastMessageSender: nil, lastActivity: nil,
       unreadCount: unreadCount, isMarkedUnread: isMarkedUnread, isInvite: isInvite,
       isFavourite: isFavourite, isMuted: isMuted, isSpace: isSpace)
-  }
-
-  private func waitUntil(_ condition: () -> Bool) async {
-    while !condition() { await Task.yield() }
   }
 
   private func loaded(_ rooms: [RoomSummary]) async -> (

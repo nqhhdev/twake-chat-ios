@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -33,10 +34,6 @@ struct FoldersTests {
     RoomSummary(
       id: id, name: id, lastMessageText: nil, lastMessageSender: nil, lastActivity: nil,
       isDirect: direct, directUserId: direct ? "@\(id):x" : nil)
-  }
-
-  private func waitUntil(_ condition: () -> Bool) async {
-    while !condition() { await Task.yield() }
   }
 
   private func loaded(_ folders: Folders, rooms: [RoomSummary]) async -> (

@@ -1,6 +1,7 @@
 import Authentication
 import AuthenticationTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -160,7 +161,7 @@ struct RootViewTests {
     repository.holdRestore()
     let root = RootCoordinator(repository: repository, defaultHomeserver: homeserver)
     let first = Task { await root.start() }
-    while repository.restoreCallCount == 0 { await Task.yield() }
+    await waitUntil { repository.restoreCallCount != 0 }
     await root.start()
     #expect(repository.restoreCallCount == 1)
     #expect(root.state == .restoring)

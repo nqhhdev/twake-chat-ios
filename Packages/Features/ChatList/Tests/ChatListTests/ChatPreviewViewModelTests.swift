@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -84,10 +85,6 @@ struct ChatPreviewViewModelTests {
           eventId: id, senderId: own ? "@me" : "@alice", senderName: own ? "Me" : "Alice",
           isOwn: own, date: Date(timeIntervalSince1970: 0), body: body)),
       visibility: visibility)
-  }
-
-  private func waitUntil(_ condition: () async -> Bool) async {
-    while !(await condition()) { await Task.yield() }
   }
 
   @Test func showsTheLatestMessagesNewestLastAndLeavesRoomEventsOut() {

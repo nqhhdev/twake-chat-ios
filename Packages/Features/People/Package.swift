@@ -34,6 +34,7 @@ let package = Package(
       name: "PeopleTests",
       dependencies: [
         "People", "PeopleTestSupport",
+        .product(name: "DomainTestSupport", package: "Domain"),
         .product(name: "Domain", package: "Domain"),
       ],
       swiftSettings: [.treatAllWarnings(as: .error)]

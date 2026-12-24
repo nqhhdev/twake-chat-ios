@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import PeopleTestSupport
 import Testing
@@ -334,7 +335,7 @@ struct PhoneContactsViewModelTests {
     let contacts = PhoneContactsViewModel(
       addressBook: FakeAddressBook(entries: [alice]), identity: identity)
     let left = Task { await contacts.load() }
-    while await !gate.isWaiting { await Task.yield() }
+    await waitUntil { await gate.isWaiting }
     left.cancel()
     let back = Task { await contacts.load() }
     for _ in 0..<20 { await Task.yield() }

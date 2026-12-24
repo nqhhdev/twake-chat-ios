@@ -1,6 +1,8 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
+import Testing
 
 @testable import ChatList
 
@@ -118,14 +120,14 @@ final class ActivityHarness {
 
   func start(_ rooms: [RoomSummary]) async {
     running = Task { [viewModel] in await viewModel.start() }
-    while !repository.isStarted { await Task.yield() }
+    await waitUntil { repository.isStarted }
     await send(rooms)
   }
 
   func send(_ rooms: [RoomSummary]) async {
     repository.send(rooms)
     let expected: ChatListViewModel.State = rooms.isEmpty ? .empty : .loaded(rooms)
-    while viewModel.state != expected { await Task.yield() }
+    await waitUntil { viewModel.state == expected }
   }
 
   func open() async {

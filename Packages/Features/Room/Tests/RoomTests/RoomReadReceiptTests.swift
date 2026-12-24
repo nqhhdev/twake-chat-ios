@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -37,7 +38,7 @@ struct RoomReadReceiptTests {
   {
     let items = ids.map(message)
     repository.publish(items)
-    while viewModel.state != .loaded(items) { await Task.yield() }
+    await waitUntil { viewModel.state == .loaded(items) }
   }
 
   @Test func threeArrivalsAtTheBottomMarkReadOnceAfterTheDebounce() async {
@@ -46,7 +47,7 @@ struct RoomReadReceiptTests {
     let viewModel = viewModel(repository)
     viewModel.waitForMarkRead = { _ in await gate.wait() }
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     await publish(repository, ["$1"], on: viewModel)
     await publish(repository, ["$1", "$2"], on: viewModel)
     await publish(repository, ["$1", "$2", "$3"], on: viewModel)
@@ -64,7 +65,7 @@ struct RoomReadReceiptTests {
     let viewModel = viewModel(repository, threadRootId: "$root")
     viewModel.waitForMarkRead = { _ in await gate.wait() }
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     await publish(repository, ["$root"], on: viewModel)
     await publish(repository, ["$root", "$reply"], on: viewModel)
     await publish(repository, ["$root", "$reply", "$later"], on: viewModel)
@@ -83,7 +84,7 @@ struct RoomReadReceiptTests {
     viewModel.isFollowingLive = false
     viewModel.waitForMarkRead = { _ in await gate.wait() }
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     await publish(repository, ["$1", "$2", "$3"], on: viewModel)
     gate.release()
     for _ in 0..<40 { await Task.yield() }
@@ -104,7 +105,7 @@ struct RoomReadReceiptTests {
     viewModel.isSceneActive = false
     viewModel.waitForMarkRead = { _ in await gate.wait() }
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     await publish(repository, ["$1", "$2", "$3"], on: viewModel)
     gate.release()
     for _ in 0..<40 { await Task.yield() }
@@ -119,7 +120,7 @@ struct RoomReadReceiptTests {
     let viewModel = viewModel(repository)
     viewModel.markReadDelay = .seconds(30)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     await publish(repository, ["$1"], on: viewModel)
     #expect(marks(repository) == 0)
     repository.finish()

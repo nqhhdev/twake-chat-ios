@@ -32,6 +32,7 @@ let package = Package(
       name: "SettingsTests",
       dependencies: [
         "Settings", "SettingsTestSupport",
+        .product(name: "DomainTestSupport", package: "Domain"),
         .product(name: "Domain", package: "Domain"),
         .product(name: "DesignSystem", package: "DesignSystem"),
       ],

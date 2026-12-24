@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -56,7 +57,7 @@ struct LinkRouterTests {
     await rooms.set(.member(roomId: "!r:example.org"), for: "#team:example.org")
     let router = LinkRouter(rooms: rooms, openDirectChat: nil)
     #expect(router.handle(URL(string: "https://matrix.to/#/%23team:example.org/%24e1")!))
-    while router.opening == nil { await Task.yield() }
+    await waitUntil { router.opening != nil }
     #expect(router.opening == .init(roomId: "!r:example.org", eventId: "$e1"))
   }
 
@@ -65,7 +66,7 @@ struct LinkRouterTests {
     await rooms.set(.preview(preview), for: "#public:example.org")
     let router = LinkRouter(rooms: rooms, openDirectChat: nil)
     router.handle(URL(string: "https://matrix.to/#/%23public:example.org?via=example.org")!)
-    while router.joining == nil { await Task.yield() }
+    await waitUntil { router.joining != nil }
     #expect(router.joining?.via == ["example.org"])
     await router.join()
     #expect(await rooms.joined == ["#public:example.org"])

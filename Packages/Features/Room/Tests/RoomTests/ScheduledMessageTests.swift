@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -26,7 +27,7 @@ struct ScheduledMessageTests {
     let room = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
     let task = Task { await room.start() }
-    while !room.canSchedule { await Task.yield() }
+    await waitUntil { room.canSchedule }
     #expect(repository.scheduledLoads == 0)
     #expect(room.scheduled.isEmpty)
     repository.finish()
