@@ -1,8 +1,9 @@
 import AppShared
 import Domain
 import Foundation
-import MatrixData
 import Testing
+
+@testable import MatrixData
 
 /// `MatrixAuthenticationRepository` without a homeserver (TWAK-64). Hosted, because the Keychain needs the app's
 /// entitlements; a test-only service and a temporary store directory keep it off a real session. The unreachable
@@ -364,6 +365,70 @@ struct MatrixAuthenticationRepositoryTests {
     #expect(await restoring.clientProxy == nil)
     #expect(try await restoring.restoreSession() == nil)
   }
+
+  @Test(.timeLimit(.minutes(1)))
+  func twoRestoresShareOneClientAndAFailedRestoreCanBeRetried() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let factory = RestoreFactory(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
+      restoreClient: { stored in try await factory.restore(stored) })
+
+    factory.failNext = true
+    await #expect(throws: AuthenticationError.self) {
+      try await repository.restoreSession()
+    }
+    #expect(await repository.clientProxy == nil)
+    #expect(factory.calls == 1)
+
+    async let first = repository.restoreSession()
+    async let second = repository.restoreSession()
+    let restored = try await (first, second)
+    #expect(restored.0?.userId == "@alice:example.org")
+    #expect(restored.1?.userId == "@alice:example.org")
+    #expect(factory.calls == 2)
+    let proxy = try #require(await repository.clientProxy)
+
+    _ = try await repository.restoreSession()
+    #expect(factory.calls == 2)
+    #expect(await repository.clientProxy === proxy)
+  }
+
+  @Test(.timeLimit(.minutes(5)))
+  func twoConcurrentRestoresKeepSyncStatesAndEnableQueuesOnce() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver(responses: [
+      "/sync": (status: "200 OK", body: #"{"pos":"0","lists":{},"rooms":{},"extensions":{}}"#)
+    ])
+    defer { server.stop() }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let factory = RestoreFactory(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
+      restoreClient: { stored in try await factory.restore(stored) })
+    var states = repository.syncStates.states().makeAsyncIterator()
+
+    async let first = repository.restoreSession()
+    async let second = repository.restoreSession()
+    _ = try await (first, second)
+    let proxy = try #require(await repository.clientProxy)
+    _ = try await proxy.startSync()
+    _ = try #require(await states.next())
+
+    #expect(await repository.sendQueueEnableCount == 1)
+    try? await repository.logout()
+  }
 }
 
 /// A homeserver on the loopback interface for the tests above: `GET …/versions` advertises native sliding sync,
@@ -493,6 +558,42 @@ final class FakeHomeserver: @unchecked Sendable {
     return
       "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n"
       + "Connection: close\r\n\r\n\(body)"
+  }
+}
+
+private final class RestoreFactory: @unchecked Sendable {
+  private let lock = NSLock()
+  private var callCount = 0
+  private var shouldFail = false
+  private let storeDirectory: URL
+  private let sessionStore: KeychainSessionStore
+  private let lockHolderName: String
+
+  init(storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String) {
+    self.storeDirectory = storeDirectory
+    self.sessionStore = sessionStore
+    self.lockHolderName = lockHolderName
+  }
+
+  var calls: Int { lock.withLock { callCount } }
+
+  var failNext: Bool {
+    get { lock.withLock { shouldFail } }
+    set { lock.withLock { shouldFail = newValue } }
+  }
+
+  func restore(_ stored: StoredSession) async throws -> ClientProxy {
+    let fail = lock.withLock {
+      callCount += 1
+      let fail = shouldFail
+      shouldFail = false
+      return fail
+    }
+    if fail { throw AuthenticationError.network }
+    try await Task.sleep(for: .milliseconds(200))
+    return try await ClientProxy.restore(
+      session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
+      sessionStore: sessionStore, lockHolderName: lockHolderName)
   }
 }
 

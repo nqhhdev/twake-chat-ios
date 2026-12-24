@@ -30,6 +30,12 @@ struct ClientBuildFlags: Equatable, Sendable {
   var request: ClientRequestBounds?
 }
 
+enum ClientBuildRoute: Equatable, Sendable {
+  case signInBuild
+  case appRestoreBuild
+  case notificationConstrainedBuild
+}
+
 enum ClientBuildFlagsFactory {
   static let notificationRequest = ClientRequestBounds(
     retryLimit: 2, timeout: 10_000, maxRetryTime: 15_000, readTimeout: 10_000)
@@ -37,7 +43,8 @@ enum ClientBuildFlagsFactory {
   static func flags(mode: ClientSessionMode, storedIsNative: Bool = true) -> ClientBuildFlags {
     switch mode {
     case .signIn:
-      return ClientBuildFlags(slidingSync: .discoverNative, memoryConstrained: false, request: nil)
+      return ClientBuildFlags(
+        slidingSync: .discoverNative, memoryConstrained: false, request: nil)
     case .restore(let kind):
       let extensionProcess = kind == .notificationExtension
       return ClientBuildFlags(
@@ -45,6 +52,12 @@ enum ClientBuildFlagsFactory {
         memoryConstrained: extensionProcess,
         request: extensionProcess ? notificationRequest : nil)
     }
+  }
+
+  static func route(lockHolderName: String, signingIn: Bool) -> ClientBuildRoute {
+    if signingIn { return .signInBuild }
+    if lockHolderName == "nse" { return .notificationConstrainedBuild }
+    return .appRestoreBuild
   }
 
   static func versionBuilder(_ choice: SlidingSyncBuildChoice) -> SlidingSyncVersionBuilder {

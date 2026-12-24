@@ -35,6 +35,10 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private var isSigningIn = false
   private let onSessionChange: @Sendable (SessionChange) -> Void
   private let temporaryFiles: TemporaryFiles
+  private let restoreClient: @Sendable (StoredSession) async throws -> ClientProxy
+  private var restoreInFlight: Task<ClientProxy, any Error>?
+  private var restoreGeneration = 0
+  private(set) var sendQueueEnableCount = 0
 
   public init(
     storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String = "app",
@@ -44,6 +48,22 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in },
     temporaryFiles: TemporaryFiles = TemporaryFiles()
   ) {
+    self.init(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
+      initialDeviceName: initialDeviceName, discovery: discovery,
+      signsOutWithoutStore: signsOutWithoutStore, onSessionChange: onSessionChange,
+      temporaryFiles: temporaryFiles, restoreClient: nil)
+  }
+
+  init(
+    storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String = "app",
+    initialDeviceName: String = "Twake Chat iOS",
+    discovery: HomeserverDiscovery = HomeserverDiscovery(),
+    signsOutWithoutStore: Bool = false,
+    onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in },
+    temporaryFiles: TemporaryFiles = TemporaryFiles(),
+    restoreClient: (@Sendable (StoredSession) async throws -> ClientProxy)?
+  ) {
     self.onSessionChange = onSessionChange
     self.signsOutWithoutStore = signsOutWithoutStore
     self.discovery = discovery
@@ -52,6 +72,13 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.lockHolderName = lockHolderName
     self.initialDeviceName = initialDeviceName
     self.temporaryFiles = temporaryFiles
+    self.restoreClient =
+      restoreClient
+      ?? { stored in
+        try await ClientProxy.restore(
+          session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
+          sessionStore: sessionStore, lockHolderName: lockHolderName)
+      }
   }
 
   public var clientProxy: ClientProxy? { proxy }
@@ -156,10 +183,16 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
         try? await logout()
         return nil
       }
-      proxy = try await ClientProxy.restore(
-        session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
-        sessionStore: sessionStore, lockHolderName: lockHolderName)
-      await proxy?.enableSendQueues()
+      let generation = restoreGeneration
+      let client = try await restoredClient(for: stored)
+      guard restoreGeneration == generation, !isLoggingOut else {
+        throw AuthenticationError.unknown
+      }
+      if proxy !== client {
+        proxy = client
+        sendQueueEnableCount += 1
+        await client.enableSendQueues()
+      }
       return UserSessionMapper.userSession(from: stored)
     } catch {
       throw UserSessionMapper.authenticationError(from: error)
@@ -173,13 +206,12 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   public func logout() async throws(AuthenticationError) {
     isLoggingOut = true
     defer { isLoggingOut = false }
+    clearRestoreInFlight()
     let signedOutUserId = try? sessionStore.load()?.userId
     var serverError: (any Error)?
     do {
       if proxy == nil, let stored = try sessionStore.load() {
-        proxy = try await ClientProxy.restore(
-          session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
-          sessionStore: sessionStore, lockHolderName: lockHolderName)
+        proxy = try await restoredClient(for: stored)
       }
       try await proxy?.logout()
     } catch {
@@ -206,6 +238,27 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     if let error = serverError ?? localError {
       throw UserSessionMapper.authenticationError(from: error)
     }
+  }
+
+  private func restoredClient(for stored: StoredSession) async throws -> ClientProxy {
+    if let proxy { return proxy }
+    if let restoreInFlight { return try await restoreInFlight.value }
+    let generation = restoreGeneration
+    let restoreClient = restoreClient
+    let task = Task { try await restoreClient(stored) }
+    restoreInFlight = task
+    do {
+      return try await task.value
+    } catch {
+      if restoreGeneration == generation { restoreInFlight = nil }
+      throw error
+    }
+  }
+
+  private func clearRestoreInFlight() {
+    restoreGeneration += 1
+    restoreInFlight?.cancel()
+    restoreInFlight = nil
   }
 
   private func sessionExpired(on reporter: ClientProxy?) {

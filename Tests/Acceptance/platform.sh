@@ -3,7 +3,8 @@
 # authentication.sh. MatrixDataTests/MatrixPlatformTests covers the behaviour (two calls and many concurrent calls do
 # not crash). This script covers the card's rules that a unit test cannot see, because the configuration is private:
 #   - MatrixPlatform.setUp() is the first statement of TwakeChatApp.init, before any client is built (ADR 0004);
-#   - initPlatform is called in MatrixPlatform.swift only, with the full tokio runtime (ADR 0006);
+#   - initPlatform is called in MatrixPlatform.swift only; the app keeps the full tokio runtime and the
+#     notification extension asks for the lightweight one through NotificationProcess.prepare();
 #   - the logs carry no message content: no trace log packs, never debug or trace, Release at warn and written nowhere,
 #     no files, no Sentry, and setUp() logs nothing of its own (ADR 0009);
 #   - the public API of MatrixPlatform names no SDK type (ADR 0006);
@@ -40,8 +41,22 @@ else fail "MatrixPlatform.setUp() is called elsewhere or more than once:"; print
 init_callers="$(grep -rln 'initPlatform(' TwakeChat Packages Tests --include='*.swift' 2>/dev/null | grep -v '/\.build/' || true)"
 if [ "$init_callers" = "$PLATFORM" ]; then pass "initPlatform is called in MatrixPlatform.swift only"
 else fail "initPlatform is called in: $(echo "$init_callers" | tr '\n' ' ')"; fi
-if grep -q 'useLightweightTokioRuntime: false' "$PLATFORM"; then pass "the app uses the full tokio runtime"
-else fail "the app does not pass useLightweightTokioRuntime: false"; fi
+if grep -q 'useLightweightTokioRuntime: lightweight' "$PLATFORM"; then
+  pass "initPlatform receives the runtime chosen for this process"
+else fail "initPlatform does not pass the chosen runtime"; fi
+if grep -q 'begin(lightweight: appRuntimeRequest())' "$PLATFORM" \
+  && grep -q 'usesLightweightRuntime(notificationExtension: false)' "$PLATFORM"; then
+  pass "the app uses the full tokio runtime"
+else fail "the app does not choose the full tokio runtime"; fi
+nse_callers="$(grep -rn 'NotificationProcess\.prepare()' TwakeChat TwakeChatNSE Packages --include='*.swift' 2>/dev/null | grep -v '/\.build/' || true)"
+if [ "$(printf '%s\n' "$nse_callers" | grep -c .)" -eq 1 ] \
+  && printf '%s' "$nse_callers" | grep -q '^TwakeChatNSE/NotificationService.swift:'; then
+  pass "only the notification extension calls NotificationProcess.prepare()"
+else fail "NotificationProcess.prepare() is not limited to the notification extension:"; printf '%s\n' "$nse_callers"; fi
+if grep -q 'begin(lightweight: runtimeRequest())' "$PLATFORM" \
+  && grep -q 'usesLightweightRuntime(notificationExtension: isNotificationExtension)' "$PLATFORM"; then
+  pass "the notification extension uses the lightweight tokio runtime"
+else fail "NotificationProcess.prepare() does not choose the lightweight runtime"; fi
 
 # ---------------------------------------------------------------- no message content in logs (ADR 0009)
 code="$(grep -vE '^[[:space:]]*//' "$PLATFORM")"
@@ -67,9 +82,15 @@ else pass "setUp() logs nothing of its own"; fi
 
 # ---------------------------------------------------------------- public API (ADR 0006)
 public_lines="$(grep -E '^[[:space:]]*public[[:space:]]' "$PLATFORM" | sed -E 's/^[[:space:]]+//; s/[[:space:]]*\{?[[:space:]]*$//')"
-expected="$(printf '%s\n%s' 'public enum MatrixPlatform' 'public static func setUp()')"
-if [ "$public_lines" = "$expected" ]; then pass "MatrixPlatform's public API is the enum and setUp() only, with no SDK type"
-else fail "MatrixPlatform's public API is not just setUp():"; printf '%s\n' "$public_lines"; fi
+expected="$(printf '%s\n' \
+  'public enum NotificationProcess' \
+  'public static let isNotificationExtension = true' \
+  'public static func prepare()' \
+  'public enum MatrixPlatform' \
+  'public static func setUp()')"
+if [ "$public_lines" = "$expected" ]; then
+  pass "the public platform API is setUp() and NotificationProcess.prepare(), with no SDK type"
+else fail "the public platform API is not setUp() and NotificationProcess.prepare():"; printf '%s\n' "$public_lines"; fi
 
 # ---------------------------------------------------------------- knowledge base
 if grep -q 'MatrixPlatform.setUp()' .okf/architecture/components/data.md; then pass "the Data Layer page names MatrixPlatform.setUp()"
