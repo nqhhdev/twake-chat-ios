@@ -175,13 +175,16 @@ struct MessageActionsOverlay: View {
         .init(title: localized("Select"), icon: "checkmark.circle") {
           viewModel.startSelecting(message)
         })
-      let pinned = viewModel.isPinned(message)
-      list.append(
-        .init(
-          title: pinned ? localized("Unpin") : localized("Pin"), icon: pinned ? "pin.slash" : "pin"
-        ) {
-          Task { await viewModel.togglePin(message) }
-        })
+      if viewModel.canPin {
+        let pinned = viewModel.isPinned(message)
+        list.append(
+          .init(
+            title: pinned ? localized("Unpin") : localized("Pin"),
+            icon: pinned ? "pin.slash" : "pin"
+          ) {
+            Task { await viewModel.togglePin(message) }
+          })
+      }
     }
     if viewModel.canTranscribe(message) {
       list.append(

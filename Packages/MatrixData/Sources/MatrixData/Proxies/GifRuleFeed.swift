@@ -59,7 +59,7 @@ actor GifRuleFeed {
 }
 
 enum GifRuleSignals {
-  static func merging(changes: AsyncStream<Void>, states: AsyncStream<SyncState>)
+  static func merging(changes: AsyncStream<Void>, reconnections: AsyncStream<Void>)
     -> AsyncStream<Void>
   {
     let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -67,11 +67,7 @@ enum GifRuleSignals {
       for await _ in changes { continuation.yield() }
     }
     let reconnected = Task {
-      var previous: SyncState?
-      for await state in states {
-        if state == .running, let previous, previous != .running { continuation.yield() }
-        previous = state
-      }
+      for await _ in reconnections { continuation.yield() }
     }
     continuation.onTermination = { _ in
       changed.cancel()

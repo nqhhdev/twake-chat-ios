@@ -55,8 +55,9 @@ public protocol TimelineRepository: Sendable {
   /// Pins the message `eventId` to the top of the room for everyone, or unpins it.
   func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError)
 
-  /// The room's pinned messages, the most recently pinned last. Messages not loaded yet are left out.
-  func pinnedMessages() async -> [TimelineMessage]
+  func pinnedUpdates() async -> AsyncStream<[TimelineMessage]>
+
+  func roomChanges() async -> AsyncStream<Void>
 
   func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent
 
@@ -208,6 +209,12 @@ public struct IdentityWarning: Sendable, Equatable, Identifiable {
 }
 
 extension TimelineRepository {
+  public func pinnedUpdates() async -> AsyncStream<[TimelineMessage]> {
+    AsyncStream { $0.finish() }
+  }
+  public func roomChanges() async -> AsyncStream<Void> {
+    AsyncStream { $0.finish() }
+  }
   public func holdSend() -> @Sendable () -> Void { {} }
 
   public func allowDecryptionRetry() async {}

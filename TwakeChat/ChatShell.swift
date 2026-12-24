@@ -109,6 +109,10 @@ struct ChatShell: View {
         destination = .chats
         Task { await openWhenKnown(roomId, name: fallbackName, thread: threadId) }
       }
+      .onChange(of: isRoomPushed) { _, pushed in
+        if !pushed { room?.leaveChat() }
+      }
+      .onDisappear { room?.leaveChat() }
       .onChange(of: scenePhase) { _, phase in
         if phase == .active { Task { await chatList.retryUndecryptedPreviews() } }
       }
@@ -402,6 +406,7 @@ struct ChatShell: View {
       made.pendingEventId = eventId
       made.onFixSession = { [fixing = $isFixingSession] in fixing.wrappedValue = true }
       made.personVerification = settings.verification
+      room?.leaveChat()
       room = made
     }
     isRoomPushed = true

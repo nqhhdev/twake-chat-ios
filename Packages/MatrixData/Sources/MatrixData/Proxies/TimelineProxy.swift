@@ -18,15 +18,15 @@ public actor TimelineProxy: TimelineRepository {
   let mustEncrypt: MustEncryptRooms
   let threadDrafts: ThreadDrafts
   let gifRules: GifRules
-  let syncStates: SyncStateBroadcast
   private let sends: SendRegister
   let index: MessageIndex?
   var opened: Opened?
   var knownEmotes: [String: String] = [:]
   var decryptRetry = DecryptRetryGate()
   var delayedEventsSupported: Bool?
-  var roomInfoHandle: TaskHandle?
-  var roomInfoListener: (any RoomInfoListener)?
+  var roomFeed: RoomFeed?
+  var pinnedTask: Task<Void, Never>?
+  let pinnedMemory = PinnedMemory()
   let capabilities: (any ServerCapabilitiesRepository)?
 
   /// - Parameters:
@@ -48,7 +48,6 @@ public actor TimelineProxy: TimelineRepository {
     mustEncrypt = authentication.mustEncryptRooms
     threadDrafts = authentication.threadDrafts
     gifRules = authentication.gifRules
-    syncStates = authentication.syncStates
     sends = authentication.sends
   }
 
@@ -94,6 +93,7 @@ public actor TimelineProxy: TimelineRepository {
     // until it ends.
     let sendHandles = SendHandles()
     let recorder = await room.isEncrypted() ? index.map { IndexRecorder(index: $0) } : nil
+    let pinned = PinnedFeed()
     let applying = Task { [client, roomId] in
       var list = TimelineList()
       let marks = EventMarks()
@@ -115,6 +115,7 @@ public actor TimelineProxy: TimelineRepository {
         let update = list.apply(changes)
         if let items = update.items { itemsContinuation.yield(items) }
         if !update.changed.isEmpty {
+          pinned.note(update.changed)
           await recorder?.record(roomId: roomId, items: update.changed)
         }
       }
@@ -136,7 +137,7 @@ public actor TimelineProxy: TimelineRepository {
     opened = Opened(
       client: client, objects: objects, room: room, timeline: timeline, diffs: diffsContinuation,
       applying: applying, sendHandles: sendHandles)
-    watchRoomState(room, userId: try? client.userId)
+    await watchRoomState(room, client: client, userId: try? client.userId, pinned: pinned)
     itemsContinuation.onTermination = { _ in diffsContinuation.finish() }
     return items
   }
@@ -451,11 +452,14 @@ public actor TimelineProxy: TimelineRepository {
   public func close() async {
     for handle in typingHandles { handle.cancel() }
     typingHandles = []
-    roomInfoHandle?.cancel()
-    roomInfoHandle = nil
-    roomInfoListener = nil
+    let feed = roomFeed
+    roomFeed = nil
+    feed?.finish()
+    pinnedTask?.cancel()
+    pinnedTask = nil
     guard let opened else { return }
     self.opened = nil
+    if let watched = feed?.objects { await opened.client.release(watched.id) }
     opened.diffs.finish()
     opened.applying.cancel()
     await opened.client.release(opened.objects.id)

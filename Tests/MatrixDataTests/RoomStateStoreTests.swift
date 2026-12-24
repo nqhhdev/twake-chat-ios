@@ -162,36 +162,3 @@ struct ImagePackCacheTests {
     #expect(starts.value == 2)
   }
 }
-
-struct PinnedEventsTests {
-  final class Flight: @unchecked Sendable {
-    private let lock = NSLock()
-    private var current = 0
-    private(set) var max = 0
-    func enter() {
-      lock.lock()
-      current += 1
-      if current > max { max = current }
-      lock.unlock()
-    }
-    func leave() {
-      lock.lock()
-      current -= 1
-      lock.unlock()
-    }
-  }
-
-  @Test func sixPinnedIdsStayWithinFourInFlightAndKeepOrder() async {
-    let flight = Flight()
-    let ids = ["a", "b", "c", "d", "e", "f"]
-    let loaded = await PinnedEvents.load(ids: ids) { id in
-      flight.enter()
-      try? await Task.sleep(for: .milliseconds(80))
-      flight.leave()
-      return id == "c" ? nil : id
-    }
-    #expect(loaded == ["a", "b", "d", "e", "f"])
-    #expect(flight.max <= 4)
-    #expect(flight.max >= 2)
-  }
-}

@@ -1,4 +1,3 @@
-import Domain
 import Foundation
 import Testing
 
@@ -22,17 +21,16 @@ struct GifRulesTests {
     #expect(GifRules(file: file).remembered("!a") == nil)
   }
 
-  @Test func aConnectionThatComesBackAsksAgain() async {
+  @Test func aChangeOrAReconnectionAsksAgain() async {
     let (changes, changesContinuation) = AsyncStream<Void>.makeStream()
-    let (states, statesContinuation) = AsyncStream<SyncState>.makeStream()
-    var signals = GifRuleSignals.merging(changes: changes, states: states).makeAsyncIterator()
-    statesContinuation.yield(.running)
-    statesContinuation.yield(.offline)
-    statesContinuation.yield(.running)
+    let (reconnections, reconnectionsContinuation) = AsyncStream<Void>.makeStream()
+    var signals = GifRuleSignals.merging(changes: changes, reconnections: reconnections)
+      .makeAsyncIterator()
+    reconnectionsContinuation.yield()
     #expect(await signals.next() != nil)
     changesContinuation.yield()
     #expect(await signals.next() != nil)
     changesContinuation.finish()
-    statesContinuation.finish()
+    reconnectionsContinuation.finish()
   }
 }

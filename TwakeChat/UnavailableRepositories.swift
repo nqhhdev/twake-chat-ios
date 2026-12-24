@@ -18,7 +18,6 @@ struct UnavailableTimeline: TimelineRepository {
   }
   func endPoll(_ pollEventId: String) async throws(TimelineError) { throw .unavailable }
   func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError) { throw .unavailable }
-  func pinnedMessages() async -> [TimelineMessage] { [] }
   func loadDraft() async -> String? { nil }
   func report(eventId: String, reason: String?) async throws(TimelineError) { throw .unavailable }
   func retrySend(transactionId: String) async {}
