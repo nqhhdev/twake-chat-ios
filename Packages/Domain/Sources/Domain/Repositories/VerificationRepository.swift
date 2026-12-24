@@ -39,6 +39,7 @@ public enum VerificationStep: Sendable, Equatable {
 public enum VerificationError: Error, Sendable, Equatable {
   case notSignedIn
   case requestFailed
+  case requestGone
 }
 
 /// Emoji verification of this session with another of the user's devices. Implemented in MatrixData on the SDK's

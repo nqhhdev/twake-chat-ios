@@ -66,6 +66,15 @@ public actor VerificationProxy: VerificationRepository {
     do {
       try await controller.acknowledgeVerificationRequest(
         senderId: request.userId, flowId: request.flowId)
+    } catch {
+      throw .requestGone
+    }
+    if (try? await controller.acknowledgeVerificationRequest(
+      senderId: request.userId, flowId: request.flowId)) != nil
+    {
+      throw .requestGone
+    }
+    do {
       try await controller.acceptVerificationRequest()
       continuation?.yield(.starting)
     } catch {

@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Verifying opens an encrypted direct chat with them if there is none yet.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "La vérification ouvre une discussion directe chiffrée avec cette personne s’il n’en existe pas encore." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Việc xác minh sẽ mở cuộc trò chuyện trực tiếp được mã hóa với người này nếu chưa có." } }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Réessayer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thử lại" } }
+      }
+    },
+    "Could not read this person’s verification.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de lire la vérification de cette personne." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không đọc được trạng thái xác minh của người này." } }
+      }
+    },
     "Verify this device before you verify other people.": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Vérifiez cet appareil avant de vérifier d’autres personnes." } },

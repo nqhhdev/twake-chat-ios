@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ already cancelled that request.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ a déjà annulé cette demande." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ đã hủy yêu cầu đó." } }
+      }
+    },
+    "%@ asked to verify you at the same time. Answer their request in the chat, or try again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ a demandé à vous vérifier au même moment. Répondez à sa demande dans la discussion, ou réessayez." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ cũng yêu cầu xác minh bạn cùng lúc. Hãy trả lời yêu cầu đó trong cuộc trò chuyện, hoặc thử lại." } }
+      }
+    },
     "The verification with %@ finished.": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "La vérification avec %@ est terminée." } },

@@ -13,7 +13,10 @@ struct VerificationPromptTests {
     var personRequests: [PersonVerificationRequest] = []
     private(set) var verified: [String] = []
     func refreshState() async {}
-    func trust(of userId: String) async -> PersonTrust { .unknown }
+    var reads: [PersonTrust] = []
+    func trust(of userId: String) async -> PersonTrust {
+      reads.isEmpty ? .unknown : reads.removeFirst()
+    }
     func verify(userId: String) async { verified.append(userId) }
     func accept(_ request: PersonVerificationRequest) async {}
     func refuse(_ request: PersonVerificationRequest) async {}
@@ -55,5 +58,18 @@ struct VerificationPromptTests {
     await waitUntil { verification.verified == [bob] }
     verification.state = .unverified
     #expect(viewModel.verifyAction(for: warning) == nil)
+  }
+
+  @Test func aFailedIdentityReadStopsAndCanBeRetried() async {
+    let verification = FakeVerification()
+    verification.reads = [.unknown, .notVerified, .unknown]
+    let model = PersonTrustModel()
+    #expect(await model.read(bob, from: verification) == false)
+    #expect(model.trust == .unknown)
+    model.retry()
+    #expect(model.trust == nil)
+    #expect(await model.read(bob, from: verification))
+    #expect(await model.read(bob, from: verification))
+    #expect(model.trust == .notVerified)
   }
 }

@@ -19,14 +19,21 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
   public private(set) var peer: String?
   public private(set) var peerTrust: PersonTrust = .unknown
   public private(set) var personRequests: [PersonVerificationRequest] = []
+  public private(set) var notice: String?
 
-  @ObservationIgnored var requestLifetime: Duration = .seconds(600)
+  @ObservationIgnored var pause: @Sendable (Duration) async -> Void = {
+    try? await Task.sleep(for: $0)
+  }
   @ObservationIgnored private var flow = 0
+  @ObservationIgnored private var sentFlow = 0
+  @ObservationIgnored private var sending: Task<Void, Never>?
   @ObservationIgnored private let repository: any VerificationRepository
 
   public init(repository: any VerificationRepository) {
     self.repository = repository
   }
+
+  private static let requestLifetime: Duration = .seconds(600)
 
   nonisolated public var id: ObjectIdentifier { ObjectIdentifier(self) }
 
@@ -43,14 +50,17 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
       switch next {
       case .personRequest(let request):
         hold(request)
+        if request.userId == peer, step == .waitingForOtherDevice { await crossed(request.userId) }
         continue
       case .incomingRequest:
         if isBusy, peer != nil { continue }
         flow += 1
+        sentFlow = flow
         peer = nil
+        notice = nil
         isPresentingRequest = true
       default:
-        if !isBusy { continue }
+        if !isBusy || sentFlow != flow { continue }
       }
       withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { step = next }
       if next == .verified {
@@ -66,8 +76,8 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
   private func hold(_ request: PersonVerificationRequest) {
     personRequests.removeAll { $0.userId == request.userId }
     personRequests.append(request)
-    Task { [weak self, requestLifetime] in
-      try? await Task.sleep(for: requestLifetime)
+    Task { [weak self, pause] in
+      await pause(Self.requestLifetime)
       self?.ignore(request)
     }
   }
@@ -77,11 +87,12 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
     peer = userId
     peerTrust = .unknown
     errorMessage = nil
+    notice = nil
     step = first
     isPresentingRequest = true
     let started = flow
-    Task { [weak self, requestLifetime] in
-      try? await Task.sleep(for: requestLifetime)
+    Task { [weak self, pause] in
+      await pause(Self.requestLifetime)
       await self?.expire(started)
     }
   }
@@ -89,6 +100,34 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
   private func expire(_ started: Int) async {
     guard flow == started, isBusy else { return }
     step = .failed
+    await repository.cancel()
+  }
+
+  private func send(
+    _ operation: @escaping @MainActor () async throws -> Void,
+    failed: @escaping @MainActor (any Error) -> Void
+  ) async {
+    let mine = flow
+    let previous = sending
+    let task = Task {
+      await previous?.value
+      guard flow == mine else { return }
+      do {
+        try await operation()
+        if flow == mine, isBusy { sentFlow = mine } else { await repository.cancel() }
+      } catch {
+        if flow == mine { failed(error) }
+      }
+    }
+    sending = task
+    await task.value
+  }
+
+  private func crossed(_ userId: String) async {
+    step = .cancelled
+    notice = localized(
+      "\(userId) asked to verify you at the same time. Answer their request in the chat, or try again."
+    )
     await repository.cancel()
   }
 
@@ -107,8 +146,16 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
       isPresentingRequest = true
       return
     }
+    if let pending = personRequests.first(where: { $0.userId == userId }) {
+      await accept(pending)
+      return
+    }
     begin(with: userId, at: .waitingForOtherDevice)
-    do { try await repository.requestVerification(of: userId) } catch { step = .failed }
+    await send { [repository] in
+      try await repository.requestVerification(of: userId)
+    } failed: { [weak self] _ in
+      self?.step = .failed
+    }
   }
 
   public func accept(_ request: PersonVerificationRequest) async {
@@ -119,7 +166,16 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
     }
     ignore(request)
     begin(with: request.userId, at: .starting)
-    do { try await repository.acceptRequest(request) } catch { step = .failed }
+    await send { [repository] in
+      try await repository.acceptRequest(request)
+    } failed: { [weak self] error in
+      guard error as? VerificationError == .requestGone else {
+        self?.step = .failed
+        return
+      }
+      self?.step = .cancelled
+      self?.notice = localized("\(request.userId) already cancelled that request.")
+    }
   }
 
   public func refuse(_ request: PersonVerificationRequest) async {
@@ -139,34 +195,42 @@ public final class VerificationViewModel: Identifiable, PersonVerification {
   /// Asks another of the user's devices to verify this one.
   public func start() async {
     errorMessage = nil
+    notice = nil
     flow += 1
     peer = nil
     step = .waitingForOtherDevice
-    do {
+    await send { [repository] in
       try await repository.requestVerification()
-    } catch {
-      step = nil
-      errorMessage = localized("Could not start the verification. Please try again.")
+    } failed: { [weak self] _ in
+      self?.step = nil
+      self?.errorMessage = localized("Could not start the verification. Please try again.")
     }
   }
 
   public func accept() async {
-    do { try await repository.acceptRequest() } catch { step = .failed }
+    await answer { [repository] in try await repository.acceptRequest() }
   }
 
   public func confirm() async {
-    do { try await repository.confirm() } catch { step = .failed }
+    await answer { [repository] in try await repository.confirm() }
   }
 
   public func decline() async {
-    do { try await repository.decline() } catch { step = .failed }
+    await answer { [repository] in try await repository.decline() }
+  }
+
+  private func answer(_ operation: @MainActor () async throws -> Void) async {
+    let mine = flow
+    do { try await operation() } catch { if flow == mine { step = .failed } }
   }
 
   /// Closes the sheet; a verification under way is cancelled.
   public func dismiss() async {
-    if let step, ![.verified, .cancelled].contains(step) { await repository.cancel() }
+    let unfinished = step.map { ![.verified, .cancelled].contains($0) } ?? false
+    flow += 1
     step = nil
     isPresentingRequest = false
+    if unfinished { await repository.cancel() }
   }
 }
 
@@ -291,7 +355,8 @@ public struct VerificationSheet: View {
     case .cancelled:
       Image(systemName: "xmark.circle").font(.system(size: 48)).foregroundStyle(
         SysColors.textSecondary)
-      Text(localized("The verification was cancelled."))
+      Text(viewModel.notice ?? localized("The verification was cancelled."))
+        .multilineTextAlignment(.center)
     case .failed:
       Image(systemName: "exclamationmark.triangle").font(.system(size: 48)).foregroundStyle(
         SysColors.error)
