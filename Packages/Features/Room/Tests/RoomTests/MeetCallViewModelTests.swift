@@ -19,6 +19,8 @@ struct MeetCallViewModelTests {
 
     func meetBaseURL() async -> URL? { base }
 
+    func accountUserId() async -> String? { "@me:example.org" }
+
     func startCall(inRoom roomId: String, base: URL, text: String) async throws(MeetCallError)
       -> URL
     {
@@ -80,5 +82,55 @@ struct MeetCallViewModelTests {
     #expect(calls.link(of: .link("https://meet.evil.org/abc-defg-hij")) == nil)
     #expect(calls.link(of: .threadRoot) == nil)
     #expect(calls.link(of: nil) == nil)
+  }
+
+  private func joining(_ center: CallCenter?, roomId: String = "!room:example.org") async
+    -> MeetCallViewModel
+  {
+    let calls = MeetCallViewModel(
+      roomId: roomId, repository: FakeMeetCalls(base: base, result: .success(link)),
+      center: center, title: { "Team" })
+    await calls.load()
+    return calls
+  }
+
+  @Test func aMeetCallIsJoinedInTheCallWindow() async {
+    let center = CallCenter()
+    let calls = await joining(center)
+    var outside: [URL] = []
+    await calls.join(link) { outside.append($0) }
+    #expect(outside.isEmpty)
+    #expect(center.call?.url == link)
+    #expect(center.call?.meetBase == base)
+    #expect(center.call?.title == "Team")
+    #expect(center.call?.session.userId == "@me:example.org")
+    center.minimize()
+    let first = center.call?.id
+    await calls.join(link) { outside.append($0) }
+    #expect(center.call?.id == first)
+    #expect(!center.isMinimized)
+  }
+
+  @Test func aLinkThatIsNoCallOfThisAccountOpensOutside() async {
+    let center = CallCenter()
+    let calls = await joining(center)
+    let other = URL(string: "https://meet.evil.org/abc-defg-hij")!
+    var outside: [URL] = []
+    await calls.join(other) { outside.append($0) }
+    #expect(outside == [other])
+    #expect(center.call == nil)
+  }
+
+  @Test func joiningWhileInAnotherCallAsksFirst() async {
+    let center = CallCenter()
+    await (await joining(center, roomId: "!other:example.org")).join(link) { _ in }
+    let first = center.call?.id
+    let calls = await joining(center)
+    await calls.join(link) { _ in }
+    #expect(calls.pendingJoin == link)
+    #expect(center.call?.id == first)
+    await calls.confirmJoin(link)
+    #expect(calls.pendingJoin == nil)
+    #expect(center.roomId == "!room:example.org")
   }
 }
