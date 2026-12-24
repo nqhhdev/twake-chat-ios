@@ -14,6 +14,7 @@ public final class FakeIdentityRepository: IdentityRepository, @unchecked Sendab
   private var _cached = ContactMatches()
   private var _matchRequests: [ContactMatchRequest] = []
   private var _forgotten = 0
+  private var _beforeFirstMatch: (@Sendable () async -> Void)?
   private var _page: ContactMatches?
   private var _afterPage: (@Sendable () async -> Void)?
 
@@ -73,6 +74,10 @@ public final class FakeIdentityRepository: IdentityRepository, @unchecked Sendab
     get { lock.withLock { _afterPage } }
     set { lock.withLock { _afterPage = newValue } }
   }
+  public var beforeFirstMatch: (@Sendable () async -> Void)? {
+    get { lock.withLock { _beforeFirstMatch } }
+    set { lock.withLock { _beforeFirstMatch = newValue } }
+  }
   public var matchRequests: [ContactMatchRequest] { lock.withLock { _matchRequests } }
   public var forgotten: Int { lock.withLock { _forgotten } }
 
@@ -83,7 +88,11 @@ public final class FakeIdentityRepository: IdentityRepository, @unchecked Sendab
   public func matchContacts(
     _ request: ContactMatchRequest, onPage: @Sendable (ContactMatches) async -> Void
   ) async throws(IdentityError) -> ContactMatches {
-    lock.withLock { _matchRequests.append(request) }
+    let isFirst = lock.withLock {
+      _matchRequests.append(request)
+      return _matchRequests.count == 1
+    }
+    if isFirst { await beforeFirstMatch?() }
     if let page {
       await onPage(page)
       await afterPage?()

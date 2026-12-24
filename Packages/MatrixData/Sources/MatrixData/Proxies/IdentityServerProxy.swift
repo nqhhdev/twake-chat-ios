@@ -72,7 +72,7 @@ public actor IdentityServerProxy: IdentityRepository {
     try await withToken(client, service) { token throws(IdentityError) in
       try await service.accept(urls, token: token)
     }
-    let accepted = await acceptedTerms(client)
+    let accepted = await acceptedTerms(client) ?? []
     let all = Array(Set(accepted).union(urls.map(\.absoluteString))).sorted()
     if let userId = try? client.userId,
       let request = ClientServerRequest.make(
@@ -257,7 +257,7 @@ public actor IdentityServerProxy: IdentityRepository {
     else { throw .requestFailed }
     let fresh = try await service.register(openID: openID)
     token = fresh
-    let accepted = Set(await acceptedTerms(client))
+    let accepted = Set(await acceptedTerms(client) ?? [])
     let language = language
     if let policies = try? await account.terms.policies({ () async throws(IdentityError) in
       try await service.policies(language: language)
@@ -317,13 +317,21 @@ public actor IdentityServerProxy: IdentityRepository {
     return capabilities.identityServer
   }
 
-  private func acceptedTerms(_ client: ClientProxy) async -> [String] {
+  static func acceptedTerms(from answer: (Int, Data)?) -> [String]? {
+    guard let (status, data) = answer else { return nil }
+    if status == 404 { return [] }
+    guard status == 200,
+      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return nil }
+    return object["accepted"] as? [String] ?? []
+  }
+
+  private func acceptedTerms(_ client: ClientProxy) async -> [String]? {
     guard let userId = try? client.userId,
       let request = ClientServerRequest.make(
         client: client.client,
-        path: "user/\(ClientServerRequest.encode(userId))/account_data/m.accepted_terms"),
-      let object = await ClientServerRequest.object(request)
-    else { return [] }
-    return object["accepted"] as? [String] ?? []
+        path: "user/\(ClientServerRequest.encode(userId))/account_data/m.accepted_terms")
+    else { return nil }
+    return Self.acceptedTerms(from: await ClientServerRequest.answer(request))
   }
 }

@@ -65,6 +65,10 @@ The owner's direction of 2026-11-25, verbatim:
    shrinks, and when contacts visibility is set to nobody. A permission taken away is noticed at the next start of the
    app or visit of the tab. The accepted-terms status is kept for the session and read again after
    `M_TERMS_NOT_SIGNED`.
+   **Amendment, 2026-12-24 (proposed):** the hashes are not anonymous. The file also holds the pepper, and phone numbers
+   are few enough to guess, so whoever can read the file can recover them. What protects it is the file protection and
+   the exclusion from backup, not the hashing. Pulling the Contacts list down looks everything up again. A lookup that
+   fails part way keeps the answers it got and asks for the rest next time.
 5. **Invites.** A looked-up address with an account becomes that Matrix user: a direct chat or a normal invite. An
    address without one is invited as a third party: in an existing room with `POST /rooms/{id}/invite`, in a new
    group or Broadcast right after creation, and as a new encrypted direct chat with `invite_3pid`. E-mail and phone

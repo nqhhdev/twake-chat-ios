@@ -45,8 +45,13 @@ actor ContactMatcher {
     let generation = cache.generation(of: userId)
     let stored = cache.record(of: userId).flatMap { $0.server == server.id ? $0 : nil }
     let age = stored.map { now().timeIntervalSince($0.fullPassAt) }
-    var isFullPass = request.isFullPass || age.map { !(0..<Self.maxAge).contains($0) } ?? true
-    let started = now()
+    var isFullPass =
+      request.isFullPass || request.isUserRefresh || stored?.unfinished != nil
+      || age.map { !isRecent($0) } ?? true
+    let resumed = stored?.unfinished.flatMap { pass in
+      !request.isUserRefresh && isRecent(now().timeIntervalSince(pass.startedAt)) ? pass : nil
+    }
+    let started = resumed?.startedAt ?? now()
     var pepper: String
     if let stored, !isFullPass {
       pepper = stored.pepper
@@ -58,19 +63,42 @@ actor ContactMatcher {
 
     attempts: for _ in 0..<2 {
       var answers: [String: String] = [:]
+      var done = Set<String>()
       if let stored, stored.pepper == pepper {
+        done = resumed?.done ?? []
         for address in addresses {
           let key = hashed(address, pepper: pepper)
           answers[key] = stored.answers[key]
         }
       }
-      let pending = addresses.filter { isFullPass || answers[hashed($0, pepper: pepper)] == nil }
+      let pending = addresses.filter {
+        let key = hashed($0, pepper: pepper)
+        return isFullPass ? !done.contains(key) : answers[key] == nil
+      }
+      var answeredNow = false
       for start in stride(from: 0, to: pending.count, by: IdentityServerProxy.lookupBatch) {
         let end = min(start + IdentityServerProxy.lookupBatch, pending.count)
         let batch = pending[start..<end].map { hashed($0, pepper: pepper) }
-        switch try await server.lookup(batch, pepper) {
+        let answer: IdentityService.LookupAnswer
+        do {
+          answer = try await server.lookup(batch, pepper)
+        } catch {
+          if answeredNow {
+            let partial = ContactMatchCache.Record(
+              server: server.id, pepper: pepper,
+              fullPassAt: stored?.fullPassAt ?? .distantPast, historyToken: stored?.historyToken,
+              answers: answers,
+              unfinished: isFullPass
+                ? ContactMatchCache.Pass(startedAt: started, done: done) : nil)
+            cache.save(partial, of: userId, ifStill: generation)
+          }
+          throw error
+        }
+        switch answer {
         case .mappings(let mappings):
           for key in batch { answers[key] = mappings[key] ?? "" }
+          done.formUnion(batch)
+          answeredNow = true
         case .invalidPepper:
           pepper = try await server.pepper()
           isFullPass = true
@@ -87,6 +115,10 @@ actor ContactMatcher {
       return matches(answers, addresses, pepper: pepper, historyToken: request.historyToken)
     }
     throw .requestFailed
+  }
+
+  private func isRecent(_ age: TimeInterval) -> Bool {
+    (0..<Self.maxAge).contains(age)
   }
 
   private func dropIfAccessShrank(_ request: ContactMatchRequest) {

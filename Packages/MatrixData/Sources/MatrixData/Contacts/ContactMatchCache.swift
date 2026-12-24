@@ -3,12 +3,18 @@ import Domain
 import Foundation
 
 public final class ContactMatchCache: @unchecked Sendable {
+  struct Pass: Codable, Equatable {
+    let startedAt: Date
+    let done: Set<String>
+  }
+
   struct Record: Codable, Equatable {
     let server: String
     let pepper: String
     let fullPassAt: Date
     let historyToken: Data?
     let answers: [String: String]
+    var unfinished: Pass?
   }
 
   struct Generation: Equatable {

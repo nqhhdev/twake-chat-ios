@@ -31,7 +31,7 @@ public final class PhoneContactsViewModel {
   @ObservationIgnored private let identity: (any IdentityRepository)?
   @ObservationIgnored private var snapshot: Snapshot?
   @ObservationIgnored private var shown: ContactMatches?
-  @ObservationIgnored private var isBusy = false
+  @ObservationIgnored private var running: Task<Void, Never>?
 
   public init(addressBook: any AddressBook, identity: (any IdentityRepository)?) {
     self.addressBook = addressBook
@@ -39,9 +39,29 @@ public final class PhoneContactsViewModel {
   }
 
   public func load() async {
-    guard let identity, !isBusy else { return }
-    isBusy = true
-    defer { isBusy = false }
+    await queued { await self.load(isUserRefresh: false) }
+  }
+
+  public func refresh() async {
+    await queued { await self.load(isUserRefresh: true) }
+  }
+
+  private func queued(_ work: @escaping @MainActor @Sendable () async -> Void) async {
+    let previous = running
+    let task = Task {
+      await previous?.value
+      if !Task.isCancelled { await work() }
+    }
+    running = task
+    await withTaskCancellationHandler {
+      await task.value
+    } onCancel: {
+      task.cancel()
+    }
+  }
+
+  private func load(isUserRefresh: Bool) async {
+    guard let identity else { return }
     let access = await addressBook.access()
     var request: ContactMatchRequest?
     var cached = ContactMatches()
@@ -53,6 +73,7 @@ public final class PhoneContactsViewModel {
         state = .loaded
       }
       request = read
+      request?.isUserRefresh = isUserRefresh
     } else {
       await identity.forgetContactMatches()
       clearRows()
@@ -83,9 +104,11 @@ public final class PhoneContactsViewModel {
   }
 
   public func acceptConsent() async {
-    guard case .needsConsent(let consent) = state, let identity, !isBusy else { return }
-    isBusy = true
-    defer { isBusy = false }
+    await queued { await self.accept() }
+  }
+
+  private func accept() async {
+    guard case .needsConsent(let consent) = state, let identity else { return }
     state = .loading
     do {
       try await identity.acceptTerms(consent.policies)

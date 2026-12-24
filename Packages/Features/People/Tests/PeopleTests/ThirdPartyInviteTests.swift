@@ -326,6 +326,47 @@ struct PhoneContactsViewModelTests {
     await contacts.load()
     #expect(await seen.users == ["@alice:example.org"])
   }
+
+  @Test func aNewVisitIsNotDroppedWhileACancelledOneFinishes() async {
+    let identity = FakeIdentityRepository()
+    let gate = Gate()
+    identity.beforeFirstMatch = { await gate.wait() }
+    let contacts = PhoneContactsViewModel(
+      addressBook: FakeAddressBook(entries: [alice]), identity: identity)
+    let left = Task { await contacts.load() }
+    while await !gate.isWaiting { await Task.yield() }
+    left.cancel()
+    let back = Task { await contacts.load() }
+    for _ in 0..<20 { await Task.yield() }
+    await gate.open()
+    await back.value
+    await left.value
+    #expect(identity.matchRequests.count == 2)
+    #expect(contacts.state == .loaded)
+  }
+
+  @Test func aPullToRefreshAsksForAUserRefresh() async {
+    let identity = FakeIdentityRepository()
+    let contacts = PhoneContactsViewModel(
+      addressBook: FakeAddressBook(entries: [alice]), identity: identity)
+    await contacts.load()
+    await contacts.refresh()
+    #expect(identity.matchRequests.map(\.isUserRefresh) == [false, true])
+  }
+}
+
+private actor Gate {
+  private var continuation: CheckedContinuation<Void, Never>?
+  var isWaiting: Bool { continuation != nil }
+
+  func wait() async {
+    await withCheckedContinuation { continuation = $0 }
+  }
+
+  func open() {
+    continuation?.resume()
+    continuation = nil
+  }
 }
 
 private actor Seen {

@@ -15,16 +15,17 @@ actor IdentityTerms {
 
   func status(
     server: String, fetch: @Sendable () async throws(IdentityError) -> [IdentityPolicy],
-    accepted: @Sendable () async -> [String]
+    accepted: @Sendable () async -> [String]?
   ) async -> IdentityServerStatus {
     if let known { return known }
-    guard let policies = try? await policies(fetch) else { return .unavailable }
-    let urls = await accepted()
-    let status: IdentityServerStatus =
-      policies.allSatisfy { urls.contains($0.url.absoluteString) }
-      ? .ready : .needsConsent(server: server, policies: policies)
-    known = status
-    return status
+    guard let policies = try? await policies(fetch), let urls = await accepted() else {
+      return .unavailable
+    }
+    guard policies.allSatisfy({ urls.contains($0.url.absoluteString) }) else {
+      return .needsConsent(server: server, policies: policies)
+    }
+    known = .ready
+    return .ready
   }
 
   func wereAccepted() {

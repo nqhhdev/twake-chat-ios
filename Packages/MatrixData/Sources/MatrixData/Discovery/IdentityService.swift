@@ -64,7 +64,8 @@ struct IdentityService: Sendable {
     if status == 400, Self.errorCode(data) == "M_INVALID_PEPPER" { return .invalidPepper }
     guard status == 200 else { throw Self.error(status: status, data: data) }
     let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    return .mappings(object?["mappings"] as? [String: String] ?? [:])
+    guard let mappings = object?["mappings"] as? [String: String] else { throw .requestFailed }
+    return .mappings(mappings)
   }
 
   static func lookupBody(_ hashes: [String], _ pepper: String) -> [String: Any] {

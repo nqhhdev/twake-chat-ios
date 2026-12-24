@@ -97,6 +97,10 @@ struct ContactMatcherTests {
       addresses: addresses, historyToken: token, isLimitedAccess: limited, isFullPass: full)
   }
 
+  private var many: [ContactAddress] {
+    (0..<501).map { ContactAddress.email("u\($0)@example.org")! }
+  }
+
   private func match(
     _ matcher: ContactMatcher, _ addresses: [ContactAddress], full: Bool = false,
     on id: String = "https://id.example.org"
@@ -168,16 +172,54 @@ struct ContactMatcherTests {
     #expect(server.sent.map(\.count) == [2])
   }
 
-  @Test func aPartialLookupIsNotKeptAsNoMatch() async throws {
-    let many = (0..<501).map { ContactAddress.email("u\($0)@example.org")! }
+  @Test func aFailedBatchKeepsTheOthersAndNeverCountsAsNoMatch() async throws {
     server.failingBatch = 2
     let matcher = server.matcher(cache)
     await #expect(throws: IdentityError.requestFailed) { try await match(matcher, many) }
-    #expect(cache.record(of: "@me:example.org") == nil)
+    #expect(cache.record(of: "@me:example.org")?.answers.count == 500)
     server.failingBatch = nil
     server.reset()
+    let matches = try await match(matcher, many)
+    #expect(server.sent.map(\.count) == [1])
+    #expect(matches.answered.count == 501)
+  }
+
+  @Test func anInterruptedFullPassMovesNothingForwardAndAsksOnlyTheRest() async throws {
+    let matcher = server.matcher(cache)
+    let first = Data([1])
+    _ = try await matcher.match(
+      request(many, token: first), server: server.endpoint(), onPage: { _ in })
+    let passedAt = cache.record(of: "@me:example.org")?.fullPassAt
+    server.advance(hours: 25)
+    server.reset()
+    server.failingBatch = 2
+    await #expect(throws: IdentityError.requestFailed) {
+      try await matcher.match(
+        request(many, token: Data([2])), server: server.endpoint(), onPage: { _ in })
+    }
+    let partial = cache.record(of: "@me:example.org")
+    #expect(partial?.fullPassAt == passedAt)
+    #expect(partial?.historyToken == first)
+    server.failingBatch = nil
+    server.advance(hours: 1)
+    server.reset()
     _ = try await match(matcher, many)
-    #expect(server.sent.map(\.count) == [500, 1])
+    #expect(server.sent.map(\.count) == [1])
+    let complete = cache.record(of: "@me:example.org")
+    #expect(complete?.unfinished == nil)
+    #expect(complete?.fullPassAt == passedAt.map { $0 + 25 * 3600 })
+  }
+
+  @Test func aPullToRefreshAsksEverythingAgain() async throws {
+    let matcher = server.matcher(cache)
+    _ = try await match(matcher, [alice, bob])
+    server.know(bob, as: "@bob:example.org")
+    server.reset()
+    var pulled = request([alice, bob])
+    pulled.isUserRefresh = true
+    let matches = try await matcher.match(pulled, server: server.endpoint(), onPage: { _ in })
+    #expect(server.sent.map(\.count) == [2])
+    #expect(matches.userIds == [bob: "@bob:example.org"])
   }
 
   @Test func rowsArriveAPageAtATime() async throws {
@@ -248,6 +290,36 @@ struct ContactMatcherTests {
     let folder = file.deletingLastPathComponent()
     let values = try folder.resourceValues(forKeys: [.isExcludedFromBackupKey])
     #expect(values.isExcludedFromBackup == true)
+  }
+
+  @Test(arguments: [#"{}"#, "<html>", #"{"mappings":[]}"#])
+  func anUnreadableAnswerIsAFailureNotNoMatch(body: String) async throws {
+    let transport: IdentityService.Transport = { _ in (200, Data(body.utf8)) }
+    let base = URL(string: "https://id.example.org")!
+    let service = try #require(IdentityService(baseURL: base, transport: transport))
+    await #expect(throws: IdentityError.requestFailed) {
+      try await service.lookup(hashes: ["h"], pepper: "p", token: "t")
+    }
+  }
+
+  @Test func acceptedTermsThatCannotBeReadAreNeitherRefusedNorKept() async {
+    let terms = IdentityTerms()
+    let policy = IdentityPolicy(
+      id: "tos", title: "Terms", url: URL(string: "https://id.example.org/tos")!)
+    func status(_ answer: (Int, Data)?) async -> IdentityServerStatus {
+      await terms.status(
+        server: "id.example.org",
+        fetch: { () async throws(IdentityError) in [policy] },
+        accepted: { IdentityServerProxy.acceptedTerms(from: answer) })
+    }
+    let needed = IdentityServerStatus.needsConsent(server: "id.example.org", policies: [policy])
+    let accepted = Data(#"{"accepted":["https://id.example.org/tos"]}"#.utf8)
+    #expect(await status(nil) == .unavailable)
+    #expect(await status((500, Data())) == .unavailable)
+    #expect(await status((200, Data("oops".utf8))) == .unavailable)
+    #expect(await status((404, Data())) == needed)
+    #expect(await status((200, accepted)) == .ready)
+    #expect(await status(nil) == .ready)
   }
 
   @Test func theTermsAreFetchedOnceUntilTheServerSaysTheyAreNotSigned() async {

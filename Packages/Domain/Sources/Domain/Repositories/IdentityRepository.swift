@@ -30,6 +30,7 @@ public struct ContactMatchRequest: Sendable, Equatable {
   public let historyToken: Data?
   public let isLimitedAccess: Bool
   public var isFullPass: Bool
+  public var isUserRefresh = false
 
   public init(
     addresses: [ContactAddress], historyToken: Data? = nil, isLimitedAccess: Bool = false,
