@@ -38,10 +38,31 @@ public protocol RoomCallRepository: Sendable {
   func isAvailable() async -> Bool
   func decline(roomId: String, notificationEventId: String) async
   func callStates(roomId: String) async -> AsyncStream<RoomCallState>
+  func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch
   func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
     -> any CallWidgetSession
 }
 
 extension RoomCallRepository {
   public func decline(roomId: String, notificationEventId: String) async {}
+
+  public func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
+    _ = ringEventId
+    let states = await callStates(roomId: roomId)
+    let (stream, continuation) = AsyncStream<IncomingRingSignal>.makeStream()
+    let forward = Task {
+      var opened = false
+      for await state in states {
+        continuation.yield(opened ? .update(state) : .snapshot(state))
+        opened = true
+        if Task.isCancelled { break }
+      }
+      continuation.finish()
+    }
+    continuation.onTermination = { _ in forward.cancel() }
+    return IncomingRingWatch(signals: stream) {
+      continuation.finish()
+      forward.cancel()
+    }
+  }
 }

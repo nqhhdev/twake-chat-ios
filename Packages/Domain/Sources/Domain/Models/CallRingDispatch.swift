@@ -65,6 +65,7 @@ public final class CallRingDispatcher {
   private var order: [String] = []
   private var timers: [UUID: Task<Void, Never>] = [:]
   private var acknowledgements: Set<UUID> = []
+  public var onFinished: (@MainActor (String) -> Void)?
 
   public init(
     provider: any CallRingProviding,
@@ -147,6 +148,7 @@ public final class CallRingDispatcher {
     byEvent[eventId] = slot
     timers[id]?.cancel()
     timers[id] = nil
+    onFinished?(slot.roomId)
     return slot.ring
   }
 
@@ -182,6 +184,7 @@ public final class CallRingDispatcher {
     byEvent[eventId] = slot
     timers[id]?.cancel()
     timers[id] = nil
+    onFinished?(slot.roomId)
     provider.end(id, reason: reason)
   }
 

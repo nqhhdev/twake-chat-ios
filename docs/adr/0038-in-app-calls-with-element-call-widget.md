@@ -88,7 +88,10 @@ and `twake.app` list only `livekit_base_url` (Meet), which is not a token servic
     joined with `CallIntent.join`), and the CallKit call it answered becomes the call's (`CallIdentities`), so the
     system shows one call. A call not joined within 30 s is ended. Decline: `Room.declineCall` with the ring's event
     (MSC4310), on the account on screen; a ring of another account is only dismissed. An unanswered ring stops at its
-    expiry (`.unanswered`).
+    expiry (`.unanswered`). While the app is running it also stops at once with `.remoteEnded` when the caller hangs
+    up (the room call was active, then is not) or an MSC4075 stop-ring arrives: a withdrawn `m.rtc.invite` or
+    `m.rtc.notification` (empty content, or only a sticky key), or a notification whose `lifetime` is 0. A locked or
+    suspended app is not syncing, so that ring still stops only at expiry (#271). The lock-screen check is a device task.
   - **One call per ring, stable handle (#265).** `CXHandle` is the room id (`.generic`); `localizedCallerName` is the
     room name, incoming and outgoing. The event id is reserved before `reportNewIncomingCall` and kept (64, then the
     oldest) until ten minutes after receipt, including after answer, decline or expiry, so the same ring is not

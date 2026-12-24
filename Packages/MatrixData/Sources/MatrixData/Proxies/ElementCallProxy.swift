@@ -45,6 +45,47 @@ public actor ElementCallProxy: RoomCallRepository {
     return stream
   }
 
+  public func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
+    guard let client = await clientProxy(), let room = try? client.client.getRoom(roomId: roomId)
+    else {
+      return IncomingRingWatch(signals: AsyncStream { $0.finish() }, stop: {})
+    }
+    let (stream, continuation) = AsyncStream<IncomingRingSignal>.makeStream()
+    continuation.yield(
+      .snapshot(
+        RoomCallState(
+          isActive: room.hasActiveRoomCall(), participants: room.activeRoomCallParticipants())))
+    let info = room.subscribeToRoomInfoUpdates(
+      listener: CallInfoListener { continuation.yield(.update($0)) })
+    let handles = Self.stopRingHandles(
+      room: room, ringEventId: ringEventId, continuation: continuation)
+    let cancelHandles: @Sendable () -> Void = {
+      info.cancel()
+      for handle in handles { handle.cancel() }
+    }
+    continuation.onTermination = { _ in cancelHandles() }
+    return IncomingRingWatch(signals: stream) {
+      cancelHandles()
+      continuation.finish()
+    }
+  }
+
+  private static func stopRingHandles(
+    room: Room, ringEventId: String, continuation: AsyncStream<IncomingRingSignal>.Continuation
+  ) -> [TaskHandle] {
+    let names = [
+      "m.rtc.notification", "org.matrix.msc4075.rtc.notification", "m.rtc.invite",
+      "org.matrix.msc4075.rtc.invite",
+    ]
+    return names.map { name in
+      room.subscribeToMessageLikeEvents(
+        eventType: messageLikeEventTypeFromString(s: name),
+        listener: RingStopListener(type: name, ringEventId: ringEventId) {
+          continuation.yield(.stopRing)
+        })
+    }
+  }
+
   public func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
     -> any CallWidgetSession
   {
@@ -161,6 +202,26 @@ private final class FixedCapabilities: WidgetCapabilitiesProvider {
 
   func acquireCapabilities(capabilities: WidgetCapabilities) -> WidgetCapabilities {
     self.capabilities
+  }
+}
+
+private final class RingStopListener: RoomMessageLikeEventsListener, @unchecked Sendable {
+  private let type: String
+  private let ringEventId: String
+  private let onStop: @Sendable () -> Void
+
+  init(type: String, ringEventId: String, onStop: @escaping @Sendable () -> Void) {
+    self.type = type
+    self.ringEventId = ringEventId
+    self.onStop = onStop
+  }
+
+  func onEvent(event: RoomMessageLikeEvent) {
+    guard
+      IncomingRingStop.isStopRing(
+        type: type, contentJSON: event.contentJson, ringEventId: ringEventId)
+    else { return }
+    onStop()
   }
 }
 

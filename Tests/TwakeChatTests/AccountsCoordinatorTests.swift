@@ -304,6 +304,19 @@ struct AccountsCoordinatorTests {
     #expect(center.pendingJoinRoomId == "!call:a")
   }
 
+  @Test func decliningRecordsTheRingOnTheInjectedCenter() async throws {
+    defer { cleanUp() }
+    let store = MemoryCallHistory()
+    let center = CallCenter(history: store)
+    let (accounts, _) = try await twoAccounts(Roots(inbox: inbox), center: center)
+    await accounts.decline(ring(account: "@bob:b"))
+    let listed = store.records()
+    #expect(listed.map(\.outcome) == [.declined])
+    #expect(listed.map(\.roomId) == ["!call:a"])
+    #expect(listed.map(\.title) == ["Team"])
+    #expect(accounts.activeUserId == "@bob:b")
+  }
+
   @Test func decliningARingOfAnotherAccountSwitchesAndDeclines() async throws {
     defer { cleanUp() }
     let calls = RecordingRoomCalls()
@@ -353,6 +366,23 @@ struct AccountsCoordinatorTests {
     #expect(session.ended)
     #expect(await log.snapshot() == ["ending", "ended", "retired"])
     #expect(accounts.root !== old)
+  }
+}
+
+private final class MemoryCallHistory: CallHistoryStoring, @unchecked Sendable {
+  private let lock = NSLock()
+  private var stored: [CallHistoryRecord] = []
+
+  func records() -> [CallHistoryRecord] {
+    lock.lock()
+    defer { lock.unlock() }
+    return stored
+  }
+
+  func remember(_ record: CallHistoryRecord) {
+    lock.lock()
+    defer { lock.unlock() }
+    stored.append(record)
   }
 }
 
