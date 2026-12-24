@@ -32,11 +32,14 @@ extension RoomViewModel {
     guard canTranscribe(message), let id = message.eventId else { return }
     transcriptions[id] = .transcribing
     guard let file = await file(of: message) else {
+      guard transcriptions[id] == .transcribing else { return }
       transcriptions[id] = nil
       errorMessage = Self.transcriptionMessage(.failed)
       return
     }
-    switch await transcriber.transcribe(fileURL: file.url) {
+    let result = await transcriber.transcribe(fileURL: file.url)
+    guard transcriptions[id] == .transcribing else { return }
+    switch result {
     case .success(let text):
       let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
       transcriptions[id] = .transcribed(
