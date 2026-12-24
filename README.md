@@ -127,7 +127,7 @@ Matrix SDK -> proxy (MatrixData) -> AsyncStream of Domain models -> view model -
   ([ADR 0007](docs/adr/0007-shared-session-store-app-group.md),
   [ADR 0009](docs/adr/0009-push-gateway-and-nse-decryption.md)).
 - **The SDK is pinned to an exact version**; an upgrade is its own pull request
-  ([ADR 0043](docs/adr/0043-pin-matrix-rust-components-swift-26-11-23.md)).
+  ([ADR 0046](docs/adr/0046-pin-matrix-rust-components-swift-26-12-21.md)).
 - **A decision changes through an ADR first**, then the code.
 
 The full rule list, with what enforces each rule, is in [Constraints](.okf/engineering/constraints.md).
@@ -159,7 +159,7 @@ Every choice has a record in [docs/adr](docs/adr/index.md). The ones a newcomer 
 | Topic | Record |
 |---|---|
 | Platforms and iOS versions | [ADR 0002](docs/adr/0002-ios-18-minimum-ios-26-styling.md) |
-| Matrix Rust SDK and its pin | [ADR 0003](docs/adr/0003-matrix-rust-sdk.md), [ADR 0043](docs/adr/0043-pin-matrix-rust-components-swift-26-11-23.md) |
+| Matrix Rust SDK and its pin | [ADR 0003](docs/adr/0003-matrix-rust-sdk.md), [ADR 0046](docs/adr/0046-pin-matrix-rust-components-swift-26-12-21.md) |
 | Layers and the SDK boundary | [ADR 0005](docs/adr/0005-layered-local-swift-packages.md), [ADR 0006](docs/adr/0006-sdk-behind-proxy-protocols.md) |
 | Sign-in | [ADR 0008](docs/adr/0008-authentication-sso-and-discovery.md), [ADR 0021](docs/adr/0021-sign-in-as-the-flutter-app.md) |
 | Push | [ADR 0009](docs/adr/0009-push-gateway-and-nse-decryption.md) |
