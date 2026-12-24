@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -18,27 +19,19 @@ struct CallKitReporterTests {
 
   private actor Gate {
     private var opened = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    private var arrivals: [CheckedContinuation<Void, Never>] = []
     private var arrived = false
 
-    func wait() async {
+    func wait(sourceLocation: SourceLocation = #_sourceLocation) async {
       arrived = true
-      for arrival in arrivals { arrival.resume() }
-      arrivals.removeAll()
-      if opened { return }
-      await withCheckedContinuation { waiters.append($0) }
+      await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) { opened }
     }
 
-    func reached() async {
-      if arrived { return }
-      await withCheckedContinuation { arrivals.append($0) }
+    func reached(sourceLocation: SourceLocation = #_sourceLocation) async {
+      await waitUntil(sourceLocation: sourceLocation) { arrived }
     }
 
     func open() {
       opened = true
-      for waiter in waiters { waiter.resume() }
-      waiters.removeAll()
     }
   }
 

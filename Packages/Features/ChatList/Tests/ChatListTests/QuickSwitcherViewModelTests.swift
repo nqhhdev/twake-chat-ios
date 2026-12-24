@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -42,10 +43,6 @@ struct QuickSwitcherViewModelTests {
       id: id, name: name, lastMessageText: nil, lastMessageSender: nil,
       lastActivity: seconds.map { Date(timeIntervalSince1970: $0) }, unreadCount: unread,
       isInvite: isInvite, isSpace: isSpace)
-  }
-
-  private func waitUntil(_ condition: () -> Bool) async {
-    while !condition() { await Task.yield() }
   }
 
   private func loadedList(
@@ -156,7 +153,7 @@ struct QuickSwitcherViewModelTests {
     switcher.query = "d"
     #expect(switcher.groups.isEmpty)
     switcher.query = "des"
-    while switcher.groups.isEmpty { await Task.yield() }
+    await waitUntil { !switcher.groups.isEmpty }
     #expect(switcher.options.map(\.id) == ["chat:!desk", "group:!design"])
     switcher.move(by: 1)
     await switcher.openCurrent()

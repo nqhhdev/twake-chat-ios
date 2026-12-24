@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -35,15 +36,15 @@ struct VerificationViewModelTests {
     let fake = FakeVerification()
     let viewModel = VerificationViewModel(repository: fake)
     let following = Task { await viewModel.follow() }
-    while await !fake.isFollowed { await Task.yield() }
+    await waitUntil { await fake.isFollowed }
     await viewModel.start()
     #expect(viewModel.step == .waitingForOtherDevice)
     let emojis = [VerificationEmoji(symbol: "🐶", name: "Dog")]
     await fake.send(.emojis(emojis))
-    while viewModel.step != .emojis(emojis) { await Task.yield() }
+    await waitUntil { viewModel.step == .emojis(emojis) }
     await viewModel.confirm()
     await fake.send(.verified)
-    while viewModel.state != .verified { await Task.yield() }
+    await waitUntil { viewModel.state == .verified }
     #expect(await fake.calls == ["request", "confirm"])
     await fake.finish()
     await following.value
@@ -53,12 +54,12 @@ struct VerificationViewModelTests {
     let fake = FakeVerification()
     let viewModel = VerificationViewModel(repository: fake)
     let following = Task { await viewModel.follow() }
-    while await !fake.isFollowed { await Task.yield() }
+    await waitUntil { await fake.isFollowed }
     await fake.send(.incomingRequest(deviceName: "Web"))
-    while !viewModel.isPresentingRequest { await Task.yield() }
+    await waitUntil { viewModel.isPresentingRequest }
     await viewModel.accept()
     await fake.send(.starting)
-    while viewModel.step != .starting { await Task.yield() }
+    await waitUntil { viewModel.step == .starting }
     #expect(viewModel.isPresentingRequest)
     await viewModel.dismiss()
     #expect(!viewModel.isPresentingRequest)

@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -59,7 +60,7 @@ struct RoomContentViewModelTests {
     let viewModel = RoomContentViewModel(
       kind: .media, repository: repository, media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     let october = Date(timeIntervalSince1970: 1_791_000_000)
     let november = Date(timeIntervalSince1970: 1_794_000_000)
     repository.publish([
@@ -67,7 +68,7 @@ struct RoomContentViewModelTests {
       item("2", .image(caption: nil), media: media, date: november),
       item("3", .video(caption: nil), media: media, date: november),
     ])
-    while viewModel.entries.count < 3 { await Task.yield() }
+    await waitUntil { viewModel.entries.count >= 3 }
     #expect(viewModel.months.map { $0.entries.map(\.id) } == [["3", "2"], ["1"]])
     #expect(viewModel.pictures.map(\.id) == ["2", "1"])
     repository.finish()
@@ -80,10 +81,10 @@ struct RoomContentViewModelTests {
     let viewModel = RoomContentViewModel(
       kind: .files, repository: repository, media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
-    while !viewModel.reachedStart {
-      await viewModel.loadOlder()
-      await Task.yield()
+    await waitUntil { repository.calls.contains(.open) }
+    await waitUntil {
+      if !viewModel.reachedStart { await viewModel.loadOlder() }
+      return viewModel.reachedStart
     }
     await viewModel.loadOlderWhileVisible()
     #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
@@ -97,17 +98,17 @@ struct RoomContentViewModelTests {
     let viewModel = RoomContentViewModel(
       kind: kind, repository: repository, media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     let older = Date(timeIntervalSince1970: 1_700_000_000)
     let newer = Date(timeIntervalSince1970: 1_790_000_000)
     repository.publish([page(kind, "first", date: newer)])
-    while viewModel.entries.map(\.id) != ["first"] { await Task.yield() }
-    while !repository.calls.contains(.loadOlder) { await Task.yield() }
+    await waitUntil { viewModel.entries.map(\.id) == ["first"] }
+    await waitUntil { repository.calls.contains(.loadOlder) }
     repository.publish([
       page(kind, "second", date: older),
       page(kind, "first", date: newer),
     ])
-    while viewModel.entries.map(\.id) != ["first", "second"] { await Task.yield() }
+    await waitUntil { viewModel.entries.map(\.id) == ["first", "second"] }
     #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
     #expect(!viewModel.reachedStart)
     repository.finish()
@@ -129,11 +130,13 @@ struct RoomContentViewModelTests {
     let viewModel = RoomContentViewModel(
       kind: .files, repository: repository, media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     repository.publish([])
-    while repository.calls.filter({ $0 == .loadOlder }).count < 2 {
-      await viewModel.loadOlderWhileVisible()
-      await Task.yield()
+    await waitUntil {
+      if repository.calls.filter({ $0 == .loadOlder }).count < 2 {
+        await viewModel.loadOlderWhileVisible()
+      }
+      return repository.calls.filter({ $0 == .loadOlder }).count >= 2
     }
     #expect(repository.calls.filter { $0 == .loadOlder }.count == 2)
     repository.finish()

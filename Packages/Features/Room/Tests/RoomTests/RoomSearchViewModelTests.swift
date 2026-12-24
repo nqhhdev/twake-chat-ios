@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -71,7 +72,7 @@ struct RoomSearchViewModelTests {
     await viewModel.start()
     #expect(viewModel.mode == .server)
     viewModel.query = "lunch"
-    while viewModel.results.isEmpty { await Task.yield() }
+    await waitUntil { !viewModel.results.isEmpty }
     #expect(viewModel.results.map(\.eventId) == ["$1"])
     #expect(viewModel.hasMore)
     await viewModel.loadMore()
@@ -89,7 +90,7 @@ struct RoomSearchViewModelTests {
     viewModel.query = "l"
     viewModel.query = "lu"
     viewModel.query = "lunch"
-    while viewModel.results.isEmpty { await Task.yield() }
+    await waitUntil { !viewModel.results.isEmpty }
     #expect(server.asked == ["lunch@start"])
   }
 
@@ -103,15 +104,15 @@ struct RoomSearchViewModelTests {
     let viewModel = RoomSearchViewModel(
       roomId: "!r", server: FakeRoomSearch(), textTimeline: timeline, isEncrypted: { true })
     let task = Task { await viewModel.start() }
-    while !timeline.calls.contains(.open) { await Task.yield() }
+    await waitUntil { timeline.calls.contains(.open) }
     timeline.publish([
       item("1", "Déjeuner à midi"), item("2", "see you"), item("3", "dejeuner demain"),
     ])
-    while viewModel.mode != .onDevice { await Task.yield() }
+    await waitUntil { viewModel.mode == .onDevice }
     viewModel.query = "d"
     #expect(viewModel.results.isEmpty)
     viewModel.query = "DEJEUNER"
-    while viewModel.results.count < 2 { await Task.yield() }
+    await waitUntil { viewModel.results.count >= 2 }
     #expect(viewModel.results.map(\.eventId) == ["$3", "$1"])
     viewModel.query = "dejeuner midi"
     #expect(viewModel.results.map(\.eventId) == ["$1"])
@@ -135,11 +136,11 @@ struct RoomSearchViewModelTests {
     let viewModel = RoomSearchViewModel(
       roomId: "!r", server: server, textTimeline: timeline, isEncrypted: { true })
     let task = Task { await viewModel.start() }
-    while !timeline.calls.contains(.open) { await Task.yield() }
+    await waitUntil { timeline.calls.contains(.open) }
     timeline.publish([item("1", "lunch at noon"), item("2", "see you")])
-    while viewModel.mode != .onDevice { await Task.yield() }
+    await waitUntil { viewModel.mode == .onDevice }
     viewModel.query = "lunch"
-    while viewModel.results.count < 2 { await Task.yield() }
+    await waitUntil { viewModel.results.count >= 2 }
     #expect(viewModel.results.map(\.eventId) == ["$1", "$9"])
     #expect(viewModel.results.last?.roomId == nil)
     #expect(server.askedOnDevice == ["lunch@!r"])
@@ -154,13 +155,13 @@ struct RoomSearchViewModelTests {
     let viewModel = RoomSearchViewModel(
       roomId: "!r", server: nil, textTimeline: timeline, isEncrypted: { true })
     let task = Task { await viewModel.start() }
-    while !timeline.calls.contains(.open) { await Task.yield() }
-    while viewModel.mode != .onDevice { await Task.yield() }
+    await waitUntil { timeline.calls.contains(.open) }
+    await waitUntil { viewModel.mode == .onDevice }
     viewModel.query = "lunch"
     #expect(viewModel.hasMore)
-    while !timeline.calls.contains(.loadOlder) {
-      await viewModel.loadOlderWhileVisible()
-      await Task.yield()
+    await waitUntil {
+      if !timeline.calls.contains(.loadOlder) { await viewModel.loadOlderWhileVisible() }
+      return timeline.calls.contains(.loadOlder)
     }
     #expect(viewModel.reachedStart)
     #expect(viewModel.hasMore == false)

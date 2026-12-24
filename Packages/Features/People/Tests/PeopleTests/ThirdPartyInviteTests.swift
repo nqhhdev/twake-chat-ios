@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import PeopleTestSupport
 import Testing
@@ -334,7 +335,7 @@ struct PhoneContactsViewModelTests {
     let contacts = PhoneContactsViewModel(
       addressBook: FakeAddressBook(entries: [alice]), identity: identity)
     let left = Task { await contacts.load() }
-    while await !gate.isWaiting { await Task.yield() }
+    await waitUntil { await gate.isWaiting }
     left.cancel()
     let back = Task { await contacts.load() }
     for _ in 0..<20 { await Task.yield() }
@@ -356,16 +357,18 @@ struct PhoneContactsViewModelTests {
 }
 
 private actor Gate {
-  private var continuation: CheckedContinuation<Void, Never>?
-  var isWaiting: Bool { continuation != nil }
+  private(set) var isWaiting = false
+  private var isOpen = false
 
-  func wait() async {
-    await withCheckedContinuation { continuation = $0 }
+  func wait(sourceLocation: SourceLocation = #_sourceLocation) async {
+    isWaiting = true
+    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) { isOpen }
+    isWaiting = false
+    isOpen = false
   }
 
   func open() {
-    continuation?.resume()
-    continuation = nil
+    isOpen = true
   }
 }
 

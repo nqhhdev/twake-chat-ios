@@ -54,7 +54,7 @@ struct RootLaunchLifecycleTests {
 
   /// A first launch opens on TwakeWelcome, and "Use your company server" shows the build's homeserver. Nothing is
   /// saved, so the restore asks no server.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func aFirstLaunchShowsTwakeWelcome() async throws {
     defer { cleanUp() }
     let root = await launch("tests-first", homeserver: URL(string: "https://matrix.example.org")!)
@@ -72,7 +72,7 @@ struct RootLaunchLifecycleTests {
   }
 
   /// Card: sign in, kill and relaunch (still signed in), log out (back to login), relaunch (login shown).
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func signInRelaunchLogOutRelaunch() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: [
@@ -106,7 +106,7 @@ struct RootLaunchLifecycleTests {
   /// SignedInViewModel's documented promise: when the server refuses the logout, the repository still deletes the
   /// local session, the screen shows an error, and trying again returns to the form at once. A relaunch then shows
   /// the form. The fake homeserver answers every `/logout` with `400 M_UNKNOWN`.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func aLogoutTheServerRefusesSucceedsOnTheSecondTryAndARelaunchShowsLogin() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: ["/login": Self.loginAnswer])

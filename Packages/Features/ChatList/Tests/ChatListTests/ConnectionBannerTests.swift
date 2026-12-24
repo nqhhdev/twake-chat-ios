@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -40,10 +41,6 @@ struct ConnectionBannerTests {
     }
   }
 
-  private func until(_ condition: () -> Bool) async {
-    while !condition() { await Task.yield() }
-  }
-
   @Test func theBannerFollowsSyncAndStaysHiddenForAShortGap() async {
     let clock = Clock()
     let sleeps = Sleeps()
@@ -55,18 +52,18 @@ struct ConnectionBannerTests {
     let watching = Task { await connectivity.watch() }
     paths.continuation.yield(false)
     sync.continuation.yield(.running)
-    await until { connectivity.revisions >= 1 }
+    await waitUntil { connectivity.revisions >= 1 }
     #expect(connectivity.banner == .hidden)
     sync.continuation.yield(.offline)
-    await until { sleeps.waits() == 1 }
+    await waitUntil { sleeps.waits() == 1 }
     #expect(connectivity.banner == .hidden)
     clock.advance(.seconds(2))
     sleeps.release()
-    await until { connectivity.banner == .offline }
+    await waitUntil { connectivity.banner == .offline }
     sync.continuation.yield(.error)
-    await until { connectivity.banner == .connecting }
+    await waitUntil { connectivity.banner == .connecting }
     sync.continuation.yield(.running)
-    await until { connectivity.banner == .hidden }
+    await waitUntil { connectivity.banner == .hidden }
     #expect(connectivity.banner == .hidden)
     watching.cancel()
   }
@@ -79,7 +76,7 @@ struct ConnectionBannerTests {
       sleep: { try await sleeps.sleep($0) })
     connectivity.setSync(.running)
     connectivity.setSync(.error)
-    await until { sleeps.waits() == 1 }
+    await waitUntil { sleeps.waits() == 1 }
     #expect(connectivity.banner == .hidden)
     connectivity.setSync(.running)
     sleeps.release()
@@ -96,9 +93,9 @@ struct ConnectionBannerTests {
     connectivity.setSync(.running)
     connectivity.setPathOffline(true)
     clock.advance(ConnectionBanner.revealDelay)
-    await until { sleeps.waits() == 1 }
+    await waitUntil { sleeps.waits() == 1 }
     sleeps.release()
-    await until { connectivity.banner == .offline }
+    await waitUntil { connectivity.banner == .offline }
     #expect(connectivity.banner == .offline)
   }
 }

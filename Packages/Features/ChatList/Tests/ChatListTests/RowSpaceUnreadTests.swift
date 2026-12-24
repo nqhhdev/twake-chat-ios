@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -13,10 +14,6 @@ struct RowSpaceUnreadTests {
     RoomSummary(
       id: id, name: id, lastMessageText: nil, lastMessageSender: nil, lastActivity: nil,
       unreadCount: unread, isSpace: space, spaceDescendantIds: under)
-  }
-
-  private func waitUntil(_ condition: () -> Bool) async {
-    while !condition() { await Task.yield() }
   }
 
   @Test func aSpaceRowCountsTheUnreadOfItsRoomsAndAChatRowHasNone() async {

@@ -1,5 +1,6 @@
 import AppShared
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -44,7 +45,7 @@ struct MatrixAuthenticationRepositoryTests {
     FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: ["@bob:example.org", "@alice:example.org"])
+  @Test(arguments: ["@bob:example.org", "@alice:example.org"])
   func signingOutDeletesThisAccountsPendingFilesAndNoOtherAccounts(userId: String) async throws {
     defer { cleanUp() }
     let scratch = FileManager.default.temporaryDirectory.appending(path: "pending-\(UUID())")
@@ -103,7 +104,7 @@ struct MatrixAuthenticationRepositoryTests {
 
   /// Logout after a cold launch (no client yet) whose server cannot be reached: it reports `serverUnreachable` and
   /// still clears the store and the Keychain item.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func logoutWithoutAClientAndNoServerStillDeletesTheStoreAndTheKeychainItem() async throws {
     defer { cleanUp() }
     try FileManager.default.createDirectory(
@@ -124,7 +125,7 @@ struct MatrixAuthenticationRepositoryTests {
 
   /// The SDK store holds one session: a sign-in while one is saved is refused before any network call, and the saved
   /// session and the store are left alone.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func logoutDeletesThatAccountsDecryptedFilesOnly() async throws {
     let root = FileManager.default.temporaryDirectory.appending(
       path: "logout-decrypted-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -175,7 +176,7 @@ struct MatrixAuthenticationRepositoryTests {
   }
 
   /// A server that cannot be reached is reported as `serverUnreachable`, nothing is saved and no client is kept.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func loginToAnUnreachableServerReportsServerUnreachable() async throws {
     defer { cleanUp() }
     let repository = repository()
@@ -190,7 +191,7 @@ struct MatrixAuthenticationRepositoryTests {
 
   /// A restore that fails because the server cannot be reached reports `serverUnreachable` and must not lose the
   /// saved session: the next launch can try again.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func aRestoreThatCannotReachTheServerReportsItAndKeepsTheSavedSession() async throws {
     defer { cleanUp() }
     let saved = savedSession()
@@ -203,7 +204,7 @@ struct MatrixAuthenticationRepositoryTests {
   }
 
   /// Restore against a local fake homeserver: a fresh client on the saved session reports its user and device.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func restoreBuildsAClientForTheSavedSession() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver()
@@ -226,7 +227,7 @@ struct MatrixAuthenticationRepositoryTests {
 
   /// Logout whose server call fails: the store directory and the Keychain item are still deleted, and the failure is
   /// reported afterwards (card TWAK-64, ADR 0007). The fake homeserver answers `/versions` and rejects `/logout`.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func logoutWhenTheServerCallFailsStillDeletesLocallyAndReportsTheError() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver()
@@ -251,7 +252,7 @@ struct MatrixAuthenticationRepositoryTests {
   }
   /// Logout after a cold launch, with a saved session and no client yet: a client is restored first, so the server is
   /// still asked to sign the device out (`POST …/logout`), and the local state is deleted.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func logoutAfterAColdLaunchStillCallsTheServer() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver()
@@ -283,7 +284,7 @@ struct MatrixAuthenticationRepositoryTests {
 
   /// Card: a plain username and a full `@user:server` are both sent to the server unchanged as the user identifier
   /// (login.dart), and login returns and saves the session, sliding sync version included, and keeps the client.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func signInAndSignOutAreReportedForTheAccountRegistry() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: ["/login": Self.loginAnswer])
@@ -304,7 +305,7 @@ struct MatrixAuthenticationRepositoryTests {
       ])
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func aSignOutWithNothingSavedReportsNothing() async throws {
     defer { cleanUp() }
     let changes = SessionChanges()
@@ -315,7 +316,7 @@ struct MatrixAuthenticationRepositoryTests {
     #expect(changes.all.isEmpty)
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: ["alice", "@alice:example.org"])
+  @Test(arguments: ["alice", "@alice:example.org"])
   func loginSendsTheUsernameUnchangedAndSavesTheSession(username: String) async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: ["/login": Self.loginAnswer])
@@ -352,7 +353,7 @@ struct MatrixAuthenticationRepositoryTests {
   }
 
   /// The server rejects the password (`403 M_FORBIDDEN`): `invalidCredentials`, nothing saved, no client kept.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func loginRejectedByTheServerReportsInvalidCredentialsAndSavesNothing() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: [
@@ -376,7 +377,7 @@ struct MatrixAuthenticationRepositoryTests {
 
   /// The integration test's flow, offline: log in, restore the saved session in a fresh repository on the same store,
   /// then log out with a server that accepts it. Logout reports no error and deletes the store and the Keychain item.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func loginThenRestoreInAFreshClientThenLogoutClearsEverything() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: [
@@ -404,7 +405,7 @@ struct MatrixAuthenticationRepositoryTests {
     #expect(try await restoring.restoreSession() == nil)
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func twoRestoresShareOneClientAndAFailedRestoreCanBeRetried() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver()
@@ -486,8 +487,10 @@ final class FakeHomeserver: @unchecked Sendable {
 
   var requests: [String] { lock.withLock { recorded } }
 
-  func waitUntil(_ predicate: @Sendable ([String]) -> Bool) async {
-    while !predicate(requests), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+  func waitUntil(
+    sourceLocation: SourceLocation = #_sourceLocation, _ predicate: @Sendable ([String]) -> Bool
+  ) async {
+    await DomainTestSupport.waitUntil(sourceLocation: sourceLocation) { predicate(requests) }
   }
 
   /// The JSON body of the last request whose path ends with `suffix`.

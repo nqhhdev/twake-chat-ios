@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -66,9 +67,9 @@ struct OlderRoomsTests {
     let viewModel = ChatListViewModel(
       repository: repository, spaces: spaces, messageSearch: search, logOut: { true })
     let task = Task { await viewModel.start() }
-    while !repository.isStarted { await Task.yield() }
+    await waitUntil { repository.isStarted }
     repository.send(Array(all.prefix(loaded)))
-    while viewModel.loadedRooms.count != loaded { await Task.yield() }
+    await waitUntil { viewModel.loadedRooms.count == loaded }
     return (viewModel, repository, task)
   }
 
@@ -81,7 +82,7 @@ struct OlderRoomsTests {
     let (viewModel, repository, task) = await started()
     viewModel.query = "harbour"
     let search = Task { await viewModel.searchOlderRooms(clock: elapsed()) }
-    while viewModel.visibleRooms.isEmpty { await Task.yield() }
+    await waitUntil { !viewModel.visibleRooms.isEmpty }
     #expect(viewModel.visibleRooms.map(\.id) == [all[900].id])
     #expect(viewModel.allJoinedRooms.count == RoomListPage.size)
     search.cancel()
@@ -94,7 +95,7 @@ struct OlderRoomsTests {
     let (viewModel, repository, task) = await started()
     viewModel.query = "harbour"
     let search = Task { await viewModel.searchOlderRooms(clock: elapsed()) }
-    while viewModel.visibleRooms.isEmpty { await Task.yield() }
+    await waitUntil { !viewModel.visibleRooms.isEmpty }
     viewModel.query = "Room 95"
     repository.publish([all[900]], forQuery: "harbour")
     await search.value
@@ -120,12 +121,12 @@ struct OlderRoomsTests {
     await viewModel.folderPaging?.value
     #expect(repository.loadMoreCount == 1)
     repository.send(Array(all.prefix(400)))
-    while viewModel.loadedRooms.count != 400 { await Task.yield() }
+    await waitUntil { viewModel.loadedRooms.count == 400 }
     await viewModel.folderPaging?.value
     #expect(repository.loadMoreCount == 2)
     let renamed = Array(all.prefix(399)) + [room(399, name: "Renamed")]
     repository.send(renamed)
-    while viewModel.loadedRooms.last?.name != "Renamed" { await Task.yield() }
+    await waitUntil { viewModel.loadedRooms.last?.name == "Renamed" }
     await viewModel.folderPaging?.value
     #expect(repository.loadMoreCount == 2)
     await stop(repository, task)
@@ -142,9 +143,9 @@ struct OlderRoomsTests {
     let repository = FakeRoomListRepository()
     let viewModel = ChatListViewModel(repository: repository, logOut: { true })
     let task = Task { await viewModel.start() }
-    while !repository.isStarted { await Task.yield() }
+    await waitUntil { repository.isStarted }
     let waiting = Task { await viewModel.summary(for: all[3].id, clock: ManualClock()) }
-    while repository.summaryRequests.isEmpty { await Task.yield() }
+    await waitUntil { !repository.summaryRequests.isEmpty }
     repository.send(Array(all.prefix(5)))
     #expect(await waiting.value == all[3])
     await stop(repository, task)
@@ -163,7 +164,7 @@ struct OlderRoomsTests {
     let (viewModel, repository, task) = await started(spaces: OldRoomSpaces())
     viewModel.query = "old team"
     let search = Task { await viewModel.searchOlderRooms(clock: elapsed()) }
-    while viewModel.visibleRooms.isEmpty { await Task.yield() }
+    await waitUntil { !viewModel.visibleRooms.isEmpty }
     guard let found = viewModel.visibleRooms.first,
       let space = viewModel.makeSpace(found, onOpen: { _ in })
     else {
@@ -181,16 +182,16 @@ struct OlderRoomsTests {
     let clock = ManualClock()
     viewModel.query = "harbour"
     let typedOver = Task { await viewModel.searchOlderRooms(clock: clock) }
-    while clock.sleeps == 0 { await Task.yield() }
+    await waitUntil { clock.sleeps != 0 }
     #expect(repository.nameQueries.isEmpty)
     typedOver.cancel()
     await typedOver.value
     #expect(repository.nameQueries.isEmpty)
     let pause = ManualClock()
     let paused = Task { await viewModel.searchOlderRooms(clock: pause) }
-    while pause.sleeps == 0 { await Task.yield() }
+    await waitUntil { pause.sleeps != 0 }
     pause.timeOut()
-    while viewModel.visibleRooms.isEmpty { await Task.yield() }
+    await waitUntil { !viewModel.visibleRooms.isEmpty }
     #expect(repository.nameQueries == ["harbour"])
     paused.cancel()
     await stop(repository, task)

@@ -1,7 +1,9 @@
 import AppShared
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
+import os
 
 @testable import MatrixData
 
@@ -32,7 +34,7 @@ struct MessageIndexWiringTests {
     """
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test
   func aKickedRoomIsPurgedAndAJoinedOneIsKept() async throws {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
@@ -86,8 +88,13 @@ struct MessageIndexWiringTests {
     await index.finishRoomSweep()
 
     let list = RoomListProxy(authentication: repository, index: index)
-    var rooms = try await list.start().makeAsyncIterator()
-    while let next = await rooms.next(), Set(next.map(\.id)) != [Self.joined, Self.kicked] {}
+    let rooms = try await list.start()
+    let listed = OSAllocatedUnfairLock(initialState: Set<String>())
+    let watching = Task {
+      for await next in rooms { listed.withLock { $0 = Set(next.map(\.id)) } }
+    }
+    defer { watching.cancel() }
+    await waitUntil { listed.withLock { $0 } == [Self.joined, Self.kicked] }
     for _ in 0..<300 where holds("zqunknownsecret") {
       _ = await index.search("nothing", roomId: nil)
       await index.finishRoomSweep()
@@ -100,7 +107,7 @@ struct MessageIndexWiringTests {
     server.answer(
       pathEndingWith: "/sync",
       with: Self.sync(2, count: 1, rooms: [Self.room(Self.kicked, "leave", 3, initial: false)]))
-    while let next = await rooms.next(), next.map(\.id).contains(Self.kicked) {}
+    await waitUntil { !listed.withLock { $0.contains(Self.kicked) } }
     for _ in 0..<300 where holds("zqkickedsecret") {
       try await Task.sleep(for: .milliseconds(100))
     }

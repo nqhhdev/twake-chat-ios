@@ -1,6 +1,7 @@
 import AppShared
 import Authentication
 import Domain
+import DomainTestSupport
 import Foundation
 import Observation
 import RoomTestSupport
@@ -137,7 +138,7 @@ struct RingHomeserverTests {
       expiresAt: Date().addingTimeInterval(60))
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func watchingARingSubscribesTheRoomAndEndingItUnsubscribes() async throws {
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.peer)]))
@@ -148,7 +149,7 @@ struct RingHomeserverTests {
     await server.waitUntil { _ in self.subscriptionRequests(server) > 0 }
     #expect(await calls.watchedRooms == [Self.roomId: 1])
     watch.cancel()
-    while await !calls.watchedRooms.isEmpty, !Task.isCancelled { await Task.yield() }
+    await waitUntil { await calls.watchedRooms.isEmpty }
     let before = subscriptionRequests(server)
     let again = await calls.incomingRingSignals(roomId: Self.roomId, ringEventId: "$ring")
     await server.waitUntil { _ in self.subscriptionRequests(server) > before }
@@ -157,7 +158,7 @@ struct RingHomeserverTests {
     try await repository.logout()
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func anOwnDeclineElsewhereReachesTheWatcher() async throws {
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.peer)]))
@@ -166,17 +167,16 @@ struct RingHomeserverTests {
     let watch = await proxy(repository).incomingRingSignals(
       roomId: Self.roomId, ringEventId: "$ring")
     server.answer(pathEndingWith: "/sync", with: sync(2, timeline: [decline(from: Self.me)]))
-    var seen: IncomingRingSignal?
-    for await signal in watch.signals where signal == .declinedElsewhere {
-      seen = signal
-      break
+    let seen = await waitForValue { () -> Bool in
+      for await signal in watch.signals where signal == .declinedElsewhere { return true }
+      return false
     }
-    #expect(seen == .declinedElsewhere)
+    #expect(seen == true)
     watch.cancel()
     try await repository.logout()
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func theOtherPersonsDeclineOfAOneToOneRingIsSeen() async throws {
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.me)]))
@@ -187,17 +187,16 @@ struct RingHomeserverTests {
     let declines = RingObservation.peerDecline(
       of: rings, roomId: Self.roomId, keeping: client, ownUserId: Self.me)
     server.answer(pathEndingWith: "/sync", with: sync(2, timeline: [decline(from: Self.peer)]))
-    var declined = false
-    for await _ in declines {
-      declined = true
-      break
+    let declined = await waitForValue { () -> Bool in
+      for await _ in declines { return true }
+      return false
     }
-    #expect(declined)
+    #expect(declined == true)
     sent.finish()
     try await repository.logout()
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func aFreshRingSurvivesTheStoredIdleStateAndEndsWithTheCall() async throws {
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.peer)]))
@@ -228,20 +227,13 @@ struct RingHomeserverTests {
   }
 
   private func changes(
-    of model: RoomCallViewModel, until matches: (RoomCallViewModel) -> Bool
+    of model: RoomCallViewModel, sourceLocation: SourceLocation = #_sourceLocation,
+    until matches: (RoomCallViewModel) -> Bool
   ) async {
-    while !matches(model) {
-      await withCheckedContinuation { continuation in
-        withObservationTracking {
-          _ = model.state
-        } onChange: {
-          continuation.resume()
-        }
-      }
-    }
+    await waitUntil(sourceLocation: sourceLocation) { matches(model) }
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func aRingAnsweredElsewhereEndsWithSyncPausedAndSyncPausesAgain() async throws {
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.peer)]))
