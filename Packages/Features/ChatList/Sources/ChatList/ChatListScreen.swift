@@ -132,6 +132,11 @@ public struct ChatListScreen: View {
         Text(localized("You will no longer receive its messages."))
       }
       .task { await viewModel.start() }
+      .task(id: viewModel.invites.map(\.id)) {
+        if !viewModel.invites.isEmpty { await viewModel.refreshReportSupport() }
+      }
+      .sheet(item: Bindable(viewModel).inviteReport) { ReportSheet(flow: $0) }
+      .reportConfirmationBanner()
       .sheet(item: $newSpace) { model in NewSpaceScreen(viewModel: model) }
       .sheet(item: $folderEditor) { model in FolderEditorScreen(viewModel: model) }
       .confirmationDialog(

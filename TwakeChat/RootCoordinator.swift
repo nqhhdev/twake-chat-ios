@@ -178,6 +178,8 @@ final class RootCoordinator {
       spaces: spaces, messageSearch: roomSearch, doNotDisturb: doNotDisturb(),
       saved: savedMessages, threadPrefs: threadPrefs, activityReactions: activityReactions,
       people: people,
+      reports: roomDetails?.reports,
+      block: blockPerson(),
       openPerson: openDirectChat(),
       previewTimeline: { [makeTimeline] roomId in makeTimeline(roomId, nil) },
       presence: presenceLookup(),
@@ -253,6 +255,18 @@ final class RootCoordinator {
           url: request.url, callbackScheme: request.callbackScheme)
       } catch {
         throw error == .cancelled ? .cancelled : .signInFailed
+      }
+    }
+  }
+
+  private func blockPerson() -> (@Sendable (String) async -> Bool)? {
+    guard let accountSettings else { return nil }
+    return { userId in
+      do {
+        try await accountSettings.block(userId: userId)
+        return true
+      } catch {
+        return false
       }
     }
   }

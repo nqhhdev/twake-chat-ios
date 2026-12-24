@@ -268,6 +268,16 @@ public actor RoomListProxy: RoomListRepository {
     return await RoomSummaryMapper.summary(for: room)
   }
 
+  public func stay(roomId: String) async -> RoomStay? {
+    guard let room = try? await clientProxy()?.client.getRoom(roomId: roomId) else { return nil }
+    return switch room.membership() {
+    case .invited: .invited
+    case .joined: .joined
+    case .left, .banned: .gone
+    case .knocked: .gone
+    }
+  }
+
   public func retryDecryption(roomIds: [String]) async {
     guard let client = await clientProxy()?.client else { return }
     for roomId in roomIds.prefix(Self.previewBatch) {

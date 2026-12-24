@@ -1,6 +1,132 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Report, decline and block": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler, refuser et bloquer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo, từ chối và chặn" } }
+      }
+    },
+    "The report was sent, but the person could not be blocked. You can also block them from their profile in a chat you share.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Le signalement a été envoyé, mais la personne n’a pas pu être bloquée. Vous pouvez aussi la bloquer depuis son profil dans une discussion commune." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã gửi báo cáo, nhưng chưa chặn được người này. Bạn cũng có thể chặn họ từ hồ sơ trong một cuộc trò chuyện chung." } }
+      }
+    },
+    "Report and leave": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler et quitter" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo và rời đi" } }
+      }
+    },
+    "Report and decline": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler et refuser" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo và từ chối" } }
+      }
+    },
+    "Stay in this chat": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Rester dans la discussion" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Ở lại cuộc trò chuyện" } }
+      }
+    },
+    "Keep the invitation": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Garder l’invitation" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Giữ lời mời" } }
+      }
+    },
+    "Don’t block": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ne pas bloquer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không chặn" } }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Fermer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đóng" } }
+      }
+    },
+    "Report": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo" } }
+      }
+    },
+    "Leave": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Quitter" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Rời" } }
+      }
+    },
+    "Decline": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Refuser" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ chối" } }
+      }
+    },
+    "Block": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Bloquer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chặn" } }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Terminé" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xong" } }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Annuler" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hủy" } }
+      }
+    },
+    "Reason (optional)": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Motif (facultatif)" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Lý do (không bắt buộc)" } }
+      }
+    },
+    "Report sent": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signalement envoyé" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã gửi báo cáo" } }
+      }
+    },
+    "The administrators of your server receive the report.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les administrateurs de votre serveur reçoivent le signalement." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Quản trị viên máy chủ của bạn sẽ nhận báo cáo." } }
+      }
+    },
+    "Your server does not accept this kind of report.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Votre serveur n’accepte pas ce type de signalement." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Máy chủ của bạn không nhận loại báo cáo này." } }
+      }
+    },
+    "Could not send the report. Please try again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible d’envoyer le signalement. Veuillez réessayer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không gửi được báo cáo. Vui lòng thử lại." } }
+      }
+    },
+    "The report was sent, but you could not leave the chat.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Le signalement a été envoyé, mais vous n’avez pas pu quitter la discussion." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã gửi báo cáo, nhưng bạn chưa rời được cuộc trò chuyện." } }
+      }
+    },
+    "The report was sent, but the invitation could not be declined.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Le signalement a été envoyé, mais l’invitation n’a pas pu être refusée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã gửi báo cáo, nhưng chưa từ chối được lời mời." } }
+      }
+    },
     "Away": {
       "localizations": {
         "fr": {

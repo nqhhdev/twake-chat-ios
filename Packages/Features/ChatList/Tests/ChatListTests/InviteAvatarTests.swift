@@ -18,7 +18,7 @@ struct InviteAvatarTests {
   }
 
   @Test func theAvatarOfAnInvitationIsNotAskedForWhenTurnedOff() {
-    let viewModel = ChatListViewModel(repository: FakeRoomListRepository())
+    let viewModel = ChatListViewModel(repository: FakeRoomListRepository(), logOut: { true })
     viewModel.mediaPreviews = previews
 
     #expect(viewModel.avatar(of: room(isInvite: true)) == nil)
@@ -26,7 +26,7 @@ struct InviteAvatarTests {
   }
 
   @Test func aChangeFromAnotherClientShowsTheAvatarAtOnce() async {
-    let viewModel = ChatListViewModel(repository: FakeRoomListRepository())
+    let viewModel = ChatListViewModel(repository: FakeRoomListRepository(), logOut: { true })
     viewModel.mediaPreviews = previews
     let started = Task { await viewModel.start() }
     defer { started.cancel() }

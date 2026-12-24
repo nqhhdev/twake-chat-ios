@@ -13,13 +13,16 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   private let capabilities: (any ServerCapabilitiesRepository)?
   private let mutualRooms = MutualRoomsLookup()
   private let index: MessageIndex?
+  public nonisolated let reports: (any ReportRepository)?
 
   public init(
     authentication: MatrixAuthenticationRepository,
     capabilities: (any ServerCapabilitiesRepository)? = nil,
     index: MessageIndex? = nil,
+    reports: (any ReportRepository)? = nil,
     isActive: @escaping @Sendable () -> Bool = { true }
   ) {
+    self.reports = reports
     let clientProxy: @Sendable () async -> ClientProxy? = { await authentication.clientProxy }
     self.clientProxy = clientProxy
     mustEncrypt = authentication.mustEncryptRooms

@@ -7,6 +7,24 @@
     "Hidden video": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Vidéo masquée"}}, "vi": {"stringUnit": {"state": "translated", "value": "Video đang ẩn"}}}},
     "Hidden sticker": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Autocollant masqué"}}, "vi": {"stringUnit": {"state": "translated", "value": "Nhãn dán đang ẩn"}}}},
     "%lld hidden pictures": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld hidden picture"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld hidden pictures"}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld image masquée"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld images masquées"}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld ảnh đang ẩn"}}}}}}},
+    "Report chat": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler la discussion" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo cuộc trò chuyện" } }
+      }
+    },
+    "Report person": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler la personne" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo người này" } }
+      }
+    },
+    "Leave this chat": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Quitter cette discussion" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Rời cuộc trò chuyện này" } }
+      }
+    },
     "%lld messages could not be decrypted and were not forwarded.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message could not be decrypted and was not forwarded."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages could not be decrypted and were not forwarded."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message n’a pas pu être déchiffré et n’a pas été transféré."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages n’ont pas pu être déchiffrés et n’ont pas été transférés."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld tin nhắn không giải mã được và chưa được chuyển tiếp."}}}}}}},
     "Loading": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Chargement"}}, "vi": {"stringUnit": {"state": "translated", "value": "Đang tải"}}}},
     "Forwarded to %lld chats": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Forwarded to %lld chat"}}, "other": {"stringUnit": {"state": "translated", "value": "Forwarded to %lld chats"}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Transféré à %lld discussion"}}, "other": {"stringUnit": {"state": "translated", "value": "Transféré à %lld discussions"}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Đã chuyển tiếp tới %lld cuộc trò chuyện"}}}}}}},

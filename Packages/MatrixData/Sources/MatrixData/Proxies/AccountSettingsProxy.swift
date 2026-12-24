@@ -56,6 +56,11 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
     return users.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
   }
 
+  public func block(userId: String) async throws(SettingsError) {
+    guard let client = await clientProxy()?.client else { throw .notSignedIn }
+    do { try await client.ignoreUser(userId: userId) } catch { throw .requestFailed }
+  }
+
   public func unblock(userId: String) async throws(SettingsError) {
     guard let client = await clientProxy()?.client else { throw .notSignedIn }
     do { try await client.unignoreUser(userId: userId) } catch { throw .requestFailed }
