@@ -29,7 +29,7 @@ Each long-lived SDK object is wrapped once, behind a protocol, so the rest of th
 | `NotificationProxy` | the SDK notification client | Fetch and decrypt one event for the [Notification Service Extension](../containers/notification-service-extension.md) |
 
 **What exists (TWAK-64).** `ClientProxy` is a `final class` with no public SDK member. It builds the client with
-`sessionPaths` under an injected store directory (`data/` and `cache/`). Sign-in discovers the sliding sync version (`.discover`). Restore of the app and the notification extension does not: it uses the version saved on the session (`.stable` for `native`, `.none` for `none`). The extension client is also memory-constrained, with a request timeout, read timeout and max retry time of at most 15 seconds. The client uses the
+`sessionPaths` under an injected store directory (`data/` and `cache/`). Sign-in discovers the sliding sync version (`.discover`). Restore of the app and the notification extension does not: it uses the version saved on the session (`.stable` for `native`, `.none` for `none`). The extension client is built with `buildNotification`, not the sign-in `ClientProxy.build`. It is memory-constrained, with a request timeout, read timeout and max retry time of at most 15 seconds. The client uses the
 `multiProcess` cross-process lock. The pinned SDK refuses that lock without a session delegate, so
 `KeychainClientSessionDelegate` gives the SDK the saved session and saves refreshed tokens with
 `KeychainSessionStore.saveRefreshedTokens`, which only updates the item of the same user and device and never adds
@@ -40,7 +40,8 @@ plain HTTP (the pinned SDK lists no providers); `startSSOLogin` builds a client 
 `finishSSOLogin` hands it the web session's callback (`loginToken`); password login is the same in every build. The
 store holds one session, so sign-in is refused (`unknown`) while a session is saved or a client runs, and a restore keeps the running client. It saves
 the session, including its sliding sync version, in `KeychainSessionStore` and exposes the signed-in `clientProxy` for
-later cards. `logout()` first restores a client when none runs yet (cold launch), so the server still signs the device
+later cards. Concurrent restores of one slot share one in-flight client build; a failed restore is cleared so the next
+call can try again, and logout drops that in-flight restore. `logout()` first restores a client when none runs yet (cold launch), so the server still signs the device
 out; it deletes the store directory and the Keychain item even when the server call fails, then reports that failure. `UserSessionMapper` is internal: it maps `M_FORBIDDEN` to `invalidCredentials`,
 connection failures to `serverUnreachable`, a client that cannot be built because the server is unreachable to `network`, a bad server name or well-known to
 `invalidHomeserverURL`, and everything else to `unknown`. The app's composition root wires it (TWAK-65).
@@ -83,9 +84,9 @@ text is checked by hand on the simulator (a message sent from a second account u
 `TwakeChatApp.init`, before any client is built; without it a password login reached the server but never returned.
 It reaches the SDK once per process (a lazily set `static let`), never throws and logs nothing of its own; later calls
 do nothing. Debug: level info, written to stdout and the system log. Release: level warn, written nowhere. No trace log
-packs, no log files, no Sentry. The app uses the full tokio runtime; the
-[Notification Service Extension](../containers/notification-service-extension.md) will use the lightweight one when it
-is built.
+packs, no log files, no Sentry. The app calls `MatrixPlatform.setUp()` and keeps the full tokio runtime. The
+[Notification Service Extension](../containers/notification-service-extension.md) calls `NotificationProcess.prepare()`,
+which starts the lightweight tokio runtime, before it builds a client.
 
 SDK class and method names are not written here on purpose: they change between releases and must be read from the
 pinned version when the code is written. For the pinned version they are in

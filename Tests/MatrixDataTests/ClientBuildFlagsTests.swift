@@ -43,6 +43,21 @@ struct ClientBuildFlagsTests {
     #expect(request.readTimeout <= 30_000)
   }
 
+  @Test func notificationExtensionDoesNotUseTheSignInBuild() {
+    #expect(
+      ClientBuildFlagsFactory.route(lockHolderName: "nse", signingIn: false)
+        == .notificationConstrainedBuild)
+    #expect(ClientBuildFlagsFactory.route(lockHolderName: "app", signingIn: true) == .signInBuild)
+    #expect(
+      ClientBuildFlagsFactory.route(lockHolderName: "app", signingIn: false) == .appRestoreBuild)
+    #expect(
+      ClientBuildFlagsFactory.route(lockHolderName: "nse", signingIn: false) != .signInBuild)
+    let notification = ClientBuildFlagsFactory.flags(mode: .restore(.notificationExtension))
+    let signIn = ClientBuildFlagsFactory.flags(mode: .signIn)
+    #expect(notification.memoryConstrained)
+    #expect(!signIn.memoryConstrained)
+  }
+
   private static func discovers(_ choice: SlidingSyncBuildChoice) -> Bool {
     switch ClientBuildFlagsFactory.versionBuilder(choice) {
     case .discover, .discoverStable, .discoverUnstable: true
