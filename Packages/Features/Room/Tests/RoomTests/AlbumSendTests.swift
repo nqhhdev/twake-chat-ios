@@ -52,6 +52,23 @@ struct AlbumSendTests {
     #expect(sent(repository).map { $0.batchId != nil } == [false, true, true, false])
   }
 
+  @Test(arguments: [(MediaQuality.optimised, 4096), (.original, 4400)])
+  func theChosenQualityDecidesThePhotoThatIsSent(quality: MediaQuality, width: Int) async throws {
+    let repository = FakeTimelineRepository()
+    let room = RoomViewModel(
+      roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
+    let url = try TestMedia.file(
+      try TestMedia.noisePicture(.jpeg, width: 4400, height: 1500), named: "large.jpg")
+    let item = AttachmentLoader.Loaded(
+      kind: .image(width: 4400, height: 1500), fileURL: url, mimeType: "image/jpeg", size: 1)
+    await room.send(batch: [item], caption: "", quality: quality)
+    guard case .image(let sentWidth, _) = sent(repository).first?.kind else {
+      Issue.record("no picture sent")
+      return
+    }
+    #expect(sentWidth == width)
+  }
+
   @Test func oneVisualItemAmongFilesIsNoAlbum() throws {
     let batch = [try file("a.png"), try file("b.pdf", kind: .file)]
     #expect(RoomViewModel.albumId(for: batch) == nil)

@@ -382,6 +382,9 @@ struct SendPreviewSheet: View {
   @State private var descriptions: [UUID: String] = [:]
   @State private var describing: UUID?
   @State private var descriptionText = ""
+  @State private var quality = MediaQuality.optimised
+  @State private var estimates: [Int]?
+  @State private var limit: Int?
   @Environment(\.dismiss) private var dismiss
   @FocusState private var isCaptionFocused: Bool
 
@@ -399,6 +402,7 @@ struct SendPreviewSheet: View {
         } else {
           files
         }
+        if items.contains(where: \.isVisual) { qualityBar }
         captionBar
       }
       .background(SysColors.background)
@@ -550,6 +554,76 @@ struct SendPreviewSheet: View {
     }
   }
 
+  private var qualityBar: some View {
+    VStack(spacing: 6) {
+      Picker(localized("Media quality"), selection: $quality) {
+        Text(localized("Optimised")).tag(MediaQuality.optimised)
+        Text(localized("Original")).tag(MediaQuality.original)
+      }
+      .pickerStyle(.segmented)
+      if let size = RoomViewModel.sizeText(estimates?.reduce(0, +)) {
+        Text(localized("Estimated size: \(size)"))
+          .font(.footnote)
+          .foregroundStyle(SysColors.textSecondary)
+      }
+      if let limit, Self.offersOptimised(items, quality: quality, limit: limit) {
+        let size = RoomViewModel.sizeText(limit) ?? localized("\(limit) bytes")
+        Text(localized("This is larger than the server allows (\(size))."))
+          .font(.footnote)
+          .foregroundStyle(SysColors.textSecondary)
+          .multilineTextAlignment(.center)
+        Button(localized("Send it optimised")) { quality = .optimised }
+          .font(.footnote.weight(.semibold))
+      }
+      if let limit, let estimates,
+        Self.staysTooLarge(estimates, quality: quality, limit: limit)
+      {
+        let size = RoomViewModel.sizeText(limit) ?? localized("\(limit) bytes")
+        Text(localized("Even optimised, this may be larger than the server allows (\(size))."))
+          .font(.footnote)
+          .foregroundStyle(SysColors.textSecondary)
+          .multilineTextAlignment(.center)
+      }
+    }
+    .padding(.horizontal, 16)
+    .padding(.top, 8)
+    .task { limit = await viewModel.media.maxUploadSize() }
+    .task(id: EstimateKey(items: items.map(\.id), quality: quality)) {
+      estimates = nil
+      estimates = await Self.estimates(items, quality: quality)
+    }
+  }
+
+  private struct EstimateKey: Equatable {
+    let items: [UUID]
+    let quality: MediaQuality
+  }
+
+  static func offersOptimised(
+    _ items: [AttachmentLoader.Loaded], quality: MediaQuality, limit: Int
+  ) -> Bool {
+    quality == .original && items.contains { $0.isVisual && ($0.size ?? 0) > limit }
+  }
+
+  static func staysTooLarge(_ sizes: [Int], quality: MediaQuality, limit: Int) -> Bool {
+    quality == .optimised && sizes.contains { $0 > limit }
+  }
+
+  static func estimates(
+    _ items: [AttachmentLoader.Loaded], quality: MediaQuality
+  ) async -> [Int]? {
+    var sizes: [Int] = []
+    for item in items {
+      let size =
+        quality == .original
+        ? item.size
+        : await MediaPreparer.estimatedSize(of: item.fileURL, kind: item.kind, size: item.size)
+      guard let size else { return nil }
+      sizes.append(size)
+    }
+    return sizes
+  }
+
   private var captionBar: some View {
     HStack(alignment: .bottom, spacing: 10) {
       TextField(localized("Add a caption…"), text: $caption, axis: .vertical)
@@ -563,8 +637,12 @@ struct SendPreviewSheet: View {
         let batch = items
         let text = caption
         let described = descriptions
+        let chosen = quality
         dismiss()
-        Task { await viewModel.send(batch: batch, caption: text, descriptions: described) }
+        Task {
+          await viewModel.send(
+            batch: batch, caption: text, descriptions: described, quality: chosen)
+        }
       } label: {
         Image(systemName: "arrow.up")
           .font(.system(size: 18, weight: .bold))
@@ -668,7 +746,7 @@ struct TypingIndicator: View {
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 8)
-      .background(SysColors.onPrimary, in: TwakeBubbleShape(isOwn: false))
+      .background(SurfaceColors.incomingBubble, in: TwakeBubbleShape(isOwn: false))
       .shadow(color: .black.opacity(0.08), radius: 1)
       Text(text)
         .textStyle(TextStyles.bodySmall)

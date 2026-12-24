@@ -1,6 +1,60 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Try again": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Réessayer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thử lại" } }
+      }
+    },
+    "You and %@ asked at the same time, so both requests stopped. Try again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vous et %@ avez fait la demande en même temps : les deux se sont arrêtées. Réessayez." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bạn và %@ đã yêu cầu cùng lúc nên cả hai yêu cầu đều dừng. Hãy thử lại." } }
+      }
+    },
+    "%@ already cancelled that request.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ a déjà annulé cette demande." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ đã hủy yêu cầu đó." } }
+      }
+    },
+    "The verification with %@ finished.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "La vérification avec %@ est terminée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã hoàn tất xác minh với %@." } }
+      }
+    },
+    "%@ is verified.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ est vérifié." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ đã được xác minh." } }
+      }
+    },
+    "Ask %@ to check that the same numbers show.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Demandez à %@ de vérifier que les mêmes nombres s’affichent." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy nhờ %@ kiểm tra rằng các con số giống nhau hiện ra." } }
+      }
+    },
+    "Ask %@ to check that the same emojis show, in the same order.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Demandez à %@ de vérifier que les mêmes émojis s’affichent, dans le même ordre." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy nhờ %@ kiểm tra rằng các biểu tượng cảm xúc giống nhau hiện ra, theo cùng thứ tự." } }
+      }
+    },
+    "Waiting for %@ to accept.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "En attente de l’acceptation de %@." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang chờ %@ chấp nhận." } }
+      }
+    },
+    "Verify a person": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifier une personne" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xác minh một người" } }
+      }
+    },
     "A verified device is trusted by your other devices and can read your older encrypted messages.": {
       "localizations": {
         "fr": {

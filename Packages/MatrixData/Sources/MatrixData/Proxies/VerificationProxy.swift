@@ -8,6 +8,8 @@ import MatrixRustSDK
 public actor VerificationProxy: VerificationRepository {
   private let clientProxy: @Sendable () async -> ClientProxy?
   private var controller: SessionVerificationController?
+  private var owner: ObjectIdentifier?
+  private var startsSas = false
   private var delegate: Delegate?
   private var continuation: AsyncStream<VerificationStep>.Continuation?
 
@@ -26,15 +28,81 @@ public actor VerificationProxy: VerificationRepository {
 
   public func steps() async -> AsyncStream<VerificationStep> {
     let (stream, continuation) = AsyncStream<VerificationStep>.makeStream(
-      bufferingPolicy: .bufferingNewest(4))
+      bufferingPolicy: .bufferingNewest(16))
     self.continuation?.finish()
     self.continuation = continuation
     _ = try? await activeController()
     return stream
   }
 
+  public func trust(of userId: String) async -> PersonTrust {
+    guard let client = await clientProxy() else { return .unknown }
+    do {
+      guard
+        let identity = try await client.client.encryption().userIdentity(
+          userId: userId, fallbackToServer: true)
+      else { return .noKeys }
+      return identity.isVerified() && !identity.hasVerificationViolation()
+        ? .verified : .notVerified
+    } catch {
+      return .unknown
+    }
+  }
+
+  public func requestVerification(of userId: String) async throws(VerificationError) {
+    let controller = try await activeController()
+    startsSas = true
+    do {
+      try await controller.requestUserVerification(userId: userId)
+      continuation?.yield(.waitingForOtherDevice)
+    } catch {
+      throw .requestFailed
+    }
+  }
+
+  public func acceptRequest(_ request: PersonVerificationRequest) async throws(VerificationError) {
+    let controller = try await activeController()
+    startsSas = false
+    do {
+      try await controller.acknowledgeVerificationRequest(
+        senderId: request.userId, flowId: request.flowId)
+    } catch {
+      throw Self.acknowledgeFailure(error)
+    }
+    if (try? await controller.acknowledgeVerificationRequest(
+      senderId: request.userId, flowId: request.flowId)) != nil
+    {
+      throw .requestGone
+    }
+    do {
+      try await controller.acceptVerificationRequest()
+      continuation?.yield(.starting)
+    } catch {
+      throw .requestFailed
+    }
+  }
+
+  private static func acknowledgeFailure(_ error: any Error) -> VerificationError {
+    guard case ClientError.Generic(let message, _) = error,
+      message.contains("Unknown session verification request")
+    else { return .requestFailed }
+    return .requestGone
+  }
+
+  public func refuseRequest(_ request: PersonVerificationRequest) async throws(VerificationError) {
+    let controller = try await activeController()
+    do {
+      try await controller.acknowledgeVerificationRequest(
+        senderId: request.userId, flowId: request.flowId)
+      try await controller.cancelVerification()
+    } catch {
+      throw .requestFailed
+    }
+  }
+
   public func requestVerification() async throws(VerificationError) {
     let controller = try await activeController()
+    startsSas = true
     do {
       try await controller.requestDeviceVerification()
       continuation?.yield(.waitingForOtherDevice)
@@ -45,6 +113,7 @@ public actor VerificationProxy: VerificationRepository {
 
   public func acceptRequest() async throws(VerificationError) {
     let controller = try await activeController()
+    startsSas = false
     do {
       try await controller.acceptVerificationRequest()
       continuation?.yield(.starting)
@@ -69,20 +138,51 @@ public actor VerificationProxy: VerificationRepository {
 
   /// The controller, made once with its delegate.
   private func activeController() async throws(VerificationError) -> SessionVerificationController {
-    if let controller { return controller }
     guard let client = await clientProxy() else { throw .notSignedIn }
-    guard let made = try? await client.client.getSessionVerificationController() else {
-      throw .requestFailed
-    }
+    let current = ObjectIdentifier(client.client)
+    if let controller, owner == current { return controller }
+    guard let ownId = try? client.client.userId(),
+      let made = try? await client.client.getSessionVerificationController()
+    else { throw .requestFailed }
     let delegate = Delegate { [weak self] step in
       Task { await self?.publish(step) }
-    } acknowledge: { [weak made] senderId, flowId in
-      Task { try? await made?.acknowledgeVerificationRequest(senderId: senderId, flowId: flowId) }
+    } received: { [weak self] details in
+      Task { await self?.receive(details, ownId: ownId) }
+    } accepted: { [weak self] in
+      Task { await self?.otherSideAccepted() }
     }
     made.setDelegate(delegate: delegate)
     controller = made
+    owner = current
     self.delegate = delegate
     return made
+  }
+
+  private func receive(_ details: SessionVerificationRequestDetails, ownId: String) async {
+    let sender = details.senderProfile.userId
+    guard sender == ownId else {
+      publish(
+        .personRequest(
+          PersonVerificationRequest(
+            userId: sender, displayName: details.senderProfile.displayName, flowId: details.flowId))
+      )
+      return
+    }
+    do {
+      try await controller?.acknowledgeVerificationRequest(senderId: sender, flowId: details.flowId)
+    } catch {
+      return
+    }
+    startsSas = false
+    publish(.incomingRequest(deviceName: details.deviceDisplayName ?? details.deviceId))
+  }
+
+  private func otherSideAccepted() async {
+    publish(.starting)
+    if startsSas {
+      startsSas = false
+      try? await controller?.startSasVerification()
+    }
   }
 
   private func publish(_ step: VerificationStep) {
@@ -92,22 +192,24 @@ public actor VerificationProxy: VerificationRepository {
   /// The SDK's callbacks, on its own threads.
   private final class Delegate: SessionVerificationControllerDelegate, @unchecked Sendable {
     private let send: @Sendable (VerificationStep) -> Void
-    private let acknowledge: @Sendable (String, String) -> Void
+    private let received: @Sendable (SessionVerificationRequestDetails) -> Void
+    private let accepted: @Sendable () -> Void
 
     init(
       _ send: @escaping @Sendable (VerificationStep) -> Void,
-      acknowledge: @escaping @Sendable (String, String) -> Void
+      received: @escaping @Sendable (SessionVerificationRequestDetails) -> Void,
+      accepted: @escaping @Sendable () -> Void
     ) {
       self.send = send
-      self.acknowledge = acknowledge
+      self.received = received
+      self.accepted = accepted
     }
 
     func didReceiveVerificationRequest(details: SessionVerificationRequestDetails) {
-      acknowledge(details.senderProfile.userId, details.flowId)
-      send(.incomingRequest(deviceName: details.deviceDisplayName ?? details.deviceId))
+      received(details)
     }
 
-    func didAcceptVerificationRequest() { send(.starting) }
+    func didAcceptVerificationRequest() { accepted() }
     func didStartSasVerification() { send(.starting) }
 
     func didReceiveVerificationData(data: SessionVerificationData) {
