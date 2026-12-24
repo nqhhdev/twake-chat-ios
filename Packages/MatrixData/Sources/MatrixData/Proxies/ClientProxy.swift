@@ -138,6 +138,20 @@ public final class ClientProxy: Sendable {
     }
   }
 
+  func roomIdsOnceLoaded() async -> Set<String>? {
+    guard let service = await sync.current(),
+      let list = try? await service.roomListService().allRooms(),
+      let loading = try? list.loadingState(listener: RoomListLoadingWaiter())
+    else { return nil }
+    loading.stateStream.cancel()
+    guard case .loaded = loading.state,
+      let request = ClientServerRequest.make(client: client, path: "joined_rooms"),
+      let answer = await ClientServerRequest.answer(request)
+    else { return nil }
+    return MessageIndex.knownRooms(
+      local: client.rooms().map { $0.id() }, status: answer.0, body: answer.1)
+  }
+
   /// Returns when the room list reports it has loaded, when `deadline` is reached, or when the listener ends.
   private func waitUntilRoomListLoaded(
     _ roomList: RoomList, until deadline: ContinuousClock.Instant
