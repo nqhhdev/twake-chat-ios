@@ -81,6 +81,13 @@ clean_case() {  # clean_case <case>: the tree already written with put must pass
 
 rule_case room-declares-shared 6 Packages/Features/Room/Sources/Room/CallCenter.swift \
   '  public static let shared = CallCenter()'
+rule_case call-type-declares-shared 6 Packages/Features/Room/Sources/Room/MeetCalls.swift \
+  $'public final class MeetCallViewModel {\n  static let shared = Self()\n}'
+rule_case shared-holds-a-call-object 6 Packages/Features/Room/Sources/Room/Players.swift \
+  '  static let shared = RoomCallViewModel()'
+put other-shared-is-fine Packages/Features/Room/Sources/Room/Players.swift \
+  $'final class PlaybackSpeedSetting {\n  static let shared = PlaybackSpeedSetting()\n}'
+clean_case other-shared-is-fine
 rule_case app-reaches-shared 6 TwakeChat/Accounts.swift '    CallKitReporter.shared.onAnswer = nil'
 
 sdk_url="https://github.com/matrix-org/matrix-rust-components-swift"
