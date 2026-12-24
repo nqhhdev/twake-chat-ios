@@ -41,6 +41,7 @@ public final class ReportFlow: Identifiable {
   public let title: String
   public var reason = ""
   public var choices: [ReportChoice]
+  private let leaveNotes: [String]
   public private(set) var isWorking = false
   public private(set) var isSent = false
   public private(set) var isDone = false
@@ -56,13 +57,15 @@ public final class ReportFlow: Identifiable {
 
   public init(
     title: String, steps: [ReportStep] = [], choices: [ReportChoice] = [],
-    resuming: [ReportStepKind] = [], confirmation: ReportConfirmation = .shared,
+    resuming: [ReportStepKind] = [], leaveNotes: [String] = [],
+    confirmation: ReportConfirmation = .shared,
     keep: @escaping @MainActor ([ReportStepKind]) async -> Void = { _ in },
     send: @escaping @MainActor (String) async -> ReportOutcome
   ) {
     self.title = title
     self.steps = steps
     self.choices = choices
+    self.leaveNotes = leaveNotes
     self.send = send
     self.confirmation = confirmation
     self.keep = keep
@@ -81,6 +84,14 @@ public final class ReportFlow: Identifiable {
   }
 
   public var leftChat: Bool { didLeave }
+
+  public var shownLeaveNotes: [String] {
+    let willLeave =
+      isSent
+      ? pending.first?.kind == .leave
+      : choices.contains { $0.isOn && $0.step.kind == .leave }
+    return willLeave ? leaveNotes : []
+  }
 
   public var giveUpTitle: String? {
     guard isSent, !isDone else { return nil }

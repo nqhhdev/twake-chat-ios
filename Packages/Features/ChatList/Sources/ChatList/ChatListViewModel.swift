@@ -4,6 +4,16 @@ import Foundation
 import Observation
 import SwiftUI
 
+public struct LeaveRequest: Sendable, Equatable {
+  public let rooms: [RoomSummary]
+  public let warning: LeaveWarning
+
+  var title: String {
+    if rooms.count == 1, let room = rooms.first { return localized("Leave \(room.name)?") }
+    return localized("Leave \(rooms.count) chats?")
+  }
+}
+
 /// The chat list: the joined rooms, as the repository orders them (most recent activity first), kept up to date, and
 /// the Log out action. Logging out is the app's job: the coordinator passes it in, so this feature does not know the
 /// authentication feature (ADR 0005).
@@ -73,6 +83,9 @@ public final class ChatListViewModel {
   public private(set) var logOutErrorMessage: String?
 
   @ObservationIgnored private let repository: any RoomListRepository
+  public var leaveRequest: LeaveRequest?
+  public private(set) var leftRoomIds: Set<String> = []
+  @ObservationIgnored private var isCheckingLeave = false
   @ObservationIgnored private let logOutAction: @MainActor () async -> Bool
   /// Loads room pictures; `nil` shows initials only.
   @ObservationIgnored public let media: (any MediaRepository)?
@@ -574,17 +587,32 @@ public final class ChatListViewModel {
     selection = []
   }
 
-  /// Leaves every picked chat, then ends select mode.
-  public func leaveSelection() async {
-    for room in selectedRooms { await leave(room) }
+  public func askToLeave(_ rooms: [RoomSummary]) async {
+    guard !isCheckingLeave, !rooms.isEmpty else { return }
+    isCheckingLeave = true
+    defer { isCheckingLeave = false }
+    leftRoomIds.subtract(rooms.map(\.id))
+    let warning = await LeaveCheck.warning(
+      for: rooms.map { LeaveCandidate(id: $0.id, name: $0.name) }, in: repository)
+    leaveRequest = LeaveRequest(rooms: rooms, warning: warning)
+  }
+
+  public func askToLeaveSelection() async {
+    await askToLeave(selectedRooms)
+  }
+
+  public func confirmLeave(_ request: LeaveRequest) async {
+    leaveRequest = nil
+    for room in request.rooms { await leave(room) }
     selection = []
   }
 
   /// Leaves a room.
   public func leave(_ room: RoomSummary) async {
     await act(localized("Could not leave the chat.")) {
-      [repository, reports] () async throws(RoomListError) in
+      [self, repository, reports] () async throws(RoomListError) in
       try await repository.leave(roomId: room.id)
+      self.leftRoomIds.insert(room.id)
       await reports?.dropKeptSteps(roomId: room.id)
     }
   }

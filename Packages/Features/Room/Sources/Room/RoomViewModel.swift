@@ -171,6 +171,7 @@ public final class RoomViewModel {
   /// The user may post in this room; in a Broadcast only moderators do, and the composer gives way to a note.
   public private(set) var canSendMessages = true
   var unsentVoice: VoiceRecorder.Recording?
+  @ObservationIgnored var releaseVoiceNote: (@Sendable () -> Void)?
 
   /// The other person of this direct chat, when it has one.
   @ObservationIgnored var directUserId: String?

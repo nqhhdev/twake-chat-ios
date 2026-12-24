@@ -113,6 +113,9 @@ struct ChatShell: View {
         if !pushed { room?.leaveChat() }
       }
       .onDisappear { room?.leaveChat() }
+      .onChange(of: chatList.leftRoomIds) { _, left in
+        if let room, left.contains(room.roomId) { room.leaveChat() }
+      }
       .onChange(of: scenePhase) { _, phase in
         if phase == .active { Task { await chatList.retryUndecryptedPreviews() } }
       }
@@ -401,6 +404,7 @@ struct ChatShell: View {
     } else {
       let made = makeRoom(summary) { [room = $room, pushed = $isRoomPushed] in
         pushed.wrappedValue = false
+        room.wrappedValue?.leaveChat()
         room.wrappedValue = nil
       }
       made.pendingEventId = eventId

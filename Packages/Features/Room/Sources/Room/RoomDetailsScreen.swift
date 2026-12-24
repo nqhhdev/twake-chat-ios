@@ -10,7 +10,6 @@ enum NotificationChoice: Hashable {
 
 public struct RoomDetailsScreen: View {
   @Bindable var viewModel: RoomDetailsViewModel
-  @State private var isConfirmingLeave = false
   @State private var isEditing = false
   @State private var isInviting = false
   @State private var isConfirmingEncryption = false
@@ -35,7 +34,7 @@ public struct RoomDetailsScreen: View {
   }
 
   public var body: some View {
-    content
+    ScrollViewReader { list in content(list) }
       .background(SysColors.background)
       .navigationTitle(localized("Chat info"))
       .navigationBarTitleDisplayMode(.inline)
@@ -60,7 +59,7 @@ public struct RoomDetailsScreen: View {
       .task { viewModel.joinRequests?.start() }
   }
 
-  @ViewBuilder private var content: some View {
+  @ViewBuilder private func content(_ list: ScrollViewProxy) -> some View {
     switch viewModel.state {
     case .loading:
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -186,7 +185,7 @@ public struct RoomDetailsScreen: View {
             }
           }
         }
-        Section(localized("\(details.joinedMemberCount) members")) {
+        Section {
           if details.canInvite, viewModel.invitePeople != nil {
             Button {
               isInviting = true
@@ -201,6 +200,8 @@ public struct RoomDetailsScreen: View {
               memberRow(member)
             }
           }
+        } header: {
+          Text(localized("\(details.joinedMemberCount) members")).id(Self.membersAnchor)
         }
         Section {
           if viewModel.canReportRoom {
@@ -208,8 +209,10 @@ public struct RoomDetailsScreen: View {
               Task { report = await viewModel.roomReport() }
             }
           }
-          Button(localized("Leave chat"), role: .destructive) { isConfirmingLeave = true }
-            .disabled(viewModel.isLeaving)
+          Button(localized("Leave chat"), role: .destructive) {
+            Task { await viewModel.askToLeave() }
+          }
+          .disabled(viewModel.isLeaving)
           if let message = viewModel.errorMessage {
             Text(message).foregroundStyle(SysColors.error)
           }
@@ -228,16 +231,28 @@ public struct RoomDetailsScreen: View {
             "Messages from now on are end-to-end encrypted. Encryption cannot be turned off."))
       }
       .confirmationDialog(
-        localized("Are you sure you want to leave the chat?"), isPresented: $isConfirmingLeave,
-        titleVisibility: .visible
-      ) {
+        localized("Are you sure you want to leave the chat?"),
+        isPresented: Binding(
+          get: { viewModel.leaveWarning != nil },
+          set: { if !$0 { viewModel.leaveWarning = nil } }),
+        titleVisibility: .visible, presenting: viewModel.leaveWarning
+      ) { warning in
+        if warning.canChooseOwner, viewModel.canChooseOwner {
+          Button(localized("Choose another owner")) {
+            withAnimation { list.scrollTo(Self.membersAnchor, anchor: .top) }
+          }
+        }
         Button(localized("Leave"), role: .destructive) { Task { await viewModel.leave() } }
+      } message: { warning in
+        Text(warning.message)
       }
     }
   }
 }
 
 extension RoomDetailsScreen {
+  private static var membersAnchor: String { "members" }
+
   /// A member: picture, name and Matrix id, with their role or "Invited" on the trailing side.
   func memberRow(_ member: RoomMember) -> some View {
     HStack(spacing: 12) {

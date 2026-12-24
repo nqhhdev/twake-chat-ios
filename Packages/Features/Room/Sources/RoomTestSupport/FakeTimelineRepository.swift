@@ -303,6 +303,15 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public var heldSends: Int { held.withLock { $0 } }
 
+  private let voiceNotes = OSAllocatedUnfairLock(initialState: 0)
+
+  public var voiceNotesHeld: Int { voiceNotes.withLock { $0 } }
+
+  public func holdVoiceNote() -> @Sendable () -> Void {
+    voiceNotes.withLock { $0 += 1 }
+    return { [voiceNotes] in voiceNotes.withLock { $0 -= 1 } }
+  }
+
   public func holdSend() -> @Sendable () -> Void {
     held.withLock { $0 += 1 }
     return { [held] in held.withLock { $0 -= 1 } }

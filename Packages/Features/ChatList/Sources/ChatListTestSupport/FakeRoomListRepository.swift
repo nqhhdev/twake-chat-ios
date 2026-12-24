@@ -63,6 +63,33 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     lock.withLock { _decisions.append("\(muted ? "mute" : "unmute") \(roomId)") }
   }
 
+  private var _standings: [String: LeaveStanding] = [:]
+  private var _unsent: [String: LeaveUnsent] = [:]
+  private var _checkedRooms: [String] = []
+
+  public var standings: [String: LeaveStanding] {
+    get { lock.withLock { _standings } }
+    set { lock.withLock { _standings = newValue } }
+  }
+
+  public var unsent: [String: LeaveUnsent] {
+    get { lock.withLock { _unsent } }
+    set { lock.withLock { _unsent = newValue } }
+  }
+
+  public var checkedRooms: [String] { lock.withLock { _checkedRooms } }
+
+  public func leaveStanding(roomId: String) async -> LeaveStanding? {
+    lock.withLock { _checkedRooms.append(roomId) }
+    return standings[roomId]
+  }
+
+  public func unsentInRoom(roomId: String) async -> LeaveUnsent? {
+    unsent[roomId] ?? LeaveUnsent()
+  }
+
+  public func scheduledCount(roomId: String) async -> Int? { 0 }
+
   public func leave(roomId: String) async throws(RoomListError) {
     lock.withLock { _decisions.append("leave \(roomId)") }
   }

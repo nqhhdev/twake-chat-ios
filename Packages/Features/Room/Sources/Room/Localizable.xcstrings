@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Choose another owner": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Choisir un autre propriétaire" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chọn chủ sở hữu khác" } }
+      }
+    },
     "Report chat": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Signaler la discussion" } },

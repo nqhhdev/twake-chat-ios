@@ -1,6 +1,27 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Leave %lld chats?": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "Leave %lld chat?" } },
+              "other": { "stringUnit": { "state": "translated", "value": "Leave %lld chats?" } }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "Quitter %lld discussion ?" } },
+              "other": { "stringUnit": { "state": "translated", "value": "Quitter %lld discussions ?" } }
+            }
+          }
+        },
+        "vi": { "stringUnit": { "state": "translated", "value": "Rời %lld cuộc trò chuyện?" } }
+      }
+    },
     "Report invitation": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Signaler l’invitation" } },

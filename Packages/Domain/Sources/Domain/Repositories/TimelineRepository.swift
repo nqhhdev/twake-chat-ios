@@ -14,6 +14,7 @@ public protocol TimelineRepository: Sendable {
 
   /// Sends a text message, written in Markdown as the Flutter app's composer sends it.
   func holdSend() -> @Sendable () -> Void
+  func holdVoiceNote() -> @Sendable () -> Void
 
   func send(text: String) async throws(TimelineError)
 
@@ -216,6 +217,7 @@ extension TimelineRepository {
     AsyncStream { $0.finish() }
   }
   public func holdSend() -> @Sendable () -> Void { {} }
+  public func holdVoiceNote() -> @Sendable () -> Void { {} }
 
   public func allowDecryptionRetry() async {}
   public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {

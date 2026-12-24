@@ -9,6 +9,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
 
   let clientProxy: @Sendable () async -> ClientProxy?
   private let mustEncrypt: MustEncryptRooms
+  private let leaving: RoomLeaving
   private let presenceStore: PresenceStore
   private let capabilities: (any ServerCapabilitiesRepository)?
   private let mutualRooms = MutualRoomsLookup()
@@ -26,6 +27,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     let clientProxy: @Sendable () async -> ClientProxy? = { await authentication.clientProxy }
     self.clientProxy = clientProxy
     mustEncrypt = authentication.mustEncryptRooms
+    leaving = RoomLeaving(authentication: authentication)
     self.capabilities = capabilities
     self.index = index
     presenceStore = PresenceStore(
@@ -168,7 +170,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     let room = try await room(roomId)
     let info = try? await room.roomInfo()
     do {
-      try await room.leave()
+      try await leaving.leave(room)
       mustEncrypt.remove(roomId)
     } catch {
       throw .requestFailed
@@ -177,6 +179,18 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     if let client = await clientProxy()?.client {
       await ArchiveAccountData.archive(room, info: info, client: client)
     }
+  }
+
+  public func leaveStanding(roomId: String) async -> LeaveStanding? {
+    await leaving.standing(roomId: roomId)
+  }
+
+  public func unsentInRoom(roomId: String) async -> LeaveUnsent? {
+    await leaving.unsent(roomId: roomId)
+  }
+
+  public func scheduledCount(roomId: String) async -> Int? {
+    await leaving.scheduledCount(roomId: roomId)
   }
 
   public func notificationMode(roomId: String) async throws(RoomDetailsError)

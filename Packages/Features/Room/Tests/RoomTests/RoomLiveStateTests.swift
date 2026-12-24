@@ -179,10 +179,12 @@ struct RoomLiveStateTests {
     #expect(!recorder.isRecording)
     #expect(viewModel.unsentVoice?.duration == 5)
     #expect(isKept(viewModel))
+    #expect(timeline.voiceNotesHeld == 1)
     await viewModel.sendUnsentVoice()
     let url = try #require(viewModel.unsentVoice?.url)
     viewModel.leaveChat()
     #expect(viewModel.unsentVoice == nil)
+    #expect(timeline.voiceNotesHeld == 0)
     #expect(!FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
     #expect(
       !FileManager.default.fileExists(

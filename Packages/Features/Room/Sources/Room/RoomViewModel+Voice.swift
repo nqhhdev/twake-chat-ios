@@ -32,19 +32,26 @@ extension RoomViewModel {
 
   func sendUnsentVoice() async {
     guard !isComposerReplaced, let recording = unsentVoice else { return }
-    unsentVoice = nil
+    releaseVoice()
     await send(voice: recording)
   }
 
   func discardUnsentVoice() {
     guard let recording = unsentVoice else { return }
-    unsentVoice = nil
+    releaseVoice()
     remove(recording)
   }
 
   private func keep(_ recording: VoiceRecorder.Recording) {
     discardUnsentVoice()
     unsentVoice = recording
+    releaseVoiceNote = repository.holdVoiceNote()
+  }
+
+  private func releaseVoice() {
+    unsentVoice = nil
+    releaseVoiceNote?()
+    releaseVoiceNote = nil
   }
 
   private func remove(_ recording: VoiceRecorder.Recording) {

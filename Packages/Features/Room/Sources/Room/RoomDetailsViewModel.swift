@@ -18,6 +18,8 @@ public final class RoomDetailsViewModel {
   public private(set) var state: State = .loading
   public private(set) var members: [RoomMember] = []
   public private(set) var isLeaving = false
+  public var leaveWarning: LeaveWarning?
+  @ObservationIgnored private var isCheckingLeave = false
   public private(set) var errorMessage: String?
   public var memberQuery = ""
   public private(set) var roomReportSupport = ReportSupport.unknown
@@ -378,10 +380,12 @@ public final class RoomDetailsViewModel {
     guard let reports = repository.reports, canReportRoom else { return nil }
     let target = ReportTarget.room(roomId)
     let remaining = await reports.remainingSteps(of: target)
+    let warning = await checkLeave()
     let leaveStep = ReportStep(.leave) { [weak self] in await self?.leave() ?? false }
     return ReportFlow(
       title: localized("Report chat"),
       choices: [ReportChoice(localized("Leave this chat"), isOn: true, step: leaveStep)],
+      leaveNotes: warning.lines,
       resuming: remaining.contains(.leave) ? [.leave] : [],
       keep: { await reports.keepRemaining($0.isEmpty ? [] : [.leave], of: target) },
       send: { [weak self, roomId] reason in
@@ -409,6 +413,22 @@ public final class RoomDetailsViewModel {
       }
     }
   }
+
+  public func askToLeave() async {
+    guard !isCheckingLeave, !isLeaving else { return }
+    isCheckingLeave = true
+    defer { isCheckingLeave = false }
+    leaveWarning = await checkLeave()
+  }
+
+  private func checkLeave() async -> LeaveWarning {
+    var name = ""
+    if case .loaded(let details) = state { name = details.name }
+    return await LeaveCheck.warning(
+      for: [LeaveCandidate(id: roomId, name: name)], in: repository)
+  }
+
+  var canChooseOwner: Bool { members.contains { !$0.assignableRoles.isEmpty } }
 
   @discardableResult
   public func leave() async -> Bool {
