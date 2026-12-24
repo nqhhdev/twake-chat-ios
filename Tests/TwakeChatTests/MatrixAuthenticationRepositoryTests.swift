@@ -482,8 +482,7 @@ final class FakeHomeserver: @unchecked Sendable {
   private var recorded: [String] = []
   private var recordedBodies: [(request: String, body: String)] = []
   private var stopped = false
-  private var held: [(client: Int32, pos: String?)] = []
-  private var refusedSync = false
+  private var held: [(client: Int32, pos: String)] = []
 
   var requests: [String] { lock.withLock { recorded } }
 
@@ -541,7 +540,7 @@ final class FakeHomeserver: @unchecked Sendable {
     let position = Self.position(of: body)
     let released = lock.withLock {
       responses[suffix] = (status: "200 OK", body: body)
-      guard suffix == "/sync" else { return [(client: Int32, pos: String?)]() }
+      guard suffix == "/sync" else { return [(client: Int32, pos: String)]() }
       let released = held.filter { $0.pos != position }
       held.removeAll { $0.pos != position }
       return released
@@ -556,15 +555,10 @@ final class FakeHomeserver: @unchecked Sendable {
 
   private func hold(_ client: Int32, askingAfter target: String) -> Bool {
     guard let url = URLComponents(string: target), url.path.hasSuffix("/sync") else { return false }
-    let pos = url.queryItems?.first { $0.name == "pos" }?.value
+    guard let pos = url.queryItems?.first(where: { $0.name == "pos" })?.value else { return false }
     return lock.withLock {
-      guard !stopped else { return false }
-      if let current = responses["/sync"] {
-        guard let pos, Self.position(of: current.body) == pos else { return false }
-      } else if !refusedSync {
-        refusedSync = true
-        return false
-      }
+      guard !stopped, let current = responses["/sync"], Self.position(of: current.body) == pos
+      else { return false }
       held.append((client, pos))
       return true
     }
