@@ -12,6 +12,8 @@ public final class CallCenter {
   public var pendingJoinRoomId: String?
 
   @ObservationIgnored public let callSystem: (any CallSystemReporting)?
+  @ObservationIgnored public let audio: AudioSessionCoordinator
+  @ObservationIgnored public let voicePlayer: VoiceMessagePlayer
   @ObservationIgnored private var system: (any CallSystemReporting)?
   @ObservationIgnored private var transitioning = false
   @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -24,9 +26,11 @@ public final class CallCenter {
   @ObservationIgnored private var incomingRings: [String: IncomingRingWatch] = [:]
 
   public init(
-    system: (any CallSystemReporting)? = nil, history: (any CallHistoryStoring)? = nil,
-    now: @escaping @Sendable () -> Date = { Date() }
+    audio: AudioSessionCoordinator, system: (any CallSystemReporting)? = nil,
+    history: (any CallHistoryStoring)? = nil, now: @escaping @Sendable () -> Date = { Date() }
   ) {
+    self.audio = audio
+    voicePlayer = VoiceMessagePlayer(audio: audio)
     callSystem = system
     self.history = history
     self.now = now
@@ -39,12 +43,12 @@ public final class CallCenter {
   func start(
     _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?,
     outcome: CallHistoryOutcome = .outgoing, hasVideo: Bool = true, answering: UUID? = nil,
-    answerCount: Int? = nil
+    latestAnswer: Int? = nil
   ) async {
     await serialized {
       await self.begin(
         call, roomId: roomId, system: system, outcome: outcome, hasVideo: hasVideo,
-        answering: answering, answerCount: answerCount)
+        answering: answering, latestAnswer: latestAnswer)
     }
   }
 
@@ -150,10 +154,10 @@ public final class CallCenter {
 
   private func begin(
     _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?,
-    outcome: CallHistoryOutcome, hasVideo: Bool, answering: UUID?, answerCount: Int?
+    outcome: CallHistoryOutcome, hasVideo: Bool, answering: UUID?, latestAnswer: Int?
   ) async {
     func isOvertaken() -> Bool {
-      if let answerCount, system?.answerCount != answerCount { return true }
+      if let latestAnswer, let system, system.latestAnswer > latestAnswer { return true }
       if let answering { return system?.pendingAnswer(roomId: roomId) != answering }
       return false
     }
@@ -164,6 +168,7 @@ public final class CallCenter {
     if isOvertaken() { return await abandon() }
     await endCurrent()
     if isOvertaken() { return await abandon() }
+    audio.holdCall()
     self.call = call
     self.roomId = roomId
     self.system = system
@@ -221,12 +226,17 @@ public final class CallCenter {
     call.markEnded()
     await call.session.end()
     await system?.reportEnded(id)
+    audio.releaseCall()
     if let history, let room, let started {
       history.remember(
         CallHistoryRecord(
           id: id, roomId: room, title: title, startedAt: started, endedAt: endedAt,
           outcome: storedOutcome, hasVideo: video))
     }
+  }
+
+  private func resumeCallMedia() {
+    call?.postToWidget(CallWidgetAction.deviceMute(audioEnabled: !microphoneMuted))
   }
 
   private func bind(_ system: (any CallSystemReporting)?) {
@@ -240,12 +250,16 @@ public final class CallCenter {
     system?.onOutputRoute = { [weak self] route in
       self?.noteOutputRoute(route)
     }
+    system?.onAudioActivated = { [weak self] in
+      self?.resumeCallMedia()
+    }
   }
 
   private func unbind(_ system: (any CallSystemReporting)?) {
     system?.onEndedBySystem = nil
     system?.onMicrophoneMuted = nil
     system?.onOutputRoute = nil
+    system?.onAudioActivated = nil
   }
 
   private func serialized(_ body: () async -> Void) async {

@@ -7,10 +7,26 @@ public actor ElementCallProxy: RoomCallRepository {
   private let discovery: ElementCallDiscovery
   private let fallbackURL: URL?
   private let clientId: String
+  private let background: any BackgroundAssertions
+  private let clock: any Clock<Duration>
   private var found: (userId: String, services: ElementCallDiscovery.Services)?
 
-  public init(authentication: MatrixAuthenticationRepository, fallbackURL: URL?, clientId: String) {
-    clientProxy = { await authentication.clientProxy }
+  public init(
+    authentication: MatrixAuthenticationRepository, fallbackURL: URL?, clientId: String,
+    background: any BackgroundAssertions, clock: any Clock<Duration> = ContinuousClock()
+  ) {
+    self.init(
+      clientProxy: { await authentication.clientProxy }, fallbackURL: fallbackURL,
+      clientId: clientId, background: background, clock: clock)
+  }
+
+  init(
+    clientProxy: @escaping @Sendable () async -> ClientProxy?, fallbackURL: URL?, clientId: String,
+    background: any BackgroundAssertions, clock: any Clock<Duration>
+  ) {
+    self.clientProxy = clientProxy
+    self.background = background
+    self.clock = clock
     discovery = ElementCallDiscovery()
     self.fallbackURL = fallbackURL
     self.clientId = clientId
@@ -23,20 +39,15 @@ public actor ElementCallProxy: RoomCallRepository {
 
   private static let readiness: Duration = .seconds(15)
 
-  static func whenReady<Value: Sendable>(
-    within readiness: Duration, every interval: Duration = .milliseconds(250),
-    _ value: @Sendable () async -> Value?
-  ) async -> Value? {
-    let deadline = ContinuousClock.now + readiness
-    while true {
-      if let found = await value() { return found }
-      guard ContinuousClock.now < deadline, !Task.isCancelled else { return nil }
-      try? await Task.sleep(for: interval)
-    }
+  public func decline(roomId: String, notificationEventId: String) async {
+    let finished = await background.begin("Decline call")
+    await sendDecline(roomId: roomId, notificationEventId: notificationEventId)
+    await finished()
   }
 
-  public func decline(roomId: String, notificationEventId: String) async {
-    guard let client = await Self.whenReady(within: Self.readiness, clientProxy),
+  private func sendDecline(roomId: String, notificationEventId: String) async {
+    guard
+      let client = await clock.whenReady(within: Self.readiness, clientProxy),
       let room = try? client.client.getRoom(roomId: roomId)
     else { return }
     do {
@@ -63,7 +74,8 @@ public actor ElementCallProxy: RoomCallRepository {
   public func incomingRingSignals(
     roomId: String, ringEventId: String
   ) async -> IncomingRingWatch {
-    guard let client = await Self.whenReady(within: Self.readiness, clientProxy),
+    guard
+      let client = await clock.whenReady(within: Self.readiness, clientProxy),
       let room = try? client.client.getRoom(roomId: roomId)
     else {
       return IncomingRingWatch(signals: AsyncStream { $0.finish() }, stop: {})
@@ -169,6 +181,20 @@ public actor ElementCallProxy: RoomCallRepository {
     }
     guard services.livekitService != nil else { return nil }
     return services.widgetURL ?? fallbackURL
+  }
+}
+
+extension Clock where Duration == Swift.Duration {
+  func whenReady<Value: Sendable>(
+    within readiness: Duration, every interval: Duration = .milliseconds(250),
+    _ value: @Sendable () async -> Value?
+  ) async -> Value? {
+    let deadline = now.advanced(by: readiness)
+    while true {
+      if let found = await value() { return found }
+      guard now < deadline, !Task.isCancelled else { return nil }
+      try? await sleep(for: interval)
+    }
   }
 }
 

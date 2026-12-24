@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import RoomTestSupport
 import Testing
 
 @testable import Room

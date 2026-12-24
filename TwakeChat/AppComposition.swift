@@ -14,7 +14,9 @@ struct AppComposition: Sendable {
   let badges: AccountBadges?
   let calls: AccountCallAvailability?
 
-  @MainActor static let callSystem = CallKitReporter(provider: CallKitProvider())
+  @MainActor static let audioSession = AudioSessionCoordinator(session: SystemAudioSession())
+  @MainActor static let callSystem = CallKitReporter(
+    provider: CallKitProvider(), audio: audioSession)
 
   func sessionStore(_ slot: AccountSlot) -> KeychainSessionStore {
     KeychainSessionStore(
@@ -109,7 +111,8 @@ struct AppComposition: Sendable {
       roomCalls: RecordedRoomCalls(
         base: ElementCallProxy(
           authentication: repository, fallbackURL: url("ElementCallURL"),
-          clientId: Bundle.main.bundleIdentifier ?? "app.twake.ios.chat"),
+          clientId: Bundle.main.bundleIdentifier ?? "app.twake.ios.chat",
+          background: SystemBackgroundAssertions()),
         record: { [calls] in calls?.record($0, for: slot) }),
       identity: IdentityServerProxy(
         authentication: repository, capabilities: capabilities, contactMatches: contactMatches),
