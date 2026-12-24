@@ -176,20 +176,32 @@ private struct ClearCacheDialog: ViewModifier {
       }
       Button(localized("Cancel"), role: .cancel) { viewModel.cancelClearingCache() }
     } message: { prompt in
-      if let lost = prompt.lost {
-        if !lost.isEmpty {
-          Text(
-            localized(
-              "Messages not sent yet: \(lost.messages). Drafts: \(lost.drafts). Clearing the cache deletes them for good."
-            ))
-        }
-      } else {
-        Text(
-          localized(
-            "Could not check for messages not sent yet or drafts. Clearing the cache may delete them."
-          ))
-      }
+      Text(Self.message(for: prompt))
     }
+  }
+
+  private static func message(for prompt: SettingsViewModel.ClearPrompt) -> String {
+    var lines: [String] = []
+    if let lost = prompt.lost {
+      if lost.sending > 0 { lines.append(localized("Files still being sent: \(lost.sending).")) }
+      if lost.messages > 0 || lost.drafts > 0 {
+        lines.append(
+          localized("Messages not sent yet: \(lost.messages). Drafts: \(lost.drafts)."))
+      }
+      if !lost.isEmpty { lines.append(localized("Clearing the cache deletes them for good.")) }
+    } else {
+      lines.append(
+        localized(
+          "Could not check for messages not sent yet or drafts. Clearing the cache may delete them."
+        ))
+    }
+    lines.append(
+      localized(
+        "Drafts in threads saved by an older version of the app are not counted and may be lost."))
+    if prompt.isOffline {
+      lines.append(localized("You are offline: chats stay empty until there is a connection."))
+    }
+    return lines.joined(separator: "\n\n")
   }
 }
 

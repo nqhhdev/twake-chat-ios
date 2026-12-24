@@ -51,6 +51,26 @@ struct SendCompressionTests {
       atPath: media.outgoingDirectory.path(percentEncoded: false))) ?? []
   }
 
+  @Test func aSendIsHeldFromItsPreparationUntilItsUploadEnded() async throws {
+    let (upload, finishUpload) = AsyncStream<Void>.makeStream()
+    repository.beforeAttachmentSent = { for await _ in upload {} }
+    let room = room()
+    let items = [try await clip()]
+    let sending = Task { await room.send(batch: items, caption: "") }
+    try await encoding(room)
+    #expect(repository.heldSends == 1)
+
+    for _ in 0..<12_000 where sent.isEmpty {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(sent.count == 1)
+    #expect(repository.heldSends == 1)
+
+    finishUpload.finish()
+    await sending.value
+    #expect(repository.heldSends == 0)
+  }
+
   @Test func cancellingSendsNothingAndGivesTheCaptionAndTheReplyBack() async throws {
     let room = room()
     room.reply(to: message("$a"))

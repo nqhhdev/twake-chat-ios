@@ -45,6 +45,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private let background: (any BackgroundAssertions)?
   private let retireLimit: Duration
   let retentionSettings: MediaRetentionSettings
+  nonisolated let sends = SendRegister()
+  private var isClearing = false
   let applyMediaPolicy: MediaPolicyApplier
   var appliesMediaRetention: Bool { lockHolderName == "app" }
 
@@ -244,7 +246,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     expirations.continuation.finish()
     guard let closing else { return }
     await closing.stopSync()
-    guard await closing.hasPendingWork() else { return await closing.close() }
+    let sends = sends
+    guard await closing.hasPendingWork() || sends.active > 0 else { return await closing.close() }
     let store = storeDirectory
     let limit = retireLimit
     let finished = await background?.begin("Send before closing") {
@@ -252,7 +255,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     }
     let waiting = Task {
       _ = await ContinuousClock().whenReady(within: limit) {
-        await closing.hasPendingWork() ? nil : true
+        await closing.hasPendingWork() || sends.active > 0 ? nil : true
       }
       await closing.close()
       await finished?()
@@ -261,11 +264,41 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   }
 
   public func unsentWork() async -> UnsentWork? {
-    await proxy?.unsentWork(threadDrafts: threadDrafts.all())
+    let work = await proxy?.unsentWork(threadDrafts: threadDrafts.all())
+    return work.map {
+      UnsentWork(messages: $0.messages, drafts: $0.drafts, sending: sends.active)
+    }
   }
 
-  public func clearCache() async throws(SettingsError) {
-    guard !isClosed, !isLoggingOut, let clearing = proxy else { throw .notSignedIn }
+  public func isOffline() async -> Bool {
+    await proxy?.isOffline() ?? false
+  }
+
+  public func clearCache(
+    unless isInCall: @escaping @Sendable () async -> Bool = { false }
+  ) async throws(SettingsError) {
+    try await clearCache(unless: isInCall, stopLimit: ClientProxy.syncStopLimit, delayingStop: {})
+  }
+
+  func clearCache(
+    unless isInCall: @escaping @Sendable () async -> Bool, stopLimit: Duration,
+    delayingStop: @escaping @Sendable () async -> Void
+  ) async throws(SettingsError) {
+    guard !isClosed, !isClearing, !isLoggingOut, let clearing = proxy else {
+      throw .notSignedIn
+    }
+    isClearing = true
+    defer { isClearing = false }
+    if await isInCall() { throw .inCall }
+    guard await clearing.pauseSync(within: stopLimit, delayedBy: delayingStop) else {
+      await clearing.resumeSync()
+      throw .syncStillRunning
+    }
+    if await isInCall() {
+      await clearing.resumeSync()
+      throw .inCall
+    }
+    guard !isClosed, !isLoggingOut, proxy === clearing else { throw .notSignedIn }
     isClosed = true
     clearRestoreInFlight()
     proxy = nil

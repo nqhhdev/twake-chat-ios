@@ -6,6 +6,22 @@ import Testing
 
 @testable import MatrixData
 
+private final class CallAnswered: @unchecked Sendable {
+  private let lock = NSLock()
+  private var checks = 0
+
+  func isInCall() -> Bool {
+    lock.withLock {
+      checks += 1
+      return checks > 1
+    }
+  }
+}
+
+private final class Retiring {
+  weak var client: ClientProxy?
+}
+
 private final class Changes: @unchecked Sendable {
   private let lock = NSLock()
   private var changes: [SessionChange] = []
@@ -95,6 +111,19 @@ struct ClearCacheTests {
       roomId: Self.roomId, authentication: repository, threadRoot: threadRoot)
     _ = try await timeline.open()
     return timeline
+  }
+
+  private var databases: [URL] {
+    let cache = storeDirectory.appending(path: "cache", directoryHint: .isDirectory)
+    return [
+      dataDirectory.appending(path: "matrix-sdk-state.sqlite3"),
+      cache.appending(path: "matrix-sdk-event-cache.sqlite3"),
+      cache.appending(path: "matrix-sdk-media.sqlite3"),
+    ]
+  }
+
+  private func exists(_ file: URL) -> Bool {
+    FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
   }
 
   private func messagesSent(_ server: FakeHomeserver) -> Int {
@@ -200,6 +229,135 @@ struct ClearCacheTests {
     }
     await chat.close()
     server.stop()
+    await second.close()
+    await RetiringClients.end(at: storeDirectory)
+  }
+
+  @Test
+  func clearingRemovesTheThreeDatabasesAndKeepsTheCryptoStore() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    let repository = repository()
+    try await signIn(repository)
+    let cryptoStore = dataDirectory.appending(path: "matrix-sdk-crypto.sqlite3")
+    for file in databases + [cryptoStore] { #expect(exists(file)) }
+    server.stop()
+
+    try await repository.clearCache()
+
+    for file in databases { #expect(!exists(file)) }
+    #expect(exists(cryptoStore))
+  }
+
+  @Test
+  func aQueuedAttachmentAndAnUploadUnderWayAreCounted() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    let repository = repository()
+    try await signIn(repository)
+    let file = storeDirectory.appending(path: "report.txt")
+    try Data("report".utf8).write(to: file)
+    let chat = try await timeline(repository)
+    await repository.clientProxy?.enableSendQueues(false)
+    try await chat.sendAttachment(
+      OutgoingAttachment(kind: .file, fileURL: file, mimeType: "text/plain", size: 6))
+
+    #expect(await repository.unsentWork() == UnsentWork(messages: 1))
+    let ended = chat.holdSend()
+    #expect(await repository.unsentWork() == UnsentWork(messages: 1, sending: 1))
+    ended()
+    ended()
+    #expect(await repository.unsentWork() == UnsentWork(messages: 1))
+    await chat.close()
+    server.stop()
+    await repository.close()
+    await RetiringClients.end(at: storeDirectory)
+  }
+
+  @Test
+  func aClosedRepositoryKeepsItsClientWhileASendIsUnderWay() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    let repository = repository()
+    try await signIn(repository)
+    let retiring = Retiring()
+    retiring.client = await repository.clientProxy
+    let ended = TimelineProxy(roomId: Self.roomId, authentication: repository).holdSend()
+    server.stop()
+
+    await repository.close()
+
+    #expect(retiring.client != nil)
+    ended()
+    await waitUntil(within: .seconds(60)) { retiring.client == nil }
+  }
+
+  @Test
+  func aSyncThatDoesNotStopLeavesEverythingAndTheAppWorking() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    let repository = repository()
+    try await signIn(repository)
+    let (stuck, release) = AsyncStream<Void>.makeStream()
+
+    await #expect(throws: SettingsError.syncStillRunning) {
+      try await repository.clearCache(
+        unless: { false }, stopLimit: .milliseconds(200),
+        delayingStop: { for await _ in stuck {} })
+    }
+
+    #expect(changes.all.isEmpty)
+    for file in databases { #expect(exists(file)) }
+    let chat = try await timeline(repository)
+    try await chat.send(text: "still working")
+    await server.waitUntil { requests in
+      requests.contains { $0.contains("/send/m.room.message/") }
+    }
+    release.finish()
+    await chat.close()
+    server.stop()
+    await repository.close()
+    await RetiringClients.end(at: storeDirectory)
+  }
+
+  @Test(arguments: [false, true])
+  func aCallStopsTheDeletion(answeredWhileStopping: Bool) async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    let repository = repository()
+    try await signIn(repository)
+    let call = CallAnswered()
+
+    await #expect(throws: SettingsError.inCall) {
+      try await repository.clearCache(
+        unless: { answeredWhileStopping ? call.isInCall() : true })
+    }
+
+    #expect(changes.all.isEmpty)
+    #expect(await repository.clientProxy != nil)
+    for file in databases { #expect(exists(file)) }
+    server.stop()
+    await repository.close()
+    await RetiringClients.end(at: storeDirectory)
+  }
+
+  @Test
+  func theCacheIsClearedWithoutAConnectionAndTheAccountRestores() async throws {
+    defer { cleanUp() }
+    try sessionStore.save(
+      StoredSession(
+        userId: Self.me, deviceId: "DEVICE",
+        homeserverURL: try #require(URL(string: "http://127.0.0.1:1")),
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let first = repository()
+    _ = try #require(try await first.restoreSession())
+
+    try await first.clearCache()
+
+    #expect(changes.all == [.storeCleared(failed: false)])
+    let second = repository()
+    _ = try #require(try await second.restoreSession())
+    #expect(await second.unsentWork() == UnsentWork())
     await second.close()
     await RetiringClients.end(at: storeDirectory)
   }

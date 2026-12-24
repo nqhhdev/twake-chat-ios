@@ -260,7 +260,7 @@ struct ChatDisplaySettingsPageTests {
     #expect(settings.errorMessage == "Could not change how long media is kept. Please try again.")
   }
 
-  @Test(arguments: [UnsentWork(messages: 2), UnsentWork(drafts: 1), nil])
+  @Test(arguments: [UnsentWork(messages: 2), UnsentWork(drafts: 1), UnsentWork(sending: 1), nil])
   func clearingAsksFirstWhenSomethingWouldBeLost(unsent: UnsentWork?) async {
     let repository = FakeAccountSettingsRepository()
     repository.unsent = unsent
@@ -305,6 +305,37 @@ struct ChatDisplaySettingsPageTests {
     #expect(settings.clearPrompt == nil)
     #expect(repository.cacheBytes == 2_048)
     #expect(settings.errorMessage == "End the call before clearing the cache.")
+  }
+
+  @Test func theQuestionSaysWhenTheDeviceIsOffline() async {
+    let repository = FakeAccountSettingsRepository()
+    repository.offline = true
+    let settings = SettingsViewModel(userId: "@alice:example.org", repository: repository) { true }
+
+    await settings.askToClearCache()
+
+    #expect(settings.clearPrompt?.isOffline == true)
+    await settings.clearCache()
+    #expect(repository.cacheBytes == 0)
+  }
+
+  @Test(arguments: [
+    (
+      SettingsError.syncStillRunning,
+      "Syncing did not stop, so nothing was cleared. Please try again."
+    ),
+    (.inCall, "End the call before clearing the cache."),
+    (.requestFailed, "Could not clear the cache. Please try again."),
+  ])
+  func aClearThatDidNotHappenSaysWhy(failure: SettingsError, message: String) async {
+    let repository = FakeAccountSettingsRepository()
+    repository.clearFailure = failure
+    let settings = SettingsViewModel(userId: "@alice:example.org", repository: repository) { true }
+
+    await settings.clearCache()
+
+    #expect(settings.errorMessage == message)
+    #expect(repository.cacheBytes == 2_048)
   }
 
   @Test func clearingTheCacheShowsTheNewSize() async {

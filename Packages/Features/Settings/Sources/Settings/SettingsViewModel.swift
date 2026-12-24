@@ -368,18 +368,23 @@ public final class SettingsViewModel {
 
   public struct ClearPrompt: Equatable {
     public let lost: UnsentWork?
+    public var isOffline = false
 
     public var losesNothing: Bool { lost?.isEmpty == true }
   }
 
   public private(set) var clearPrompt: ClearPrompt?
-  @ObservationIgnored public var isInCall: @MainActor () -> Bool = { false }
+  @ObservationIgnored public var isInCall: @MainActor @Sendable () -> Bool = { false }
 
   public func askToClearCache() async {
     guard !isClearingCache, mayClearCache() else { return }
     isClearingCache = true
     defer { isClearingCache = false }
-    clearPrompt = ClearPrompt(lost: await repository.unsentWork())
+    clearPrompt = await currentPrompt()
+  }
+
+  private func currentPrompt() async -> ClearPrompt {
+    ClearPrompt(lost: await repository.unsentWork(), isOffline: await repository.isOffline())
   }
 
   public func cancelClearingCache() {
@@ -401,16 +406,22 @@ public final class SettingsViewModel {
     guard !isClearingCache, mayClearCache() else { return }
     isClearingCache = true
     defer { isClearingCache = false }
-    let current = ClearPrompt(lost: await repository.unsentWork())
-    guard current.losesNothing || current == agreed else {
+    let current = await currentPrompt()
+    guard current.losesNothing || current.lost == agreed?.lost && agreed != nil else {
       clearPrompt = current
       return
     }
-    do {
-      try await repository.clearCache()
+    do throws(SettingsError) {
+      try await repository.clearCache(unless: { [isInCall] in await isInCall() })
       cacheSize = await repository.cacheSize()
     } catch {
-      errorMessage = localized("Could not clear the cache. Please try again.")
+      errorMessage =
+        switch error {
+        case .inCall: localized("End the call before clearing the cache.")
+        case .syncStillRunning:
+          localized("Syncing did not stop, so nothing was cleared. Please try again.")
+        default: localized("Could not clear the cache. Please try again.")
+        }
     }
   }
 

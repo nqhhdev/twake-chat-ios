@@ -105,7 +105,19 @@ public final class FakeAccountSettingsRepository: AccountSettingsRepository, @un
 
   public func cacheSize() async -> Int? { cacheBytes }
 
-  public func clearCache() async throws(SettingsError) { cacheBytes = 0 }
+  public var clearFailure: SettingsError?
+
+  public func clearCache(
+    unless isInCall: @escaping @Sendable () async -> Bool
+  ) async throws(SettingsError) {
+    if let clearFailure { throw clearFailure }
+    if await isInCall() { throw .inCall }
+    cacheBytes = 0
+  }
+
+  public var offline = false
+
+  public func isOffline() async -> Bool { offline }
 
   public var unsent: UnsentWork? = UnsentWork()
 

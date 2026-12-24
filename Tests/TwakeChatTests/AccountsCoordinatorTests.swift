@@ -501,6 +501,24 @@ struct AccountsCoordinatorTests {
     #expect(roots.made.count == count + 1)
   }
 
+  @Test func theRebuildAfterClearingKeepsACallAndTheRoomToOpen() async {
+    defer { cleanUp() }
+    let center = CallCenter()
+    let accounts = coordinator(Roots(inbox: inbox), callCenter: center)
+    await center.start(
+      ActiveCall(session: SilentSession(), title: "Team", meetBase: nil),
+      roomId: "!room:a", system: nil)
+    let old = accounts.root
+    old.push.pendingRoomId = "!room:a"
+
+    await accounts.sessionChanged(.storeCleared(failed: false), in: .legacy)
+
+    #expect(accounts.root !== old)
+    #expect(center.call != nil)
+    #expect(accounts.root.push.pendingRoomId == "!room:a")
+    await center.end()
+  }
+
   @Test func signingOutOfTheAccountOnScreenOpensTheNextOne() async throws {
     defer { cleanUp() }
     let accounts = coordinator(Roots(inbox: inbox))

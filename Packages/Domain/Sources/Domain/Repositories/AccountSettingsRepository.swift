@@ -30,6 +30,8 @@ public enum SettingsError: Error, Sendable, Equatable {
   case requestFailed
   case wrongCode
   case phoneNotSupported
+  case inCall
+  case syncStillRunning
 }
 
 /// What the Settings tab needs about the signed-in account: its display name, its encryption recovery, and its default
@@ -121,7 +123,10 @@ public protocol AccountSettingsRepository: Sendable {
   func cacheSize() async -> Int?
 
   /// Empties the cached messages and media; they load again from the server. Keys and the session stay.
-  func clearCache() async throws(SettingsError)
+  func clearCache(unless isInCall: @escaping @Sendable () async -> Bool)
+    async throws(SettingsError)
+
+  func isOffline() async -> Bool
 
   func unsentWork() async -> UnsentWork?
 
@@ -180,7 +185,12 @@ extension AccountSettingsRepository {
     throw .requestFailed
   }
   public func cacheSize() async -> Int? { nil }
-  public func clearCache() async throws(SettingsError) { throw .requestFailed }
+  public func clearCache(
+    unless isInCall: @escaping @Sendable () async -> Bool
+  ) async throws(SettingsError) {
+    throw .requestFailed
+  }
+  public func isOffline() async -> Bool { false }
   public func unsentWork() async -> UnsentWork? { UnsentWork() }
   public func mediaRetention() async -> MediaRetention? { nil }
   public func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError) {

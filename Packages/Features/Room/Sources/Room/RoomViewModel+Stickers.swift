@@ -7,6 +7,8 @@ extension RoomViewModel {
   }
 
   public func send(sticker: Sticker) async {
+    beginSend()
+    defer { endSend() }
     errorMessage = nil
     sendCount += 1
     do {

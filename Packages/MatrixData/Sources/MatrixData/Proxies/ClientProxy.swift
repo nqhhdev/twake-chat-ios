@@ -192,15 +192,22 @@ public final class ClientProxy: Sendable {
     await sync.release(id)
   }
 
-  /// Stops the running sync service without releasing what it feeds, for the app in the background. Does nothing when
-  /// sync is not running.
-  func pauseSync() async {
-    await sync.pause()
+  @discardableResult
+  func pauseSync(
+    within limit: Duration = ClientProxy.syncStopLimit,
+    delayedBy delay: @escaping @Sendable () async -> Void = {}
+  ) async -> Bool {
+    await sync.pause(within: limit, delayedBy: delay)
+  }
+
+  static let syncStopLimit: Duration = .seconds(5)
+
+  func isOffline() async -> Bool {
+    await sync.isOffline
   }
 
   func clearCaches() async throws {
     sendQueues?.stop()
-    await sync.pause()
     try await client.clearCaches(syncService: await sync.current())
   }
 
@@ -465,6 +472,7 @@ private actor SyncServiceHolder {
   private var kept: [SyncBoundObjects] = []
   private var isClosed = false
   private var acceptsRecovery = true
+  private(set) var isOffline = false
   private var bridge: SyncStateBridge?
   private var stateHandle: TaskHandle?
   private let states: AsyncStream<SyncState>.Continuation
@@ -527,6 +535,7 @@ private actor SyncServiceHolder {
     let mapped = SyncStateMapping.domain(state)
     DebugLog.syncState(mapped)
     states.yield(mapped)
+    isOffline = mapped == .offline
     guard acceptsRecovery else { return }
     await recovery.receive(mapped)
   }
@@ -543,18 +552,40 @@ private actor SyncServiceHolder {
   }
 
   /// Stops the SDK sync service but keeps it and what it feeds, so `resume` continues the same room lists and timelines.
-  func pause() async {
+  func pause(
+    within limit: Duration, delayedBy delay: @escaping @Sendable () async -> Void
+  ) async -> Bool {
     acceptsRecovery = false
     await recovery.cancelPending()
-    guard let task = running, let service = try? await task.value else { return }
-    await service.stop()
+    guard let task = running, let service = try? await task.value else { return true }
+    return await Self.finishes(within: limit) {
+      await delay()
+      await service.stop()
+    }
+  }
+
+  private static func finishes(
+    within limit: Duration, _ work: @escaping @Sendable () async -> Void
+  ) async -> Bool {
+    let (results, result) = AsyncStream<Bool>.makeStream()
+    Task {
+      await work()
+      result.yield(true)
+    }
+    let timer = Task {
+      try await Task.sleep(for: limit)
+      result.yield(false)
+    }
+    defer { timer.cancel() }
+    var first = results.makeAsyncIterator()
+    return await first.next() ?? false
   }
 
   func resume() async {
     guard !isClosed else { return }
     acceptsRecovery = true
     guard let task = running, let service = try? await task.value else { return }
-    await service.start()
+    _ = await Self.finishes(within: ClientProxy.syncStopLimit) { await service.start() }
   }
 
   func stop() async {
@@ -568,7 +599,8 @@ private actor SyncServiceHolder {
     for objects in released { await objects.cancelEntries() }
     guard let task = running else { return }
     running = nil
-    if let service = try? await task.value { await service.stop() }
+    guard let service = try? await task.value else { return }
+    _ = await Self.finishes(within: ClientProxy.syncStopLimit) { await service.stop() }
   }
 
   /// Stops sync and refuses every later `start`, so no sync service is built while the store is being removed.
