@@ -31,6 +31,44 @@ struct MatrixAuthenticationRepositoryTests {
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
   }
 
+  private func pendingFiles(in account: URL) throws -> [URL] {
+    let folder = try OutgoingFiles.newFolder(in: account)
+    return try ["photo.jpg", "sealed-1"].map { name in
+      let file = folder.appending(path: name)
+      try Data("x".utf8).write(to: file)
+      return file
+    }
+  }
+
+  private func exists(_ file: URL) -> Bool {
+    FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: ["@bob:example.org", "@alice:example.org"])
+  func signingOutDeletesThisAccountsPendingFilesAndNoOtherAccounts(userId: String) async throws {
+    defer { cleanUp() }
+    let scratch = FileManager.default.temporaryDirectory.appending(path: "pending-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let leaving = scratch.appending(path: "leaving", directoryHint: .isDirectory)
+    let removed = try pendingFiles(in: leaving)
+    let kept = try pendingFiles(in: scratch.appending(path: "staying", directoryHint: .isDirectory))
+    let saved = savedSession()
+    try sessionStore.save(
+      StoredSession(
+        userId: userId, deviceId: saved.deviceId, homeserverURL: saved.homeserverURL,
+        accessToken: saved.accessToken, refreshToken: saved.refreshToken,
+        slidingSyncVersion: saved.slidingSyncVersion))
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
+      temporaryFiles: TemporaryFiles(root: storeDirectory.appending(path: "tmp")),
+      outgoingDirectory: leaving)
+
+    try? await repository.logout()
+
+    for file in removed { #expect(!exists(file)) }
+    for file in kept { #expect(exists(file)) }
+  }
+
   private func savedSession(slidingSyncVersion: String? = "native") -> StoredSession {
     StoredSession(
       userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: Self.unreachable,

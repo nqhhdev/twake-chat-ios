@@ -83,6 +83,8 @@ public final class RoomViewModel {
   public private(set) var typingNames: [String] = []
   /// How many attachments are uploading.
   public internal(set) var uploadCount = 0
+  public internal(set) var uploadProgress: Double?
+  @ObservationIgnored var currentUpload: UUID?
   /// The room's pinned messages, oldest pin first, and the one the banner shows.
   public internal(set) var pinned: [TimelineMessage] = []
   public internal(set) var pinnedIndex = 0

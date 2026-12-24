@@ -73,6 +73,7 @@ public final class DownloadedMedia: @unchecked Sendable {
 
 /// Loads a message's media from the homeserver (and decrypts it in an encrypted room). Implemented in MatrixData.
 public protocol MediaRepository: Sendable {
+  var outgoingDirectory: URL { get }
   /// A thumbnail at least `width` × `height` points, from the server or the sender's own thumbnail.
   func thumbnail(_ media: MediaReference, width: Int, height: Int) async throws(MediaError) -> Data
   /// The whole media.
