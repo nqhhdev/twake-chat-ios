@@ -10,7 +10,8 @@
 # heaviest path, the 40 innermost lines). A sample still running after SAMPLE_LIMIT seconds is killed and its file says so. If
 # nothing stopped it by LIMIT, samples the running test processes and interrupts the caller's xcodebuild, which then
 # still writes its result bundle. Every interval it also adds one line about CPU, memory, swap and disk0 to
-# OUT_DIR/vitals.txt, and prints that file to the job log when it ends. Start it in the background beside xcodebuild and kill it when xcodebuild ends.
+# OUT_DIR/vitals.txt, and prints that file to the job log when it ends. Under load the intervals grow (up to 69 s
+# seen). Start it in the background beside xcodebuild and kill it when xcodebuild ends.
 # Usage: scripts/stop-hung-tests.sh LIMIT OUT_DIR TEST_OUTPUT
 set -u
 limit="$1"
@@ -53,9 +54,11 @@ count() {
 
 # bounded COMMAND...: prints the command's output and returns its status. One still running after COMMAND_LIMIT
 # seconds is killed, not waited for, and the status is 124. Its output goes through a file, so that a command that
-# cannot be killed holds no pipe open.
+# cannot be killed holds no pipe open. Each call gets a new file, so that what a killed command left running still
+# writes does not reach a later one.
 bounded() {
   local job polls=0 status
+  rm -f "$scratch"
   "$@" >"$scratch" 2>/dev/null &
   job=$!
   while kill -0 "$job" 2>/dev/null; do
@@ -83,19 +86,26 @@ record() {
   record_vitals "$processes"
 }
 
-# record_vitals PS_OUTPUT: one line in OUT_DIR/vitals.txt, after one with the RAM and cores. The paging and disk
-# figures are what was added since the line before (in the first line: since boot), so a lost reading is counted in
-# the next one. The resident sizes count shared pages in every process.
+# record_vitals PS_OUTPUT: one line in OUT_DIR/vitals.txt, and once one with the RAM and cores. The paging and disk
+# figures are what was added since the last line that had them, so a lost reading is counted in the next one. A figure
+# that did not arrive, or has no earlier reading to count from, is "?"; readings from before a command hung are kept.
+# The resident sizes count shared pages in every process.
 record_vitals() {
-  local report largest
-  report="$(bounded sh -c 'vm_stat
+  local readings report largest
+  readings="$(bounded sh -c 'vm_stat
     sysctl vm.loadavg vm.swapusage kern.memorystatus_vm_pressure_level hw.memsize hw.ncpu
     iostat -d -I disk0
-    iostat -n 0 -c 2 -w 1' | awk -v before="$counters" '
-    function mb(i) { return (i in now) ? sprintf("%.0fMB", (now[i] - old[i]) * (i > 5 ? 1 : page / 1048576)) : "?" }
+    iostat -n 0 -c 2 -w 1' || cat "$scratch")"
+  report="$(awk -v before="$counters" '
+    function had(i) { return (i in old) && old[i] != "-" }
+    function added(i, scale, unit) {
+      return (i in now) && had(i) && scale ? sprintf("%.0f%s", (now[i] - old[i]) * scale, unit) : "?"
+    }
+    function pages(n) { return page && n != "" ? sprintf("%.0fMB", n * page / 1048576) : "?" }
+    function known(v) { return v != "" ? v : "?" }
     BEGIN { split(before, old) }
     /page size of/ { page = $8 }
-    /^Pages (free|speculative):/ { free += $3 }
+    /^Pages (free|speculative):/ { free = free + $3 }
     /^Pages occupied by compressor:/ { packed = $5 }
     /^Pageins:/ { now[1] = $2 + 0 }
     /^Pageouts:/ { now[2] = $2 + 0 }
@@ -110,24 +120,27 @@ record_vitals() {
     /^hw.memsize:/ { ram = $2 / 1048576 }
     /^hw.ncpu:/ { cores = $2 }
     END {
-      printf "RAM %.0fMB, %d cores\n", ram, cores
-      printf "load %s, CPU %s, pressure %s, free %.0fMB, compressor %.0fMB, swap used %s; added: pagein %s, pageout %s,", \
-        load, cpu ? cpu : "?", pressure, free * page / 1048576, packed * page / 1048576, swap, mb(1), mb(2)
+      if (ram && cores) printf "RAM %.0fMB, %d cores", ram, cores
+      printf "\n"
+      mb = page / 1048576
+      printf "load %s, CPU %s, pressure %s, free %s, compressor %s, swap used %s; added: pagein %s, pageout %s,", \
+        known(load), known(cpu), known(pressure), pages(free), pages(packed), known(swap), \
+        added(1, mb, "MB"), added(2, mb, "MB")
       printf " swapin %s, swapout %s, decompressed %s, disk %s in %s transfers\n", \
-        mb(3), mb(4), mb(5), mb(6), (7 in now) ? now[7] - old[7] : "?"
-      for (i = 1; i <= 7; i++) printf "%d ", (i in now) ? now[i] : old[i]
-    }')"
+        added(3, mb, "MB"), added(4, mb, "MB"), added(5, mb, "MB"), added(6, 1, "MB"), added(7, 1, "")
+      for (i = 1; i <= 7; i++) printf "%s ", (i in now) ? sprintf("%.2f", now[i]) : had(i) ? old[i] : "-"
+    }' <<<"$readings")"
   largest="$(sort -k 2 -rn <<<"$1" | awk '{ total += $2 }
     NR <= 4 && NF > 2 { size = $2; $1 = $2 = ""; sub(/^ +/, ""); top = top sprintf(", %s %.0fMB", $0, size / 1024) }
     END { if (total) printf "all %.0fMB%s", total / 1024, top; else printf "?" }')"
-  [[ -s "$out/vitals.txt" ]] || head -n 1 <<<"$report" >>"$out/vitals.txt"
+  grep -q '^RAM ' "$out/vitals.txt" 2>/dev/null || sed -n '1{/^RAM /p;}' <<<"$report" >>"$out/vitals.txt"
   counters="$(sed -n 3p <<<"$report")"
   echo "$(date -u '+%H:%M:%S') $(sed -n 2p <<<"$report"); resident: $largest" >>"$out/vitals.txt"
 }
 
 print_vitals() {
   [[ -s "$out/vitals.txt" ]] || return 0
-  echo "Memory, swap and disk while the tests ran (added: since the line before, in the first line since boot):"
+  echo "Memory, swap and disk while the tests ran (added: since the reading before):"
   cat "$out/vitals.txt"
 }
 

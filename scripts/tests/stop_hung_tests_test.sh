@@ -29,16 +29,19 @@ printf '0:%02d.00\n' "\$((\$(cat "$work/base" 2>/dev/null || echo 10) + \$(cat "
 STUB
 cat >"$work/bin/vm_stat" <<STUB
 #!/bin/sh
+[ ! -e "$work/slow-vm_stat" ] || { rm "$work/slow-vm_stat"; exec sleep 4; }
 echo >>"$work/reads"
 n=\$(wc -l <"$work/reads")
 echo "Mach Virtual Memory Statistics: (page size of 16384 bytes)"
 echo "Pages free: 640."
+echo "Pages occupied by compressor: 128."
 echo "Pageins: \$((n * 64))."
 STUB
 printf '#!/bin/sh\necho "hw.memsize: 7516192768"\necho "hw.ncpu: 3"\n' >"$work/bin/sysctl"
-cat >"$work/bin/iostat" <<'STUB'
+cat >"$work/bin/iostat" <<STUB
 #!/bin/sh
-[ "$2" != 0 ] || { printf ' us sy id 1m 5m 15m\n 7 3 90 1.00 1.00 1.00\n 10 9 81 1.00 1.00 1.00\n'; exit; }
+[ ! -e "$work/slow-iostat" ] || exec sleep 4
+[ "\$2" != 0 ] || { printf ' us sy id 1m 5m 15m\n 7 3 90 1.00 1.00 1.00\n 10 9 81 1.00 1.00 1.00\n'; exit; }
 printf ' KB/t xfrs MB\n 16.00 500 8.00\n'
 STUB
 chmod +x "$work"/bin/*
@@ -79,12 +82,34 @@ compgen -G "$work/busy/host-*" >/dev/null && fail "no sample while the test host
 grep -q 'load average' "$work/busy/load.txt" || fail "the load is recorded while the tests run"
 (($(wc -l <"$work/busy/load.txt") > 6)) || fail "the busiest processes are recorded"
 grep -qx 'RAM 7168MB, 3 cores' "$work/busy/vitals.txt" || fail "the hardware is recorded once"
-grep -q 'free 10MB.*pagein 1MB.*disk 8MB in 500 transfers; resident: all ' "$work/busy/vitals.txt" ||
-  fail "the first line counts from boot"
+grep -q 'free 10MB, compressor 2MB.*pagein ?.*disk ? in ? transfers; resident: all ' <(sed -n 2p "$work/busy/vitals.txt") ||
+  fail "the first line has nothing to count from"
 grep -q 'pagein 1MB.*disk 0MB in 0 transfers' <(sed -n 3p "$work/busy/vitals.txt") || fail "later lines count what was added"
 grep -q 'CPU user 10% system 9% idle 81%,' "$work/busy/vitals.txt" || fail "the CPU split of the last second is recorded"
 grep -q 'swapin ?' "$work/busy/vitals.txt" || fail "a missing figure is marked"
-grep -q 'disk 8MB' "$work/busy.log" || fail "a green run prints the record to the job log"
+grep -q 'disk 0MB' "$work/busy.log" || fail "a green run prints the record to the job log"
+
+touch "$work/slow-iostat"
+SAMPLE_INTERVAL=1 COMMAND_LIMIT=1 run_for 4 slow-disk
+rm "$work/slow-iostat"
+grep -q 'CPU ?, .*free 10MB, compressor 2MB.*disk ? in ? transfers' "$work/slow-disk/vitals.txt" ||
+  fail "a hung iostat keeps what arrived before it"
+grep -qx 'RAM 7168MB, 3 cores' "$work/slow-disk/vitals.txt" || fail "a hung iostat keeps the hardware"
+
+touch "$work/slow-vm_stat"
+SAMPLE_INTERVAL=1 COMMAND_LIMIT=1 run_for 6 slow-first
+grep -q 'free ?, compressor ?, .*pagein ?' <(head -n 1 "$work/slow-first/vitals.txt") || fail "missing figures are marked"
+grep -q 'RAM 0MB' "$work/slow-first/vitals.txt" && fail "no hardware line before the RAM is known"
+grep -qx 'RAM 7168MB, 3 cores' <(sed -n 2p "$work/slow-first/vitals.txt") || fail "the hardware follows once known"
+grep -q 'pagein ?' <(sed -n 3p "$work/slow-first/vitals.txt") || fail "nothing is added without an earlier reading"
+
+(
+  scratch="$work/scratch"
+  command_limit=2
+  eval "$(sed -n '/^bounded() {/,/^}/p' "$script")"
+  bounded sh -c '(sleep 3; echo leftover-leftover) & exec sleep 4'
+  [[ "$(bounded sh -c 'sleep 1.5; echo clean')" == clean ]]
+) || fail "what a killed command leaves running does not reach the next output"
 rm "$work/busy-host"
 
 printf 'Test first() passed after 1 seconds.\n' >"$work/output"
