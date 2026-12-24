@@ -72,7 +72,7 @@ struct LeaveRoomHomeserverTests {
       ),
       "/leave": (
         status: leaveStatus,
-        body: leaveStatus == "200 OK" ? "{}" : #"{"errcode":"M_FORBIDDEN","error":"No"}"#
+        body: leaveStatus == "200 OK" ? "{}" : #"{"errcode":"M_UNKNOWN","error":"No"}"#
       ),
       "/logout": (status: "200 OK", body: "{}"),
     ])
@@ -168,7 +168,7 @@ struct LeaveRoomHomeserverTests {
   @Test
   func aFailedLeaveKeepsEverything() async throws {
     defer { cleanUp() }
-    let server = try homeserver(leaveStatus: "403 Forbidden")
+    let server = try homeserver(leaveStatus: "400 Bad Request")
     defer { server.stop() }
     let (repository, timeline) = try await openedRoom()
     try await timeline.send(text: "One")
