@@ -99,12 +99,25 @@ public final class ChatPreviewViewModel {
 }
 
 /// The preview above a chat row's long-press menu: the chat's picture and name, then its latest messages as bubbles,
-/// newest at the bottom. The model is made when the preview appears, so the timeline opens only while it is shown.
+/// newest at the bottom.
 struct ChatPreview: View {
+  static func bubbleColor(isOwn: Bool) -> ColorToken {
+    isOwn
+      ? SysColors.primaryContainer
+      : ColorToken(SysColors.onPrimary.light, dark: SysColors.surfaceVariant.dark)
+  }
+
+  static func textColor(isPlaceholder: Bool) -> ColorToken {
+    isPlaceholder
+      ? ColorToken(SysColors.textSecondary.light, dark: SysColors.onSurfaceVariant.dark)
+      : SysColors.onSurface
+  }
+
+  static let senderColor = SysColors.onPrimaryContainer
+
   let room: RoomSummary
   let viewModel: ChatListViewModel
-  let make: @MainActor () -> ChatPreviewViewModel?
-  @State private var model: ChatPreviewViewModel?
+  let model: ChatPreviewViewModel
 
   var body: some View {
     VStack(spacing: 0) {
@@ -124,15 +137,10 @@ struct ChatPreview: View {
     }
     .frame(width: 320)
     .background(SysColors.background)
-    .task {
-      guard let model = make() else { return }
-      self.model = model
-      await model.run()
-    }
   }
 
   @ViewBuilder private var messages: some View {
-    switch model?.state ?? .loading {
+    switch model.state {
     case .loading:
       ProgressView()
     case .failed:
@@ -153,7 +161,7 @@ struct ChatPreview: View {
       if !line.isOwn && !room.isDirect {
         Text(line.senderName)
           .textStyle(TextStyles.labelMedium)
-          .foregroundStyle(SysColors.primary)
+          .foregroundStyle(Self.senderColor)
           .lineLimit(1)
       }
       Group {
@@ -164,13 +172,13 @@ struct ChatPreview: View {
         }
       }
       .textStyle(TextStyles.bodyMedium)
-      .foregroundStyle(line.isPlaceholder ? SysColors.textSecondary : SysColors.onSurface)
+      .foregroundStyle(Self.textColor(isPlaceholder: line.isPlaceholder))
       .lineLimit(3)
     }
     .padding(.horizontal, 10)
     .padding(.vertical, 6)
     .background(
-      line.isOwn ? SysColors.primaryContainer : SysColors.onPrimary,
+      Self.bubbleColor(isOwn: line.isOwn),
       in: RoundedRectangle(cornerRadius: 16)
     )
     .frame(maxWidth: 260, alignment: line.isOwn ? .trailing : .leading)
@@ -178,24 +186,35 @@ struct ChatPreview: View {
   }
 }
 
-/// A chat row's long-press menu, with the chat's preview above it when the chat has one (not a space or an invitation).
-struct RoomContextMenu<Menu: View>: ViewModifier {
+struct RoomContextMenu: ViewModifier {
   let room: RoomSummary
   let viewModel: ChatListViewModel
-  @ViewBuilder let menu: () -> Menu
-  let hasPreview: Bool
+  let sections: @MainActor () -> [[ContextMenuEntry]]
+  let open: @MainActor () -> Void
 
   func body(content: Content) -> some View {
-    if hasPreview {
-      content.contextMenu {
-        menu()
-      } preview: {
-        ChatPreview(room: room, viewModel: viewModel) { [viewModel, room] in
-          viewModel.makePreview(room)
-        }
-      }
+    if viewModel.hasPreview(room) {
+      content.previewContextMenu(menu)
     } else {
-      content.contextMenu { menu() }
+      content.contextMenu { ContextMenuEntries(sections()) }
     }
+  }
+
+  var menu: PreviewContextMenu {
+    PreviewContextMenu(
+      sections: sections, preview: { [room, viewModel] in Self.preview(room, viewModel) },
+      open: open)
+  }
+
+  static func preview(_ room: RoomSummary, _ viewModel: ChatListViewModel) -> ContextMenuPreview {
+    guard let model = viewModel.makePreview(room) else {
+      return ContextMenuPreview(controller: UIViewController()) {}
+    }
+    let following = Task { await model.run() }
+    let controller = UIHostingController(
+      rootView: ChatPreview(room: room, viewModel: viewModel, model: model))
+    controller.sizingOptions = .preferredContentSize
+    controller.safeAreaRegions = []
+    return ContextMenuPreview(controller: controller) { following.cancel() }
   }
 }

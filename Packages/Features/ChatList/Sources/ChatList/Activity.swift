@@ -29,7 +29,7 @@ extension ChatListViewModel {
 
   var isAwaitingRooms: Bool { state == .loading }
 
-  var activityWindow: Set<String> { ActivityStore.reactionWindow(activityRooms ?? []) }
+  var activityWindow: ActivityStore.Window { ActivityStore.window(activityRooms ?? []) }
 
   func activityAppeared(_ visit: ActivityVisit) async {
     visit.isVisible = true
@@ -41,7 +41,8 @@ extension ChatListViewModel {
       await activityRoomsChanged(visit)
       return
     }
-    let wanted = window.subtracting(visit.seenRooms).union(visit.openedRooms)
+    var wanted = window.subtracting(visit.seenRooms)
+    wanted.reactions.formUnion(visit.openedRooms)
     if await loadActivity(.only(wanted, followed: true)) {
       visit.seenRooms = window
       visit.openedRooms = []

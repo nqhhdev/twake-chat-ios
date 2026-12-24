@@ -191,6 +191,32 @@ struct ActivityReloadTests {
     harness.stop()
   }
 
+  @Test func aRoomEnteringTheThreadRoomsWhileTheScreenIsOpenShowsItsThreads() async {
+    let harness = ActivityHarness()
+    let rooms = (0...ActivityStore.threadRoomLimit).map { ActivityHarness.room("!\($0):x") }
+    let tenth = rooms[ActivityStore.threadRoomLimit - 1]
+    let entering = rooms[ActivityStore.threadRoomLimit]
+    harness.threads.active = [
+      tenth.id: [FakeActivityThreads.thread(tenth.id, "$tenth")],
+      entering.id: [FakeActivityThreads.thread(entering.id, "$entering")],
+    ]
+    await harness.start(rooms)
+    let visit = ActivityVisit()
+    await harness.viewModel.activityAppeared(visit)
+    #expect(threadIds(harness) == ["$tenth"])
+    let before = harness.viewModel.activityWindow
+
+    await harness.send([entering] + rooms.dropLast())
+    #expect(harness.viewModel.activityWindow != before)
+    await harness.viewModel.activityRoomsChanged(visit)
+
+    #expect(harness.threads.calls.count == 2)
+    #expect(harness.threads.calls.last == [entering.id])
+    #expect(threadIds(harness) == ["$entering"])
+    #expect(harness.reactions.calls.count == 1)
+    harness.stop()
+  }
+
   @Test func aRemovedReactionOrRedactedMessageIsGoneOnceItsRoomIsReadAgain() async {
     let harness = await harness()
     await harness.open()
