@@ -110,7 +110,7 @@ struct MustEncryptHomeserverTests {
   private func synced(_ repository: MatrixAuthenticationRepository) async throws {
     let client = try #require(await repository.clientProxy)
     _ = try await client.startSync()
-    _ = try #require(try await client.room(id: Self.roomId))
+    _ = try await client.room(id: Self.roomId)
   }
 
   @Test
