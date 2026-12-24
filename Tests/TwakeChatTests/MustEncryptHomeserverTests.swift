@@ -136,7 +136,8 @@ struct MustEncryptHomeserverTests {
       try await timeline.toggleReaction("👍", on: "$event")
     }
     await #expect(throws: TimelineError.notEncrypted) {
-      try await timeline.forward(eventId: "$event", to: Self.roomId)
+      try await timeline.forward(
+        ForwardContent(eventType: "m.room.message", json: Data("{}".utf8)), to: Self.roomId)
     }
     let file = storeDirectory.appending(path: "note.txt", directoryHint: .notDirectory)
     try Data("note".utf8).write(to: file)
