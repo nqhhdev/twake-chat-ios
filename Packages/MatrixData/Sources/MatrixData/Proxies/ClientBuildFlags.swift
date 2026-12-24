@@ -4,6 +4,7 @@ import MatrixRustSDK
 enum ClientRestoreKind: Equatable, Sendable {
   case app
   case notificationExtension
+  case decline
 }
 
 enum ClientSessionMode: Equatable, Sendable {
@@ -33,6 +34,7 @@ struct ClientBuildFlags: Equatable, Sendable {
 enum ClientBuildRoute: Equatable, Sendable {
   case signInBuild
   case appRestoreBuild
+  case boundedRestoreBuild
   case notificationConstrainedBuild
 }
 
@@ -50,13 +52,14 @@ enum ClientBuildFlagsFactory {
       return ClientBuildFlags(
         slidingSync: storedIsNative ? .native : .none,
         memoryConstrained: extensionProcess,
-        request: extensionProcess ? notificationRequest : nil)
+        request: kind == .app ? nil : notificationRequest)
     }
   }
 
   static func route(lockHolderName: String, signingIn: Bool) -> ClientBuildRoute {
     if signingIn { return .signInBuild }
     if lockHolderName == "nse" { return .notificationConstrainedBuild }
+    if lockHolderName == "decline" { return .boundedRestoreBuild }
     return .appRestoreBuild
   }
 
