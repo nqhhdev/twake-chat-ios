@@ -8,6 +8,12 @@ mkdir "$work/bin"
 printf '#!/bin/sh\necho 4242\n' >"$work/bin/pgrep"
 printf '#!/bin/sh\necho com.apple.main-thread >"$4"\n' >"$work/bin/sample"
 printf '#!/bin/sh\necho "$@" >>"%s/killed"\n' "$work" >"$work/bin/pkill"
+cat >"$work/bin/ps" <<STUB
+#!/bin/sh
+[ "\$2" = time= ] || exec $(command -v ps) "\$@"
+[ -e "$work/busy-host" ] && echo >>"$work/ticks"
+printf '0:%02d.00\n' "\$(cat "$work/ticks" 2>/dev/null | wc -l)"
+STUB
 chmod +x "$work"/bin/*
 export PATH="$work/bin:$PATH"
 echo started >"$work/output"
@@ -40,31 +46,41 @@ sleep 1
 ! ps -A -o args= | grep -qx 'sleep 487' || fail "the kill timer's sleep ends with its sample"
 rm "$work/killed"
 
+touch "$work/busy-host"
+echo "Test run started." >>"$work/output"
+SAMPLE_INTERVAL=1 STALL_CPU_PERCENT=50 run_for 5 busy
+compgen -G "$work/busy/host-*" >/dev/null && fail "no sample while the test host works"
+grep -q 'load average' "$work/busy/load.txt" || fail "the load is recorded while the tests run"
+(($(wc -l <"$work/busy/load.txt") > 6)) || fail "the busiest processes are recorded"
+rm "$work/busy-host"
+
+echo started >"$work/output"
+SAMPLE_INTERVAL=1 run_for 4 early-idle
+compgen -G "$work/early-idle/host-*" >/dev/null && fail "no sample before the test run starts"
+
+printf 'Test run started.\nTest first() passed after 1 seconds.\n' >"$work/output"
 (for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  echo line >>"$work/output"
+  echo log >>"$work/output"
   sleep 0.5
 done) &
 writer=$!
-SAMPLE_INTERVAL=1 SAMPLE_AFTER_QUIET=3 run_for 5 busy
+SAMPLE_INTERVAL=1 STALL_SAMPLES=3 SAMPLE_KEEP=2 run_for 7 stall
 wait "$writer"
-compgen -G "$work/busy/host-*" >/dev/null && fail "no sample while the tests write output"
-grep -q 'load average' "$work/busy/load.txt" || fail "the load is recorded while the tests run"
-(($(wc -l <"$work/busy/load.txt") > 6)) || fail "the busiest processes are recorded"
-
-SAMPLE_INTERVAL=1 SAMPLE_AFTER_QUIET=2 SAMPLE_KEEP=2 run_for 7 quiet
-[[ ! -e "$work/quiet/host-1-4242.txt" ]] || fail "old host samples are dropped"
-kept=("$work"/quiet/host-*.txt)
-[[ -f "${kept[0]}" && ${#kept[@]} -le 3 ]] || fail "silent tests are sampled and the newest samples are kept"
-grep -q 'show its main thread' "$work/quiet.log" || fail "the sampler says what it took"
+[[ ! -e "$work/stall/host-1-4242.txt" ]] || fail "old host samples are dropped"
+kept=("$work"/stall/host-*.txt)
+[[ -f "${kept[0]}" && ${#kept[@]} -le 3 ]] || fail "an idle host is sampled although the output grows"
+(($(wc -l <"$work/stall/stalls.txt") == 3)) || fail "one stall gets a limited number of samples"
+grep -q 'last finished: Test first() passed' "$work/stall/stalls.txt" || fail "the last finished test is noted"
+grep -q 'show its main thread' "$work/stall.log" || fail "the sampler says what it took"
 [[ ! -e "$work/killed" ]] || fail "sampling does not interrupt xcodebuild"
 
 printf '#!/bin/sh\necho "$4" >>"%s/started"\nexec sleep 483\n' "$work" >"$work/bin/sample"
-SAMPLE_INTERVAL=1 SAMPLE_AFTER_QUIET=1 SAMPLE_LIMIT=100 run_for 5 single
+SAMPLE_INTERVAL=1 SAMPLE_LIMIT=100 run_for 5 single
 (($(wc -l <"$work/started") == 1)) || fail "one sample runs at a time"
 sleep 1
 ! ps -A -o args= | grep -qx 'sleep 483' || fail "a stopped watchdog leaves no sample running"
 
-SAMPLE_INTERVAL=1 SAMPLE_AFTER_QUIET=1 SAMPLE_LIMIT=2 run_for 7 slow
+SAMPLE_INTERVAL=1 SAMPLE_LIMIT=2 run_for 7 slow
 grep -q 'wrote nothing' "$work/slow/host-1-4242.txt" || fail "a killed sample leaves a note"
 grep -q 'wrote nothing' "$work/slow.log" || fail "the sampler counts the samples that wrote nothing"
 

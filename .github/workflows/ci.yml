@@ -112,9 +112,6 @@ jobs:
       - name: Hung test watchdog tests
         run: scripts/tests/stop_hung_tests_test.sh
 
-      - name: Quiet simulator tests
-        run: scripts/tests/quiet_simulator_test.sh
-
   build:
     name: build
     runs-on: macos-26
@@ -157,12 +154,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Boot the simulator
-        timeout-minutes: 3
-        run: |
-          DEVELOPER_DIR="/Applications/Xcode_$XCODE_VERSION.app" \
-            scripts/quiet-simulator.sh boot "$SIMULATOR_DESTINATION"
-
       - id: setup
         uses: ./.github/actions/xcode-setup
         with:
@@ -174,29 +165,13 @@ jobs:
           swift test --package-path Packages/Domain --enable-code-coverage
           swift test --package-path Packages/AppShared --enable-code-coverage
 
-      - name: Build the simulator tests
-        timeout-minutes: 15
-        run: |
-          xcodebuild build-for-testing \
-            -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat \
-            -derivedDataPath build/DerivedData \
-            -clonedSourcePackagesDirPath build/SourcePackages \
-            -destination "$SIMULATOR_DESTINATION" \
-            -resultBundlePath build/BuildResults.xcresult \
-            | xcbeautify --renderer github-actions
-
-      - name: Wait for a quiet simulator
-        timeout-minutes: 7
-        run: scripts/quiet-simulator.sh wait "$SIMULATOR_DESTINATION"
-
       - name: Simulator tests (TwakeChat test plan)
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: |
           mkdir -p build
-          echo "Load when the tests start: $(sysctl -n vm.loadavg)"
-          scripts/stop-hung-tests.sh 960 build/hang build/test-output.log &
+          scripts/stop-hung-tests.sh 1500 build/hang build/test-output.log &
           trap "kill $! 2>/dev/null || true" EXIT
-          xcodebuild test-without-building \
+          xcodebuild test \
             -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat \
             -derivedDataPath build/DerivedData \
             -clonedSourcePackagesDirPath build/SourcePackages \
@@ -243,7 +218,6 @@ jobs:
         with:
           name: unit-tests-xcresult
           path: |
-            build/BuildResults.xcresult
             build/TestResults.xcresult
             build/hang
           if-no-files-found: ignore
