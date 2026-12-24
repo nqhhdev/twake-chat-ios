@@ -10,7 +10,8 @@ extension RoomViewModel {
     guard gifsOff else { return stickerPacks }
     return stickerPacks.compactMap { pack in
       let stills = pack.stickers.filter { !GifFormat.isGif(mimeType: $0.media.mimeType) }
-      return stills.isEmpty ? nil : StickerPack(id: pack.id, name: pack.name, stickers: stills)
+      return stills.isEmpty
+        ? nil : StickerPack(id: pack.id, name: pack.name, avatar: pack.avatar, stickers: stills)
     }
   }
 
