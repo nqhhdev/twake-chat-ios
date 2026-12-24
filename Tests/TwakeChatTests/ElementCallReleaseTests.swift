@@ -22,7 +22,8 @@ struct ElementCallReleaseTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.element-call-release", accessGroup: group)
+      service: "app.twake.ios.chat.tests.element-call-release", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     storeDirectory = FileManager.default.temporaryDirectory
       .appending(path: "ElementCallReleaseTests-\(UUID().uuidString)", directoryHint: .isDirectory)

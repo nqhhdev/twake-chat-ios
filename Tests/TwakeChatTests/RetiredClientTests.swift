@@ -23,7 +23,8 @@ struct RetiredClientTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.retired-client", accessGroup: group)
+      service: "app.twake.ios.chat.tests.retired-client", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     storeDirectory = FileManager.default.temporaryDirectory
       .appending(path: "RetiredClientTests-\(UUID().uuidString)", directoryHint: .isDirectory)
