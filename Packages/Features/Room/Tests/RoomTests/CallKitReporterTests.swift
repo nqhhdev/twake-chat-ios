@@ -112,7 +112,8 @@ struct CallKitReporterTests {
     let model = await harness.room(calls: calls)
     harness.center.requestCallBack(roomId: "!a")
     await model.joinIfAnswered(title: "Team")
-    #expect(calls.opened == [.start])
+    let opened = await calls.opened
+    #expect(opened == [.start])
     #expect(harness.center.pendingJoinRoomId == nil)
   }
 
