@@ -70,6 +70,10 @@ final class MeetPageState {
   func settled(_ url: URL) -> Event {
     committed(url)
     guard !isAway, !hasFailed else { return .none }
+    if MeetLink.isSignIn(url) {
+      wasInRoom = false
+      return .none
+    }
     if !MeetLink.hasLeft(room: room, current: url, base: base) {
       wasInRoom = true
       return .joined

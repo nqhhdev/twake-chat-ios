@@ -32,6 +32,19 @@ struct MeetPageStateTests {
     #expect(!state.isAway)
   }
 
+  @Test(arguments: [
+    "https://meet.example.org/login",
+    "https://meet.example.org/auth/realms/twake/protocol/openid-connect/auth",
+    "https://meet.example.org/idp/start?client_id=meet&response_type=code",
+  ])
+  func signingInOnTheMeetOriginDoesNotEndTheCall(_ page: String) throws {
+    let state = MeetPageState(room: room, base: base)
+    #expect(state.settled(room) == .joined)
+    #expect(state.settled(try #require(URL(string: page))) == .none)
+    #expect(state.settled(base) == .none)
+    #expect(state.settled(room) == .joined)
+  }
+
   @Test(arguments: [401, 403])
   func aSignInFormRefusedByTheProviderStaysVisible(status: Int) {
     let state = MeetPageState(room: room, base: base)

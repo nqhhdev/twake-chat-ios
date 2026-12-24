@@ -125,4 +125,16 @@ struct MeetLinkTests {
         to: other, from: back, base: Self.origin, isLinkTap: true, opensNewWindow: false)
         == .openOutside)
   }
+
+  @Test(arguments: [
+    ("https://meet.example.org/login", true),
+    ("https://meet.example.org/api/v1.0/authenticate/", true),
+    ("https://meet.example.org/x?client_id=a&response_type=code", true),
+    ("https://meet.example.org/feedback", false),
+    ("https://meet.example.org/abc-defg-hij", false),
+    ("https://meet.example.org/?client_id=a", false),
+  ])
+  func signInPagesAreRecognised(_ text: String, expected: Bool) throws {
+    #expect(MeetLink.isSignIn(try #require(URL(string: text))) == expected)
+  }
 }

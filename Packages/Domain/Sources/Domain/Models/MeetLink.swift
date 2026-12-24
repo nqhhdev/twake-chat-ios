@@ -99,6 +99,20 @@ public enum MeetLink {
     return .load
   }
 
+  private static let signInSegments: Set<String> = [
+    "login", "signin", "sign-in", "auth", "oauth", "oauth2", "oidc", "sso", "authenticate",
+    "authorize", "realms",
+  ]
+
+  public static func isSignIn(_ url: URL) -> Bool {
+    if url.pathComponents.contains(where: { signInSegments.contains($0.lowercased()) }) {
+      return true
+    }
+    let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    let names = Set(query.map(\.name))
+    return names.isSuperset(of: ["client_id", "response_type"])
+  }
+
   public static func hasLeft(room: URL, current: URL, base: URL) -> Bool {
     isSameOrigin(current, base: base)
       && current.path().split(separator: "/") != room.path().split(separator: "/")
