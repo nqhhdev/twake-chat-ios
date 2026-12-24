@@ -36,7 +36,12 @@ public struct RoomScreen: View {
     self.meetCalls = meetCalls
     self.callCenter = callCenter
     _calls = State(
-      initialValue: meetCalls.map { MeetCallViewModel(roomId: viewModel.roomId, repository: $0) })
+      initialValue: meetCalls.map {
+        MeetCallViewModel(
+          roomId: viewModel.roomId, repository: $0,
+          system: callSystem ?? CallKitReporter.shared, center: callCenter,
+          title: { viewModel.roomName })
+      })
     _roomCall = State(
       initialValue: roomCalls.map {
         RoomCallViewModel(
@@ -230,13 +235,7 @@ public struct RoomScreen: View {
     .environment(calls)
     .task(id: viewModel.roomId) { await calls?.load() }
     .roomCalls(roomCall, roomId: viewModel.roomId, title: viewModel.roomName)
-    .alert(
-      calls?.errorMessage ?? "",
-      isPresented: Binding(
-        get: { calls?.errorMessage != nil }, set: { if !$0 { calls?.errorMessage = nil } })
-    ) {
-      Button(localized("OK"), role: .cancel) {}
-    }
+    .modifier(MeetCallPresentation(calls: calls))
     .navigationTitle(viewModel.threadRootId == nil ? viewModel.roomName : localized("Thread"))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {

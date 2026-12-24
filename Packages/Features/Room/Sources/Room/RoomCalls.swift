@@ -76,10 +76,7 @@ public struct CallOverlay: View {
   public var body: some View {
     if let call = center.call {
       let minimized = center.isMinimized
-      ElementCallWebView(call: call) { message in
-        let callId = call.id
-        Task { await center.fromWidget(message, callId: callId) }
-      }
+      page(of: call)
       .id(call.id)
       .background(Color.black)
       .accessibilityHidden(minimized)
@@ -111,6 +108,18 @@ public struct CallOverlay: View {
       )
       .ignoresSafeArea(edges: minimized ? [] : .all)
       .animation(.spring(response: 0.35, dampingFraction: 0.85), value: minimized)
+    }
+  }
+
+  @ViewBuilder
+  private func page(of call: ActiveCall) -> some View {
+    if let base = call.meetBase {
+      MeetWebView(call: call, base: base, center: center)
+    } else {
+      ElementCallWebView(call: call) { message in
+        let callId = call.id
+        Task { await center.fromWidget(message, callId: callId) }
+      }
     }
   }
 

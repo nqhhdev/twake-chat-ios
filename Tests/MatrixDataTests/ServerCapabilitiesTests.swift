@@ -151,6 +151,66 @@ struct ServerCapabilitiesProxyTests {
     #expect(await proxy.current().tom == nil)
   }
 
+  private static let wellKnownPath = "example.org/.well-known/matrix/client"
+
+  @Test(arguments: [
+    (
+      #"{"type":"livekit","livekit_base_url":"https://meet.example.org","livekit_service_url":"https://rtc.example.org"}"#,
+      "https://rtc.example.org", "https://meet.example.org"
+    ),
+    (#"{"type":"livekit","livekit_base_url":"https://meet.example.org/"}"#, nil, "https://meet.example.org"),
+    (#"{"type":"livekit","livekit_service_url":"https://rtc.example.org"}"#, "https://rtc.example.org", nil),
+    ("", nil, nil),
+  ] as [(String, String?, String?)])
+  func eachKindOfServerGetsItsOwnCallBackend(focus: String, service: String?, meet: String?)
+    async
+  {
+    Stub.responses = [
+      Self.wellKnownPath: (200, #"{"org.matrix.msc4143.rtc_foci":[\#(focus)]}"#)
+    ]
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [Stub.self]
+    let elementCall = await ElementCallDiscovery(session: URLSession(configuration: configuration))
+      .services(forUserId: "@me:example.org")
+    #expect(elementCall?.livekitService?.absoluteString == service)
+    let capabilities = await makeProxy(Accounts()).current()
+    #expect(MeetCallProxy.meetBase(of: capabilities)?.absoluteString == meet)
+  }
+
+  @Test(arguments: [
+    (500, "{}"), (503, ""), (200, "<html>captive portal</html>"),
+  ])
+  func aFailedDiscoveryIsAskedAgain(status: Int, body: String) async {
+    Stub.responses = [Self.wellKnownPath: (status, body)]
+    let proxy = makeProxy(Accounts())
+    #expect(await proxy.current().callFoci.isEmpty)
+    Stub.responses = [
+      Self.wellKnownPath: (
+        200,
+        #"{"org.matrix.msc4143.rtc_foci":[{"type":"livekit","livekit_base_url":"https://meet.example.org"}]}"#
+      )
+    ]
+    #expect(await proxy.current().callFoci.map(\.absoluteString) == ["https://meet.example.org"])
+  }
+
+  @Test func aFailedRefreshKeepsTheLastAnswer() async {
+    Stub.responses = [Self.wellKnownPath: (200, Self.twakeWellKnown)]
+    let proxy = makeProxy(Accounts())
+    _ = await proxy.current()
+    Stub.responses = [Self.wellKnownPath: (502, "")]
+    await proxy.refresh()
+    #expect(await proxy.current().callFoci.count == 1)
+  }
+
+  @Test func aServerWithoutAWellKnownIsNotAskedAgain() async {
+    Stub.requests = []
+    Stub.responses = [:]
+    let proxy = makeProxy(Accounts())
+    _ = await proxy.current()
+    _ = await proxy.current()
+    #expect(Stub.requests.filter { $0.path == "/.well-known/matrix/client" }.count == 1)
+  }
+
   @Test func signedOutThereIsOnlyTheBuild() async {
     Stub.requests = []
     let accounts = Accounts()

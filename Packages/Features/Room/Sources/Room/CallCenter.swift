@@ -169,7 +169,13 @@ public final class CallCenter {
     }
   }
 
-  private func endIfCurrent(_ callId: UUID) async {
+  func pageLoaded(callId: UUID) {
+    guard call?.id == callId, !connected else { return }
+    connected = true
+    system?.reportConnected(callId)
+  }
+
+  func endIfCurrent(_ callId: UUID) async {
     await serialized {
       guard self.call?.id == callId else { return }
       await self.endCurrent()

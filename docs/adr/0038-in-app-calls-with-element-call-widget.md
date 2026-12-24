@@ -132,5 +132,29 @@ has not settled. Keeping the Meet link only: no interoperable call with the web.
   would need a ReplayKit broadcast extension feeding a native LiveKit track, which this ADR rejects. Element Call is
   told to hide it.
 
+## Amendment, 2026-12-24: Meet in the call window (Proposed, #278)
+Decided without the owner, on the owner's request that calls work on every server as in the web and Flutter clients.
+
+**How the backend is found.** Both reads use the `.well-known/matrix/client` of the account's own server name; no host
+is built into the app. A `livekit` focus with `livekit_service_url` is the token service of Element Call (as
+`twake-on-matrix` D15). `livekit_base_url` alone is the Meet base URL, and the service URL is no longer taken as one
+(as `twake-on-matrix` D3 and D15): on `linagora.com`, which names both, Meet links are on `meet.linagora.com`. A
+server with neither shows no call button. A read that fails (no answer, a status other than 200 or 404, a body that
+is not a JSON object) is not kept: the next one asks again.
+
+**Meet in the call window.** This replaces "keeps today's Meet link button" for what a tap does: the button and the
+call card of a Meet link on the account's Meet server open it in the call window (minimize, CallKit, history), not in
+Safari. It also applies to such a card on a server that has Element Call.
+- Camera and microphone are granted only to the origin of the account's Meet base URL.
+- A link the user taps to another origin, and a new window to another origin, open in Safari. Redirects stay in the
+  window, so that Meet can send the user to its sign-in page and back.
+- The web view keeps no cookies or storage after the call, so one account's Meet session is never reused by another.
+  The user signs in to Meet again where Meet asks for it.
+- The call ends on Leave, on CallKit's end, when the page closes itself, or when it moves to another page of Meet.
+- A system mute mutes the web view's microphone.
+
+**Consequences.** The user no longer has Safari's Meet session. An "open Meet calls in the browser" setting is not
+built. Not read, as neither client reads it: MSC4143's `/rtc/transports` endpoint.
+
 ## When to revisit
 When the SDK gains a native call API, when Twake hosts Element Call, or when the push work above is planned.
