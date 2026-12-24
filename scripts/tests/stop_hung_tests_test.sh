@@ -27,6 +27,16 @@ cat >"$work/bin/ps" <<STUB
 [ -e "$work/busy-host" ] && echo >>"$work/ticks"
 printf '0:%02d.00\n' "\$((\$(cat "$work/base" 2>/dev/null || echo 10) + \$(cat "$work/ticks" 2>/dev/null | wc -l)))"
 STUB
+cat >"$work/bin/vm_stat" <<STUB
+#!/bin/sh
+echo >>"$work/reads"
+n=\$(wc -l <"$work/reads")
+echo "Mach Virtual Memory Statistics: (page size of 16384 bytes)"
+echo "Pages free: 640."
+echo "Pageins: \$((n * 64))."
+STUB
+printf '#!/bin/sh\necho "hw.memsize: 7516192768"\necho "hw.ncpu: 3"\n' >"$work/bin/sysctl"
+printf '#!/bin/sh\nprintf " KB/t xfrs MB\\n 16.00 500 8.00\\n"\n' >"$work/bin/iostat"
 chmod +x "$work"/bin/*
 export PATH="$work/bin:$PATH"
 echo started >"$work/output"
@@ -64,6 +74,12 @@ SAMPLE_INTERVAL=1 STALL_CPU_PERCENT=50 run_for 5 busy
 compgen -G "$work/busy/host-*" >/dev/null && fail "no sample while the test host works"
 grep -q 'load average' "$work/busy/load.txt" || fail "the load is recorded while the tests run"
 (($(wc -l <"$work/busy/load.txt") > 6)) || fail "the busiest processes are recorded"
+grep -qx 'RAM 7168MB, 3 cores' "$work/busy/vitals.txt" || fail "the hardware is recorded once"
+grep -q 'free 10MB.*pagein 1MB.*disk 8MB in 500 transfers; resident: all ' "$work/busy/vitals.txt" ||
+  fail "the first line counts from boot"
+grep -q 'pagein 1MB.*disk 0MB in 0 transfers' <(sed -n 3p "$work/busy/vitals.txt") || fail "later lines count what was added"
+grep -q 'swapin ?' "$work/busy/vitals.txt" || fail "a missing figure is marked"
+grep -q 'disk 8MB' "$work/busy.log" || fail "a green run prints the record to the job log"
 rm "$work/busy-host"
 
 printf 'Test first() passed after 1 seconds.\n' >"$work/output"
