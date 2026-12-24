@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import SwiftUI
@@ -45,11 +46,7 @@ struct RemoteImageReuseTests {
   private let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
 
   private func until(_ condition: () -> Bool) async {
-    for _ in 0..<5_000 {
-      if condition() { return }
-      try? await Task.sleep(for: .milliseconds(1))
-    }
-    Issue.record("the condition was never met")
+    await waitUntil { condition() }
   }
 
   private func picture() -> Data {

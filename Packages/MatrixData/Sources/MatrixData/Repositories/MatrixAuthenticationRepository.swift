@@ -182,6 +182,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       from: session, authenticationIssuer: authenticationIssuer)
     try sessionStore.save(stored)
     self.proxy = proxy
+    OutgoingFiles.open(outgoingDirectory)
     onSessionChange(.signedIn(userId: stored.userId))
     return try UserSessionMapper.userSession(
       from: session, authenticationIssuer: authenticationIssuer)
@@ -203,6 +204,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       }
       if proxy !== client {
         proxy = client
+        OutgoingFiles.open(outgoingDirectory)
         sendQueueEnableCount += 1
         await client.enableSendQueues()
       }
@@ -246,7 +248,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     } catch {
       localError = error
     }
-    try? FileManager.default.removeItem(at: outgoingDirectory)
+    OutgoingFiles.close(outgoingDirectory)
     if let signedOutUserId {
       try? temporaryFiles.removeAll(for: signedOutUserId)
     }

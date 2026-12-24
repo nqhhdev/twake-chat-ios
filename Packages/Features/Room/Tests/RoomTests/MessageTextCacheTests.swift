@@ -128,7 +128,7 @@ struct MessageTextCacheTests {
         parses.record($0)
         if $0 == "first" {
           gate.started.signal()
-          _ = gate.release.wait(timeout: .now() + 30)
+          _ = gate.release.wait(timeout: .now() + 240)
         }
         return MessageTextCache.parsed($0)
       }, notifications: NotificationCenter())
@@ -140,10 +140,6 @@ struct MessageTextCacheTests {
 
   private func started(_ gate: Gate) async {
     await waitUntil { hasStarted(gate) }
-  }
-
-  private func settle() async {
-    for _ in 0..<50 { await Task.yield() }
   }
 
   @Test func aTextParsedAcrossAnEmptyingIsNotKept() async {
@@ -164,7 +160,7 @@ struct MessageTextCacheTests {
     let one = Task { await cache.loadText(for: "first") }
     await started(gate)
     let two = Task { await cache.loadText(for: "first") }
-    await settle()
+    await waitUntil { cache.waiters(for: "first") == 2 }
     gate.release.signal()
     let texts = await (one.value, two.value)
     #expect(texts.0 != nil && texts.0 == texts.1)
@@ -178,9 +174,9 @@ struct MessageTextCacheTests {
     let first = Task { await cache.loadText(for: "first") }
     await started(gate)
     let gone = Task { await cache.loadText(for: "gone") }
-    await settle()
+    await waitUntil { cache.waiters(for: "gone") == 1 }
     gone.cancel()
-    await settle()
+    await waitUntil { cache.waiters(for: "gone") == 0 }
     gate.release.signal()
     _ = await first.value
     #expect(await gone.value == nil)

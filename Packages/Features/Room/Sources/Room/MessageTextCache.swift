@@ -70,6 +70,10 @@ public final class MessageTextCache {
     texts.object(forKey: source as NSString)?.value
   }
 
+  func waiters(for source: String) -> Int {
+    loads[source as NSString]?.waiters ?? 0
+  }
+
   func loadText(for source: String) async -> AttributedString? {
     if let cached = cachedText(for: source) { return cached }
     let key = source as NSString

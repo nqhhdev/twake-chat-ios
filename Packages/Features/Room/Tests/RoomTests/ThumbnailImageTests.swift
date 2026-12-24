@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Synchronization
@@ -85,11 +86,7 @@ struct ThumbnailImageTests {
   }
 
   private func until(_ condition: () -> Bool) async {
-    for _ in 0..<5_000 {
-      if condition() { return }
-      try? await Task.sleep(for: .milliseconds(1))
-    }
-    Issue.record("the condition was never met")
+    await waitUntil { condition() }
   }
 
   @Test func aRowComingBackNeitherDownloadsNorDecodesAgain() async {
@@ -160,11 +157,7 @@ struct ForgottenPictureTests {
   }
 
   private func until(_ condition: () -> Bool) async {
-    for _ in 0..<5_000 {
-      if condition() { return }
-      try? await Task.sleep(for: .milliseconds(1))
-    }
-    Issue.record("the condition was never met")
+    await waitUntil { condition() }
   }
 
   private func openWithTwoPictures() async -> Task<Void, Never> {

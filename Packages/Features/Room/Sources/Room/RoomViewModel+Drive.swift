@@ -104,8 +104,10 @@ extension RoomViewModel {
         }
       }
     case .attach(let documents, let skippedShortcuts):
-      let failed = await sendDriveFiles(documents)
-      if failed {
+      let (failed, refused) = await sendDriveFiles(documents)
+      if !refused.isEmpty {
+        errorMessage = Self.refusalMessage(refused)
+      } else if failed {
         errorMessage = Self.driveDownloadFailed
       } else if skippedShortcuts > 0 {
         errorMessage = Self.driveShortcutsNotSent
@@ -113,8 +115,10 @@ extension RoomViewModel {
     }
   }
 
-  private func sendDriveFiles(_ documents: [DriveDocument]) async -> Bool {
-    guard let drive else { return !documents.isEmpty }
+  private func sendDriveFiles(_ documents: [DriveDocument]) async -> (
+    failed: Bool, refused: [MediaPreparer.Refusal]
+  ) {
+    guard let drive else { return (!documents.isEmpty, []) }
     let limit = await media.maxUploadSize()
     var files: [(DriveDocument, URL)] = []
     var failed = false
@@ -127,13 +131,27 @@ extension RoomViewModel {
       }
     }
     uploadCount -= 1
+    var refused: [MediaPreparer.Refusal] = []
     for (document, file) in files {
-      await send(
-        attachment: Self.driveKind(document), fileURL: file, mimeType: document.mimeType,
+      let loaded = AttachmentLoader.Loaded(
+        kind: Self.driveKind(document), fileURL: file, mimeType: document.mimeType,
         size: document.size)
-      try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+      if gifsOff, Self.isGif(mimeType: loaded.mimeType) {
+        errorMessage = Self.gifsOffRefusal
+      } else {
+        do {
+          let ready = try await prepared(loaded)
+          await upload(
+            attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
+            size: ready.size)
+          AttachmentLoader.remove(ready)
+        } catch {
+          refused.append(MediaPreparer.refusal(for: error))
+        }
+      }
+      AttachmentLoader.remove(loaded)
     }
-    return failed
+    return (failed, refused)
   }
 
   static func driveKind(_ document: DriveDocument) -> OutgoingAttachment.Kind {
