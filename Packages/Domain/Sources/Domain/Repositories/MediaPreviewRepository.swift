@@ -1,5 +1,5 @@
 public protocol MediaPreviewRepository: Sendable {
-  func lastKnown() -> MediaPreviewConfig
+  func lastKnown() -> MediaPreviewConfig?
 
   func changes() async -> AsyncStream<MediaPreviewConfig>
 

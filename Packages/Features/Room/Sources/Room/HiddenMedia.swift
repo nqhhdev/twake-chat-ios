@@ -39,6 +39,17 @@ struct HiddenMediaView: View {
   }
 }
 
+struct PendingMediaView: View {
+  var body: some View {
+    ZStack {
+      Rectangle().fill(SysColors.surface)
+      ProgressView()
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(localized("Loading"))
+  }
+}
+
 struct ShowMediaBadge: View {
   var body: some View {
     ViewThatFits {

@@ -122,6 +122,7 @@ struct SecurityScreen: View {
         )
       }
     }
+    .task { await viewModel.followMediaPreviews() }
     .twakeTitle(localized("Privacy & Security"))
     .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.didResetIdentity)
     .confirmationDialog(
@@ -284,9 +285,8 @@ private struct MediaPreviewSection: View {
     } footer: {
       Text(
         localized(
-          "Hidden pictures and videos load only when you tap Show. These settings apply to all your devices."
+          "Hidden pictures, videos and stickers load only when you tap Show. Link preview pictures and custom emotes in messages stay hidden, without Show. The sticker picker and emote suggestions that you open still load them. These settings follow your account, but only apps that support them apply them."
         ))
     }
-    .task { await viewModel.followMediaPreviews() }
   }
 }

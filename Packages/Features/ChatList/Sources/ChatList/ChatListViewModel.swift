@@ -432,7 +432,10 @@ public final class ChatListViewModel {
 
   /// Loads a room's picture as data, for the avatar.
   public var mediaPreviews: (any MediaPreviewRepository)? {
-    didSet { showsInviteAvatars = mediaPreviews?.lastKnown().showsInviteAvatars ?? true }
+    didSet {
+      showsInviteAvatars =
+        mediaPreviews.map { $0.lastKnown()?.showsInviteAvatars ?? false } ?? true
+    }
   }
   public private(set) var showsInviteAvatars = true
 

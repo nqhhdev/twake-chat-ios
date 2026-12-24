@@ -26,6 +26,14 @@ struct InviteAvatarTests {
     #expect(viewModel.avatar(of: room(isInvite: false)) != nil)
   }
 
+  @Test func theAvatarWaitsWhileThePolicyIsUnknown() {
+    let viewModel = ChatListViewModel(repository: FakeRoomListRepository(), logOut: { true })
+    viewModel.mediaPreviews = FakeMediaPreviewRepository(nil)
+
+    #expect(viewModel.avatar(of: room(isInvite: true)) == nil)
+    #expect(viewModel.avatar(of: room(isInvite: false)) != nil)
+  }
+
   @Test func aChangeFromAnotherClientShowsTheAvatarAtOnce() async {
     let viewModel = ChatListViewModel(repository: FakeRoomListRepository(), logOut: { true })
     viewModel.mediaPreviews = previews

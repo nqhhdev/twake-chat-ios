@@ -70,8 +70,9 @@ public final class RoomContentViewModel {
       return
     }
     isOpen = true
-    mediaGate.isPrivateRoom = await repository.hasPrivateJoinRule()
-    let previews = Task { [mediaGate] in await mediaGate.follow() }
+    let previews = Task { [mediaGate, repository] in
+      await mediaGate.follow(joinRuleOf: repository)
+    }
     defer { previews.cancel() }
     let rule = Task { [weak self, repository] in
       let changes = await repository.gifRuleChanges()
@@ -155,8 +156,12 @@ public final class RoomContentViewModel {
     }
   }
 
+  func isPending(_ entry: RoomContentEntry) -> Bool {
+    mediaGate.access(of: entry.message, gifsOff: false) == .pending
+  }
+
   func isBlurred(_ entry: RoomContentEntry) -> Bool {
-    mediaGate.access(of: entry.message, gifsOff: false) == .blurred
+    mediaGate.access(of: entry.message, gifsOff: false) != .shown
   }
 
   /// Downloads an entry's file; `nil`, with an error message, when it fails.
@@ -326,7 +331,9 @@ struct RoomContentScreen: View {
         .aspectRatio(1, contentMode: .fit)
         .overlay {
           if let reference = entry.message.media {
-            if viewModel.isBlurred(entry) {
+            if viewModel.isPending(entry) {
+              PendingMediaView()
+            } else if viewModel.isBlurred(entry) {
               HiddenMediaView(
                 media: reference, label: HiddenMediaView.label(of: entry.message.body))
             } else {
@@ -464,6 +471,7 @@ struct RoomContentScreen: View {
   }
 
   private func open(_ entry: RoomContentEntry) {
+    if viewModel.isPending(entry) { return }
     if viewModel.isBlurred(entry) {
       viewModel.mediaGate.reveal([entry.message])
       return

@@ -69,7 +69,7 @@ struct StickerMessage: View {
   let message: TimelineMessage
   let media: MediaReference
   let repository: any MediaRepository
-  var isHidden = false
+  var access = MessageMediaAccess.shown
   var show: () -> Void = {}
 
   static let side: CGFloat = 160
@@ -83,7 +83,11 @@ struct StickerMessage: View {
   var body: some View {
     VStack(alignment: message.isOwn ? .trailing : .leading, spacing: 2) {
       let size = Self.size(of: media)
-      if isHidden {
+      if access == .pending {
+        PendingMediaView()
+          .frame(width: size.width, height: size.height)
+          .clipShape(.rect(cornerRadius: 12))
+      } else if access == .blurred {
         Button(action: show) {
           HiddenMediaView(media: media, label: HiddenMediaView.label(of: message.body))
             .frame(width: size.width, height: size.height)

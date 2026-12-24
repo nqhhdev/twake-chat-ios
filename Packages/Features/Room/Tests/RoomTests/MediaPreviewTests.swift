@@ -66,6 +66,35 @@ struct MediaPreviewTests {
     #expect(viewModel.mediaAccess(to: picture("a")) == .blurred)
   }
 
+  @Test func anUnknownPolicyFetchesNothingUntilTheFirstAnswer() async {
+    let previews = FakeMediaPreviewRepository(nil)
+    let viewModel = room(previews)
+    #expect(viewModel.mediaAccess(to: picture("a")) == .pending)
+    #expect(viewModel.mediaAccess(to: picture("b", own: true)) == .shown)
+    #expect(viewModel.shareable([picture("a")]).isEmpty)
+
+    let started = Task { await viewModel.start() }
+    defer { started.cancel() }
+    await waitUntil { previews.followerCount == 1 }
+    previews.change(to: .standard)
+
+    await waitUntil { viewModel.mediaAccess(to: picture("a")) == .shown }
+  }
+
+  @Test func theJoinRuleIsAskedOnceThePolicyNeedsIt() async {
+    timeline.privateJoinRule = true
+    let previews = FakeMediaPreviewRepository(never)
+    let viewModel = room(previews)
+    let started = Task { await viewModel.start() }
+    defer { started.cancel() }
+    await waitUntil { previews.followerCount == 1 }
+    #expect(!viewModel.mediaGate.isPrivateRoom)
+
+    previews.change(to: privateOnly)
+
+    await waitUntil { viewModel.mediaAccess(to: picture("a")) == .shown }
+  }
+
   @Test func aGifThatIsOffStaysAGifNoticeEvenWhenPreviewsAreOff() {
     let viewModel = room(FakeMediaPreviewRepository(never))
     viewModel.mediaGate.reveal([picture("a", mimeType: "image/gif")])

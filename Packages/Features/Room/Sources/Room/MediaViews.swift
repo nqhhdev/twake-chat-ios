@@ -21,6 +21,19 @@ struct MessageMediaView: View {
   @State private var previewFile: DownloadedMedia?
 
   var body: some View {
+    ZStack { accessible }
+      .onChange(of: viewModel.mediaAccess(to: message)) { _, access in
+        if access != .shown { closeOpened() }
+      }
+  }
+
+  private func closeOpened() {
+    isViewerShown = false
+    cancelDownload()
+    playedVideo.wrappedValue = nil
+  }
+
+  @ViewBuilder private var accessible: some View {
     switch viewModel.mediaAccess(to: message) {
     case .hiddenGif:
       HiddenGifNotice(
@@ -28,6 +41,10 @@ struct MessageMediaView: View {
         retry: { Task { await viewModel.loadGifsAvailability() } })
     case .blurred:
       hidden
+    case .pending:
+      PendingMediaView()
+        .frame(width: thumbnailSize.width, height: thumbnailSize.height)
+        .clipShape(.rect(cornerRadius: 12))
     case .shown:
       content
     }
@@ -653,13 +670,24 @@ struct AlbumGrid: View {
   private var pictures: [MediaReference] { album.messages.compactMap(\.media) }
 
   private var isBlurred: Bool {
-    album.messages.contains {
-      viewModel.mediaAccess(to: $0) == .blurred
-    }
+    album.messages.contains { viewModel.mediaAccess(to: $0) != .shown }
+  }
+
+  private var isPending: Bool {
+    album.messages.contains { viewModel.mediaAccess(to: $0) == .pending }
   }
 
   var body: some View {
-    if isBlurred {
+    ZStack { accessible }
+      .onChange(of: isBlurred) { _, blurred in
+        if blurred { viewerStart = nil }
+      }
+  }
+
+  @ViewBuilder private var accessible: some View {
+    if isPending {
+      grid
+    } else if isBlurred {
       Button {
         guard viewModel.focus == nil else { return }
         viewModel.mediaGate.reveal(album.messages)
@@ -708,7 +736,10 @@ struct AlbumGrid: View {
     _ entry: (offset: Int, element: MediaReference), width: CGFloat, height: CGFloat
   ) -> some View {
     Group {
-      if isBlurred {
+      if isPending {
+        PendingMediaView()
+          .frame(width: width, height: height)
+      } else if isBlurred {
         HiddenMediaView(media: entry.element, label: "", showsButton: false)
           .frame(width: width, height: height)
           .clipped()

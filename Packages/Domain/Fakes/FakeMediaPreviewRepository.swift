@@ -3,11 +3,11 @@ import Foundation
 
 public final class FakeMediaPreviewRepository: MediaPreviewRepository, @unchecked Sendable {
   private let lock = NSLock()
-  private var config: MediaPreviewConfig
+  private var config: MediaPreviewConfig?
   private var followers: [UUID: AsyncStream<MediaPreviewConfig>.Continuation] = [:]
   private var refusal: SettingsError?
 
-  public init(_ config: MediaPreviewConfig = .standard) {
+  public init(_ config: MediaPreviewConfig? = .standard) {
     self.config = config
   }
 
@@ -17,14 +17,14 @@ public final class FakeMediaPreviewRepository: MediaPreviewRepository, @unchecke
     lock.withLock { refusal = error }
   }
 
-  public func lastKnown() -> MediaPreviewConfig { lock.withLock { config } }
+  public func lastKnown() -> MediaPreviewConfig? { lock.withLock { config } }
 
   public func changes() async -> AsyncStream<MediaPreviewConfig> {
     let id = UUID()
     let (stream, continuation) = AsyncStream<MediaPreviewConfig>.makeStream()
     lock.withLock {
       followers[id] = continuation
-      continuation.yield(config)
+      if let config { continuation.yield(config) }
     }
     continuation.onTermination = { [weak self] _ in
       guard let self else { return }
@@ -51,7 +51,7 @@ public final class FakeMediaPreviewRepository: MediaPreviewRepository, @unchecke
 
   private func apply(_ edit: (inout MediaPreviewConfig) -> Void) throws(SettingsError) {
     if let refusal = lock.withLock({ refusal }) { throw refusal }
-    var new = lastKnown()
+    var new = lastKnown() ?? .standard
     edit(&new)
     change(to: new)
   }

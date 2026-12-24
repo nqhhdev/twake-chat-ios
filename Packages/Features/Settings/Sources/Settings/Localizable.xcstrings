@@ -97,18 +97,18 @@
         }
       }
     },
-    "Hidden pictures and videos load only when you tap Show. These settings apply to all your devices.": {
+    "Hidden pictures, videos and stickers load only when you tap Show. Link preview pictures and custom emotes in messages stay hidden, without Show. The sticker picker and emote suggestions that you open still load them. These settings follow your account, but only apps that support them apply them.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les images et vidéos masquées ne se chargent que si vous touchez Afficher. Ces réglages s’appliquent à tous vos appareils."
+            "value": "Les images, vidéos et autocollants masqués ne se chargent que si vous touchez Afficher. Les images des aperçus de liens et les émoticônes personnalisées des messages restent masquées, sans Afficher. Le sélecteur d’autocollants et les suggestions d’émoticônes que vous ouvrez les chargent quand même. Ces réglages suivent votre compte, mais seules les applications qui les prennent en charge les appliquent."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ảnh và video đang ẩn chỉ tải khi bạn chạm Hiện. Cài đặt này áp dụng cho mọi thiết bị của bạn."
+            "value": "Ảnh, video và nhãn dán đang ẩn chỉ tải khi bạn chạm Hiện. Ảnh xem trước liên kết và biểu tượng cảm xúc tùy chỉnh trong tin nhắn vẫn bị ẩn, không có nút Hiện. Bảng nhãn dán và gợi ý biểu tượng cảm xúc do bạn mở vẫn tải chúng. Cài đặt này đi theo tài khoản của bạn, nhưng chỉ ứng dụng hỗ trợ mới áp dụng."
           }
         }
       }

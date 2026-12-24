@@ -433,7 +433,6 @@ public final class SettingsViewModel {
 
   public func followMediaPreviews() async {
     guard let mediaPreviews else { return }
-    mediaPreviewError = nil
     for await config in await mediaPreviews.changes() { mediaPreviewConfig = config }
   }
 
@@ -465,7 +464,7 @@ public final class SettingsViewModel {
     do throws(SettingsError) {
       try await save(mediaPreviews)
     } catch {
-      mediaPreviewConfig = mediaPreviews.lastKnown()
+      mediaPreviewConfig = mediaPreviews.lastKnown() ?? previous
       mediaPreviewError = localized("Could not change the media setting. Please try again.")
     }
   }

@@ -421,9 +421,9 @@ public final class RoomViewModel {
       if thisStart == startCount { state = .failed(localized("Could not open this chat.")) }
       return
     }
-    await loadRoomPrivacy()
-    guard thisStart == startCount else { return }
-    let previews = Task { [mediaGate] in await mediaGate.follow() }
+    let previews = Task { [mediaGate, repository] in
+      await mediaGate.follow(joinRuleOf: repository)
+    }
     defer { previews.cancel() }
     await retryDecryption()
     guard thisStart == startCount else { return }
@@ -564,7 +564,7 @@ public final class RoomViewModel {
   }
 
   func loadRoomPrivacy() async {
-    mediaGate.isPrivateRoom = await repository.hasPrivateJoinRule()
+    await mediaGate.loadPrivacy(from: repository)
   }
 
   /// Loads a picture (an avatar) as data; `nil` when it fails.

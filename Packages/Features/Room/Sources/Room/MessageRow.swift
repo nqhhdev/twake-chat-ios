@@ -70,7 +70,7 @@ struct MessageRow: View {
             VStack(alignment: .trailing, spacing: 2) {
               StickerMessage(
                 message: message, media: media, repository: viewModel.media,
-                isHidden: viewModel.mediaAccess(to: message) == .blurred,
+                access: viewModel.mediaAccess(to: message),
                 show: {
                   guard viewModel.focus == nil else { return }
                   viewModel.mediaGate.reveal([message])
