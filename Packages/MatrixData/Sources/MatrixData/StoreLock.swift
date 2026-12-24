@@ -18,13 +18,14 @@ enum StoreLock {
     timeout: Duration = timeout, pause: Duration = retryPause,
     isTimeout: (any Error) -> Bool = isTimeout,
     sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+    now: () -> ContinuousClock.Instant = { ContinuousClock.now },
     _ work: () async throws -> T
   ) async throws -> T {
-    let deadline = ContinuousClock.now + timeout
+    let deadline = now() + timeout
     while true {
       do {
         return try await work()
-      } catch  where isTimeout(error) && ContinuousClock.now + pause < deadline {
+      } catch  where isTimeout(error) && now() + pause < deadline {
         try Task.checkCancellation()
         try await sleep(pause)
       }

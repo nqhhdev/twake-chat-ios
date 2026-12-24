@@ -106,6 +106,7 @@ struct LinkPreviewRequestTests {
     Server.state.withLock { $0 = Server.State(status: status, answers: answers) }
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [Server.self]
+    configuration.timeoutIntervalForRequest = 86400
     let server = homeserver
     return LinkPreviewProxy(
       session: URLSession(configuration: configuration),

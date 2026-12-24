@@ -16,9 +16,11 @@ public actor AccountCallDecliner: CallDeclining {
 
   static let lockHolderName = "decline"
   private static let declineType = "org.matrix.msc4310.rtc.decline"
-  private static let requestTimeout: TimeInterval = 10
+  static let requestTimeout: TimeInterval = 10
 
   private let locate: @Sendable (String) -> SessionLocation?
+  private let requestTimeout: TimeInterval
+  private let roomTimeout: Duration
   private let released: @Sendable (ClientProxy) -> Void
 
   public init(locate: @escaping @Sendable (String) -> SessionLocation?) {
@@ -27,9 +29,13 @@ public actor AccountCallDecliner: CallDeclining {
 
   init(
     locate: @escaping @Sendable (String) -> SessionLocation?,
-    released: @escaping @Sendable (ClientProxy) -> Void
+    released: @escaping @Sendable (ClientProxy) -> Void,
+    requestTimeout: TimeInterval = AccountCallDecliner.requestTimeout,
+    roomTimeout: Duration = .seconds(10)
   ) {
     self.locate = locate
+    self.requestTimeout = requestTimeout
+    self.roomTimeout = roomTimeout
     self.released = released
   }
 
@@ -58,7 +64,7 @@ public actor AccountCallDecliner: CallDeclining {
   }
 
   private func send(roomId: String, ringEventId: String, with client: ClientProxy) async throws {
-    guard let room = try await client.room(id: roomId) else { return }
+    guard let room = try await client.room(id: roomId, timeout: roomTimeout) else { return }
     let relation = ["rel_type": "m.reference", "event_id": ringEventId]
     let body = try JSONSerialization.data(withJSONObject: ["m.relates_to": relation])
     let content = String(decoding: body, as: UTF8.self)
@@ -66,7 +72,7 @@ public actor AccountCallDecliner: CallDeclining {
       try await room.sendRaw(
         eventType: Self.declineType, content: content,
         requestConfigOverride: RequestConfigOverride(
-          retryLimit: 2, timeout: UInt64(Self.requestTimeout * 1000)))
+          retryLimit: 2, timeout: UInt64(requestTimeout * 1000)))
     }
   }
 
@@ -76,10 +82,11 @@ public actor AccountCallDecliner: CallDeclining {
     }
     let room = "rooms/\(ClientServerRequest.encode(roomId))"
     let ring = ClientServerRequest.encode(eventId)
-    async let event = Self.json("\(room)/event/\(ring)", as: stored)
-    async let state = Self.json("\(room)/state", as: stored)
+    let timeout = requestTimeout
+    async let event = Self.json("\(room)/event/\(ring)", as: stored, timeout: timeout)
+    async let state = Self.json("\(room)/state", as: stored, timeout: timeout)
     async let relations = Self.json(
-      "\(room)/relations/\(ring)/m.reference", version: "v1", as: stored)
+      "\(room)/relations/\(ring)/m.reference", version: "v1", as: stored, timeout: timeout)
     var rule = OwnDeviceRingRule(userId: stored.userId, deviceId: stored.deviceId)
     rule.ringSentAt = Self.sentAt(await event)
     rule.members = (await state as? [[String: Any]] ?? []).compactMap(Self.callMember)
@@ -89,14 +96,14 @@ public actor AccountCallDecliner: CallDeclining {
   }
 
   private static func json(
-    _ path: String, version: String = "v3", as stored: StoredSession
+    _ path: String, version: String = "v3", as stored: StoredSession, timeout: TimeInterval
   ) async -> Any? {
     guard
       var request = ClientServerRequest.make(
         homeserver: stored.homeserverURL, accessToken: stored.accessToken, path: path,
         version: version)
     else { return nil }
-    request.timeoutInterval = requestTimeout
+    request.timeoutInterval = timeout
     guard let (status, data) = await ClientServerRequest.answer(request), status == 200 else {
       return nil
     }

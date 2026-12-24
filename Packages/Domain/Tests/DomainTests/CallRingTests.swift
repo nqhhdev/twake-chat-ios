@@ -21,9 +21,10 @@ struct CallRingTests {
 
   @Test func aClockFiveMinutesFastKeepsTheRemainingLifetime() {
     let device = now.addingTimeInterval(CallRing.toleratedClockSkew)
-    let life = ring(expiresIn: 30).lifetime(at: device, monotonic: ContinuousClock.now)
+    let start = ContinuousClock.now
+    let life = ring(expiresIn: 30).lifetime(at: device, monotonic: start)
     #expect(life?.remaining == 30)
-    #expect(life?.isRinging(at: ContinuousClock.now) == true)
+    #expect(life?.isRinging(at: start) == true)
   }
 
   @Test func aRingSetToExpireTooFarAheadDoesNotRing() {

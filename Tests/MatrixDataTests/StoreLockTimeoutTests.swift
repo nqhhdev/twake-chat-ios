@@ -19,6 +19,14 @@ struct StoreLockTimeoutTests {
     func paused(_ pause: Duration) { pauses.append(pause) }
   }
 
+  private final class Time {
+    private var instant = ContinuousClock.now
+
+    func now() -> ContinuousClock.Instant { instant }
+
+    func pass(_ duration: Duration) { instant = instant.advanced(by: duration) }
+  }
+
   @Test func theEventCacheLockTimingOutIsToldApartFromOtherFailures() {
     #expect(
       StoreLock.isLockTimeout(
@@ -39,8 +47,9 @@ struct StoreLockTimeoutTests {
 
   @Test func aTimedOutLockIsTriedAgainUntilItIsObtained() async throws {
     let attempts = Attempts()
+    let time = Time()
     let value = try await StoreLock.retrying(
-      isTimeout: { $0 is LockTimedOut }, sleep: { await attempts.paused($0) }
+      isTimeout: { $0 is LockTimedOut }, sleep: { await attempts.paused($0) }, now: time.now
     ) {
       if await attempts.next() < 3 { throw LockTimedOut() }
       return "opened"
@@ -63,23 +72,26 @@ struct StoreLockTimeoutTests {
 
   @Test func theWaitEndsAtTheTimeoutWithTheLockError() async {
     let attempts = Attempts()
+    let time = Time()
     await #expect(throws: LockTimedOut.self) {
       try await StoreLock.retrying(
-        timeout: .milliseconds(60), pause: .milliseconds(20), isTimeout: { $0 is LockTimedOut }
+        timeout: .milliseconds(60), pause: .milliseconds(20), isTimeout: { $0 is LockTimedOut },
+        sleep: time.pass, now: time.now
       ) {
         _ = await attempts.next()
         throw LockTimedOut()
       }
     }
     let count = await attempts.count
-    #expect(count >= 2)
-    #expect(count <= 4)
+    #expect(count == 3)
   }
 
   @Test func aCancelledWaitStops() async {
     let task = Task {
-      try await StoreLock.retrying(
-        timeout: .seconds(30), pause: .milliseconds(10), isTimeout: { $0 is LockTimedOut }
+      let time = Time()
+      return try await StoreLock.retrying(
+        timeout: .seconds(30), pause: .milliseconds(10), isTimeout: { $0 is LockTimedOut },
+        now: time.now
       ) { () async throws -> Int in throw LockTimedOut() }
     }
     task.cancel()
