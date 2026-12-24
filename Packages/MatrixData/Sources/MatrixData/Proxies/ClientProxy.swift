@@ -192,6 +192,10 @@ public final class ClientProxy: Sendable {
     await sync.release(id)
   }
 
+  func reconnections() async -> AsyncStream<Void> {
+    await sync.reconnections()
+  }
+
   /// Stops the running sync service without releasing what it feeds, for the app in the background. Does nothing when
   /// sync is not running.
   func pauseSync() async {
@@ -443,6 +447,8 @@ private actor SyncServiceHolder {
   private var isClosed = false
   private var acceptsRecovery = true
   private var bridge: SyncStateBridge?
+  private var lastState: SyncState?
+  private var reconnectWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
   private var stateHandle: TaskHandle?
   private let states: AsyncStream<SyncState>.Continuation
   private let restart: RestartHook
@@ -504,8 +510,26 @@ private actor SyncServiceHolder {
     let mapped = SyncStateMapping.domain(state)
     DebugLog.syncState(mapped)
     states.yield(mapped)
+    if mapped == .running, let lastState, lastState != .running {
+      for waiter in reconnectWaiters.values { waiter.yield() }
+    }
+    lastState = mapped
     guard acceptsRecovery else { return }
     await recovery.receive(mapped)
+  }
+
+  func reconnections() -> AsyncStream<Void> {
+    let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    let id = UUID()
+    reconnectWaiters[id] = continuation
+    continuation.onTermination = { [weak self] _ in
+      Task { await self?.forgetReconnectWaiter(id) }
+    }
+    return stream
+  }
+
+  private func forgetReconnectWaiter(_ id: UUID) {
+    reconnectWaiters[id] = nil
   }
 
   private func restartRunning() async {
@@ -540,6 +564,8 @@ private actor SyncServiceHolder {
     stateHandle?.cancel()
     stateHandle = nil
     bridge = nil
+    for waiter in reconnectWaiters.values { waiter.finish() }
+    reconnectWaiters = [:]
     let released = kept
     kept = []
     for objects in released { await objects.cancelEntries() }

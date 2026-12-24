@@ -48,35 +48,39 @@ extension TimelineProxy {
     return Self.gifsEnabled(content)
   }
 
-  func watchRoomState(_ room: Room, client: ClientProxy, userId: String?) async {
+  func watchRoomState(
+    _ room: Room, client: ClientProxy, userId: String?, pinned: PinnedFeed
+  ) async {
     let roomId = roomId
     let openedId = opened?.objects.id
     let (changes, changesContinuation) = AsyncStream<Void>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
-    let (pins, pinsContinuation) = AsyncStream<PinnedInput>.makeStream()
     let listener = RoomStateListener(
       invalidate: {
         guard let userId else { return }
         Task { await RoomStateStore.shared.invalidate(accountId: userId, roomId: roomId) }
-      }, changes: changesContinuation, pins: pinsContinuation)
+      }, changes: changesContinuation, pinned: pinned)
     let handle = room.subscribeToRoomInfoUpdates(listener: listener)
     let objects = SyncBoundObjects(entries: handle, objects: [room])
     guard await client.keepWhileSyncing(objects) else {
       await objects.cancelEntries()
       changesContinuation.finish()
-      pinsContinuation.finish()
+      pinned.finish()
       return
     }
     if let info = try? await room.roomInfo() { listener.seed(info) }
     guard opened?.objects.id == openedId else {
       changesContinuation.finish()
-      pinsContinuation.finish()
+      pinned.finish()
       await client.release(objects.id)
       return
     }
     roomFeed = RoomFeed(
-      objects: objects, changes: changes, changesContinuation: changesContinuation, pins: pins,
-      pinsContinuation: pinsContinuation)
+      objects: objects, changes: changes, changesContinuation: changesContinuation, pinned: pinned)
+  }
+
+  func follow(_ feed: RoomFeed) {
+    roomFeed = feed
   }
 
   public func roomChanges() async -> AsyncStream<Void> {
@@ -128,15 +132,14 @@ extension TimelineProxy {
 }
 
 struct RoomFeed {
-  let objects: SyncBoundObjects
+  let objects: SyncBoundObjects?
   let changes: AsyncStream<Void>
   let changesContinuation: AsyncStream<Void>.Continuation
-  let pins: AsyncStream<PinnedInput>
-  let pinsContinuation: AsyncStream<PinnedInput>.Continuation
+  let pinned: PinnedFeed
 
   func finish() {
     changesContinuation.finish()
-    pinsContinuation.finish()
+    pinned.finish()
   }
 }
 
@@ -149,16 +152,16 @@ private final class RoomStateListener: RoomInfoListener, Sendable {
 
   private let invalidate: @Sendable () -> Void
   private let changes: AsyncStream<Void>.Continuation
-  private let pins: AsyncStream<PinnedInput>.Continuation
+  private let pinned: PinnedFeed
   private let seen = OSAllocatedUnfairLock(initialState: Seen())
 
   init(
     invalidate: @escaping @Sendable () -> Void, changes: AsyncStream<Void>.Continuation,
-    pins: AsyncStream<PinnedInput>.Continuation
+    pinned: PinnedFeed
   ) {
     self.invalidate = invalidate
     self.changes = changes
-    self.pins = pins
+    self.pinned = pinned
   }
 
   func seed(_ info: RoomInfo) {
@@ -168,7 +171,7 @@ private final class RoomStateListener: RoomInfoListener, Sendable {
     seen.withLock { current in
       guard current.chat == nil else { return }
       current = Seen(state: state, chat: chat, pinned: ids)
-      pins.yield(.ids(ids))
+      pinned.pin(ids)
     }
   }
 
@@ -179,7 +182,7 @@ private final class RoomStateListener: RoomInfoListener, Sendable {
     let stateChanged = seen.withLock { current -> Bool in
       let stateChanged = current.state != nil && current.state != state
       if current.chat != chat { changes.yield() }
-      if current.pinned != ids { pins.yield(.ids(ids)) }
+      if current.pinned != ids { pinned.pin(ids) }
       current = Seen(state: state, chat: chat, pinned: ids)
       return stateChanged
     }
