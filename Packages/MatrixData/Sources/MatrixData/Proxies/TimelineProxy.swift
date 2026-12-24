@@ -21,8 +21,8 @@ public actor TimelineProxy: TimelineRepository {
   var knownEmotes: [String: String] = [:]
   var decryptRetry = DecryptRetryGate()
   var delayedEventsSupported: Bool?
-  var roomInfoHandle: TaskHandle?
-  var roomInfoListener: (any RoomInfoListener)?
+  var roomFeed: RoomFeed?
+  var pinnedObjects: SyncBoundObjects?
   let capabilities: (any ServerCapabilitiesRepository)?
 
   /// - Parameters:
@@ -123,7 +123,7 @@ public actor TimelineProxy: TimelineRepository {
     opened = Opened(
       client: client, objects: objects, room: room, timeline: timeline, diffs: diffsContinuation,
       applying: applying, sendHandles: sendHandles)
-    watchRoomState(room, userId: try? client.userId)
+    await watchRoomState(room, client: client, userId: try? client.userId)
     itemsContinuation.onTermination = { _ in diffsContinuation.finish() }
     return items
   }
@@ -434,11 +434,15 @@ public actor TimelineProxy: TimelineRepository {
   public func close() async {
     for handle in typingHandles { handle.cancel() }
     typingHandles = []
-    roomInfoHandle?.cancel()
-    roomInfoHandle = nil
-    roomInfoListener = nil
+    let feed = roomFeed
+    roomFeed = nil
+    feed?.finish()
+    let pinned = pinnedObjects
+    pinnedObjects = nil
     guard let opened else { return }
     self.opened = nil
+    if let pinned { await opened.client.release(pinned.id) }
+    if let watched = feed?.objects { await opened.client.release(watched.id) }
     opened.diffs.finish()
     opened.applying.cancel()
     await opened.client.release(opened.objects.id)

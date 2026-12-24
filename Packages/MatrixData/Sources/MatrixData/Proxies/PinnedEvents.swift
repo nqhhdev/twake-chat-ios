@@ -1,29 +1,14 @@
-import Foundation
+import Domain
 
 enum PinnedEvents {
-  static func load<T: Sendable>(
-    ids: [String], limit: Int = 4, fetch: @escaping @Sendable (String) async -> T?
-  ) async -> [T] {
-    let width = max(limit, 1)
-    return await withTaskGroup(of: (Int, T?).self) { group in
-      var next = 0
-      while next < min(width, ids.count) {
-        let index = next
-        let id = ids[index]
-        next += 1
-        group.addTask { (index, await fetch(id)) }
-      }
-      var slots: [T?] = Array(repeating: nil, count: ids.count)
-      for await (index, value) in group {
-        slots[index] = value
-        if next < ids.count {
-          let index = next
-          let id = ids[index]
-          next += 1
-          group.addTask { (index, await fetch(id)) }
-        }
-      }
-      return slots.compactMap { $0 }
+  static func messages(in items: [TimelineItem], pinned ids: [String]) -> [TimelineMessage] {
+    let order = Dictionary(
+      ids.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+    var found: [(Int, TimelineMessage)] = []
+    for case .message(let message) in items.map(\.kind) where message.body != .redacted {
+      guard let id = message.eventId, let index = order[id] else { continue }
+      found.append((index, message))
     }
+    return found.sorted { $0.0 < $1.0 }.map(\.1)
   }
 }
