@@ -1,6 +1,72 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Change": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Modifier" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thay đổi" } }
+      }
+    },
+    "Only people you invite can join from now on. People already in this chat stay.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Désormais, seules les personnes que vous invitez peuvent rejoindre. Les personnes déjà présentes restent." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ giờ chỉ những người bạn mời mới có thể tham gia. Những người đã ở trong cuộc trò chuyện vẫn ở lại." } }
+      }
+    },
+    "This chat is too old to let space members join.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette discussion est trop ancienne pour que les membres de l’espace puissent la rejoindre." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cuộc trò chuyện này quá cũ để cho phép thành viên không gian tham gia." } }
+      }
+    },
+    "Members of %@ can join this chat without an invitation.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les membres de %@ peuvent rejoindre cette discussion sans invitation." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên của %@ có thể tham gia cuộc trò chuyện này mà không cần lời mời." } }
+      }
+    },
+    "Anyone can become a member of %@.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Tout le monde peut devenir membre de %@." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bất kỳ ai cũng có thể trở thành thành viên của %@." } }
+      }
+    },
+    "New members cannot read messages sent before they joined.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres ne peuvent pas lire les messages envoyés avant leur arrivée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới không thể đọc tin nhắn được gửi trước khi họ tham gia." } }
+      }
+    },
+    "New members get earlier messages but may not be able to decrypt them.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres reçoivent les messages précédents mais ne pourront peut-être pas les déchiffrer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới nhận được tin nhắn cũ nhưng có thể không giải mã được." } }
+      }
+    },
+    "New members can read earlier messages.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres peuvent lire les messages précédents." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới có thể đọc các tin nhắn trước đó." } }
+      }
+    },
+    "Let members of %@ join": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser les membres de %@ à rejoindre" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cho phép thành viên của %@ tham gia" } }
+      }
+    },
+    "Let space members join?": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser les membres de l’espace à rejoindre ?" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cho phép thành viên không gian tham gia?" } }
+      }
+    },
+    "Allow": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cho phép" } }
+      }
+    },
     "Verifying opens an encrypted direct chat with them if there is none yet.": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "La vérification ouvre une discussion directe chiffrée avec cette personne s’il n’en existe pas encore." } },

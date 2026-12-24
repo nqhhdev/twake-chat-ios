@@ -35,6 +35,11 @@ public struct SpaceChild: Sendable, Equatable, Identifiable {
 public enum SpacesError: Error, Sendable, Equatable {
   case notSignedIn
   case requestFailed
+  case unsupportedRoomVersion
+  case refused
+  case refusedButKept
+  case notListed
+  case unconfirmed
 }
 
 /// What a space holds, and joining it. Implemented in MatrixData (ADR 0006).
@@ -45,7 +50,7 @@ public protocol SpacesRepository: Sendable {
   func join(_ child: SpaceChild) async throws(SpacesError) -> String
   /// The user may add rooms to the space `spaceId` (their power level lets them edit it).
   func canAddChannel(to spaceId: String) async -> Bool
-  /// Creates an encrypted private room named `name` and adds it to the space; returns its id.
+  func isPublic(_ spaceId: String) async -> Bool
   func createChannel(named name: String, in spaceId: String) async throws(SpacesError) -> String
   /// The page style of a space or room (`app.twake.chat.page_style`), or `nil` when it has none or it cannot be read.
   func pageStyle(of roomId: String) async -> PageStyle?
@@ -54,6 +59,7 @@ public protocol SpacesRepository: Sendable {
 
 extension SpacesRepository {
   public func canAddChannel(to spaceId: String) async -> Bool { false }
+  public func isPublic(_ spaceId: String) async -> Bool { false }
   public func createChannel(named name: String, in spaceId: String) async throws(SpacesError)
     -> String
   {

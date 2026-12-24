@@ -59,19 +59,8 @@ public struct NewSpace: Sendable, Equatable {
       state.append(["type": "m.room.avatar", "state_key": "", "content": ["url": avatarURL]])
     }
     if let parentId {
-      state.append([
-        "type": "m.space.parent", "state_key": parentId,
-        "content": ["via": Self.via(parentId, ownServer: ownServer), "canonical": true],
-      ])
-      if !isPublic {
-        state.append([
-          "type": "m.room.join_rules", "state_key": "",
-          "content": [
-            "join_rule": "restricted",
-            "allow": [["type": "m.room_membership", "room_id": parentId]],
-          ],
-        ])
-      }
+      state.append(SpaceState.parent(parentId, ownServer: ownServer))
+      if !isPublic { state.append(SpaceState.restrictedJoinRules(parentId)) }
     }
     body["initial_state"] = state
     return body

@@ -192,6 +192,35 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     lock.withLock { _changes.append("join rule \(rule)") }
   }
 
+  private var _spaceOffers: [SpaceAccessOffer] = []
+  private var _allowedSpaces: [String] = []
+  private var _isOpenToSpaces = false
+
+  public var isOpenToSpaces: Bool {
+    get { lock.withLock { _isOpenToSpaces } }
+    set { lock.withLock { _isOpenToSpaces = newValue } }
+  }
+
+  public var spaceOffers: [SpaceAccessOffer] {
+    get { lock.withLock { _spaceOffers } }
+    set { lock.withLock { _spaceOffers = newValue } }
+  }
+  public var allowedSpaces: [String] { lock.withLock { _allowedSpaces } }
+
+  public func spaceAccess(roomId: String) async -> RoomSpaceAccess {
+    RoomSpaceAccess(offers: spaceOffers, isOpenToSpaces: isOpenToSpaces)
+  }
+
+  public func letSpaceMembersJoin(spaceId: String, roomId: String)
+    async throws(RoomDetailsError)
+  {
+    try changeResult.get()
+    lock.withLock {
+      _allowedSpaces.append(spaceId)
+      _spaceOffers.removeAll { $0.spaceId == spaceId }
+    }
+  }
+
   public func enableEncryption(roomId: String) async throws(RoomDetailsError) {
     try changeResult.get()
     lock.withLock { _changes.append("encryption") }

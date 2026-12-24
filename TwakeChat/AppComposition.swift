@@ -80,14 +80,18 @@ struct AppComposition: Sendable {
       authentication: repository, recoveryVault: recoveryVault, capabilities: capabilities,
       contactMatches: contactMatches)
     let linkPreviews = LinkPreviewProxy(authentication: repository)
-    Task { [weak linkPreviews] in
-      for await _ in signOuts.stream { await linkPreviews?.forget() }
+    let spaces = SpacesProxy(authentication: repository)
+    Task { [weak linkPreviews, weak spaces] in
+      for await _ in signOuts.stream {
+        await linkPreviews?.forget()
+        await spaces?.forget()
+      }
     }
     let syncBroadcast = repository.syncStates
     let root = RootCoordinator(
       repository: repository, roomList: roomList, archive: roomList,
       publicRooms: PublicRoomsProxy(authentication: repository),
-      spaces: SpacesProxy(authentication: repository),
+      spaces: spaces,
       folders: FoldersProxy(authentication: repository),
       linkPreviews: linkPreviews,
       makeTimeline: {
