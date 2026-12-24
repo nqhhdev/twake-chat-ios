@@ -23,6 +23,8 @@ Run every command from the repository root.
 | Test the no-comments check | `scripts/tests/check_no_comments_test.sh` (throwaway trees under `$TMPDIR`) |
 | No unlocalized SwiftUI literal in package code ([Localization](../engineering/conventions/localization.md)) | `scripts/check-localization.sh [ROOT]` |
 | Test the localization check | `scripts/tests/check_localization_test.sh` (throwaway trees under `$TMPDIR`) |
+| Every target links a `PrivacyInfo.xcprivacy` that declares the required-reason APIs it uses | `scripts/check-privacy-manifest.sh [ROOT]`; test: `scripts/tests/check_privacy_manifest_test.sh` |
+| Coverage table from `xccov` and `llvm-cov` JSON; test: `scripts/tests/coverage_report_test.sh` | `scripts/coverage-report.sh ROOT JSON...` |
 | Staging integration test only ([ADR 0020](../../docs/adr/0020-opt-in-local-staging-integration-tests.md)) | `TEST_RUNNER_MATRIX_HOMESERVER=https://matrix.stg.lin-saas.com TEST_RUNNER_MATRIX_USER=stgtest1 TEST_RUNNER_MATRIX_PASSWORD=… xcodebuild test -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat -only-testing:TwakeChatTests/AuthenticationIntegrationTests -destination 'platform=iOS Simulator,id=<iOS 26 simulator id>'`. Without the variables, the test reads `~/.factos/secrets/twake-chat-ios-staging.env` |
 
 `scripts/test.sh` runs in this order:
@@ -40,10 +42,15 @@ A failure in any step stops the script before the next one. There is no iOS 18 t
 ## In CI
 The `unit tests` job ([Build](build.md#ci), [ADR 0027](../../docs/adr/0027-ci-builds-and-tests-every-pull-request.md))
 runs on every pull request and push to `main`, on `macos-26` with Xcode 26.6:
-1. `swift test --package-path Packages/Domain`, then `Packages/AppShared`, on the host.
+1. `swift test --package-path Packages/Domain`, then `Packages/AppShared`, on the host, with
+   `--enable-code-coverage`.
 2. `xcodebuild test -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat` on
    `platform=iOS Simulator,OS=26.5,name=iPhone 17`, with `-derivedDataPath build/DerivedData`,
    `-clonedSourcePackagesDirPath build/SourcePackages` and `-resultBundlePath build/TestResults.xcresult`.
+3. `scripts/coverage-report.sh` writes the per-target table into the job summary and the `coverage-report` artifact
+   (7 days). It reports only: no number and no failure of this step turns the job red.
+
+The `architecture` job also runs `Tests/Acceptance/platform.sh` and `Tests/Acceptance/authentication.sh`.
 
 It does not call `scripts/test.sh`: the `architecture` job already runs the architecture checks, and the script
 takes no DerivedData path to cache. The staging integration suites (`AuthenticationIntegrationTests`,
