@@ -11,6 +11,7 @@ public final class CallCenter {
   public private(set) var outputRoute = CallOutputRoute.speaker
   public var pendingJoinRoomId: String?
 
+  @ObservationIgnored public let callSystem: (any CallSystemReporting)?
   @ObservationIgnored private var system: (any CallSystemReporting)?
   @ObservationIgnored private var transitioning = false
   @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -23,8 +24,10 @@ public final class CallCenter {
   @ObservationIgnored private var incomingRings: [String: IncomingRingWatch] = [:]
 
   public init(
-    history: (any CallHistoryStoring)? = nil, now: @escaping @Sendable () -> Date = { Date() }
+    system: (any CallSystemReporting)? = nil, history: (any CallHistoryStoring)? = nil,
+    now: @escaping @Sendable () -> Date = { Date() }
   ) {
+    callSystem = system
     self.history = history
     self.now = now
   }
@@ -35,11 +38,12 @@ public final class CallCenter {
 
   func start(
     _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?,
-    outcome: CallHistoryOutcome = .outgoing, hasVideo: Bool = true
+    outcome: CallHistoryOutcome = .outgoing, hasVideo: Bool = true, answering: UUID? = nil
   ) async {
     await serialized {
       await self.begin(
-        call, roomId: roomId, system: system, outcome: outcome, hasVideo: hasVideo)
+        call, roomId: roomId, system: system, outcome: outcome, hasVideo: hasVideo,
+        answering: answering)
     }
   }
 
@@ -145,9 +149,13 @@ public final class CallCenter {
 
   private func begin(
     _ call: ActiveCall, roomId: String, system: (any CallSystemReporting)?,
-    outcome: CallHistoryOutcome, hasVideo: Bool
+    outcome: CallHistoryOutcome, hasVideo: Bool, answering: UUID?
   ) async {
     await endCurrent()
+    if let answering, system?.pendingAnswer(roomId: roomId) != answering {
+      await call.session.end()
+      return
+    }
     self.call = call
     self.roomId = roomId
     self.system = system

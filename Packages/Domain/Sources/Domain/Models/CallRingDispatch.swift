@@ -60,6 +60,7 @@ public final class CallRingDispatcher {
   private let wall: @MainActor () -> Date
   private let monotonic: @MainActor () -> ContinuousClock.Instant
   private let automatic: Bool
+  private let clock: any Clock<Duration>
   private var byEvent: [String: Slot] = [:]
   private var byCall: [UUID: String] = [:]
   private var order: [String] = []
@@ -71,12 +72,14 @@ public final class CallRingDispatcher {
     provider: any CallRingProviding,
     wall: @escaping @MainActor () -> Date = { Date() },
     monotonic: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now },
-    automatic: Bool = true
+    automatic: Bool = true,
+    clock: any Clock<Duration> = ContinuousClock()
   ) {
     self.provider = provider
     self.wall = wall
     self.monotonic = monotonic
     self.automatic = automatic
+    self.clock = clock
   }
 
   public func reportIncoming(_ ring: CallRing) async -> CallRingDelivery {
@@ -171,9 +174,7 @@ public final class CallRingDispatcher {
   }
 
   private func arm(_ id: UUID, after seconds: TimeInterval) {
-    timers[id] = Task { @MainActor [weak self] in
-      try? await Task.sleep(for: .seconds(seconds))
-      guard !Task.isCancelled else { return }
+    timers[id] = clock.after(.seconds(seconds)) { [weak self] in
       self?.finish(id, reason: .unanswered)
     }
   }

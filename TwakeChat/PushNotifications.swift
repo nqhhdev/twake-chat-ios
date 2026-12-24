@@ -185,6 +185,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   @MainActor static var push: PushCenter?
   @MainActor static weak var accounts: AccountsCoordinator?
   private var voipRegistry: PKPushRegistry?
+  @MainActor lazy var callSystem = AppComposition.callSystem
 
   func application(
     _ application: UIApplication,
@@ -221,7 +222,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     let completion = MainThreadCompletion(completionHandler)
     Task { @MainActor in
       NotificationCenter.default.post(name: .encryptionKeysImported, object: nil)
-      if let ring, await CallKitReporter.shared.reportIncoming(ring) == .ringing {
+      if let ring, await self.callSystem.reportIncoming(ring) == .ringing {
         completion.call([])
         return
       }
@@ -254,21 +255,24 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     let ring = CallRing(payload: payload.dictionaryPayload)
     let done = MainThreadCompletion<Void> { _ in completion() }
     Task { @MainActor in
-      if let ring {
-        let delivery = await CallKitReporter.shared.reportIncoming(ring)
-        switch delivery {
-        case .ringing:
-          break
-        case .answeredElsewhere, .remoteEnded:
-          await CallKitReporter.shared.acknowledgePush(ring, as: delivery)
-        case .failed:
-          await CallKitReporter.shared.reportUnusable()
-        }
-        done.call(())
-        return
-      }
-      await CallKitReporter.shared.reportUnusable()
+      await self.receive(ring)
       done.call(())
+    }
+  }
+
+  func receive(_ ring: CallRing?) async {
+    guard let ring else {
+      await callSystem.reportUnusable()
+      return
+    }
+    let delivery = await callSystem.reportIncoming(ring)
+    switch delivery {
+    case .ringing:
+      break
+    case .answeredElsewhere, .remoteEnded:
+      await callSystem.acknowledgePush(ring, as: delivery)
+    case .failed:
+      await callSystem.reportUnusable()
     }
   }
 

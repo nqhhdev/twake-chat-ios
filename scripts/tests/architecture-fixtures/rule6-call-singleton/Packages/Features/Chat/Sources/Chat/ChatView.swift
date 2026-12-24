@@ -1,0 +1,1 @@
+let center = CallCenter.shared

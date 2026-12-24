@@ -289,6 +289,10 @@ struct RoomCallPresentation: ViewModifier {
         await calls.joinIfAnswered(title: title)
         await calls.watch()
       }
+      .onChange(of: calls?.center.pendingJoinRoomId) { _, pending in
+        guard pending == roomId else { return }
+        Task { await calls?.joinIfAnswered(title: title) }
+      }
       .alert(
         calls?.errorMessage ?? "",
         isPresented: Binding(

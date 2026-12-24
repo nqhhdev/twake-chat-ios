@@ -1,41 +1,48 @@
 import AVFoundation
-import CallKit
 import Domain
 import Foundation
 
+public enum CallAnswerEnd: Sendable, Equatable {
+  case endedBySystem
+  case failed
+  case expired
+}
+
 @MainActor
 public final class CallKitReporter: NSObject, CallSystemReporting {
-  public static let shared = CallKitReporter()
+  public static let answerTimeout: Duration = .seconds(30)
 
   public var onEndedBySystem: (@MainActor (UUID) -> Void)?
   public var onMicrophoneMuted: (@MainActor (Bool) -> Void)?
   public var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)?
-  public var onAnswer: (@MainActor (CallRing) -> Void)?
-  public var onDecline: (@MainActor (CallRing) -> Void)?
+  public var onAnswer: (@MainActor (CallRing) -> Void)? {
+    didSet { deliverHeldAnswers() }
+  }
+  public var onDecline: (@MainActor (CallRing) -> Void)? {
+    didSet { deliverHeldDeclines() }
+  }
   public var onRinging: (@MainActor (CallRing) -> Void)?
   public var onIncomingEnded: (@MainActor (String) -> Void)?
-  private let provider: CXProvider
-  private let controller = CXCallController()
+  public var onAnswerEnded: (@MainActor (CallRing, CallAnswerEnd) -> Void)?
+  private let provider: any CallProviding
+  private let clock: any Clock<Duration>
   private let rings: CallRingDispatcher
   private var endingFromApp: Set<UUID> = []
-  private var identities = CallIdentities()
+  private var lifecycle = IncomingCallLifecycle()
+  private var expiries: [UUID: Task<Void, Never>] = [:]
+  private var heldAnswers: [(id: UUID, ring: CallRing)] = []
+  private var heldDeclines: [CallRing] = []
   private var callId: UUID?
 
-  public override init() {
-    let configuration = CXProviderConfiguration()
-    configuration.supportsVideo = true
-    configuration.maximumCallGroups = 1
-    configuration.maximumCallsPerCallGroup = 1
-    configuration.supportedHandleTypes = [.generic]
-    configuration.includesCallsInRecents = true
-    let provider = CXProvider(configuration: configuration)
+  public init(provider: any CallProviding, clock: any Clock<Duration> = ContinuousClock()) {
     self.provider = provider
-    rings = CallRingDispatcher(provider: CXCallAdapter(provider: provider))
+    self.clock = clock
+    rings = CallRingDispatcher(provider: RingAdapter(provider: provider), clock: clock)
     super.init()
     rings.onFinished = { [weak self] roomId in
       self?.onIncomingEnded?(roomId)
     }
-    provider.setDelegate(self, queue: nil)
+    provider.events = self
     NotificationCenter.default.addObserver(
       self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification,
       object: AVAudioSession.sharedInstance())
@@ -64,13 +71,16 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   public func reportUnusable() async {
     let id = UUID()
-    try? await provider.reportNewIncomingCall(with: id, update: CXCallUpdate())
-    provider.reportCall(with: id, endedAt: Date(), reason: .failed)
+    try? await provider.reportIncoming(id, update: nil)
+    provider.reportEnded(id, reason: .failed)
   }
 
-  public func endPendingAnswer() {
-    guard let id = identities.takeAnswer() else { return }
-    provider.reportCall(with: id, endedAt: Date(), reason: .failed)
+  public func pendingAnswer(roomId: String) -> UUID? {
+    lifecycle.pendingId(roomId: roomId)
+  }
+
+  public func answerFailed(_ id: UUID) {
+    abandonAnswer(id, as: .failed)
   }
 
   public func endIncoming(roomId: String) {
@@ -79,35 +89,33 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   public func reportStarted(_ id: UUID, roomId: String, title: String) async {
     callId = id
-    if identities.start(id) != nil { return }
-    let handle = CXHandle(type: .generic, value: roomId)
-    let action = CXStartCallAction(call: id, handle: handle)
-    action.isVideo = true
-    action.contactIdentifier = title
-    try? await controller.request(CXTransaction(action: action))
-    let update = CXCallUpdate()
-    CallRecentsIdentity.apply(update, handle: roomId, title: title, hasVideo: true)
-    provider.reportCall(with: id, updated: update)
-    provider.reportOutgoingCall(with: id, startedConnectingAt: Date())
+    if let systemId = lifecycle.join(id, roomId: roomId) {
+      cancelExpiry(systemId)
+      return
+    }
+    let update = CallProviderUpdate(handle: roomId, title: title, hasVideo: true)
+    try? await provider.requestStart(id, update: update)
+    provider.reportUpdated(id, update: update)
+    provider.reportStartedConnecting(id)
   }
 
   public func reportConnected(_ id: UUID) {
-    guard !identities.isAnswered(id) else { return }
-    provider.reportOutgoingCall(with: id, connectedAt: Date())
+    guard !lifecycle.isAnswered(id) else { return }
+    provider.reportConnected(id)
   }
 
   public func reportEnded(_ id: UUID) async {
     if callId == id { callId = nil }
-    let systemId = identities.systemId(for: id)
-    identities.end(id)
+    let systemId = lifecycle.systemId(for: id)
+    lifecycle.end(id)
     endingFromApp.insert(systemId)
     do {
-      try await controller.request(CXTransaction(action: CXEndCallAction(call: systemId)))
+      try await provider.requestEnd(systemId)
     } catch {
       endingFromApp.remove(systemId)
-      provider.reportCall(with: systemId, endedAt: Date(), reason: .remoteEnded)
+      provider.reportEnded(systemId, reason: .remoteEnded)
     }
-    Self.deactivateAudio()
+    deactivateAudioIfIdle()
   }
 
   static func activateAudio(video: Bool = true) {
@@ -122,9 +130,9 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   public func reportMicrophoneMuted(_ muted: Bool) {
     guard let callId else { return }
-    let action = CXSetMutedCallAction(call: identities.systemId(for: callId), muted: muted)
-    let controller = controller
-    Task { try? await controller.request(CXTransaction(action: action)) }
+    let systemId = lifecycle.systemId(for: callId)
+    let provider = provider
+    Task { try? await provider.requestMuted(systemId, muted: muted) }
   }
 
   public func applyOutputRoute(_ route: CallOutputRoute) {
@@ -154,103 +162,104 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
 
-  fileprivate func endedBySystem(_ id: UUID) {
-    if rings.consumeAcknowledgement(id) { return }
-    if let ring = rings.decline(id) {
-      identities.dropAnswer(id)
-      onDecline?(ring)
-      return
-    }
-    if rings.ring(forCall: id) != nil { return }
-    if endingFromApp.remove(id) == nil {
-      onEndedBySystem?(identities.appId(for: id))
-    }
+  private func deactivateAudioIfIdle() {
+    guard callId == nil, !lifecycle.isAwaitingJoin else { return }
+    Self.deactivateAudio()
   }
 
-  fileprivate func answered(_ id: UUID) {
-    guard let ring = rings.answer(id) else { return }
-    identities.answer(id)
-    onAnswer?(ring)
+  private func abandonAnswer(_ id: UUID, as end: CallAnswerEnd) {
+    guard let ring = lifecycle.abandon(id) else { return }
+    cancelExpiry(id)
+    if end != .endedBySystem { provider.reportEnded(id, reason: .failed) }
+    deactivateAudioIfIdle()
+    onAnswerEnded?(ring, end)
+  }
+
+  private func cancelExpiry(_ id: UUID) {
+    expiries.removeValue(forKey: id)?.cancel()
+  }
+
+  private func deliverHeldAnswers() {
+    guard let onAnswer else { return }
+    let held = heldAnswers.filter { lifecycle.isPending($0.id) }
+    heldAnswers.removeAll()
+    for answer in held { onAnswer(answer.ring) }
+  }
+
+  private func deliverHeldDeclines() {
+    guard let onDecline else { return }
+    let held = heldDeclines
+    heldDeclines.removeAll()
+    for ring in held { onDecline(ring) }
   }
 }
 
-private enum CallRecentsIdentity {
-  static func apply(_ update: CXCallUpdate, handle: String, title: String, hasVideo: Bool) {
-    update.remoteHandle = CXHandle(type: .generic, value: handle)
-    update.localizedCallerName = title
-    update.hasVideo = hasVideo
+extension CallKitReporter: CallProviderEvents {
+  public func providerStarted(video: Bool) {
+    Self.activateAudio(video: video)
+    publishCurrentRoute()
+  }
+
+  public func providerAnswered(_ id: UUID) {
+    let plan = CallAudioPlan.forRing(isVoice: rings.ring(forCall: id)?.isVoice)
+    Self.activateAudio(video: plan.video)
+    publishCurrentRoute()
+    guard let ring = rings.answer(id) else {
+      provider.reportEnded(id, reason: .failed)
+      return
+    }
+    lifecycle.answer(id, ring: ring)
+    expiries[id] = clock.after(Self.answerTimeout) { [weak self] in
+      self?.abandonAnswer(id, as: .expired)
+    }
+    if let onAnswer {
+      onAnswer(ring)
+    } else {
+      heldAnswers.append((id, ring))
+    }
+  }
+
+  public func providerEnded(_ id: UUID) {
+    if rings.consumeAcknowledgement(id) { return }
+    if let ring = rings.decline(id) {
+      if let onDecline {
+        onDecline(ring)
+      } else {
+        heldDeclines.append(ring)
+      }
+      return
+    }
+    if rings.ring(forCall: id) != nil { return }
+    if lifecycle.isPending(id) {
+      abandonAnswer(id, as: .endedBySystem)
+      return
+    }
+    if endingFromApp.remove(id) == nil {
+      onEndedBySystem?(lifecycle.appId(for: id))
+    }
+  }
+
+  public func providerMuted(_ muted: Bool) {
+    onMicrophoneMuted?(muted)
   }
 }
 
 @MainActor
-private final class CXCallAdapter: CallRingProviding {
-  private let provider: CXProvider
+private final class RingAdapter: CallRingProviding {
+  private let provider: any CallProviding
 
-  init(provider: CXProvider) {
+  init(provider: any CallProviding) {
     self.provider = provider
   }
 
   func reportIncoming(_ call: ReportedCall) async throws {
-    let update = CXCallUpdate()
-    CallRecentsIdentity.apply(
-      update, handle: call.handle, title: call.callerName, hasVideo: call.hasVideo)
-    update.supportsHolding = false
-    update.supportsGrouping = false
-    update.supportsUngrouping = false
-    update.supportsDTMF = false
-    try await provider.reportNewIncomingCall(with: call.id, update: update)
+    try await provider.reportIncoming(
+      call.id,
+      update: CallProviderUpdate(
+        handle: call.handle, title: call.callerName, hasVideo: call.hasVideo))
   }
 
   func end(_ id: UUID, reason: CallRingEnd) {
-    provider.reportCall(with: id, endedAt: Date(), reason: cxReason(reason))
-  }
-
-  private func cxReason(_ reason: CallRingEnd) -> CXCallEndedReason {
-    switch reason {
-    case .unanswered: .unanswered
-    case .failed: .failed
-    case .remoteEnded: .remoteEnded
-    case .answeredElsewhere: .answeredElsewhere
-    }
-  }
-}
-
-extension CallKitReporter: CXProviderDelegate {
-  nonisolated public func providerDidReset(_ provider: CXProvider) {}
-
-  nonisolated public func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
-    let video = action.isVideo
-    MainActor.assumeIsolated {
-      Self.activateAudio(video: video)
-      publishCurrentRoute()
-    }
-    action.fulfill()
-  }
-
-  nonisolated public func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
-    let id = action.callUUID
-    MainActor.assumeIsolated {
-      let plan = CallAudioPlan.forRing(isVoice: rings.ring(forCall: id)?.isVoice)
-      Self.activateAudio(video: plan.video)
-      answered(id)
-      publishCurrentRoute()
-    }
-    action.fulfill()
-  }
-
-  nonisolated public func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
-    let id = action.callUUID
-    action.fulfill()
-    MainActor.assumeIsolated { endedBySystem(id) }
-  }
-
-  nonisolated public func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
-    let muted = action.isMuted
-    MainActor.assumeIsolated { onMicrophoneMuted?(muted) }
-    action.fulfill()
-  }
-
-  nonisolated public func provider(_ provider: CXProvider, perform action: CXSetHeldCallAction) {
-    action.fail()
+    provider.reportEnded(id, reason: reason)
   }
 }

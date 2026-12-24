@@ -4,6 +4,7 @@ import AuthenticationTestSupport
 import Domain
 import Foundation
 import MatrixData
+import RoomTestSupport
 import Testing
 import UserNotifications
 
@@ -75,11 +76,13 @@ struct AccountsCoordinatorTests {
 
   private func coordinator(
     _ roots: Roots, legacyUserId: String? = "@alice:a", callCenter: CallCenter = CallCenter(),
-    removed: Removed = Removed()
+    removed: Removed = Removed(), callSystem: CallKitReporter? = nil,
+    clock: any Clock<Duration> = TestClock()
   ) -> AccountsCoordinator {
     AccountsCoordinator(
       registry: registry, legacyUserId: legacyUserId, badges: badges,
       inbox: inbox, callCenter: callCenter,
+      callSystem: callSystem ?? CallKitReporter(provider: FakeCallProvider()), clock: clock,
       removeWebData: { removed.identifiers.append($0) },
       makeRoot: roots.make)
   }
@@ -387,6 +390,70 @@ struct AccountsCoordinatorTests {
     #expect(accounts.activeUserId == "@alice:a")
     #expect(accounts.callCenter.pendingJoinRoomId == "!call:a")
     accounts.callCenter.pendingJoinRoomId = nil
+  }
+
+  private func ringing(_ provider: FakeCallProvider, _ reporter: CallKitReporter) async throws
+    -> UUID
+  {
+    #expect(await reporter.reportIncoming(ring(account: "@alice:a")) == .ringing)
+    return try #require(provider.incomingIds.last)
+  }
+
+  @Test func anAnswerGivenBeforeTheCoordinatorExistsIsAppliedOnceItAttaches() async throws {
+    defer { cleanUp() }
+    let provider = FakeCallProvider()
+    let reporter = CallKitReporter(provider: provider, clock: TestClock())
+    provider.answer(try await ringing(provider, reporter))
+    let center = CallCenter(system: reporter)
+    let accounts = coordinator(Roots(inbox: inbox), callCenter: center, callSystem: reporter)
+    while center.pendingJoinRoomId == nil { await Task.yield() }
+    #expect(center.pendingJoinRoomId == "!call:a")
+    #expect(accounts.root.push.pendingRoomId == "!call:a")
+  }
+
+  @Test func hangingUpAnAnsweredRingClearsThePendingJoin() async throws {
+    defer { cleanUp() }
+    let provider = FakeCallProvider()
+    let reporter = CallKitReporter(provider: provider, clock: TestClock())
+    let center = CallCenter(system: reporter)
+    let accounts = coordinator(Roots(inbox: inbox), callCenter: center, callSystem: reporter)
+    let id = try await ringing(provider, reporter)
+    provider.answer(id)
+    while center.pendingJoinRoomId == nil { await Task.yield() }
+    provider.end(id)
+    #expect(center.pendingJoinRoomId == nil)
+    #expect(accounts.joinExpiry == nil)
+  }
+
+  @Test func anAnswerThatIsNeverJoinedIsStoredAsMissed() async throws {
+    defer { cleanUp() }
+    let provider = FakeCallProvider()
+    let clock = TestClock()
+    let reporter = CallKitReporter(provider: provider, clock: clock)
+    let store = MemoryCallHistory()
+    let center = CallCenter(system: reporter, history: store)
+    let accounts = coordinator(Roots(inbox: inbox), callCenter: center, callSystem: reporter)
+    let id = try await ringing(provider, reporter)
+    provider.answer(id)
+    while center.pendingJoinRoomId == nil { await Task.yield() }
+    clock.advance(by: CallKitReporter.answerTimeout)
+    _ = await provider.first { $0 == .ended(id, .failed) }
+    #expect(center.pendingJoinRoomId == nil)
+    #expect(store.records().map(\.outcome) == [.missed])
+    #expect(accounts.activeUserId == "@alice:a")
+  }
+
+  @Test func aTappedRingThatIsNeverJoinedExpires() async throws {
+    defer { cleanUp() }
+    let clock = TestClock()
+    let store = MemoryCallHistory()
+    let center = CallCenter(history: store)
+    let accounts = coordinator(Roots(inbox: inbox), callCenter: center, clock: clock)
+    await accounts.answer(ring(account: "@alice:a"))
+    clock.advance(by: CallKitReporter.answerTimeout)
+    await accounts.joinExpiry?.value
+    #expect(center.pendingJoinRoomId == nil)
+    #expect(store.records().map(\.outcome) == [.missed])
   }
 
   @Test func switchingAccountsEndsTheCallBeforeTheOldRootRetires() async throws {

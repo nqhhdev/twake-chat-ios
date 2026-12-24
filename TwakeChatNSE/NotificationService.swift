@@ -63,8 +63,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       case .show(let found):
         let ring = found.ring.map { $0.with(accountUserId: account.userId) }
         let ringing =
-          ring.map { $0.isRinging() } == true
-          && AccountCallAvailability.inAppGroup()?.isAvailable(for: slot) == true
+          ring?.ringsSystem(
+            callsAvailable: AccountCallAvailability.inAppGroup()?.isAvailable(for: slot)) == true
         if let ring, ringing, await Self.reportRing(ring) {
           lock.withLock { pending = UNMutableNotificationContent() }
           break

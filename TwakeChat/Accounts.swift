@@ -39,12 +39,16 @@ final class AccountsCoordinator {
   @ObservationIgnored private let inbox: SharedInbox?
   @ObservationIgnored private var installChain: Task<Void, Never>?
   let callCenter: CallCenter
+  @ObservationIgnored private let callSystem: CallKitReporter
+  @ObservationIgnored private let clock: any Clock<Duration>
+  @ObservationIgnored private(set) var joinExpiry: Task<Void, Never>?
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
     calls: AccountCallAvailability? = nil, inbox: SharedInbox? = SharedInbox.inAppGroup(),
-    callCenter: CallCenter,
+    callCenter: CallCenter, callSystem: CallKitReporter,
+    clock: any Clock<Duration> = ContinuousClock(),
     removeWebData: @escaping @MainActor (UUID) async -> Void = { await MeetWebData.remove($0) },
     makeRoot: @escaping MakeRoot
   ) {
@@ -59,6 +63,8 @@ final class AccountsCoordinator {
     self.calls = calls
     self.inbox = inbox
     self.callCenter = callCenter
+    self.callSystem = callSystem
+    self.clock = clock
     self.list = list
     try? TemporaryFiles().sweep(knownSlots: Set(list.accounts.map(\.userId)))
     rootSlot = slot
@@ -66,17 +72,20 @@ final class AccountsCoordinator {
     relay.target = self
     AppDelegate.push = root.push
     AppDelegate.accounts = self
-    CallKitReporter.shared.onAnswer = { [weak self] ring in
-      Task { await self?.answer(ring) }
-    }
-    CallKitReporter.shared.onDecline = { [weak self] ring in
-      Task { await self?.decline(ring) }
-    }
-    CallKitReporter.shared.onRinging = { [weak self] ring in
+    callSystem.onRinging = { [weak self] ring in
       Task { await self?.followIncoming(ring) }
     }
-    CallKitReporter.shared.onIncomingEnded = { [weak self] roomId in
+    callSystem.onIncomingEnded = { [weak self] roomId in
       self?.callCenter.stopIncomingRing(roomId: roomId)
+    }
+    callSystem.onAnswerEnded = { [weak self] ring, end in
+      self?.answerEnded(ring, as: end)
+    }
+    callSystem.onAnswer = { [weak self] ring in
+      Task { await self?.answer(ring) }
+    }
+    callSystem.onDecline = { [weak self] ring in
+      Task { await self?.decline(ring) }
     }
     root.shareSuggestions.accountUserId = activeUserId
   }
@@ -92,7 +101,7 @@ final class AccountsCoordinator {
         roomId: ring.roomId, ringEventId: ring.eventId)
     else { return }
     await callCenter.followIncomingRing(
-      roomId: ring.roomId, watch: watch, system: CallKitReporter.shared)
+      roomId: ring.roomId, watch: watch, system: callSystem)
   }
 
   func switchTo(userId: String) async {
@@ -115,24 +124,32 @@ final class AccountsCoordinator {
   }
 
   func answer(_ ring: CallRing) async {
+    let answered = callSystem.pendingAnswer(roomId: ring.roomId)
     if let userId = ring.accountUserId, userId != activeUserId, list.account(userId: userId) != nil
     {
       await switchTo(userId: userId)
     }
+    if let answered, callSystem.pendingAnswer(roomId: ring.roomId) != answered { return }
     callCenter.pendingJoinRoomId = ring.roomId
     if !ring.roomName.isEmpty { root.push.pendingRoomName = ring.roomName }
     root.push.pendingRoomId = ring.roomId
-    let roomId = ring.roomId
-    Task {
-      try? await Task.sleep(for: Self.answerTimeout)
-      guard callCenter.call == nil, callCenter.pendingJoinRoomId == roomId else { return }
+    joinExpiry?.cancel()
+    guard answered == nil else { return }
+    joinExpiry = clock.after(CallKitReporter.answerTimeout) { [weak self] in
+      guard let self, callCenter.pendingJoinRoomId == ring.roomId else { return }
       callCenter.pendingJoinRoomId = nil
       callCenter.noteRing(ring, outcome: .missed)
-      CallKitReporter.shared.endPendingAnswer()
     }
   }
 
-  static let answerTimeout: Duration = .seconds(30)
+  private func answerEnded(_ ring: CallRing, as end: CallAnswerEnd) {
+    if callCenter.pendingJoinRoomId == ring.roomId,
+      callSystem.pendingAnswer(roomId: ring.roomId) == nil
+    {
+      callCenter.pendingJoinRoomId = nil
+    }
+    if end == .expired { callCenter.noteRing(ring, outcome: .missed) }
+  }
 
   func decline(_ ring: CallRing) async {
     callCenter.noteRing(ring, outcome: .declined)

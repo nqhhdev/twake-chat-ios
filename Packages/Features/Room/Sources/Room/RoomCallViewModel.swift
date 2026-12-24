@@ -43,6 +43,8 @@ public protocol CallSystemReporting: AnyObject {
   func reportMicrophoneMuted(_ muted: Bool)
   func applyOutputRoute(_ route: CallOutputRoute)
   func currentOutputRoute() -> CallOutputRoute
+  func pendingAnswer(roomId: String) -> UUID?
+  func answerFailed(_ id: UUID)
 }
 
 extension CallSystemReporting {
@@ -50,6 +52,8 @@ extension CallSystemReporting {
   public func reportMicrophoneMuted(_ muted: Bool) {}
   public func applyOutputRoute(_ route: CallOutputRoute) {}
   public func currentOutputRoute() -> CallOutputRoute { .speaker }
+  public func pendingAnswer(roomId: String) -> UUID? { nil }
+  public func answerFailed(_ id: UUID) {}
 }
 
 enum CallWidgetAction {
@@ -185,17 +189,18 @@ public final class RoomCallViewModel {
   }
 
   public func open(title: String, joining: Bool = false) async {
-    if activeCall != nil {
+    let answer = joining ? system?.pendingAnswer(roomId: roomId) : nil
+    if activeCall != nil, answer == nil {
       center.restore()
       return
     }
     guard isAvailable, !isOpening else { return }
-    if center.call != nil {
+    if center.call != nil, answer == nil {
       pendingReplace = (title, joining)
       replaceCallPrompt = localized("End the current call?")
       return
     }
-    await openNow(title: title, joining: joining)
+    await openNow(title: title, joining: joining, answer: answer)
   }
 
   func takeReplace() -> (title: String, joining: Bool)? {
@@ -212,7 +217,7 @@ public final class RoomCallViewModel {
   }
 
   func completeReplace(_ pending: (title: String, joining: Bool)) async {
-    await openNow(title: pending.title, joining: pending.joining)
+    await openNow(title: pending.title, joining: pending.joining, answer: nil)
   }
 
   func cancelReplace() {
@@ -220,7 +225,7 @@ public final class RoomCallViewModel {
     replaceCallPrompt = nil
   }
 
-  private func openNow(title: String, joining: Bool) async {
+  private func openNow(title: String, joining: Bool, answer: UUID?) async {
     guard isAvailable, !isOpening else { return }
     isOpening = true
     defer { isOpening = false }
@@ -230,14 +235,21 @@ public final class RoomCallViewModel {
         roomId: roomId, intent: joining || state.isActive ? .join : .start)
       await center.start(
         ActiveCall(session: session, title: title), roomId: roomId, system: system,
-        outcome: joining ? .incoming : .outgoing)
+        outcome: joining ? .incoming : .outgoing, answering: answer)
     } catch RoomCallError.notAllowed {
+      failAnswer(answer)
       errorMessage = localized("You may not join a call in this chat.")
     } catch RoomCallError.notJoined {
+      failAnswer(answer)
       errorMessage = localized("You are no longer in this chat.")
     } catch {
+      failAnswer(answer)
       errorMessage = localized("The call could not be started. Please try again.")
     }
+  }
+
+  private func failAnswer(_ answer: UUID?) {
+    if let answer { system?.answerFailed(answer) }
   }
 
   public func fromWidget(_ message: String) async {
