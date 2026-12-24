@@ -17,14 +17,24 @@ final class MessagingFlowTests: XCTestCase {
       message(app, containing: original).waitForExistence(timeout: Self.timeout), "Sent")
 
     openActions(app, on: original)
-    tapAction(app, "Reply")
+    tapAction(app, "more")
+    XCTAssertTrue(
+      app.buttons[A11yIdentifiers.room.action("edit")].waitForExistence(timeout: Self.timeout),
+      "Page 2")
+    tapAction(app, "more")
+    XCTAssertTrue(
+      app.buttons[A11yIdentifiers.room.action("copyLink")].waitForExistence(
+        timeout: Self.timeout), "Page 3")
+    tapAction(app, "more")
+    tapAction(app, "reply")
     let reply = "e2e \(marker) reply"
     send(app, reply)
     XCTAssertTrue(
       message(app, containing: reply).waitForExistence(timeout: Self.timeout), "Replied")
 
     openActions(app, on: reply)
-    tapAction(app, "Edit")
+    tapAction(app, "more")
+    tapAction(app, "edit")
     // The edit puts the message in the composer; the cursor goes to the end before the text is replaced, as a tap
     // may land in the middle of it.
     let field = composer(app)
@@ -50,7 +60,7 @@ final class MessagingFlowTests: XCTestCase {
         .waitForExistence(timeout: Self.timeout), "Reaction chip \(key)")
 
     openActions(app, on: "\(reply) edited")
-    tapAction(app, "Delete")
+    tapAction(app, "delete")
     let gone = NSPredicate(format: "exists == false")
     let deleted = expectation(for: gone, evaluatedWith: message(app, containing: "\(reply) edited"))
     wait(for: [deleted], timeout: Self.timeout)
@@ -63,9 +73,9 @@ final class MessagingFlowTests: XCTestCase {
     app.buttons[A11yIdentifiers.room.send].tap()
   }
 
-  @MainActor private func tapAction(_ app: XCUIApplication, _ title: String) {
-    let action = app.buttons[A11yIdentifiers.room.action(title)]
-    XCTAssertTrue(action.waitForExistence(timeout: Self.timeout), "Action \(title)")
+  @MainActor private func tapAction(_ app: XCUIApplication, _ kind: String) {
+    let action = app.buttons[A11yIdentifiers.room.action(kind)]
+    XCTAssertTrue(action.waitForExistence(timeout: Self.timeout), "Action \(kind)")
     action.tap()
   }
 }
