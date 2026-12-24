@@ -15,6 +15,66 @@ import UserNotifications
 @testable import Room
 @testable import TwakeChat
 
+private final class ScriptedAvailability: CallAvailabilitySource, @unchecked Sendable {
+  let answers: [String: CallAvailability]
+  init(_ answers: [String: CallAvailability]) { self.answers = answers }
+  func availability(forUserId userId: String) async -> CallAvailability {
+    answers[userId] ?? .unknown
+  }
+}
+
+private final class ScriptedDecliner: CallDeclining, @unchecked Sendable {
+  struct Call: Equatable {
+    let roomId: String
+    let eventId: String
+    let accountSlot: String
+  }
+
+  private let lock = NSLock()
+  private var recorded: [Call] = []
+  private var checked: [Call] = []
+  private var open: [String] = []
+  private var openAssertions: (@Sendable () async -> [String])?
+  private var gate: Gate?
+  private var elsewhere = false
+  let started: AsyncStream<Void>
+  private let starting: AsyncStream<Void>.Continuation
+
+  init() {
+    (started, starting) = AsyncStream<Void>.makeStream()
+  }
+
+  var calls: [Call] { lock.withLock { recorded } }
+  var checks: [Call] { lock.withLock { checked } }
+  var openAssertionsWhenDeclining: [String] { lock.withLock { open } }
+
+  func whileDeclining(_ open: @escaping @Sendable () async -> [String]) {
+    lock.withLock { openAssertions = open }
+  }
+
+  func holdDeclines(on gate: Gate) { lock.withLock { self.gate = gate } }
+
+  func answerElsewhere() { lock.withLock { elsewhere = true } }
+
+  func decline(roomId: String, eventId: String, accountSlot: String) async {
+    let (assertions, gate) = lock.withLock {
+      recorded.append(Call(roomId: roomId, eventId: eventId, accountSlot: accountSlot))
+      return (openAssertions, self.gate)
+    }
+    let seen = await assertions?() ?? []
+    lock.withLock { open = seen }
+    starting.yield()
+    await gate?.wait()
+  }
+
+  func endedElsewhere(roomId: String, eventId: String, accountSlot: String) async -> Bool {
+    lock.withLock {
+      checked.append(Call(roomId: roomId, eventId: eventId, accountSlot: accountSlot))
+      return elsewhere
+    }
+  }
+}
+
 @MainActor
 struct AccountsCoordinatorTests {
   @MainActor
@@ -83,12 +143,16 @@ struct AccountsCoordinatorTests {
     removed: Removed = Removed(), callSystem: CallKitReporter? = nil,
     clock: any Clock<Duration> = TestClock(), stored: [UUID] = [],
     messageTexts: MessageTextCache? = nil, images: DecodedImageCache? = nil,
-    background: any BackgroundAssertions = RecordingAssertions()
+    background: any BackgroundAssertions = RecordingAssertions(),
+    calls: AccountCallAvailability? = nil,
+    callAvailability: (any CallAvailabilitySource)? = nil,
+    callDeclining: (any CallDeclining)? = nil
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
-      registry: registry, legacyUserId: legacyUserId, badges: badges,
-      inbox: inbox, callCenter: callCenter,
+      registry: registry, legacyUserId: legacyUserId, badges: badges, calls: calls,
+      callAvailability: callAvailability, callDeclining: callDeclining, inbox: inbox,
+      callCenter: callCenter,
       callSystem: callSystem ?? CallKitReporter(provider: FakeCallProvider()), clock: clock,
       temporaryFiles: temporaryFiles, storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
@@ -568,33 +632,20 @@ struct AccountsCoordinatorTests {
     #expect(accounts.activeUserId == "@bob:b")
   }
 
-  @Test func decliningARingOfAnotherAccountSwitchesAndDeclines() async throws {
-    defer { cleanUp() }
-    let calls = RecordingRoomCalls()
-    let roots = Roots(inbox: inbox)
-    roots.roomCalls = calls
-    let (accounts, _) = try await twoAccounts(roots)
-    await accounts.decline(ring(account: "@alice:a"))
-    #expect(accounts.activeUserId == "@alice:a")
-    let declined = await calls.declined
-    #expect(declined.count == 1)
-    #expect(declined.first?.0 == "!call:a")
-    #expect(declined.first?.1 == "$ring")
-  }
-
-  @Test func decliningForAnotherAccountHoldsTheBackgroundAcrossTheSwitch() async throws {
+  @Test(.timeLimit(.minutes(1)))
+  func decliningForAnotherAccountHoldsTheBackgroundUntilTheDeclineEnds()
+    async throws
+  {
     defer { cleanUp() }
     let background = RecordingAssertions()
-    let calls = RecordingRoomCalls()
-    let roots = Roots(inbox: inbox)
-    roots.roomCalls = calls
-    let accounts = coordinator(roots, background: background)
+    let decliner = ScriptedDecliner()
+    decliner.whileDeclining { await background.open }
+    let accounts = coordinator(Roots(inbox: inbox), background: background, callDeclining: decliner)
     accounts.startAddingAccount()
     let slot = try #require(accounts.addingSlot)
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
-    await calls.whileDeclining { await background.open }
     await accounts.decline(ring(account: "@alice:a"))
-    #expect(await calls.openAssertionsWhenDeclining == ["Decline call"])
+    #expect(decliner.openAssertionsWhenDeclining == ["Decline call"])
     #expect(background.open.isEmpty)
     #expect(background.begun == ["Decline call"])
   }
@@ -816,6 +867,151 @@ struct AccountsCoordinatorTests {
     #expect(await log.snapshot() == ["ending", "ended", "retired"])
     #expect(accounts.root !== old)
   }
+
+  @Test func aSecondaryAccountIsRecordedAvailableWithoutLeavingTheScreen() async throws {
+    defer { cleanUp() }
+    let stored = try #require(AccountCallAvailability(suiteName: suite))
+    let roots = Roots(inbox: inbox)
+    let accounts = coordinator(
+      roots, calls: stored,
+      callAvailability: ScriptedAvailability(["@alice:a": .available, "@bob:b": .unknown]))
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    stored.record(true, for: slot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    let root = accounts.root
+    await accounts.refreshCallAvailability()
+    #expect(stored.isAvailable(for: .legacy))
+    #expect(stored.isAvailable(for: slot))
+    #expect(accounts.root === root)
+    #expect(accounts.activeUserId == "@bob:b")
+  }
+
+  @Test func decliningAnotherAccountsRingUsesThatSessionAndStays() async throws {
+    defer { cleanUp() }
+    let decliner = ScriptedDecliner()
+    let roots = Roots(inbox: inbox)
+    let accounts = coordinator(roots, callDeclining: decliner)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    let root = accounts.root
+    await accounts.decline(ring(account: "@alice:a"))
+    #expect(accounts.root === root)
+    #expect(accounts.rootSlot == slot)
+    #expect(decliner.calls.count == 1)
+    #expect(decliner.calls.first?.roomId == "!call:a")
+    #expect(decliner.calls.first?.eventId == "$ring")
+    #expect(decliner.calls.first?.accountSlot == AccountSlot.legacy.id)
+    await accounts.decline(ring(account: "@bob:b"))
+    #expect(decliner.calls.count == 1)
+    #expect(accounts.root === root)
+  }
+
+  @Test(.timeLimit(.minutes(1))) func decliningAnotherAccountsRingLeavesTheCallOnScreen()
+    async throws
+  {
+    defer { cleanUp() }
+    let decliner = ScriptedDecliner()
+    let center = CallCenter()
+    let accounts = coordinator(Roots(inbox: inbox), callCenter: center, callDeclining: decliner)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    let call = ActiveCall(session: SilentSession(), title: "Team")
+    await center.start(call, roomId: "!r", system: nil)
+    await accounts.decline(ring(account: "@alice:a"))
+    #expect(center.call === call)
+    #expect(accounts.activeUserId == "@bob:b")
+    #expect(decliner.calls.count == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1))) func switchingToTheDecliningAccountWaitsForTheDecline()
+    async throws
+  {
+    defer { cleanUp() }
+    let decliner = ScriptedDecliner()
+    let gate = Gate()
+    decliner.holdDeclines(on: gate)
+    let accounts = coordinator(Roots(inbox: inbox), callDeclining: decliner)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    let root = accounts.root
+    let declining = Task { await accounts.decline(ring(account: "@alice:a")) }
+    for await _ in decliner.started { break }
+    let switching = Task { await accounts.switchTo(userId: "@alice:a") }
+    for _ in 0..<100 { await Task.yield() }
+    #expect(accounts.root === root)
+    gate.open()
+    await declining.value
+    await switching.value
+    #expect(accounts.activeUserId == "@alice:a")
+  }
+
+  @Test(.timeLimit(.minutes(1))) func signingTheAccountOutDuringItsDeclineLeavesTheScreenAlone()
+    async throws
+  {
+    defer { cleanUp() }
+    let decliner = ScriptedDecliner()
+    let gate = Gate()
+    decliner.holdDeclines(on: gate)
+    let accounts = coordinator(Roots(inbox: inbox), callDeclining: decliner)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    let root = accounts.root
+    let declining = Task { await accounts.decline(ring(account: "@alice:a")) }
+    for await _ in decliner.started { break }
+    await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
+    gate.open()
+    await declining.value
+    #expect(accounts.list.accounts.map(\.userId) == ["@bob:b"])
+    #expect(accounts.root === root)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func anExpiredRingOfAnotherAccountIsMissedOnlyWhenNotHandledElsewhere(elsewhere: Bool)
+    async throws
+  {
+    defer { cleanUp() }
+    let decliner = ScriptedDecliner()
+    if elsewhere { decliner.answerElsewhere() }
+    let store = MemoryCallHistory()
+    let reporter = CallKitReporter(provider: FakeCallProvider(), clock: TestClock())
+    let background = RecordingAssertions()
+    let accounts = coordinator(
+      Roots(inbox: inbox), callCenter: CallCenter(history: store), callSystem: reporter,
+      background: background, callDeclining: decliner)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    reporter.onIncomingEnded?(ring(account: "@alice:a"), .unanswered)
+    await accounts.ringCheck?.value
+    #expect(decliner.checks.map(\.accountSlot) == [AccountSlot.legacy.id])
+    #expect(store.records().map(\.outcome) == (elsewhere ? [] : [.missed]))
+    #expect(background.open.isEmpty)
+  }
+
+  @Test(.timeLimit(.minutes(1))) func declinesOfOneAccountNeverOverlap() async throws {
+    defer { cleanUp() }
+    let decliner = ScriptedDecliner()
+    let gate = Gate()
+    decliner.holdDeclines(on: gate)
+    let accounts = coordinator(Roots(inbox: inbox), callDeclining: decliner)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    let first = Task { await accounts.decline(ring(account: "@alice:a")) }
+    for await _ in decliner.started { break }
+    let second = Task { await accounts.decline(ring(account: "@alice:a")) }
+    for _ in 0..<100 { await Task.yield() }
+    #expect(decliner.calls.count == 1)
+    gate.open()
+    await first.value
+    await second.value
+    #expect(decliner.calls.count == 2)
+  }
 }
 
 private final class MemoryCallHistory: CallHistoryStoring, @unchecked Sendable {
@@ -863,8 +1059,6 @@ private final class RecordingAssertions: BackgroundAssertions {
 
 private actor RecordingRoomCalls: RoomCallRepository {
   var declined: [(String, String)] = []
-  private(set) var openAssertionsWhenDeclining: [String] = []
-  private var openAssertions: (@Sendable () async -> [String])?
   nonisolated let watches: AsyncStream<String>
   private let watched: AsyncStream<String>.Continuation
   private var kept: [AsyncStream<IncomingRingSignal>.Continuation] = []
@@ -880,13 +1074,10 @@ private actor RecordingRoomCalls: RoomCallRepository {
     return IncomingRingWatch(signals: signals) { continuation.finish() }
   }
 
-  func whileDeclining(_ open: @escaping @Sendable () async -> [String]) { openAssertions = open }
-
   func isAvailable() async -> Bool { true }
 
   func decline(roomId: String, notificationEventId: String) async {
     declined.append((roomId, notificationEventId))
-    openAssertionsWhenDeclining = await openAssertions?() ?? []
   }
 
   func callStates(roomId: String) async -> AsyncStream<RoomCallState> {

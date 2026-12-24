@@ -183,11 +183,23 @@ extension AccountList {
   }
 }
 
+enum SharedDefaults {
+  static func open(
+    _ suiteName: String,
+    with open: (String) -> UserDefaults? = { UserDefaults(suiteName: $0) },
+    missing: (String) -> Void = { assertionFailure("Shared defaults \($0) are missing") }
+  ) -> UserDefaults? {
+    let defaults = open(suiteName)
+    if defaults == nil { missing(suiteName) }
+    return defaults
+  }
+}
+
 public struct AccountBadges: Sendable {
   private let suiteName: String
 
   public init?(suiteName: String) {
-    guard UserDefaults(suiteName: suiteName) != nil else { return nil }
+    guard SharedDefaults.open(suiteName) != nil else { return nil }
     self.suiteName = suiteName
   }
 
@@ -195,22 +207,20 @@ public struct AccountBadges: Sendable {
     AccountBadges(suiteName: AppGroupContainer.defaultGroupIdentifier)
   }
 
-  private var defaults: UserDefaults {
-    UserDefaults(suiteName: suiteName) ?? .standard
-  }
+  private var defaults: UserDefaults? { SharedDefaults.open(suiteName) }
 
   static func key(_ slot: AccountSlot) -> String { "badge.\(slot.id)" }
 
   public func record(_ count: Int, for slot: AccountSlot) {
-    defaults.set(max(0, count), forKey: Self.key(slot))
+    defaults?.set(max(0, count), forKey: Self.key(slot))
   }
 
   public func count(for slot: AccountSlot) -> Int {
-    defaults.integer(forKey: Self.key(slot))
+    defaults?.integer(forKey: Self.key(slot)) ?? 0
   }
 
   public func forget(_ slot: AccountSlot) {
-    defaults.removeObject(forKey: Self.key(slot))
+    defaults?.removeObject(forKey: Self.key(slot))
   }
 
   public func total(for list: AccountList, including slot: AccountSlot) -> Int {
@@ -239,7 +249,7 @@ public struct AccountCallAvailability: Sendable {
   private let suiteName: String
 
   public init?(suiteName: String) {
-    guard UserDefaults(suiteName: suiteName) != nil else { return nil }
+    guard SharedDefaults.open(suiteName) != nil else { return nil }
     self.suiteName = suiteName
   }
 
@@ -247,22 +257,25 @@ public struct AccountCallAvailability: Sendable {
     AccountCallAvailability(suiteName: AppGroupContainer.defaultGroupIdentifier)
   }
 
-  private var defaults: UserDefaults {
-    UserDefaults(suiteName: suiteName) ?? .standard
-  }
+  private var defaults: UserDefaults? { SharedDefaults.open(suiteName) }
 
   static func key(_ slot: AccountSlot) -> String { "calls.\(slot.id)" }
 
   public func record(_ available: Bool, for slot: AccountSlot) {
-    defaults.set(available, forKey: Self.key(slot))
+    defaults?.set(available, forKey: Self.key(slot))
+  }
+
+  public func recordKnown(_ available: Bool?, for slot: AccountSlot) {
+    guard let available else { return }
+    record(available, for: slot)
   }
 
   public func isAvailable(for slot: AccountSlot) -> Bool {
-    if defaults.object(forKey: Self.key(slot)) == nil { return true }
+    guard let defaults, defaults.object(forKey: Self.key(slot)) != nil else { return true }
     return defaults.bool(forKey: Self.key(slot))
   }
 
   public func forget(_ slot: AccountSlot) {
-    defaults.removeObject(forKey: Self.key(slot))
+    defaults?.removeObject(forKey: Self.key(slot))
   }
 }
