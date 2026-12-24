@@ -32,7 +32,8 @@ public enum MeetWebData {
 
   @MainActor
   public static func stored() async -> [UUID] {
-    await WKWebsiteDataStore.allDataStoreIdentifiers
+    _ = WKWebsiteDataStore.default()
+    return await WKWebsiteDataStore.allDataStoreIdentifiers
   }
 
   @MainActor
