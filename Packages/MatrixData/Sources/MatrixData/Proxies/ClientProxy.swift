@@ -206,6 +206,11 @@ public final class ClientProxy: Sendable {
     await sync.resume()
   }
 
+  func close() async {
+    sendQueues?.stop()
+    await sync.close()
+  }
+
   /// Stops sync for good, then signs this device out on the server. Removing the local store is the caller's job, so it
   /// happens even when this throws; sync is stopped first, and cannot start again on this client, so nothing writes to
   /// the store while it is removed.

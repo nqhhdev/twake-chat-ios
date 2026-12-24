@@ -9,6 +9,10 @@ import Room
 import Settings
 import SwiftUI
 
+protocol Closable: Sendable {
+  func close() async
+}
+
 @MainActor @Observable
 final class RootCoordinator {
   enum State: Equatable {
@@ -24,7 +28,9 @@ final class RootCoordinator {
 
   @ObservationIgnored private let repository: any AuthenticationRepository
   @ObservationIgnored private let sessionExpiry: (any SessionExpiry)?
-  @ObservationIgnored private var expiryWatch: Task<Void, Never>?
+  @ObservationIgnored private(set) var expiryWatch: Task<Void, Never>?
+  @ObservationIgnored private let client: (any Closable)?
+  @ObservationIgnored let messageIndex: (any Closable)?
   var sessionExpiredNotice = false
   @ObservationIgnored private let roomList: (any RoomListRepository)?
   @ObservationIgnored private let archive: (any ArchivedRoomsRepository)?
@@ -108,8 +114,11 @@ final class RootCoordinator {
     accountDeletion: (any AccountDeletionRepository)? = nil,
     analytics: (any AnalyticsRepository)? = nil,
     knockRequests: (any KnockRequestsRepository)? = nil,
-    shares: ShareCenter = ShareCenter()
+    shares: ShareCenter = ShareCenter(), client: (any Closable)? = nil,
+    messageIndex: (any Closable)? = nil
   ) {
+    self.client = client
+    self.messageIndex = messageIndex
     self.shares = shares
     self.analyticsRepository = analytics
     self.capabilities = capabilities
@@ -488,7 +497,10 @@ final class RootCoordinator {
   }
 
   func retire() async {
+    expiryWatch?.cancel()
     await lifecycle.stop()
+    await client?.close()
+    await messageIndex?.close()
   }
 
   func discardSession() async {

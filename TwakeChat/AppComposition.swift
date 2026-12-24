@@ -140,7 +140,8 @@ struct AppComposition: Sendable {
       signInConfiguration: configuration, webAuthenticator: SystemWebAuthenticator(),
       capabilities: capabilities, accountDeletion: devices,
       analytics: AnalyticsProxy(authentication: repository),
-      knockRequests: KnockRequestsProxy(authentication: repository))
+      knockRequests: KnockRequestsProxy(authentication: repository), client: repository,
+      messageIndex: messageIndex)
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }
       badges.record(count, for: slot)
@@ -149,6 +150,10 @@ struct AppComposition: Sendable {
     return root
   }
 }
+
+extension MatrixAuthenticationRepository: Closable {}
+
+extension MessageIndex: Closable {}
 
 struct RecordedRoomCalls: RoomCallRepository {
   let base: any RoomCallRepository

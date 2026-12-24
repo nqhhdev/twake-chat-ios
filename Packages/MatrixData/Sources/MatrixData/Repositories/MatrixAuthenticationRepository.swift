@@ -30,6 +30,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private var syncForwarding: Task<Void, Never>?
   public nonisolated let syncStates = SyncStateBroadcast()
   private var isLoggingOut = false
+  private var isClosed = false
   private let expirations = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
   private let signsOutWithoutStore: Bool
   private var pendingSSO: PendingSSOLogin?
@@ -188,6 +189,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
 
   public func restoreSession() async throws(AuthenticationError) -> UserSession? {
     do {
+      guard !isClosed else { throw AuthenticationError.unknown }
       guard let stored = try sessionStore.load() else { return nil }
       if proxy != nil { return UserSessionMapper.userSession(from: stored) }
       if signsOutWithoutStore, !hasStore {
@@ -208,6 +210,15 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     } catch {
       throw UserSessionMapper.authenticationError(from: error)
     }
+  }
+
+  public func close() async {
+    isClosed = true
+    clearRestoreInFlight()
+    let closing = proxy
+    proxy = nil
+    expirations.continuation.finish()
+    await closing?.close()
   }
 
   public func peekStoredSession() async -> UserSession? {
