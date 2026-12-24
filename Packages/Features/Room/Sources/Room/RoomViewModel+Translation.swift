@@ -30,11 +30,14 @@ extension RoomViewModel {
 
   func translate(_ message: TimelineMessage) {
     guard canTranslate(message), let id = message.eventId else { return }
+    translationSources[id] = Self.translationSource(of: message)
     translations[id] = .translating
   }
 
-  func finishTranslation(of eventId: String, text: String?) {
-    guard translations[eventId] == .translating else { return }
+  func finishTranslation(of eventId: String, text: String?, source: String? = nil) {
+    guard translations[eventId] == .translating,
+      source == nil || source == translationSources[eventId]
+    else { return }
     let translated = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     if translated.isEmpty {
       translations[eventId] = nil

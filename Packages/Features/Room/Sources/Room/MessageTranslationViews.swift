@@ -27,7 +27,7 @@ struct MessageTranslationTask: ViewModifier {
       .translationTask(configuration) { @concurrent session in
         guard let id, let text else { return }
         let translated = try? await session.translate(text).targetText
-        await viewModel.finishTranslation(of: id, text: translated)
+        await viewModel.finishTranslation(of: id, text: translated, source: text)
       }
   }
 }
