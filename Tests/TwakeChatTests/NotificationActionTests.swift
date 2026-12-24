@@ -234,6 +234,7 @@ struct NotificationActionTests {
     #expect(failures.isEmpty)
     #expect(
       NotificationAction.replyRefusalContent(for: action).body
-        == "This chat is not encrypted yet, so nothing was sent.")
+        == "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat."
+    )
   }
 }

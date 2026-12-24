@@ -38,7 +38,7 @@ struct DeviceUnlockerTests {
   }
 
   @Test(arguments: [false, true])
-  func recoveryThatLeavesTheDeviceUnverifiedAsksTheUser(onlyWithABackupFix: Bool) async {
+  func recoveryThatLeavesTheDeviceUnverifiedIsNoSuccess(onlyWithABackupFix: Bool) async {
     let encryption = FakeEncryption(
       status: .incomplete, recoverSucceeds: { _, fixing in fixing == onlyWithABackupFix },
       verifiesOnRecover: false)
@@ -46,7 +46,7 @@ struct DeviceUnlockerTests {
 
     let outcome = await unlocker(encryption, vault).run()
 
-    #expect(outcome == .needsKey)
+    #expect(outcome == .recoveredUnverified)
     #expect(await encryption.recoverCalls.last?.fixingBackup == onlyWithABackupFix)
   }
 

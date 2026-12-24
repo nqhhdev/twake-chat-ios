@@ -27,13 +27,8 @@ struct MustEncryptRooms: Sendable {
   }
 
   func allowsSending(into room: Room) async -> Bool {
-    let roomId = room.id()
-    guard contains(roomId) else { return true }
-    if room.encryptionState() != .encrypted {
-      guard (try? await room.latestEncryptionState()) == .encrypted else { return false }
-    }
-    remove(roomId)
-    return true
+    guard contains(room.id()), room.encryptionState() != .encrypted else { return true }
+    return (try? await room.latestEncryptionState()) == .encrypted
   }
 
   private func read() throws -> Set<String> {

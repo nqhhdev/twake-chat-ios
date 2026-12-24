@@ -5,6 +5,7 @@ public enum DeviceUnlockOutcome: Sendable, Equatable {
   case alreadyVerified
   /// The key kept by the vault verified this device.
   case verifiedFromVault
+  case recoveredUnverified
   /// The account had no recovery: it was set up and the vault keeps its key.
   case setUp
   /// Set up, but the vault did not keep the key: show it to the user, or it is lost.
@@ -90,7 +91,7 @@ public struct DeviceUnlocker: Sendable {
   }
 
   private func outcomeAfterRecovery() async -> DeviceUnlockOutcome {
-    await encryption.isDeviceVerified() ? .verifiedFromVault : .needsKey
+    await encryption.isDeviceVerified() ? .verifiedFromVault : .recoveredUnverified
   }
 
   private func setUp(replacingKept: Bool) async -> DeviceUnlockOutcome {

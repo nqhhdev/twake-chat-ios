@@ -140,7 +140,9 @@ extension RoomViewModel {
   }
 
   static var notEncryptedRefusal: String {
-    localized("This chat is not encrypted yet, so nothing was sent.")
+    localized(
+      "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat."
+    )
   }
 
   static func sendFailure(_ error: TimelineError, else message: String) -> String {

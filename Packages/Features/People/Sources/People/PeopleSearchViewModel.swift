@@ -299,7 +299,9 @@ public final class PeopleSearchViewModel {
       draftText = ""
       onOpen(roomId, person.name)
     } catch PeopleError.notEncrypted {
-      errorMessage = localized("This chat is not encrypted yet, so nothing was sent.")
+      errorMessage = localized(
+        "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat."
+      )
     } catch {
       errorMessage = localized("Could not start the chat. Please try again.")
     }

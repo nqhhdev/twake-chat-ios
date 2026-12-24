@@ -59,6 +59,9 @@ struct StickerTests {
     repository.actionResult = .failure(.notEncrypted)
     let room = viewModel(repository)
     await room.send(sticker: sticker)
-    #expect(room.errorMessage == "This chat is not encrypted yet, so nothing was sent.")
+    #expect(
+      room.errorMessage
+        == "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat."
+    )
   }
 }

@@ -156,7 +156,7 @@ struct MustEncryptHomeserverTests {
   }
 
   @Test
-  func anEncryptedRoomTakesMessagesAndLosesItsMark() async throws {
+  func anEncryptedRoomTakesMessagesAndKeepsItsMark() async throws {
     defer { cleanUp() }
     let server = try homeserver(encrypted: true)
     defer { server.stop() }
@@ -170,7 +170,7 @@ struct MustEncryptHomeserverTests {
 
     await server.waitUntil { $0.contains { $0.contains("/send/m.room.encrypted/") } }
     #expect(!server.requests.contains { $0.contains("/send/m.room.message/") })
-    #expect(try String(contentsOf: markFile, encoding: .utf8) == "[]")
+    #expect(try String(contentsOf: markFile, encoding: .utf8).contains("news"))
     try await repository.logout()
   }
 

@@ -181,7 +181,10 @@ struct NotificationAction: Sendable, Equatable {
 
   static func replyRefusalContent(for action: NotificationAction) -> UNMutableNotificationContent {
     let content = replyFailureContent(for: action)
-    content.body = String(localized: "This chat is not encrypted yet, so nothing was sent.")
+    content.body = String(
+      localized:
+        "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat."
+    )
     return content
   }
 

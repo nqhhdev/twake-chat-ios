@@ -172,6 +172,13 @@ struct DrivePickingTests {
     #expect(room.errorMessage == nil)
   }
 
+  @Test func linksRefusedByAChatThatIsNotEncryptedSayWhy() async {
+    let (room, timeline) = room(FakeDrive())
+    timeline.actionResult = .failure(.notEncrypted)
+    await room.finishDrivePick(.picked([document("a", sharing: "https://d.example.org/s/a")]))
+    #expect(room.errorMessage?.hasPrefix("This chat is not encrypted yet") == true)
+  }
+
   @Test func pickedFilesAreDownloadedAndSentAsAttachments() async {
     let drive = FakeDrive()
     let (room, timeline) = room(drive)
