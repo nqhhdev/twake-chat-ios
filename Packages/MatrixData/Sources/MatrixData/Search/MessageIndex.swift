@@ -18,10 +18,19 @@ public actor MessageIndex {
   }
 
   static let searchLimit = 50
+  static let rowLimit = 50_000
+  static let byteLimit = 100_000_000
+  static let maintenanceInterval = 1000
+  static let version = 1
 
   private let location: @Sendable () async -> Location?
-  private var database: OpaquePointer?
+  private let hasLeft: @Sendable (String) async -> Bool
+  private let rowLimit: Int
+  private let byteLimit: Int
+  private var database: IndexDatabase?
   private var openedAt: Location?
+  private var unscrubbed = false
+  private var writtenSinceMaintenance = 0
 
   public init(authentication: MatrixAuthenticationRepository) {
     location = {
@@ -30,38 +39,66 @@ public actor MessageIndex {
       }
       return Location(userId: userId, url: authentication.messageIndexURL)
     }
+    hasLeft = { await Self.hasLeft(roomId: $0, authentication: authentication) }
+    rowLimit = Self.rowLimit
+    byteLimit = Self.byteLimit
   }
 
-  init(location: @escaping @Sendable () async -> Location?) {
+  init(
+    location: @escaping @Sendable () async -> Location?,
+    hasLeft: @escaping @Sendable (String) async -> Bool = { _ in false },
+    rowLimit: Int = MessageIndex.rowLimit, byteLimit: Int = MessageIndex.byteLimit
+  ) {
     self.location = location
+    self.hasLeft = hasLeft
+    self.rowLimit = rowLimit
+    self.byteLimit = byteLimit
   }
 
-  func record(_ entries: [Entry]) async {
-    guard !entries.isEmpty, let database = await open() else { return }
-    let sql = """
-      INSERT INTO message(event_id, room_id, sender_id, sender_name, ts, body)
-      VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(event_id) DO UPDATE SET body = excluded.body, sender_name = excluded.sender_name
-      """
-    Self.execute("BEGIN", on: database)
-    for entry in entries {
-      Self.run(
-        sql,
-        [
-          .text(entry.eventId), .text(entry.roomId), .text(entry.senderId), .text(entry.senderName),
-          .real(entry.date.timeIntervalSince1970), .text(entry.text),
-        ], on: database)
+  @discardableResult
+  func record(_ entries: [Entry]) async -> Bool {
+    guard !entries.isEmpty else { return true }
+    let left = await leftRooms(among: entries.map(\.roomId))
+    let kept = entries.filter { !left.contains($0.roomId) }
+    guard let database = await open() else { return false }
+    return perform {
+      let edited = try database.transaction {
+        var edited = false
+        for entry in kept {
+          if try !database.rows(
+            "SELECT 1 FROM message WHERE event_id = ? AND body <> ?",
+            [.text(entry.eventId), .text(entry.text)], map: { _ in () }
+          ).isEmpty {
+            edited = true
+          }
+          writtenSinceMaintenance += try database.run(
+            Self.upsert,
+            [
+              .text(entry.eventId), .text(entry.roomId), .text(entry.senderId),
+              .text(entry.senderName), .real(entry.date.timeIntervalSince1970), .text(entry.text),
+            ])
+        }
+        return edited
+      }
+      if edited { scrub() }
+      if writtenSinceMaintenance >= Self.maintenanceInterval {
+        writtenSinceMaintenance = 0
+        try prune(database)
+        try database.run("INSERT INTO message_fts(message_fts) VALUES ('optimize')")
+        scrub()
+      }
     }
-    Self.execute("COMMIT", on: database)
   }
 
-  func remove(eventIds: [String]) async {
-    guard !eventIds.isEmpty, let database = await open() else { return }
-    Self.execute("BEGIN", on: database)
-    for eventId in eventIds {
-      Self.run("DELETE FROM message WHERE event_id = ?", [.text(eventId)], on: database)
-    }
-    Self.execute("COMMIT", on: database)
+  @discardableResult
+  func remove(eventIds: [String]) async -> Bool {
+    guard !eventIds.isEmpty else { return true }
+    return await delete("DELETE FROM message WHERE event_id = ?", eventIds)
+  }
+
+  @discardableResult
+  func removeRoom(_ roomId: String) async -> Bool {
+    await delete("DELETE FROM message WHERE room_id = ?", [roomId])
   }
 
   func search(_ term: String, roomId: String?, limit: Int = searchLimit) async
@@ -73,33 +110,35 @@ public actor MessageIndex {
       FROM message_fts JOIN message m ON m.rowid = message_fts.rowid
       WHERE message_fts MATCH ?
       """
-    var values: [Value] = [.text(match)]
+    var values: [IndexDatabase.Value] = [.text(match)]
     if let roomId {
       sql += " AND m.room_id = ?"
       values.append(.text(roomId))
     }
     sql += " ORDER BY m.ts DESC LIMIT ?"
     values.append(.integer(limit))
-    var statement: OpaquePointer?
-    guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
-    defer { sqlite3_finalize(statement) }
-    Self.bind(values, to: statement)
     var results: [RoomSearchResult] = []
-    while sqlite3_step(statement) == SQLITE_ROW {
-      results.append(
+    perform {
+      results = try database.rows(sql, values) { row in
         RoomSearchResult(
-          eventId: Self.column(statement, 0), senderId: Self.column(statement, 2),
-          senderName: Self.column(statement, 3),
-          date: Date(timeIntervalSince1970: sqlite3_column_double(statement, 4)),
-          text: Self.column(statement, 5), roomId: Self.column(statement, 1)))
+          eventId: IndexDatabase.text(row, 0), senderId: IndexDatabase.text(row, 2),
+          senderName: IndexDatabase.text(row, 3),
+          date: Date(timeIntervalSince1970: sqlite3_column_double(row, 4)),
+          text: IndexDatabase.text(row, 5), roomId: IndexDatabase.text(row, 1))
+      }
     }
-    return results
+    let left = await leftRooms(among: results.compactMap(\.roomId))
+    guard !left.isEmpty else { return results }
+    for roomId in left { await removeRoom(roomId) }
+    return results.filter { !left.contains($0.roomId ?? "") }
   }
 
   func close() {
-    if let database { sqlite3_close_v2(database) }
+    if let database, !database.hasMoved { scrub() }
     database = nil
     openedAt = nil
+    unscrubbed = false
+    writtenSinceMaintenance = 0
   }
 
   static func matchQuery(_ term: String) -> String? {
@@ -130,13 +169,13 @@ public actor MessageIndex {
     return (entries, redacted)
   }
 
-  private func open() async -> OpaquePointer? {
+  private func open() async -> IndexDatabase? {
     guard let current = await location() else {
       close()
       return nil
     }
-    let path = current.url.path(percentEncoded: false)
-    if let database, openedAt == current, FileManager.default.fileExists(atPath: path) {
+    if let database, openedAt == current, !database.hasMoved {
+      if unscrubbed { scrub() }
       return database
     }
     close()
@@ -144,19 +183,156 @@ public actor MessageIndex {
       FileManager.default.fileExists(
         atPath: current.url.deletingLastPathComponent().path(percentEncoded: false))
     else { return nil }
-    var opened: OpaquePointer?
-    let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
-    guard sqlite3_open_v2(path, &opened, flags, nil) == SQLITE_OK, let opened else {
-      sqlite3_close_v2(opened)
+    let opened: IndexDatabase
+    do {
+      opened = try Self.prepare(current.url)
+    } catch let failure as IndexFailure where failure.isCorruption {
+      Self.removeFiles(of: current.url)
+      guard let recreated = try? Self.prepare(current.url) else { return nil }
+      opened = recreated
+    } catch {
       return nil
     }
-    for statement in Self.schema { Self.execute(statement, on: opened) }
     database = opened
     openedAt = current
-    return opened
+    scrub()
+    await purgeLeftRooms()
+    perform {
+      try prune(opened)
+      scrub()
+    }
+    return openedAt == current ? database : nil
   }
 
-  static let schema = [
+  private func purgeLeftRooms() async {
+    var roomIds: [String] = []
+    perform {
+      roomIds =
+        try database?.rows("SELECT DISTINCT room_id FROM message") {
+          IndexDatabase.text($0, 0)
+        } ?? []
+    }
+    for roomId in await leftRooms(among: roomIds) { await removeRoom(roomId) }
+  }
+
+  private func leftRooms(among roomIds: [String]) async -> Set<String> {
+    var left: Set<String> = []
+    for roomId in Set(roomIds) where await hasLeft(roomId) { left.insert(roomId) }
+    return left
+  }
+
+  private func delete(_ sql: String, _ keys: [String]) async -> Bool {
+    guard let database = await open() else { return false }
+    return perform {
+      let removed = try database.transaction {
+        try keys.reduce(0) { try $0 + database.run(sql, [.text($1)]) }
+      }
+      if removed > 0 { scrub() }
+    }
+  }
+
+  @discardableResult
+  private func perform(_ work: () throws -> Void) -> Bool {
+    do {
+      try work()
+      return true
+    } catch let failure as IndexFailure where failure.isCorruption {
+      let url = openedAt?.url
+      database = nil
+      close()
+      if let url { Self.removeFiles(of: url) }
+      return false
+    } catch {
+      return false
+    }
+  }
+
+  private func scrub() {
+    unscrubbed = !(database?.truncateWriteAheadLog() ?? true)
+  }
+
+  private func prune(_ database: IndexDatabase) throws {
+    var count = try database.integer("SELECT count(*) FROM message")
+    if count > rowLimit {
+      try removeOldest(count - rowLimit, from: database)
+      count = rowLimit
+    }
+    while count > 0, try Self.usedBytes(database) > byteLimit {
+      let excess = max(1, count / 10)
+      try removeOldest(excess, from: database)
+      try database.run("INSERT INTO message_fts(message_fts) VALUES ('optimize')")
+      count -= excess
+    }
+  }
+
+  private func removeOldest(_ count: Int, from database: IndexDatabase) throws {
+    try database.run(
+      "DELETE FROM message WHERE rowid IN (SELECT rowid FROM message ORDER BY ts LIMIT ?)",
+      [.integer(count)])
+  }
+
+  private static func usedBytes(_ database: IndexDatabase) throws -> Int {
+    try database.integer(
+      "SELECT (page_count - freelist_count) * page_size "
+        + "FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()")
+  }
+
+  private static func prepare(_ url: URL) throws -> IndexDatabase {
+    let database = try IndexDatabase(path: url.path(percentEncoded: false))
+    database.keepWriteAheadLog()
+    try database.execute("PRAGMA secure_delete = ON")
+    try database.execute("PRAGMA temp_store = MEMORY")
+    try database.execute("PRAGMA journal_mode = WAL")
+    try database.execute("PRAGMA synchronous = NORMAL")
+    let installed = try database.integer("PRAGMA user_version")
+    try database.transaction {
+      if installed < version { try database.execute("DROP TRIGGER IF EXISTS message_au") }
+      for statement in tables + indexes { try database.execute(statement) }
+    }
+    if installed < version { try upgrade(database) }
+    protect(url)
+    return database
+  }
+
+  private static func upgrade(_ database: IndexDatabase) throws {
+    do {
+      try database.execute(
+        "INSERT INTO message_fts(message_fts, rank) VALUES ('secure-delete', 1)")
+      try database.execute("INSERT INTO message_fts(message_fts) VALUES ('rebuild')")
+      try database.execute("VACUUM")
+      try database.execute("PRAGMA user_version = \(version)")
+    } catch let failure as IndexFailure where !failure.isCorruption {
+      return
+    }
+  }
+
+  private static func files(of url: URL) -> [URL] {
+    ["", "-wal", "-shm"].map { URL(filePath: url.path(percentEncoded: false) + $0) }
+  }
+
+  private static func removeFiles(of url: URL) {
+    for file in files(of: url) { try? FileManager.default.removeItem(at: file) }
+  }
+
+  private static func protect(_ url: URL) {
+    for var file in files(of: url) {
+      try? FileManager.default.setAttributes(
+        [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+        ofItemAtPath: file.path(percentEncoded: false))
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try? file.setResourceValues(values)
+    }
+  }
+
+  private static let upsert = """
+    INSERT INTO message(event_id, room_id, sender_id, sender_name, ts, body)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(event_id) DO UPDATE SET body = excluded.body, sender_name = excluded.sender_name
+    WHERE message.body <> excluded.body OR message.sender_name <> excluded.sender_name
+    """
+
+  static let tables = [
     """
     CREATE TABLE IF NOT EXISTS message(
       rowid INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, room_id TEXT NOT NULL,
@@ -177,45 +353,16 @@ public actor MessageIndex {
       INSERT INTO message_fts(message_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
     END
     """,
+  ]
+
+  private static let indexes = [
+    "CREATE INDEX IF NOT EXISTS message_ts ON message(ts)",
     """
-    CREATE TRIGGER IF NOT EXISTS message_au AFTER UPDATE ON message BEGIN
+    CREATE TRIGGER IF NOT EXISTS message_au AFTER UPDATE OF body ON message
+    WHEN old.body <> new.body BEGIN
       INSERT INTO message_fts(message_fts, rowid, body) VALUES ('delete', old.rowid, old.body);
       INSERT INTO message_fts(rowid, body) VALUES (new.rowid, new.body);
     END
     """,
   ]
-
-  enum Value {
-    case text(String)
-    case real(Double)
-    case integer(Int)
-  }
-
-  private static func execute(_ sql: String, on database: OpaquePointer) {
-    sqlite3_exec(database, sql, nil, nil, nil)
-  }
-
-  private static func run(_ sql: String, _ values: [Value], on database: OpaquePointer) {
-    var statement: OpaquePointer?
-    guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else { return }
-    defer { sqlite3_finalize(statement) }
-    bind(values, to: statement)
-    sqlite3_step(statement)
-  }
-
-  private static func bind(_ values: [Value], to statement: OpaquePointer?) {
-    let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-    for (offset, value) in values.enumerated() {
-      let index = Int32(offset + 1)
-      switch value {
-      case .text(let text): sqlite3_bind_text(statement, index, text, -1, transient)
-      case .real(let number): sqlite3_bind_double(statement, index, number)
-      case .integer(let number): sqlite3_bind_int64(statement, index, Int64(number))
-      }
-    }
-  }
-
-  private static func column(_ statement: OpaquePointer?, _ index: Int32) -> String {
-    sqlite3_column_text(statement, index).map { String(cString: $0) } ?? ""
-  }
 }

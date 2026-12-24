@@ -11,15 +11,18 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   private let presenceStore: PresenceStore
   private let capabilities: (any ServerCapabilitiesRepository)?
   private let mutualRooms = MutualRoomsLookup()
+  private let index: MessageIndex?
 
   public init(
     authentication: MatrixAuthenticationRepository,
     capabilities: (any ServerCapabilitiesRepository)? = nil,
+    index: MessageIndex? = nil,
     isActive: @escaping @Sendable () -> Bool = { true }
   ) {
     let clientProxy: @Sendable () async -> ClientProxy? = { await authentication.clientProxy }
     self.clientProxy = clientProxy
     self.capabilities = capabilities
+    self.index = index
     presenceStore = PresenceStore(
       read: { userId in await Self.readPresence(userId, clientProxy: clientProxy) },
       isActive: isActive)
@@ -163,6 +166,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     } catch {
       throw .requestFailed
     }
+    await index?.removeRoom(roomId)
     if let client = await clientProxy()?.client {
       await ArchiveAccountData.archive(room, info: info, client: client)
     }

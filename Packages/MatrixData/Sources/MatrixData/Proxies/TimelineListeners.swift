@@ -14,11 +14,13 @@ actor IndexRecorder {
     let (entries, redacted) = MessageIndex.entries(roomId: roomId, items: items)
     let changed = entries.filter { recorded[$0.eventId] != $0.text }
     let removed = redacted.filter { recorded[$0] != "" }
-    for entry in changed { recorded[entry.eventId] = entry.text }
-    for eventId in removed { recorded[eventId] = "" }
     if onlyChanged, changed.isEmpty, removed.isEmpty { return }
-    await index.record(changed)
-    await index.remove(eventIds: removed)
+    if await index.record(changed) {
+      for entry in changed { recorded[entry.eventId] = entry.text }
+    }
+    if await index.remove(eventIds: removed) {
+      for eventId in removed { recorded[eventId] = "" }
+    }
   }
 }
 final class SendHandles: @unchecked Sendable {

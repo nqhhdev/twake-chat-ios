@@ -41,8 +41,8 @@ struct AppComposition: Sendable {
       registrationURL: url("RegistrationURL"), workplaceHomeserver: url("WorkplaceHomeserver"),
       defaultHomeserver: E2EHarness.homeserver ?? url("DefaultHomeserver"),
       privacyURL: url("PrivacyURL") ?? URL(string: "https://twake.app/policy")!)
-    let roomList = RoomListProxy(authentication: repository)
     let messageIndex = MessageIndex(authentication: repository)
+    let roomList = RoomListProxy(authentication: repository, index: messageIndex)
     let capabilities = ServerCapabilitiesProxy(
       authentication: repository, build: BuildServices.from(.main))
     let devices = DevicesProxy(authentication: repository)
@@ -70,6 +70,7 @@ struct AppComposition: Sendable {
       roomDetails: RoomDetailsProxy(
         authentication: repository,
         capabilities: capabilities,
+        index: messageIndex,
         isActive: {
           let active = {
             MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
