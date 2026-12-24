@@ -68,11 +68,12 @@ public actor AccountCallDecliner: CallDeclining {
     let relation = ["rel_type": "m.reference", "event_id": ringEventId]
     let body = try JSONSerialization.data(withJSONObject: ["m.relates_to": relation])
     let content = String(decoding: body, as: UTF8.self)
+    let timeout = UInt64(requestTimeout * 1000)
     _ = try await StoreLock.retrying {
       try await room.sendRaw(
         eventType: Self.declineType, content: content,
         requestConfigOverride: RequestConfigOverride(
-          retryLimit: 2, timeout: UInt64(requestTimeout * 1000)))
+          retryLimit: 2, timeout: timeout))
     }
   }
 
