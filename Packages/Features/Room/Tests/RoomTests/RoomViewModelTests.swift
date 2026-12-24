@@ -1371,6 +1371,7 @@ struct TimelineRowBuildTests {
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
     while !repository.calls.contains(.open) { await Task.yield() }
+    while !viewModel.gifsRuleKnown { await Task.yield() }
     let items = (0..<20).map { index in
       TimelineItem(
         id: "\(index)",
