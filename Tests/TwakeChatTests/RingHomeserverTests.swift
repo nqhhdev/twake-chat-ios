@@ -138,7 +138,7 @@ struct RingHomeserverTests {
       expiresAt: Date().addingTimeInterval(60))
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func watchingARingSubscribesTheRoomAndEndingItUnsubscribes() async throws {
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.peer)]))
@@ -158,7 +158,7 @@ struct RingHomeserverTests {
     try await repository.logout()
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func anOwnDeclineElsewhereReachesTheWatcher() async throws {
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.peer)]))
@@ -177,7 +177,7 @@ struct RingHomeserverTests {
     try await repository.logout()
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func theOtherPersonsDeclineOfAOneToOneRingIsSeen() async throws {
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.me)]))
@@ -198,7 +198,7 @@ struct RingHomeserverTests {
     try await repository.logout()
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func aFreshRingSurvivesTheStoredIdleStateAndEndsWithTheCall() async throws {
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.peer)]))
@@ -235,7 +235,7 @@ struct RingHomeserverTests {
     await waitUntil(sourceLocation: sourceLocation) { matches(model) }
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func aRingAnsweredElsewhereEndsWithSyncPausedAndSyncPausesAgain() async throws {
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.peer)]))

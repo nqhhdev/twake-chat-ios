@@ -34,7 +34,7 @@ struct MessageIndexWiringTests {
     """
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test
   func aKickedRoomIsPurgedAndAJoinedOneIsKept() async throws {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)

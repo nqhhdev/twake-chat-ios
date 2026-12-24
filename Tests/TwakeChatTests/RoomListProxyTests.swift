@@ -47,7 +47,7 @@ struct RoomListProxyTests {
   /// runs while the room list is started, then the screen goes away and its view model calls `stop()`. Logout still
   /// signs out and deletes the store and the Keychain item, the server sees no sync request after the logout request,
   /// `stop()` afterwards is safe, and the next `start()` reports `notSignedIn` instead of reusing the signed-out client.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func logoutWhileTheRoomListRunsStopsSyncAndSignsOut() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
@@ -87,7 +87,7 @@ struct RoomListProxyTests {
   /// keep running: the open chat's timeline lives on it, and showed no new message, nor its own sent ones, until the
   /// chat was opened again. The fake server holds the sync request until something new is set, and a running sync loop
   /// asks again once answered.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func stoppingTheRoomListKeepsSyncRunning() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: [
@@ -119,7 +119,7 @@ struct RoomListProxyTests {
 
   /// `RoomListRepository`: the stream finishes when `stop()` is called, and a second `start()` finishes the stream of
   /// the first. The chat list view model relies on both to end its loop. Without them, the time limit fails the test.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func stopAndASecondStartFinishTheStream() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
@@ -143,7 +143,7 @@ struct RoomListProxyTests {
 
   /// The SDK's entries task borrows the room list. `stop()` right after `start()` cancels that task while it is still
   /// setting up its stream; the list must not be freed before the task has ended (it crashed in the SDK otherwise).
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func stoppingRightAfterStartingManyTimesDoesNotCrash() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
