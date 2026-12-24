@@ -10,6 +10,7 @@ public final class CallCenter {
   public private(set) var microphoneMuted = false
   public private(set) var outputRoute = CallOutputRoute.speaker
   public var pendingJoinRoomId: String?
+  @ObservationIgnored private var callBackRoomId: String?
   @ObservationIgnored public var onCallEnded: (@MainActor () -> Void)?
 
   @ObservationIgnored public let callSystem: (any CallSystemReporting)?
@@ -107,9 +108,19 @@ public final class CallCenter {
     for watch in watches.values { watch.cancel() }
   }
 
+  public func requestCallBack(roomId: String) {
+    callBackRoomId = roomId
+    pendingJoinRoomId = roomId
+  }
+
+  public func isCallBack(roomId: String) -> Bool {
+    callBackRoomId == roomId
+  }
+
   public func takePendingJoin(roomId: String) -> Bool {
     guard pendingJoinRoomId == roomId else { return false }
     pendingJoinRoomId = nil
+    callBackRoomId = nil
     return true
   }
 
