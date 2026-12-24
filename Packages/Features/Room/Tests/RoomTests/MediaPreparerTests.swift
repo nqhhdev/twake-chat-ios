@@ -44,6 +44,23 @@ struct MediaPreparerTests {
     return try #require(decoded.dataProvider?.data) as Data
   }
 
+  private func samples(_ url: URL) async throws -> [Data] {
+    let asset = AVURLAsset(url: url)
+    let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+    reader.add(output)
+    #expect(reader.startReading())
+    var samples: [Data] = []
+    while let sample = output.copyNextSampleBuffer() {
+      if let block = CMSampleBufferGetDataBuffer(sample) {
+        samples.append(try block.dataBytes())
+      }
+    }
+    #expect(!samples.isEmpty)
+    return samples
+  }
+
   private func leftovers() -> [String] {
     (try? FileManager.default.contentsOfDirectory(
       atPath: account.path(percentEncoded: false))) ?? []
@@ -137,8 +154,7 @@ struct MediaPreparerTests {
     #expect(!metadata.contains { $0.identifier?.rawValue.contains("location") == true })
     #expect(try await asset.loadTracks(withMediaType: .video).count == 1)
     #expect(try await asset.loadTracks(withMediaType: .metadata).isEmpty)
-    let generator = AVAssetImageGenerator(asset: asset)
-    #expect(try await generator.image(at: .zero).image.width == 64)
+    #expect(try await samples(ready.fileURL) == samples(original))
   }
 
   @Test func aVideoWithoutAPlaceIsSentAsItIs() async throws {
