@@ -1,10 +1,12 @@
 import AppShared
 import Authentication
 import AuthenticationTestSupport
+import ChatList
 import Domain
 import Foundation
 import MatrixData
 import RoomTestSupport
+import Settings
 import Testing
 import UserNotifications
 
@@ -77,7 +79,8 @@ struct AccountsCoordinatorTests {
   private func coordinator(
     _ roots: Roots, legacyUserId: String? = "@alice:a", callCenter: CallCenter = CallCenter(),
     removed: Removed = Removed(), callSystem: CallKitReporter? = nil,
-    clock: any Clock<Duration> = TestClock(), stored: [UUID] = []
+    clock: any Clock<Duration> = TestClock(), stored: [UUID] = [],
+    messageTexts: MessageTextCache? = nil
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
@@ -86,7 +89,100 @@ struct AccountsCoordinatorTests {
       callSystem: callSystem ?? CallKitReporter(provider: FakeCallProvider()), clock: clock,
       temporaryFiles: temporaryFiles, storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
+      messageTexts: messageTexts ?? MessageTextCache(),
       makeRoot: roots.make)
+  }
+
+  enum WayOut: CaseIterable {
+    case settingsLogOut, chatListLogOut, accountDeleted, sessionExpired, failedRestore
+  }
+
+  private struct SilentRoomList: RoomListRepository {
+    func start() async throws(RoomListError) -> AsyncStream<[RoomSummary]> {
+      AsyncStream { _ in }
+    }
+    func accept(roomId: String) async throws(RoomListError) {}
+    func decline(roomId: String) async throws(RoomListError) {}
+    func setUnread(_ unread: Bool, roomId: String) async throws(RoomListError) {}
+    func setFavourite(_ favourite: Bool, roomId: String) async throws(RoomListError) {}
+    func leave(roomId: String) async throws(RoomListError) {}
+    func setMuted(_ muted: Bool, roomId: String) async throws(RoomListError) {}
+    func stop() async {}
+  }
+
+  @Test(arguments: WayOut.allCases)
+  func everySessionEndForgetsTheMessageTexts(wayOut: WayOut) async throws {
+    defer { cleanUp() }
+    let texts = MessageTextCache()
+    let repository = FakeAuthenticationRepository()
+    repository.restoreResult =
+      wayOut == .failedRestore
+      ? .failure(.unknown)
+      : .success(
+        UserSession(
+          userId: "@alice:a", deviceId: "DEVICE",
+          homeserverURL: URL(string: "https://matrix.example.org")!, accessToken: "token",
+          refreshToken: nil))
+    let accounts = AccountsCoordinator(
+      registry: registry, legacyUserId: "@alice:a", badges: badges, inbox: inbox,
+      callCenter: CallCenter(), callSystem: CallKitReporter(provider: FakeCallProvider()),
+      temporaryFiles: TemporaryFiles(root: root.appending(path: "Temporary")),
+      storedWebData: { [] }, removeWebData: { _ in }, messageTexts: texts,
+      makeRoot: { _, _ in
+        RootCoordinator(
+          repository: repository, roomList: SilentRoomList(), defaultHomeserver: nil)
+      })
+    repository.onSignedOut = {
+      await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
+    }
+    let coordinator = accounts.root
+    await coordinator.start()
+    _ = texts.text(for: "a decrypted secret")
+    #expect(texts.cachedText(for: "a decrypted secret") != nil)
+
+    switch wayOut {
+    case .settingsLogOut, .chatListLogOut:
+      guard case .signedIn(let signedIn) = coordinator.authentication?.screen else {
+        Issue.record("expected the signed-in state")
+        return
+      }
+      if wayOut == .settingsLogOut {
+        await coordinator.settings(for: signedIn).logOut()
+      } else {
+        await coordinator.chatList(for: signedIn)?.logOut()
+      }
+    case .accountDeleted: await coordinator.accountDeleted()
+    case .sessionExpired:
+      repository.restoreResult = .success(nil)
+      await coordinator.sessionExpired()
+    case .failedRestore: await coordinator.logOutAfterFailedRestore()
+    }
+
+    #expect(repository.logoutCallCount == 1)
+    #expect(texts.cachedText(for: "a decrypted secret") == nil)
+    _ = texts.text(for: "a row still on screen")
+    #expect(texts.cachedText(for: "a row still on screen") == nil)
+
+    await accounts.sessionChanged(.signedIn(userId: "@alice:a"), in: .legacy)
+    _ = texts.text(for: "the next session")
+    #expect(texts.cachedText(for: "the next session") != nil)
+  }
+
+  @Test func switchingAccountForgetsTheMessageTexts() async throws {
+    defer { cleanUp() }
+    let texts = MessageTextCache()
+    let accounts = coordinator(Roots(inbox: inbox), messageTexts: texts)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    _ = texts.text(for: "bob's secret")
+
+    await accounts.switchTo(userId: "@alice:a")
+
+    #expect(accounts.rootSlot == .legacy)
+    #expect(texts.cachedText(for: "bob's secret") == nil)
+    _ = texts.text(for: "alice's text")
+    #expect(texts.cachedText(for: "alice's text") != nil)
   }
 
   private final class SilentSession: CallWidgetSession {
