@@ -1,6 +1,134 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Media": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Médias"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đa phương tiện"
+          }
+        }
+      }
+    },
+    "Show media in the timeline": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les médias dans les discussions"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện nội dung đa phương tiện trong cuộc trò chuyện"
+          }
+        }
+      }
+    },
+    "Always": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luôn luôn"
+          }
+        }
+      }
+    },
+    "In private chats only": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seulement dans les discussions privées"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ trong cuộc trò chuyện riêng tư"
+          }
+        }
+      }
+    },
+    "Never": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jamais"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bao giờ"
+          }
+        }
+      }
+    },
+    "Show avatars in invitations": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les avatars dans les invitations"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện ảnh đại diện trong lời mời"
+          }
+        }
+      }
+    },
+    "Hidden pictures, videos and stickers load only when you tap Show. Link preview pictures and custom emotes in messages stay hidden, without Show. The sticker picker and emote suggestions that you open still load them. These settings follow your account, but only apps that support them apply them.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les images, vidéos et autocollants masqués ne se chargent que si vous touchez Afficher. Les images des aperçus de liens et les émoticônes personnalisées des messages restent masquées, sans Afficher. Le sélecteur d’autocollants et les suggestions d’émoticônes que vous ouvrez les chargent quand même. Ces réglages suivent votre compte, mais seules les applications qui les prennent en charge les appliquent."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh, video và nhãn dán đang ẩn chỉ tải khi bạn chạm Hiện. Ảnh xem trước liên kết và biểu tượng cảm xúc tùy chỉnh trong tin nhắn vẫn bị ẩn, không có nút Hiện. Bảng nhãn dán và gợi ý biểu tượng cảm xúc do bạn mở vẫn tải chúng. Cài đặt này đi theo tài khoản của bạn, nhưng chỉ ứng dụng hỗ trợ mới áp dụng."
+          }
+        }
+      }
+    },
+    "Could not change the media setting. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de modifier le réglage des médias. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể thay đổi cài đặt đa phương tiện. Vui lòng thử lại."
+          }
+        }
+      }
+    },
     "Try again": {
       "localizations": {
         "fr": {

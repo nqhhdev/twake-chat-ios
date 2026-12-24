@@ -74,6 +74,7 @@ final class RootCoordinator {
   @ObservationIgnored private let signInConfiguration: SignInConfiguration
   @ObservationIgnored private let webAuthenticator: any WebAuthenticator
   @ObservationIgnored private let knockRequests: (any KnockRequestsRepository)?
+  @ObservationIgnored private let mediaPreviews: (any MediaPreviewRepository)?
 
   init(
     repository: any AuthenticationRepository, roomList: (any RoomListRepository)? = nil,
@@ -114,6 +115,7 @@ final class RootCoordinator {
     accountDeletion: (any AccountDeletionRepository)? = nil,
     analytics: (any AnalyticsRepository)? = nil,
     knockRequests: (any KnockRequestsRepository)? = nil,
+    mediaPreviews: (any MediaPreviewRepository)? = nil,
     shares: ShareCenter = ShareCenter(), client: (any Closable)? = nil,
     messageIndex: (any Closable)? = nil
   ) {
@@ -160,6 +162,7 @@ final class RootCoordinator {
     self.signInConfiguration = signInConfiguration
     self.webAuthenticator = webAuthenticator
     self.knockRequests = knockRequests
+    self.mediaPreviews = mediaPreviews
     self.links = LinkRouter(rooms: roomLinks, openDirectChat: openDirectChat())
     pushCenter.startSession = { [weak self] in await self?.start() }
   }
@@ -188,6 +191,7 @@ final class RootCoordinator {
         await signedIn.logOut()
         return signedIn.errorMessage == nil
       })
+    viewModel.mediaPreviews = mediaPreviews
     chatList = (signedIn, viewModel)
     lifecycle.unreadCount = { [weak viewModel] in
       viewModel.map { RoomSummary.appBadge(for: $0.allJoinedRooms) } ?? 0
@@ -222,7 +226,7 @@ final class RootCoordinator {
       saved: savedMessages,
       threadTimeline: { [makeThreadTimeline] root in makeThreadTimeline(summary.id, root) },
       threadPrefs: threadPrefs, scrollMemory: scrollMemory, gifs: gifs,
-      drive: driveAccess(), knockRequests: knockRequests)
+      drive: driveAccess(), knockRequests: knockRequests, mediaPreviews: mediaPreviews)
     shareSuggestions.follow(room)
     return room
   }
@@ -397,6 +401,7 @@ final class RootCoordinator {
       await signedIn.logOut()
       return signedIn.errorMessage == nil
     }
+    viewModel.mediaPreviews = mediaPreviews
     viewModel.isInCall = { [weak lifecycle] in lifecycle?.isSyncNeeded() ?? false }
     viewModel.personalQR.openLink = { [weak self] url in _ = self?.links.handle(url) }
     if let capabilities {

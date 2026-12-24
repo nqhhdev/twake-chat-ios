@@ -68,7 +68,13 @@ struct MessageRow: View {
             !RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff)
           {
             VStack(alignment: .trailing, spacing: 2) {
-              StickerMessage(message: message, media: media, repository: viewModel.media)
+              StickerMessage(
+                message: message, media: media, repository: viewModel.media,
+                access: viewModel.mediaAccess(to: message),
+                show: {
+                  guard viewModel.focus == nil else { return }
+                  viewModel.mediaGate.reveal([message])
+                })
               bubblelessFailure
             }
           } else {
@@ -253,7 +259,8 @@ struct MessageRow: View {
         let link = previewLink
         MessageBody(
           content: message.body, formatted: message.formatted,
-          isDeviceVerified: viewModel.sessionWarning == nil, emotes: viewModel
+          isDeviceVerified: viewModel.sessionWarning == nil, emotes: viewModel,
+          showsEmoteImages: viewModel.mediaGate.allows(message)
         )
         .frame(maxWidth: .infinity, alignment: .leading)
         .tint(SurfaceColors.accent)
@@ -272,7 +279,9 @@ struct MessageRow: View {
           .buttonStyle(.plain)
         }
         if let link {
-          LinkPreviewSlot(url: link, width: contentWidth, viewModel: viewModel)
+          LinkPreviewSlot(
+            url: link, width: contentWidth, viewModel: viewModel,
+            showsPicture: viewModel.mediaGate.allows(message))
         }
       }
       HStack(spacing: 4) {
@@ -361,8 +370,14 @@ struct MessageRow: View {
         } label: {
           HStack(spacing: 3) {
             if reaction.key.hasPrefix("mxc://") {
-              EmoteImage(source: reaction.key, viewModel: viewModel, side: 18)
-                .accessibilityLabel(localized("Emote"))
+              Group {
+                if reaction.includesOwn || viewModel.mediaGate.showsByPolicy {
+                  EmoteImage(source: reaction.key, viewModel: viewModel, side: 18)
+                } else {
+                  Image(systemName: "eye.slash")
+                }
+              }
+              .accessibilityLabel(localized("Emote"))
             } else {
               Text(reaction.key)
             }
