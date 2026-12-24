@@ -136,6 +136,42 @@ struct TranslationTests {
     await task.value
   }
 
+  @Test func translatingFromAMenuOpenedBeforeAnEditTranslatesThePresentText() async {
+    let repository = FakeTimelineRepository()
+    let room = viewModel(repository: repository)
+    let task = Task { await room.start() }
+    while !repository.calls.contains(.open) { await Task.yield() }
+    let bonjour = message()
+    await publish(bonjour, to: repository, in: room)
+    let edited = message(body: .text("Bonsoir"))
+    await publish(edited, to: repository, in: room)
+
+    room.translate(bonjour)
+    #expect(room.translation(of: edited) == .translating)
+    room.finishTranslation(of: "$1", text: "Good evening", source: "Bonsoir")
+    #expect(room.translation(of: edited) == .translated("Good evening"))
+
+    repository.finish()
+    await task.value
+  }
+
+  @Test func translatingFromAMenuOpenedBeforeARedactionStartsNothing() async {
+    let repository = FakeTimelineRepository()
+    let room = viewModel(repository: repository)
+    let task = Task { await room.start() }
+    while !repository.calls.contains(.open) { await Task.yield() }
+    let bonjour = message()
+    await publish(bonjour, to: repository, in: room)
+    let redacted = message(body: .redacted)
+    await publish(redacted, to: repository, in: room)
+
+    room.translate(bonjour)
+    #expect(room.translation(of: redacted) == nil)
+
+    repository.finish()
+    await task.value
+  }
+
   private func publish(
     _ message: TimelineMessage, to repository: FakeTimelineRepository, in room: RoomViewModel
   ) async {
