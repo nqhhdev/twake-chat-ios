@@ -13,10 +13,6 @@ exact and an upgrade remains its own pull request. ADR 0015 is already supersede
 ## Context
 - The app has one Swift package dependency, `matrix-rust-components-swift`, pinned exactly. CI uses actions by major
   tag, some from third parties. No `dependabot.yml` exists and nothing watches advisories.
-- On 2026-12-17 matrix-rust-sdk published
-  [advisories](https://github.com/matrix-org/matrix-rust-sdk/security/advisories), five of them critical, fixed in
-  0.20.1. The pin of ADR 0043 (26.11.23) embeds 0.19.1 and is affected.
-  [Release 26.12.21](https://github.com/matrix-org/matrix-rust-components-swift/releases/tag/26.12.21) embeds 0.21.0.
 - Dependabot [supports Swift packages](https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories).
   The SDK's advisories are filed against the Rust crates, not against the Swift package, and GitHub's advisory database
   listed none for the Swift package on 2026-12-24. A Dependabot alert therefore cannot be relied on for the SDK.

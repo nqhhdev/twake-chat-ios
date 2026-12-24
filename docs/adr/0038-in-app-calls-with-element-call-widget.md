@@ -234,7 +234,13 @@ Built as described above. A suspended app rings until the ring expires (90 s at 
 | Option | Cost |
 |---|---|
 | A. Accept the limits | A ring handled elsewhere can go on for up to 90 s. |
-| B. Have a server send a push that stops the ring | Server work outside this app. MSC4310 declines [should not push](https://github.com/matrix-org/matrix-spec-proposals/pull/4310). |
+| B. Have a server send a push that stops the ring | Server work outside this app. |
+
+MSC4310 is closed and folded into
+[MSC4075](https://github.com/matrix-org/matrix-spec-proposals/pull/4075). Its text now says an ignored invite "will
+remain active until either the user accepts or declines the invite on another device or its `lifetime` has elapsed",
+and it defines default push rules for invites only, none for declines. It renames the events to `m.rtc.invite` and
+`m.rtc.decline`; the unstable names the app uses stay.
 
 **Recommendation: A**, then run the two-device check of #271.
 

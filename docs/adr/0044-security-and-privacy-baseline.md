@@ -7,7 +7,8 @@ status: draft
 ---
 # ADR 0044: Keep one security and privacy baseline that reviews and releases check against
 
-**Status:** Proposed, 2026-12-24 (#324). Three points are open for the owner (below).
+**Status:** Proposed, 2026-12-24 (#324). Three points are open for the owner (below), and one conflict is recorded (the
+recovery key).
 
 ## Context
 Security choices are spread over the code and several ADRs, and no page states what a change or a release must meet.
@@ -23,11 +24,13 @@ stricter class.
 | Class | What | Where | Protection today |
 |---|---|---|---|
 | Secret | Access and refresh tokens, other stored credentials | Keychain (session tokens in the shared group) | After first unlock, this device only |
-| Secret | Recovery key, passwords | Memory and the screen; not written by the app | Recovery key: see the rules |
+| Secret | Recovery key | Memory and the screen; not written to the device. Sent to ToM on a server that has it | On ToM: readable by whoever controls ToM ([ADR 0024](0024-recovery-key-kept-by-tom.md)) |
+| Secret | Passwords | Memory and the screen; not written by the app | Not stored |
 | Secret | SDK store, with the encryption keys | App Group container | iOS default (after first unlock); no store passphrase; included in backups |
 | Personal | Search index | Account store | After first unlock; excluded from backup |
 | Personal | Contact match cache | App Group container | Locked with the device; excluded from backup |
 | Personal | Call list (room names, times) | Application Support | iOS default; included in backups |
+| Personal | Calls in the system's Recents (room names, times; ADR 0038, D6) | iOS call history, outside the app | Controlled by iOS; iCloud sync not confirmed |
 | Personal | Media and files being sent | Temporary and shared folders | After first unlock or iOS default |
 | Personal | Account list and settings, app lock switch | App Group files and `UserDefaults` | iOS default |
 | Public | Server discovery results, bundled resources | Anywhere | None needed |
@@ -35,14 +38,20 @@ stricter class.
 ### Rules
 | # | Rule | Applies to | Work left |
 |---|---|---|---|
-| 1 | Secrets are stored only in the Keychain, `AfterFirstUnlockThisDeviceOnly`. Never in `UserDefaults`, plain files or the pasteboard by default. | `AppShared` keychain stores | The SDK store holds keys outside the Keychain: open point 1 |
+| 1 | Secrets are stored only in the Keychain, `AfterFirstUnlockThisDeviceOnly`. Never in `UserDefaults`, plain files or the pasteboard by default. | `AppShared` keychain stores | The SDK store holds keys outside the Keychain: #346 and open point 1 |
 | 2 | A copy of a secret is `localOnly` and expires (60 s). Ordinary copies the user asks for (message text, links, ids) need neither. | `SecretPasteboard`, security settings | None (#314 done) |
 | 3 | No secret or personal data in logs: no tokens, message text, user ids, room ids or names, or URLs carrying them. Release logs stay at `warn` with no trace packs; the app's own debug log stays in Debug builds. | `MatrixPlatform`, `DebugLog`, both extensions | A redaction helper before any crash or log upload (#96) |
-| 4 | A screen that shows or takes a secret hides it while the screen is recorded or mirrored ([scene capture state](https://developer.apple.com/documentation/uikit/uitraitcollection/scenecapturestate)). | Security settings, through `SceneCaptureReader` | Check the password fields of other screens |
-| 5 | A file holding personal data is written with at least protection until first unlock; a copy that can be rebuilt is excluded from backup. | Every writer in the app and extensions | The call list: open point 1 |
+| 4 | A screen that shows or takes a secret hides it while the screen is recorded or mirrored ([scene capture state](https://developer.apple.com/documentation/uikit/uitraitcollection/scenecapturestate)). | Security settings, through `SceneCaptureReader` | Check the password fields of other screens (issue: none yet) |
+| 5 | A file holding personal data is written with at least protection until first unlock; a copy that can be rebuilt is excluded from backup. | Every writer in the app and extensions | The call list: open point 1 (issue: none yet) |
 | 6 | Network traffic uses TLS. No [App Transport Security](https://developer.apple.com/documentation/security/preventing-insecure-network-connections) exception. | All targets | None: there is none today |
 | 7 | Extensions follow the same rules as the app. | `TwakeChatNSE`, `TwakeChatShare` | None known |
 | 8 | Notification content on the lock screen is governed by iOS "Show Previews". The app lock covers the app and its switcher picture, not notifications. | App lock, push | None |
+
+### Conflict: the recovery key on ToM
+The knowledge base's constraints say the recovery key is never stored. `TomRecoveryVault.saveRecoveryKey` posts it to
+ToM's `/_twake/recoveryWords`, as [ADR 0024](0024-recovery-key-kept-by-tom.md) (Proposed) decides, and whoever controls
+ToM can then read the encrypted history. This baseline does not settle it: either ADR 0024 is accepted and the
+constraint is narrowed to "never stored on the device", or the code stops sending the key.
 
 ### Review checklist
 1. Does the change add or move data? Which class, and where is it stored?
@@ -67,11 +76,13 @@ stricter class.
 
 | Option | Cost |
 |---|---|
-| A. Accept: iOS file protection and the backup's own encryption | Keys and history copies are in the user's device backups. |
-| B. Exclude the SDK store and the call list from backup | Small change. A restored device signs in again, which it must already do as its tokens do not move. The effect of a same-device restore has to be tested. |
+| A. Accept: iOS file protection and whatever protects the backup | Keys and history are in the user's backups. A computer backup the user does not encrypt leaves these files unencrypted, and an iCloud backup is end-to-end encrypted only with [Advanced Data Protection](https://support.apple.com/guide/security/sec973254c5f/web) on. |
+| B. Exclude the SDK store and the call list from backup, and sign in again when a session is restored without its store | A `ThisDeviceOnly` Keychain item does not move to another device, but it can [come back on the device that made the backup](https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly): a session with no crypto store. The user signs in again and needs the recovery key or another device for old messages. |
 | C. Also encrypt the store with a passphrase kept in the Keychain | A migration of existing stores, with a risk of losing sessions. |
 
-**Recommendation: B.**
+**Recommendation: B, only with the restored session handled and tested.** Today the app signs out such a session when it
+opens (`signsOutWithoutStore`), with no test. The notification extension does not set this, so from reading the code a
+push handled first would create an empty store, after which the app's check passes. Until that is fixed and tested, A.
 
 **2. Crash reporting and personal data (#96).**
 
