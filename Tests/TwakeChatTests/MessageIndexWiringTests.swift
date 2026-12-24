@@ -39,7 +39,8 @@ struct MessageIndexWiringTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     let sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.index-wiring", accessGroup: group)
+      service: "app.twake.ios.chat.tests.index-wiring", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     let directory = FileManager.default.temporaryDirectory.appending(
       path: "IndexWiring-\(UUID().uuidString)", directoryHint: .isDirectory)

@@ -5,9 +5,9 @@ import Foundation
 import MatrixData
 import Testing
 
-/// Tester (TWAK-66): `RoomListProxy` without a real homeserver. Hosted, because the Keychain needs the app's
-/// entitlements; a test-only service and a temporary store keep it off a real session. The signed-in case uses the
-/// loopback `FakeHomeserver` from `MatrixAuthenticationRepositoryTests`, so nothing leaves the machine.
+/// Tester (TWAK-66): `RoomListProxy` without a real homeserver. The session is kept in memory and the store is
+/// temporary. The signed-in case uses
+/// the loopback `FakeHomeserver` from `MatrixAuthenticationRepositoryTests`, so nothing leaves the machine.
 @Suite(.serialized)
 struct RoomListProxyTests {
   private let sessionStore: KeychainSessionStore
@@ -17,7 +17,8 @@ struct RoomListProxyTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.room-list-proxy", accessGroup: group)
+      service: "app.twake.ios.chat.tests.room-list-proxy", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     storeDirectory = FileManager.default.temporaryDirectory
       .appending(path: "RoomListProxyTests-\(UUID().uuidString)", directoryHint: .isDirectory)

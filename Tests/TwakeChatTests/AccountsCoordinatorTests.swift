@@ -587,7 +587,7 @@ struct AccountsCoordinatorTests {
   private func ring(account: String?) -> CallRing {
     CallRing(
       roomId: "!call:a", eventId: "$ring", roomName: "Team", isVoice: false,
-      expiresAt: Date().addingTimeInterval(30), accountUserId: account)
+      expiresAt: Date().addingTimeInterval(CallRing.maximumRingTime), accountUserId: account)
   }
 
   @Test func answeringARingOfAnotherAccountSwitchesAndOpensItsRoomToJoin() async throws {

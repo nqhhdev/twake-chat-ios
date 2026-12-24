@@ -2,6 +2,7 @@ import AppShared
 import Domain
 import Foundation
 import MatrixData
+import Security
 import Testing
 
 struct SignOutOutgoingFilesTests {
@@ -12,7 +13,8 @@ struct SignOutOutgoingFilesTests {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: FileManager.default.temporaryDirectory.appending(path: "store-\(UUID())"),
       sessionStore: KeychainSessionStore(
-        service: "app.twake.ios.chat.tests.signout", accessGroup: "tests"),
+        service: "app.twake.ios.chat.tests.signout", accessGroup: "tests",
+        items: InMemoryKeychainItems(failing: errSecMissingEntitlement)),
       outgoingDirectory: account)
 
     try? await repository.logout()
