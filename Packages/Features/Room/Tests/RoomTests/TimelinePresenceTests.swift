@@ -50,11 +50,11 @@ struct TimelinePresenceTests {
     }
     let details = FakeRoomDetailsRepository()
     details.presenceStore = store
+    details.presenceInstant = .now
     let first = viewModel(details)
-    let now = ContinuousClock.now
-    await first.refreshPresence(of: "@bob:example.org", now: now)
+    await first.refreshPresence(of: "@bob:example.org")
     let reopened = viewModel(details)
-    await reopened.refreshPresence(of: "@bob:example.org", now: now)
+    await reopened.refreshPresence(of: "@bob:example.org")
     #expect(reads.userIds == ["@bob:example.org"])
     #expect(reopened.presenceDot(of: "@bob:example.org") == .online)
   }

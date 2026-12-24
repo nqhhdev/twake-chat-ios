@@ -130,11 +130,12 @@ struct RetiredSendTests {
 
     await repository.close()
 
+    await waitUntil { clock.sleeperCount > 0 }
+    clock.advance(by: .milliseconds(2900))
+    await waitUntil { clock.sleeperCount > 0 }
     #expect(retiring.client != nil)
-    await waitUntil(within: .seconds(60)) {
-      clock.advance(by: .seconds(1))
-      return retiring.client == nil
-    }
+    clock.advance(by: .milliseconds(7100))
+    await waitUntil(within: .seconds(60)) { retiring.client == nil }
   }
 
   @Test

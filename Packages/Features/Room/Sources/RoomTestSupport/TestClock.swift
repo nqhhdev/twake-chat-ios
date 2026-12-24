@@ -30,6 +30,8 @@ public final class TestClock: Clock, @unchecked Sendable {
 
   public var minimumResolution: Duration { .zero }
 
+  public var sleeperCount: Int { lock.withLock { sleepers.count } }
+
   public func sleep(until deadline: Instant, tolerance: Duration?) async throws {
     let id = UUID()
     try await withTaskCancellationHandler {
