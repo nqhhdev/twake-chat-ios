@@ -12,6 +12,7 @@ enum MediaQuality: Sendable, CaseIterable {
 
 extension MediaPreparer {
   static let longestPhotoSide = 4096
+  static let narrowestShrunkPhotoSide = 1280
   static let longestVideoSides = (long: 1920, short: 1080)
   static let lowVideoBitRate = 8_000_000.0
   private static let interruptedAttempts = 3
@@ -31,9 +32,15 @@ extension MediaPreparer {
     }
   }
 
+  static func shrinksPicture(width: Int, height: Int) -> Bool {
+    let longest = max(width, height)
+    return longest > longestPhotoSide
+      && min(width, height) * longestPhotoSide >= narrowestShrunkPhotoSide * longest
+  }
+
   static func estimatedPictureSize(bytes: Int, width: Int, height: Int) -> Int {
     let longest = max(width, height)
-    guard longest > longestPhotoSide else { return bytes }
+    guard shrinksPicture(width: width, height: height) else { return bytes }
     let ratio = Double(longestPhotoSide) / Double(longest)
     return Int(Double(bytes) * ratio * ratio)
   }
@@ -87,7 +94,7 @@ extension MediaPreparer {
       let identifier = CGImageSourceGetType(source) as String?,
       let type = UTType(identifier), type != .gif,
       let shown = ImageDecoding.shownSize(of: file),
-      max(shown.width, shown.height) > longestPhotoSide
+      shrinksPicture(width: shown.width, height: shown.height)
     else { return nil }
     let target: UTType =
       try type == .png || hasTransparency(source, at: 0) ? .png : .jpeg

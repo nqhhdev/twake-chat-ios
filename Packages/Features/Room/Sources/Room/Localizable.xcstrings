@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Even optimised, this may be larger than the server allows (%@).": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Même optimisé, cela pourrait dépasser ce que le serveur autorise (%@)." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Kể cả sau khi tối ưu, có thể vẫn lớn hơn mức máy chủ cho phép (%@)." } }
+      }
+    },
     "Media quality": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Qualité des médias" } },

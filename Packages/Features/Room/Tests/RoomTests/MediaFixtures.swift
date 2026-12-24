@@ -165,17 +165,27 @@ enum TestMedia {
   }
 
   static func noisePicture(
-    _ type: UTType, width: Int, height: Int, located: Bool = false, orientation: Int = 1
+    _ type: UTType, width: Int, height: Int, located: Bool = false, orientation: Int = 1,
+    isHalfClear: Bool = false
   ) throws -> Data {
     var bytes = [UInt8](repeating: 0, count: width * height * 4)
     bytes.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+    if isHalfClear {
+      for row in 0..<height {
+        let start = row * width * 4
+        let middle = start + width * 2
+        bytes.replaceSubrange(start..<middle, with: repeatElement(0, count: width * 2))
+        for alpha in stride(from: middle + 3, to: start + width * 4, by: 4) { bytes[alpha] = 255 }
+      }
+    }
     let output = NSMutableData()
     guard
       let provider = CGDataProvider(data: Data(bytes) as CFData),
       let image = CGImage(
         width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
         bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+        bitmapInfo: CGBitmapInfo(
+          rawValue: (isHalfClear ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast).rawValue),
         provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
       let destination = CGImageDestinationCreateWithData(
         output, type.identifier as CFString, 1, nil)
@@ -188,6 +198,23 @@ enum TestMedia {
       properties[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifUserComment: place]
     }
     CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+    return output as Data
+  }
+
+  static func checkerboard(width: Int, height: Int) throws -> Data {
+    let pixels = (0..<width * height).map { UInt8(($0 % width + $0 / width) % 2 * 255) }
+    let output = NSMutableData()
+    guard
+      let provider = CGDataProvider(data: Data(pixels) as CFData),
+      let image = CGImage(
+        width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(), provider: provider,
+        decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+      let destination = CGImageDestinationCreateWithData(
+        output, UTType.png.identifier as CFString, 1, nil)
+    else { throw CocoaError(.featureUnsupported) }
+    CGImageDestinationAddImage(destination, image, nil)
     guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
     return output as Data
   }

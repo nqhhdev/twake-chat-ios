@@ -51,20 +51,26 @@ extension RoomViewModel {
       errorMessage = Self.gifsOffRefusal
       return
     }
+    beginSend()
+    defer { endSend() }
+    let reply = takeReply()
     let item = AttachmentLoader.Loaded(
       kind: kind, fileURL: fileURL, mimeType: mimeType, size: size)
     let ready: AttachmentLoader.Loaded
     do {
       ready = try await prepared(item)
     } catch is CancellationError {
+      giveBack(reply, caption: caption ?? "")
       return
     } catch {
+      giveBack(reply, caption: caption ?? "")
       errorMessage = Self.refusalMessage([MediaPreparer.refusal(for: error)])
       return
     }
-    await upload(
+    let isSent = await upload(
       attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType, size: ready.size,
-      caption: caption, batchId: batchId)
+      caption: caption, replyTo: Self.eventId(of: reply), batchId: batchId)
+    if !isSent { giveBack(reply, caption: caption ?? "") }
     if ready.fileURL != fileURL { AttachmentLoader.remove(ready) }
   }
 
@@ -93,18 +99,14 @@ extension RoomViewModel {
       : localized("\(count) files were not sent: their location could not be removed.")
   }
 
+  @discardableResult
   func upload(
     attachment kind: OutgoingAttachment.Kind, fileURL: URL, mimeType: String?, size: Int?,
-    caption: String? = nil, batchId: String? = nil
-  ) async {
+    caption: String? = nil, replyTo: String? = nil, batchId: String? = nil
+  ) async -> Bool {
     if gifsOff, Self.isGif(mimeType: mimeType) {
       errorMessage = Self.gifsOffRefusal
-      return
-    }
-    var replyTo: String?
-    if case .reply(let eventId, _) = composerMode {
-      replyTo = eventId
-      composerMode = .new
+      return false
     }
     errorMessage = nil
     uploadCount += 1
@@ -119,6 +121,7 @@ extension RoomViewModel {
         uploadProgress = nil
       }
     }
+    await timelineToOpen()
     do {
       try await repository.sendAttachment(
         OutgoingAttachment(
@@ -127,8 +130,10 @@ extension RoomViewModel {
       ) { [weak self] fraction in
         Task { @MainActor in self?.report(upload, didReach: fraction) }
       }
+      return true
     } catch {
       errorMessage = Self.attachmentFailureMessage(error)
+      return false
     }
   }
 
@@ -159,7 +164,10 @@ extension RoomViewModel {
     batch: [AttachmentLoader.Loaded], caption: String, descriptions: [UUID: String] = [:],
     quality: MediaQuality = .optimised
   ) async {
+    beginSend()
+    defer { endSend() }
     let caption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+    let reply = takeReply()
     draft = ""
     let limit = await media.maxUploadSize()
     var ready: [AttachmentLoader.Loaded] = []
@@ -171,7 +179,7 @@ extension RoomViewModel {
         ready.append(one)
       } catch is CancellationError {
         (batch + ready).forEach(AttachmentLoader.remove)
-        if draft.isEmpty { draft = caption }
+        giveBack(reply, caption: caption)
         return
       } catch {
         AttachmentLoader.remove(item)
@@ -182,7 +190,6 @@ extension RoomViewModel {
     let tooLarge = batch.filter { item in limit.map { (item.size ?? 0) > $0 } ?? false }
     for item in tooLarge { AttachmentLoader.remove(item) }
     let kept = batch.filter { item in !tooLarge.contains { $0.id == item.id } }
-    if kept.isEmpty, draft.isEmpty { draft = caption }
     var limitMessage: String?
     if let limit, !tooLarge.isEmpty {
       let size = Self.sizeText(limit) ?? localized("\(limit) bytes")
@@ -192,15 +199,19 @@ extension RoomViewModel {
         : localized("\(tooLarge.count) files are larger than the server allows (\(size)).")
     }
     let batchId = Self.albumId(for: kept)
+    var sent = 0
     for (index, item) in kept.enumerated() {
       let isLast = index == kept.count - 1
-      await upload(
+      let isSent = await upload(
         attachment: item.kind, fileURL: item.fileURL, mimeType: item.mimeType, size: item.size,
         caption: Self.caption(
           of: item, descriptions: descriptions, batchCaption: isLast ? caption : ""),
+        replyTo: index == 0 ? Self.eventId(of: reply) : nil,
         batchId: item.isVisual ? batchId : nil)
+      if isSent { sent += 1 }
       AttachmentLoader.remove(item)
     }
+    if sent == 0 { giveBack(reply, caption: caption) }
     if let limitMessage { errorMessage = limitMessage }
     if !refused.isEmpty { errorMessage = Self.refusalMessage(refused) }
   }

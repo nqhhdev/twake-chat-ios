@@ -21,7 +21,8 @@ extension RoomViewModel {
     preparations[id] = task
     defer {
       preparations[id] = nil
-      if preparations.isEmpty { compressionProgress = nil }
+      compressions[id] = nil
+      compressionProgress = compressions.values.min()
     }
     let ready = try await withTaskCancellationHandler {
       try await task.value
@@ -39,6 +40,55 @@ extension RoomViewModel {
 
   private func compression(_ id: UUID, didReach fraction: Double) {
     guard preparations[id] != nil else { return }
-    compressionProgress = fraction
+    compressions[id] = fraction
+    compressionProgress = compressions.values.min()
+  }
+
+  func beginSend() {
+    sendsInFlight += 1
+  }
+
+  func endSend() {
+    sendsInFlight -= 1
+    guard sendsInFlight == 0 else { return }
+    let waiting = sendWaiters
+    sendWaiters = []
+    for waiter in waiting { waiter.resume() }
+  }
+
+  func sendsToFinish() async {
+    while sendsInFlight > 0 {
+      await withCheckedContinuation { sendWaiters.append($0) }
+    }
+  }
+
+  func timelineOpened() {
+    isOpeningTimeline = false
+    let waiting = openWaiters
+    openWaiters = []
+    for waiter in waiting { waiter.resume() }
+  }
+
+  func timelineToOpen() async {
+    while isOpeningTimeline {
+      await withCheckedContinuation { openWaiters.append($0) }
+    }
+  }
+
+  func takeReply() -> ComposerMode? {
+    guard case .reply = composerMode else { return nil }
+    let taken = composerMode
+    composerMode = .new
+    return taken
+  }
+
+  func giveBack(_ reply: ComposerMode?, caption: String) {
+    guard draft.isEmpty, composerMode == .new else { return }
+    draft = caption
+    if let reply { composerMode = reply }
+  }
+
+  static func eventId(of reply: ComposerMode?) -> String? {
+    if case .reply(let eventId, _) = reply { eventId } else { nil }
   }
 }

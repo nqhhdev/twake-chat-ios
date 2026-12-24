@@ -15,6 +15,9 @@ extension RoomViewModel {
     if let text = share.text, !text.isEmpty {
       draft = draft.isEmpty ? text : draft + "\n" + text
     }
+    beginSend()
+    defer { endSend() }
+    var reply = share.files.isEmpty ? nil : takeReply()
     var refused: [MediaPreparer.Refusal] = []
     for file in share.files {
       guard let loaded = AttachmentLoader.load(document: file, in: outgoingDirectory) else {
@@ -25,17 +28,21 @@ extension RoomViewModel {
       } else {
         do {
           let ready = try await prepared(loaded)
-          await upload(
+          let isSent = await upload(
             attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
-            size: ready.size)
+            size: ready.size, replyTo: Self.eventId(of: reply))
+          if isSent { reply = nil }
           AttachmentLoader.remove(ready)
         } catch is CancellationError {
+          AttachmentLoader.remove(loaded)
+          break
         } catch {
           refused.append(MediaPreparer.refusal(for: error))
         }
       }
       AttachmentLoader.remove(loaded)
     }
+    if let reply, composerMode == .new { composerMode = reply }
     if !refused.isEmpty { errorMessage = Self.refusalMessage(refused) }
     share.done()
   }

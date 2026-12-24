@@ -383,7 +383,7 @@ struct SendPreviewSheet: View {
   @State private var describing: UUID?
   @State private var descriptionText = ""
   @State private var quality = MediaQuality.optimised
-  @State private var estimate: Int?
+  @State private var estimates: [Int]?
   @State private var limit: Int?
   @Environment(\.dismiss) private var dismiss
   @FocusState private var isCaptionFocused: Bool
@@ -561,7 +561,7 @@ struct SendPreviewSheet: View {
         Text(localized("Original")).tag(MediaQuality.original)
       }
       .pickerStyle(.segmented)
-      if let size = RoomViewModel.sizeText(estimate) {
+      if let size = RoomViewModel.sizeText(estimates?.reduce(0, +)) {
         Text(localized("Estimated size: \(size)"))
           .font(.footnote)
           .foregroundStyle(SysColors.textSecondary)
@@ -575,13 +575,22 @@ struct SendPreviewSheet: View {
         Button(localized("Send it optimised")) { quality = .optimised }
           .font(.footnote.weight(.semibold))
       }
+      if let limit, let estimates,
+        Self.staysTooLarge(estimates, quality: quality, limit: limit)
+      {
+        let size = RoomViewModel.sizeText(limit) ?? localized("\(limit) bytes")
+        Text(localized("Even optimised, this may be larger than the server allows (\(size))."))
+          .font(.footnote)
+          .foregroundStyle(SysColors.textSecondary)
+          .multilineTextAlignment(.center)
+      }
     }
     .padding(.horizontal, 16)
     .padding(.top, 8)
     .task { limit = await viewModel.media.maxUploadSize() }
     .task(id: EstimateKey(items: items.map(\.id), quality: quality)) {
-      estimate = nil
-      estimate = await Self.estimate(items, quality: quality)
+      estimates = nil
+      estimates = await Self.estimates(items, quality: quality)
     }
   }
 
@@ -596,17 +605,23 @@ struct SendPreviewSheet: View {
     quality == .original && items.contains { $0.isVisual && ($0.size ?? 0) > limit }
   }
 
-  static func estimate(_ items: [AttachmentLoader.Loaded], quality: MediaQuality) async -> Int? {
-    var total = 0
+  static func staysTooLarge(_ sizes: [Int], quality: MediaQuality, limit: Int) -> Bool {
+    quality == .optimised && sizes.contains { $0 > limit }
+  }
+
+  static func estimates(
+    _ items: [AttachmentLoader.Loaded], quality: MediaQuality
+  ) async -> [Int]? {
+    var sizes: [Int] = []
     for item in items {
       let size =
         quality == .original
         ? item.size
         : await MediaPreparer.estimatedSize(of: item.fileURL, kind: item.kind, size: item.size)
       guard let size else { return nil }
-      total += size
+      sizes.append(size)
     }
-    return total
+    return sizes
   }
 
   private var captionBar: some View {

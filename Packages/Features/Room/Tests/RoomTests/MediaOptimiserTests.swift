@@ -40,7 +40,7 @@ struct MediaOptimiserTests {
 
   private func large() throws -> URL {
     try TestMedia.file(
-      try TestMedia.noisePicture(.jpeg, width: 5000, height: 400), named: "large.jpg")
+      try TestMedia.noisePicture(.jpeg, width: 4400, height: 1500), named: "large.jpg")
   }
 
   @Test func anOptimisedPhotoFitsTheBoundAndAnOriginalOneKeepsItsSize() async throws {
@@ -51,7 +51,7 @@ struct MediaOptimiserTests {
 
     let kept = try #require(ImageDecoding.shownSize(of: original.fileURL))
     let bounded = try #require(ImageDecoding.shownSize(of: optimised.fileURL))
-    #expect(kept.width == 5000)
+    #expect(kept.width == 4400)
     #expect(bounded.width == MediaPreparer.longestPhotoSide)
     #expect(size(optimised.fileURL) < size(original.fileURL))
     #expect(optimised.size == size(optimised.fileURL))
@@ -61,7 +61,7 @@ struct MediaOptimiserTests {
   @Test func anOptimisedPhotoCarriesNoPlaceAndStaysUpright() async throws {
     let file = try TestMedia.file(
       try TestMedia.noisePicture(
-        .jpeg, width: 5000, height: 400, located: true, orientation: 6),
+        .jpeg, width: 4400, height: 1500, located: true, orientation: 6),
       named: "turned.jpg")
     let optimised = try await prepare(file, kind: image, quality: .optimised)
 
@@ -70,6 +70,47 @@ struct MediaOptimiserTests {
     #expect(shown.height > shown.width)
     #expect(shown.height <= MediaPreparer.longestPhotoSide)
     #expect(size(optimised.fileURL) <= size(file))
+  }
+
+  @Test func aPictureThatWouldGrowIsSentAsItWas() async throws {
+    let file = try TestMedia.file(
+      try TestMedia.checkerboard(width: 4400, height: 1500), named: "board.png")
+    let original = try await prepare(file, kind: image, quality: .original)
+    let before = leftovers().count
+    let optimised = try await prepare(file, kind: image, quality: .optimised)
+
+    #expect(ImageDecoding.shownSize(of: optimised.fileURL)?.width == 4400)
+    #expect(size(optimised.fileURL) == size(original.fileURL))
+    #expect(leftovers().count <= before + 1)
+  }
+
+  @Test func aTransparentPngStaysATransparentPng() async throws {
+    let file = try TestMedia.file(
+      try TestMedia.noisePicture(.png, width: 4400, height: 1500, isHalfClear: true),
+      named: "clear.png")
+    let optimised = try await prepare(file, kind: image, quality: .optimised)
+
+    let source = try #require(CGImageSourceCreateWithURL(optimised.fileURL as CFURL, nil))
+    let decoded = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    #expect(CGImageSourceGetType(source) as String? == UTType.png.identifier)
+    #expect(decoded.width == MediaPreparer.longestPhotoSide)
+    #expect(![.none, .noneSkipFirst, .noneSkipLast].contains(decoded.alphaInfo))
+  }
+
+  @Test func aLongScreenshotKeepsItsReadableWidth() async throws {
+    let file = try TestMedia.file(
+      try TestMedia.picture(.png, width: 1290, height: 12000), named: "long.png")
+    let optimised = try await prepare(file, kind: image, quality: .optimised)
+    #expect(ImageDecoding.shownSize(of: optimised.fileURL)?.width == 1290)
+    #expect(ImageDecoding.shownSize(of: optimised.fileURL)?.height == 12000)
+  }
+
+  @Test(arguments: [
+    (4097, 1281, true), (8192, 2560, true), (8192, 2559, false), (1290, 12000, false),
+    (4096, 4096, false),
+  ])
+  func onlyALargePictureThatStaysReadableIsShrunk(width: Int, height: Int, expected: Bool) {
+    #expect(MediaPreparer.shrinksPicture(width: width, height: height) == expected)
   }
 
   @Test func aLargeGifIsLeftAlone() async throws {
@@ -100,7 +141,9 @@ struct MediaOptimiserTests {
 
   @Test func aSmallVideoIsNotEncodedAgain() async throws {
     let file = try await TestMedia.video(.mov, marked: false)
-    let optimised = try await prepare(file, kind: video, quality: .optimised)
+    let optimised = try await prepare(file, kind: video, quality: .optimised) { _ in
+      Issue.record("the video was encoded")
+    }
     #expect(optimised.fileURL.pathExtension == "mov")
     #expect(size(optimised.fileURL) <= size(file))
   }
@@ -120,7 +163,8 @@ struct MediaOptimiserTests {
 
   @Test func aPhotoEstimateShrinksOnlyAboveTheBound() {
     #expect(MediaPreparer.estimatedPictureSize(bytes: 100, width: 4096, height: 10) == 100)
-    #expect(MediaPreparer.estimatedPictureSize(bytes: 100, width: 8192, height: 10) == 25)
+    #expect(MediaPreparer.estimatedPictureSize(bytes: 100, width: 8192, height: 6000) == 25)
+    #expect(MediaPreparer.estimatedPictureSize(bytes: 100, width: 8192, height: 10) == 100)
   }
 
   @MainActor
@@ -133,6 +177,9 @@ struct MediaOptimiserTests {
     #expect(offers(items, .original, 10))
     #expect(!offers(items, .original, 11))
     #expect(!offers(items, .optimised, 10))
+    #expect(SendPreviewSheet.staysTooLarge([5, 11], quality: .optimised, limit: 10))
+    #expect(!SendPreviewSheet.staysTooLarge([10], quality: .optimised, limit: 10))
+    #expect(!SendPreviewSheet.staysTooLarge([11], quality: .original, limit: 10))
   }
 
   @Test func cancellingAnExportDeletesItsFiles() async throws {
