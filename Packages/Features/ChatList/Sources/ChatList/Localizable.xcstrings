@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Report invitation": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler l’invitation" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo lời mời" } }
+      }
+    },
+    "Report %@": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler %@" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo %@" } }
+      }
+    },
+    "Block %@": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Bloquer %@" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chặn %@" } }
+      }
+    },
     "Your server cannot create channels that space members can join. No channel was created.": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Votre serveur ne peut pas créer de canaux que les membres de l’espace peuvent rejoindre. Aucun canal n’a été créé." } },

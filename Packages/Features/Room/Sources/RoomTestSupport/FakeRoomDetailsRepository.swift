@@ -11,6 +11,13 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
 
   public init() {}
 
+  private var _reports: (any ReportRepository)?
+
+  public var reports: (any ReportRepository)? {
+    get { lock.withLock { _reports } }
+    set { lock.withLock { _reports = newValue } }
+  }
+
   private var _channel: ChannelSettings?
   private var _channelFails = false
   private var _channelChanges: [String] = []

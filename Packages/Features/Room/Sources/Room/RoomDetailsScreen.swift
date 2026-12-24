@@ -14,6 +14,7 @@ public struct RoomDetailsScreen: View {
   @State private var isEditing = false
   @State private var isInviting = false
   @State private var isConfirmingEncryption = false
+  @State private var report: ReportFlow?
 
   public init(viewModel: RoomDetailsViewModel) {
     self.viewModel = viewModel
@@ -53,6 +54,7 @@ public struct RoomDetailsScreen: View {
           invitePeople.view(viewModel.roomId) { Task { await viewModel.load() } }
         }
       }
+      .sheet(item: $report) { ReportSheet(flow: $0) }
       .task { await viewModel.load() }
       .task { await viewModel.followChanges() }
       .task { viewModel.joinRequests?.start() }
@@ -201,6 +203,11 @@ public struct RoomDetailsScreen: View {
           }
         }
         Section {
+          if viewModel.canReportRoom {
+            Button(localized("Report chat"), role: .destructive) {
+              Task { report = await viewModel.roomReport() }
+            }
+          }
           Button(localized("Leave chat"), role: .destructive) { isConfirmingLeave = true }
             .disabled(viewModel.isLeaving)
           if let message = viewModel.errorMessage {

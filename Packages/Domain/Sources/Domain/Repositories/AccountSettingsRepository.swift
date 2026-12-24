@@ -44,6 +44,7 @@ public protocol AccountSettingsRepository: Sendable {
   func avatar() async -> MediaReference?
   /// The people the user blocked (Matrix "ignored users"), by name.
   func blockedUsers() async throws(SettingsError) -> [BlockedUser]
+  func block(userId: String) async throws(SettingsError)
   /// Unblocks someone: their messages and invitations show again.
   func unblock(userId: String) async throws(SettingsError)
   /// Changes the user's display name, as others see it.
@@ -142,6 +143,7 @@ public protocol AccountSettingsRepository: Sendable {
 }
 
 extension AccountSettingsRepository {
+  public func block(userId: String) async throws(SettingsError) { throw .requestFailed }
   public func isDoNotDisturbOn() async -> Bool { false }
   public func setDoNotDisturb(_ on: Bool) async throws(SettingsError) { throw .requestFailed }
   public func startIdentityReset() async throws(SettingsError) -> IdentityResetStep {

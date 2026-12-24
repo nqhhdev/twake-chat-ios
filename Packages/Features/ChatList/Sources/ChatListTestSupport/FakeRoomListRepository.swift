@@ -67,8 +67,24 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     lock.withLock { _decisions.append("leave \(roomId)") }
   }
 
+  private var _declineFails = false
+  private var _stays: [String: RoomStay] = [:]
+
+  public var stays: [String: RoomStay] {
+    get { lock.withLock { _stays } }
+    set { lock.withLock { _stays = newValue } }
+  }
+
+  public func stay(roomId: String) async -> RoomStay? { stays[roomId] }
+
+  public var declineFails: Bool {
+    get { lock.withLock { _declineFails } }
+    set { lock.withLock { _declineFails = newValue } }
+  }
+
   public func decline(roomId: String) async throws(RoomListError) {
     lock.withLock { _decisions.append("decline \(roomId)") }
+    if declineFails { throw .requestFailed }
   }
 
   private var _retriedDecryption: [[String]] = []
