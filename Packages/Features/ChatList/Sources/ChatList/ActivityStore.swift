@@ -8,10 +8,23 @@ final class ActivityStore {
   static let threadRoomLimit = 10
   nonisolated static let maxAge = Duration.seconds(120)
 
+  struct Window: Equatable {
+    var reactions: Set<String> = []
+    var threads: Set<String> = []
+
+    var isEmpty: Bool { reactions.isEmpty && threads.isEmpty }
+
+    func subtracting(_ other: Window) -> Window {
+      Window(
+        reactions: reactions.subtracting(other.reactions),
+        threads: threads.subtracting(other.threads))
+    }
+  }
+
   enum Reading {
     case outdated
     case everything
-    case only(Set<String>, followed: Bool)
+    case only(Window, followed: Bool)
   }
 
   private struct Stamp: Equatable {
@@ -91,8 +104,10 @@ final class ActivityStore {
     rooms.filter { !$0.isSpace && !$0.isArchived }
   }
 
-  static func reactionWindow(_ rooms: [RoomSummary]) -> Set<String> {
-    Set(eligible(rooms).prefix(reactionRoomLimit).map(\.id))
+  static func window(_ rooms: [RoomSummary]) -> Window {
+    let ids = eligible(rooms).map(\.id)
+    return Window(
+      reactions: Set(ids.prefix(reactionRoomLimit)), threads: Set(ids.prefix(threadRoomLimit)))
   }
 
   func reactions(in rooms: [RoomSummary]?) -> [ActivityReaction] {
@@ -170,8 +185,9 @@ final class ActivityStore {
     case .everything:
       reactionCache.keep(only: window)
       wanted = window
-    case .only(let ids, _):
-      wanted = reactionCache.outdated(in: window.filter { ids.contains($0.id) }, at: time)
+    case .only(let entering, _):
+      wanted = reactionCache.outdated(
+        in: window.filter { entering.reactions.contains($0.id) }, at: time)
     }
     guard !wanted.isEmpty else { return }
     let found = await reactionRepository.reactions(inRooms: wanted.map(\.id))
@@ -186,6 +202,7 @@ final class ActivityStore {
     let window = Array(eligible.prefix(Self.threadRoomLimit))
     let time = now()
     let wanted: [RoomSummary]
+    var asksFollowed = true
     switch reading {
     case .outdated:
       activeCache.keep(only: window)
@@ -193,11 +210,13 @@ final class ActivityStore {
     case .everything:
       activeCache.keep(only: window)
       wanted = window
-    case .only(_, let followed):
-      if followed { await loadFollowed(generation: asked, roomIds: eligible.map(\.id)) }
-      return
+    case .only(let entering, let followed):
+      wanted = activeCache.outdated(
+        in: window.filter { entering.threads.contains($0.id) }, at: time)
+      asksFollowed = followed
     }
-    async let byChoice: Void = loadFollowed(generation: asked, roomIds: eligible.map(\.id))
+    async let byChoice: Void =
+      asksFollowed ? loadFollowed(generation: asked, roomIds: eligible.map(\.id)) : ()
     let found =
       wanted.isEmpty ? [:] : await threadRepository.activeThreads(inRooms: wanted.map(\.id))
     await byChoice
@@ -221,7 +240,7 @@ final class ActivityStore {
 final class ActivityVisit {
   var isLoaded = false
   var isVisible = false
-  var seenRooms: Set<String> = []
+  var seenRooms = ActivityStore.Window()
   var openedRooms: Set<String> = []
   private var tasks: [Task<Void, Never>] = []
 
