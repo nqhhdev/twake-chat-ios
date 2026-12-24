@@ -191,10 +191,9 @@ struct LeaveRoomHomeserverTests {
     defer { server.stop() }
     let (repository, timeline) = try await openedRoom()
     try await timeline.send(text: "One")
-    let client = try #require(await repository.clientProxy)
-    let room = try #require(try client.client.getRoom(roomId: Self.roomId))
 
-    try await RoomLeaving(authentication: repository, queued: { _ in nil }).leave(room)
+    let leaving = RoomLeaving(authentication: repository, queued: { _ in nil })
+    #expect(try await leaving.leave(roomId: Self.roomId))
 
     #expect(await isSending(repository) == true)
     await timeline.close()

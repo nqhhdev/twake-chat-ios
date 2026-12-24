@@ -85,6 +85,12 @@ struct RoomLeaving: Sendable {
     }
   }
 
+  func leave(roomId: String) async throws -> Bool {
+    guard let room = await room(roomId) else { return false }
+    try await leave(room)
+    return true
+  }
+
   func leave(_ room: Room) async throws {
     let isPaused = await SendQueues.prepare(room)
     if isPaused { room.enableSendQueue(enable: false) }
