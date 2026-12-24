@@ -20,22 +20,34 @@ final class VoiceRecorder {
   private(set) var permissionDenied = false
 
   @ObservationIgnored private var recorder: AVAudioRecorder?
+  @ObservationIgnored private var audio: AudioSessionCoordinator?
+  @ObservationIgnored private let requestPermission: @Sendable () async -> Bool
   @ObservationIgnored private var samples: [Float] = []
   @ObservationIgnored private var meter: Task<Void, Never>?
 
   /// Recordings shorter than this are dropped, as an accidental tap.
   static let minimumDuration: TimeInterval = 0.8
 
-  func start(in account: URL) async {
-    guard !isRecording else { return }
-    guard await AVAudioApplication.requestRecordPermission() else {
-      permissionDenied = true
-      return
+  init(
+    requestPermission: @escaping @Sendable () async -> Bool = {
+      await AVAudioApplication.requestRecordPermission()
     }
-    let session = AVAudioSession.sharedInstance()
+  ) {
+    self.requestPermission = requestPermission
+  }
+
+  func start(in account: URL, audio: AudioSessionCoordinator) async -> Bool {
+    guard !isRecording else { return true }
+    guard !audio.isInCall else { return false }
+    guard await requestPermission() else {
+      permissionDenied = true
+      return true
+    }
+    guard audio.beginRecording(preempted: { [weak self] in _ = self?.stop(keep: false) }) else {
+      return !audio.isInCall
+    }
+    self.audio = audio
     do {
-      try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
-      try session.setActive(true)
       let folder = try OutgoingFiles.newFolder(in: account)
       let recorder = try AVAudioRecorder(
         url: folder.appending(path: "Voice message.m4a"),
@@ -44,7 +56,10 @@ final class VoiceRecorder {
           AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
         ])
       recorder.isMeteringEnabled = true
-      guard recorder.record() else { return }
+      guard recorder.record() else {
+        audio.endRecording()
+        return true
+      }
       OutgoingFiles.protect(recorder.url)
       self.recorder = recorder
       samples = []
@@ -64,7 +79,9 @@ final class VoiceRecorder {
       }
     } catch {
       isRecording = false
+      audio.endRecording()
     }
+    return true
   }
 
   /// Stops and returns the recording, or `nil` when it was too short or cancelled.
@@ -75,7 +92,7 @@ final class VoiceRecorder {
     meter?.cancel()
     isRecording = false
     self.recorder = nil
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    audio?.endRecording()
     guard keep, duration >= Self.minimumDuration else {
       try? FileManager.default.removeItem(at: recorder.url.deletingLastPathComponent())
       return nil

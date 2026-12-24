@@ -18,6 +18,8 @@ public protocol CallProviderEvents: AnyObject {
   func providerAnswered(_ id: UUID)
   func providerEnded(_ id: UUID)
   func providerMuted(_ muted: Bool)
+  func providerActivatedAudio()
+  func providerDeactivatedAudio()
 }
 
 @MainActor

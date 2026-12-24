@@ -294,7 +294,10 @@ struct ChatShell: View {
             )
             .id(room.roomId)
             .onAppear { push.openRoomId = room.roomId }
-            .onDisappear { if push.openRoomId == room.roomId { push.openRoomId = nil } }
+            .onDisappear {
+              callCenter.voicePlayer.stop(roomId: room.roomId)
+              if push.openRoomId == room.roomId { push.openRoomId = nil }
+            }
           } else {
             TwakeLogo(TwakeLogo.welcomeResource)
               .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -316,7 +319,10 @@ struct ChatShell: View {
               )
               .id(room.roomId)
               .onAppear { push.openRoomId = room.roomId }
-              .onDisappear { if push.openRoomId == room.roomId { push.openRoomId = nil } }
+              .onDisappear {
+                callCenter.voicePlayer.stop(roomId: room.roomId)
+                if push.openRoomId == room.roomId { push.openRoomId = nil }
+              }
               .toolbar(.hidden, for: .tabBar)
             }
           }

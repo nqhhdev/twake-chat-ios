@@ -15,6 +15,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public var onEndedBySystem: (@MainActor (UUID) -> Void)?
   public var onMicrophoneMuted: (@MainActor (Bool) -> Void)?
   public var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)?
+  public var onAudioActivated: (@MainActor () -> Void)?
   public var onAnswer: (@MainActor (CallRing) -> Void)? {
     didSet { deliverHeldAnswers() }
   }
@@ -28,6 +29,8 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public var onAnswerEnded: (@MainActor (CallRing, CallAnswerEnd) -> Void)?
   private let provider: any CallProviding
   private let clock: any Clock<Duration>
+  private let audio: AudioSessionCoordinator
+  private var preferredRoute: CallOutputRoute?
   private let rings: CallRingDispatcher
   private var endingFromApp: Set<UUID> = []
   private var lifecycle = IncomingCallLifecycle()
@@ -35,11 +38,18 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   private var heldAnswers: [(id: UUID, ring: CallRing)] = []
   private var heldDeclines: [CallRing] = []
   private var heldRinging: [CallRing] = []
-  public private(set) var answerCount = 0
+  private var answerSequence = 0
+  private var standingAnswers: [UUID: Int] = [:]
   private var callId: UUID?
 
-  public init(provider: any CallProviding, clock: any Clock<Duration> = ContinuousClock()) {
+  public var latestAnswer: Int { standingAnswers.values.max() ?? 0 }
+
+  public init(
+    provider: any CallProviding, audio: AudioSessionCoordinator,
+    clock: any Clock<Duration> = ContinuousClock()
+  ) {
     self.provider = provider
+    self.audio = audio
     self.clock = clock
     rings = CallRingDispatcher(provider: RingAdapter(provider: provider), clock: clock)
     super.init()
@@ -122,6 +132,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     if callId == id { callId = nil }
     let systemId = lifecycle.systemId(for: id)
     lifecycle.end(id)
+    preferredRoute = nil
     endingFromApp.insert(systemId)
     do {
       try await provider.requestEnd(systemId)
@@ -129,17 +140,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
       endingFromApp.remove(systemId)
       provider.reportEnded(systemId, reason: .remoteEnded)
     }
-    deactivateAudioIfIdle()
-  }
-
-  static func activateAudio(video: Bool = true) {
-    let plan = CallAudioPlan(video: video)
-    let session = AVAudioSession.sharedInstance()
-    var options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP]
-    if plan.usesSpeaker { options.insert(.defaultToSpeaker) }
-    try? session.setCategory(
-      .playAndRecord, mode: plan.video ? .videoChat : .voiceChat, options: options)
-    try? session.setActive(true)
+    releaseAudioIfIdle()
   }
 
   public func reportMicrophoneMuted(_ muted: Bool) {
@@ -150,42 +151,25 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   }
 
   public func applyOutputRoute(_ route: CallOutputRoute) {
-    let session = AVAudioSession.sharedInstance()
-    switch route {
-    case .speaker:
-      try? session.setPreferredInput(nil)
-      try? session.overrideOutputAudioPort(.speaker)
-    case .earpiece:
-      try? session.setPreferredInput(nil)
-      try? session.overrideOutputAudioPort(.none)
-    case .bluetooth:
-      try? session.overrideOutputAudioPort(.none)
-      let input = session.availableInputs?.first {
-        CallOutputRoute.matching(portTypes: [$0.portType.rawValue]) == .bluetooth
-      }
-      try? session.setPreferredInput(input)
-    }
+    preferredRoute = route
+    audio.useRoute(route)
   }
 
   public func currentOutputRoute() -> CallOutputRoute {
-    CallOutputRoute.matching(
-      portTypes: AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue))
+    audio.outputRoute
   }
 
-  static func deactivateAudio() {
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-  }
-
-  private func deactivateAudioIfIdle() {
+  private func releaseAudioIfIdle() {
     guard callId == nil, !lifecycle.isAwaitingJoin else { return }
-    Self.deactivateAudio()
+    audio.releaseSystemCall()
   }
 
   private func abandonAnswer(_ id: UUID, as end: CallAnswerEnd) {
     guard let ring = lifecycle.abandon(id) else { return }
     cancelExpiry(id)
+    standingAnswers[id] = nil
     if end != .endedBySystem { provider.reportEnded(id, reason: .failed) }
-    deactivateAudioIfIdle()
+    releaseAudioIfIdle()
     onAnswerEnded?(ring, end)
   }
 
@@ -217,20 +201,31 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
 extension CallKitReporter: CallProviderEvents {
   public func providerStarted(video: Bool) {
-    Self.activateAudio(video: video)
+    guard callId != nil else { return }
+    audio.configureSystemCall(video: video)
+  }
+
+  public func providerActivatedAudio() {
+    audio.systemActivated()
+    if let preferredRoute { audio.useRoute(preferredRoute) }
     publishCurrentRoute()
+    onAudioActivated?()
+  }
+
+  public func providerDeactivatedAudio() {
+    audio.systemDeactivated()
   }
 
   public func providerAnswered(_ id: UUID) {
     let plan = CallAudioPlan.forRing(isVoice: rings.ring(forCall: id)?.isVoice)
-    Self.activateAudio(video: plan.video)
-    publishCurrentRoute()
     guard let ring = rings.answer(id) else {
       provider.reportEnded(id, reason: .failed)
       return
     }
+    audio.configureSystemCall(video: plan.video)
     lifecycle.answer(id, ring: ring)
-    answerCount += 1
+    answerSequence += 1
+    standingAnswers[id] = answerSequence
     expiries[id] = clock.after(Self.answerTimeout) { [weak self] in
       self?.abandonAnswer(id, as: .expired)
     }

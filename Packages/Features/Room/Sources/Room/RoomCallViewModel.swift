@@ -36,6 +36,7 @@ public protocol CallSystemReporting: AnyObject {
   var onEndedBySystem: (@MainActor (UUID) -> Void)? { get set }
   var onMicrophoneMuted: (@MainActor (Bool) -> Void)? { get set }
   var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)? { get set }
+  var onAudioActivated: (@MainActor () -> Void)? { get set }
   func reportStarted(_ id: UUID, roomId: String, title: String) async
   func reportConnected(_ id: UUID)
   func reportEnded(_ id: UUID) async
@@ -43,7 +44,7 @@ public protocol CallSystemReporting: AnyObject {
   func reportMicrophoneMuted(_ muted: Bool)
   func applyOutputRoute(_ route: CallOutputRoute)
   func currentOutputRoute() -> CallOutputRoute
-  var answerCount: Int { get }
+  var latestAnswer: Int { get }
   func pendingAnswer(roomId: String) -> UUID?
   func answerFailed(_ id: UUID)
 }
@@ -53,7 +54,11 @@ extension CallSystemReporting {
   public func reportMicrophoneMuted(_ muted: Bool) {}
   public func applyOutputRoute(_ route: CallOutputRoute) {}
   public func currentOutputRoute() -> CallOutputRoute { .speaker }
-  public var answerCount: Int { 0 }
+  public var latestAnswer: Int { 0 }
+  public var onAudioActivated: (@MainActor () -> Void)? {
+    get { nil }
+    set {}
+  }
   public func pendingAnswer(roomId: String) -> UUID? { nil }
   public func answerFailed(_ id: UUID) {}
 }
@@ -246,13 +251,13 @@ public final class RoomCallViewModel {
 
   private func attemptOpen(title: String, joining: Bool, answer: UUID?) async {
     errorMessage = nil
-    let answerCount = system?.answerCount
+    let latestAnswer = system?.latestAnswer
     do {
       let session = try await repository.open(
         roomId: roomId, intent: joining || state.isActive ? .join : .start)
       await center.start(
         ActiveCall(session: session, title: title), roomId: roomId, system: system,
-        outcome: joining ? .incoming : .outgoing, answering: answer, answerCount: answerCount)
+        outcome: joining ? .incoming : .outgoing, answering: answer, latestAnswer: latestAnswer)
     } catch RoomCallError.notAllowed {
       failAnswer(answer)
       errorMessage = localized("You may not join a call in this chat.")
