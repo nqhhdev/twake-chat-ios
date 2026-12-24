@@ -127,7 +127,7 @@ enum TimelineItemMapper {
       uploadProgress: uploadProgress(event.localSendState), poll: poll,
       thread: content.threadSummary.map(thread), threadRootId: content.threadRoot,
       batchId: batchId(body, event), transactionId: transactionId, call: call(body, event),
-      voice: voice(content.kind))
+      voice: voice(content.kind), sendFailure: sendFailure(event.localSendState))
   }
 
   static func voice(_ kind: MsgLikeKind) -> TimelineMessage.Voice? {
@@ -399,6 +399,22 @@ enum TimelineItemMapper {
     case .sendingFailed(_, let isRecoverable):
       .failed(isRecoverable: isRecoverable)
     @unknown default: .sent
+    }
+  }
+
+  static func sendFailure(_ state: EventSendState?) -> SendFailure? {
+    guard case .sendingFailed(let error, let isRecoverable) = state else { return nil }
+    return sendFailure(error, isRecoverable: isRecoverable)
+  }
+
+  static func sendFailure(_ error: QueueWedgeError, isRecoverable: Bool) -> SendFailure {
+    switch error {
+    case .insecureDevices(let devices): .insecureDevices(devices)
+    case .identityViolations(let users): .identityChanged(users)
+    case .crossVerificationRequired: .verifyThisDevice
+    case .expiredAccessToken: .sessionExpired
+    case .missingMediaContent, .invalidMimeType: .invalidMedia
+    case .genericApiError(let message): isRecoverable ? .network : .server(message)
     }
   }
 
