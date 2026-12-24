@@ -24,14 +24,15 @@ GHSA-pmx6-3xfv-mh87. [ADR 0043](0043-pin-matrix-rust-components-swift-26-11-23.m
 **Good.** The app and the NSE load a binary with the six fixes.
 
 **Changed behaviour.**
-- An invite has no timestamp of its own, so its row shows no time. The SDK places it in the list.
+- An invite has no timestamp of its own, so an invitation in the search rows, the only rows that showed its time, shows
+  none. The SDK places it in the list.
 - The first launch of the app rewrites each SQLite database once for incremental auto-vacuum. The notification
   extension, which is memory constrained, does not.
-- Most HTTP 4xx and 5xx answers are no longer retried: a send fails at once instead of staying queued.
 - A recovery key that restores no private cross-signing key no longer marks the server's identity as verified.
 
 **Costly.** The event cache schema moves from 20 to 21, so going back to `26.11.23` on an upgraded store is not
-supported. **Alternatives rejected.** Staying on `26.11.23`: five critical advisories. Building the SDK from the
+supported. Going back means reverting the pin, then signing out or reinstalling, and keys that are not in the backup are
+lost. **Alternatives rejected.** Staying on `26.11.23`: five critical advisories. Building the SDK from the
 `0.20.1` tag: we would ship our own binary.
 
 ## When to revisit
