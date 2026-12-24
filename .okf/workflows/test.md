@@ -60,6 +60,26 @@ suite (XCUITest against a local Synapse, `scripts/e2e.sh`, [docs/e2e.md](../../d
 workflow, `.github/workflows/e2e.yml`, on `workflow_dispatch` only. Run `scripts/e2e.sh all` locally before
 dispatching it. It is not a required check of `main`.
 
+## Coverage baseline
+Line coverage from CI on 2026-12-24 ([pull request 425](https://github.com/nqhhdev/twake-chat-ios/pull/425), `main` at
+`eedf6ec`). It is a reference point, not a threshold. `Domain` and `AppShared` count their own host tests only; every
+other row is the simulator test plan. No test runs the two extensions.
+
+| Target | Lines | Covered / executable | Measured by |
+|---|---|---|---|
+| AppShared | 66.0% | 341 / 517 | host |
+| Authentication | 38.7% | 443 / 1146 | simulator |
+| ChatList | 20.8% | 1266 / 6082 | simulator |
+| DesignSystem | 36.7% | 309 / 841 | simulator |
+| Domain | 77.6% | 2547 / 3284 | host |
+| MatrixData | 45.0% | 4299 / 9550 | simulator |
+| People | 16.6% | 529 / 3190 | simulator |
+| Room | 22.4% | 4520 / 20197 | simulator |
+| Settings | 13.1% | 605 / 4635 | simulator |
+| TwakeChat | 34.1% | 1169 / 3433 | simulator |
+| TwakeChatNSE | 0.0% | 0 / 283 | simulator |
+| TwakeChatShare | 0.0% | 0 / 130 | simulator |
+
 ## Test targets
 | Target | Lives in | Runs with |
 |---|---|---|
