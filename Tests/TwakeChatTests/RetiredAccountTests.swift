@@ -5,6 +5,7 @@ import DesignSystem
 import Domain
 import DomainTestSupport
 import Foundation
+import MatrixData
 import RoomTestSupport
 import Testing
 import os
