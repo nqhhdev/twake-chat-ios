@@ -145,9 +145,14 @@ struct MediaPreparerTests {
 
   @Test func aLargeHeicKeepsItsFullSize() async throws {
     let data = try HeicFixture.large.data()
-    let ready = try await prepare(TestMedia.file(data, named: "big.heic"), kind: image)
+    let file = try TestMedia.file(data, named: "big.heic")
+    let ready = try await MediaPreparer.prepare(
+      file, kind: image, mimeType: nil, size: nil, quality: .original, in: account)
     #expect(ready.kind == .image(width: 8064, height: 6048))
     try expectNoPlace(ready.fileURL)
+    let optimised = try await prepare(file, kind: image)
+    #expect(optimised.kind == .image(width: 4096, height: 3072))
+    try expectNoPlace(optimised.fileURL)
   }
 
   @Test func aDocumentStaysAsItIs() async throws {
