@@ -137,14 +137,18 @@ struct MessageActionsOverlay: View {
     if message.eventId != nil {
       list.append(
         .init(title: localized("Forward"), icon: "arrowshape.turn.up.right") { onForward(message) })
-      if message.media != nil {
+      if message.media != nil,
+        !RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff)
+      {
         list.append(
           .init(title: localized("Share"), icon: "square.and.arrow.up") {
             Task { await viewModel.share(focus.album?.messages ?? [message]) }
           })
       }
       let media = focus.album?.messages ?? [message]
-      if RoomViewModel.canSaveToPhotos(media) {
+      if RoomViewModel.canSaveToPhotos(media),
+        !media.contains(where: { RoomViewModel.isHiddenGif($0, gifsOff: viewModel.gifsOff) })
+      {
         list.append(
           .init(title: localized("Save to Photos"), icon: "square.and.arrow.down") {
             Task { await viewModel.saveToPhotos(media) }

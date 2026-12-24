@@ -49,7 +49,28 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
   private var _gifsOn = true
 
-  public func gifsEnabled() async -> Bool { gifsOn }
+  public func gifsEnabled() async -> Bool? { isGifRuleUnknown ? nil : gifsOn }
+
+  public var isGifRuleUnknown: Bool {
+    get { lock.withLock { _isGifRuleUnknown } }
+    set { lock.withLock { _isGifRuleUnknown = newValue } }
+  }
+  private var _isGifRuleUnknown = false
+
+  private var gifRuleContinuation: AsyncStream<Void>.Continuation?
+
+  public var isFollowingGifRule: Bool { lock.withLock { gifRuleContinuation != nil } }
+
+  public func changeGifRule() {
+    let continuation = lock.withLock { gifRuleContinuation }
+    continuation?.yield()
+  }
+
+  public func gifRuleChanges() async -> AsyncStream<Void> {
+    let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    lock.withLock { gifRuleContinuation = continuation }
+    return stream
+  }
 
   public var gifsOffRooms: Set<String> {
     get { lock.withLock { _gifsOffRooms } }
@@ -57,7 +78,15 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
   private var _gifsOffRooms: Set<String> = []
 
-  public func gifsEnabled(in roomId: String) async -> Bool { !gifsOffRooms.contains(roomId) }
+  public var gifsUnknownRooms: Set<String> {
+    get { lock.withLock { _gifsUnknownRooms } }
+    set { lock.withLock { _gifsUnknownRooms = newValue } }
+  }
+  private var _gifsUnknownRooms: Set<String> = []
+
+  public func gifsEnabled(in roomId: String) async -> Bool? {
+    gifsUnknownRooms.contains(roomId) ? nil : !gifsOffRooms.contains(roomId)
+  }
 
   public var packs: [StickerPack] {
     get { lock.withLock { _packs } }
@@ -390,5 +419,6 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   public func close() async {
     record(.close)
     finish()
+    lock.withLock { gifRuleContinuation }?.finish()
   }
 }

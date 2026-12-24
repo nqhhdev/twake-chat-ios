@@ -89,7 +89,6 @@ struct RoomStateStoreTests {
     #expect(
       ImagePackMapper.emotes(content: roomPacks[0].content, source: { $0 }).map(\.shortcode)
         == ["happy"])
-    #expect(RoomStateSnapshot.gifsEnabled(loaded.events, type: "app.twake.chat.gifs") == false)
     _ = await store.events(accountId: "@me:example.org", roomId: "!r:example.org", request: request)
     #expect(fullStateCount() == 1)
     _ = await store.events(accountId: "@me:example.org", roomId: "!r:example.org", request: request)

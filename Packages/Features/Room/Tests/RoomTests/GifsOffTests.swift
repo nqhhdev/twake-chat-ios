@@ -45,7 +45,8 @@ struct GifsOffTests {
     #expect(!RoomViewModel.isHiddenGif(gif(), gifsOff: false))
     #expect(!RoomViewModel.isHiddenGif(gif(mimeType: "image/png"), gifsOff: true))
     #expect(!RoomViewModel.isHiddenGif(gif(mimeType: nil), gifsOff: true))
-    #expect(!RoomViewModel.isHiddenGif(gif(body: .file(name: "a.gif")), gifsOff: true))
+    let document = gif(mimeType: nil, body: .file(name: "a.txt"))
+    #expect(!RoomViewModel.isHiddenGif(document, gifsOff: true))
   }
 
   @Test func theOwnersSwitchInTheDetailsAppliesToTheOpenChat() async {
@@ -95,7 +96,7 @@ struct GifsOffTests {
     await room.loadGifsAvailability()
     let gif = try loaded("a.gif", mimeType: "image/gif")
     let png = try loaded("b.png", mimeType: "image/png")
-    let kept = room.sendable([gif, png])
+    let kept = await room.sendable([gif, png])
     #expect(kept.map(\.id) == [png.id])
     #expect(room.errorMessage == "GIFs are off in this chat, so GIF files cannot be sent here.")
     #expect(!FileManager.default.fileExists(atPath: gif.fileURL.path()))
@@ -105,7 +106,7 @@ struct GifsOffTests {
     let (room, _) = room(gifsOn: true)
     await room.loadGifsAvailability()
     let gif = try loaded("a.gif", mimeType: "image/gif")
-    #expect(room.sendable([gif]).map(\.id) == [gif.id])
+    #expect(await room.sendable([gif]).map(\.id) == [gif.id])
     #expect(room.errorMessage == nil)
   }
 
@@ -142,7 +143,7 @@ struct GifsOffTests {
     timeline.gifsOffRooms = ["!news"]
     await room.forward(gif(), to: target)
     #expect(timeline.calls.isEmpty)
-    #expect(room.errorMessage == "GIFs are off in News, so GIFs are not forwarded there.")
+    #expect(room.errorMessage == "1 GIF not forwarded to News: GIFs are off there.")
   }
 
   @Test func onlyTheGifsOfASelectionAreLeftOutOfAChannelWithGifsOff() async {
@@ -153,12 +154,113 @@ struct GifsOffTests {
       body: .text("hi"))
     await room.forward([gif(), text], to: target)
     #expect(timeline.calls == [.forward("$t", "!news")])
-    #expect(room.errorMessage == "GIFs are off in News, so GIFs are not forwarded there.")
+    #expect(room.errorMessage == "1 GIF not forwarded to News: GIFs are off there.")
   }
 
   @Test func aGifIsForwardedIntoAChannelWithGifsOn() async {
     let (room, timeline) = room(gifsOn: false)
     await room.forward(gif(), to: target)
     #expect(timeline.calls == [.forward("$g", "!news")])
+  }
+
+  @Test func aForwardReportsBothTheRefusedGifsAndTheFailedMessages() async {
+    let (room, timeline) = room(gifsOn: true)
+    timeline.gifsOffRooms = ["!news"]
+    timeline.actionResult = .failure(.requestFailed)
+    let text = TimelineMessage(
+      eventId: "$t", senderId: "@bob:example.org", senderName: "Bob", isOwn: false, date: .now,
+      body: .text("hi"))
+    await room.forward([gif(), text], to: target)
+    #expect(
+      room.errorMessage
+        == "1 GIF not forwarded to News: GIFs are off there. 1 message could not be forwarded.")
+  }
+
+  @Test func anUnknownRuleRefusesAForwardedGif() async {
+    let (room, timeline) = room(gifsOn: true)
+    timeline.gifsUnknownRooms = ["!news"]
+    await room.forward(gif(), to: target)
+    #expect(timeline.calls.isEmpty)
+    #expect(
+      room.errorMessage
+        == "1 GIF not forwarded to News: its settings could not be checked. Please try again.")
+  }
+
+  @Test func anUnknownRuleHidesGifsAndRefusesToSendThem() async throws {
+    let (room, timeline) = room(gifsOn: true)
+    timeline.isGifRuleUnknown = true
+    let picked = try loaded("a.gif", mimeType: "image/gif")
+    #expect(await room.sendable([picked]).isEmpty)
+    #expect(room.gifsOff)
+    #expect(!room.gifsAvailable)
+    #expect(RoomViewModel.isHiddenGif(gif(), gifsOff: room.gifsOff))
+    #expect(
+      room.errorMessage
+        == "Could not check this chat's settings, so the GIF was not sent. Please try again.")
+  }
+
+  @Test func aGifPickedBeforeTheRuleIsLoadedWaitsForIt() async throws {
+    let (room, _) = room(gifsOn: false)
+    let picked = try loaded("a.gif", mimeType: "image/gif")
+    #expect(await room.sendable([picked]).isEmpty)
+    #expect(room.errorMessage == "GIFs are off in this chat, so GIF files cannot be sent here.")
+  }
+
+  @Test(arguments: [nil, "application/octet-stream", "image/png"])
+  func aGifIsKnownByItsNameOrItsFirstBytes(mimeType: String?) throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "gifs-\(UUID())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let named = folder.appending(path: "a.GIF")
+    let disguised = folder.appending(path: "b.png")
+    let picture = folder.appending(path: "c.png")
+    try TestMedia.png.write(to: named)
+    try TestMedia.gif.write(to: disguised)
+    try TestMedia.png.write(to: picture)
+    #expect(RoomViewModel.isGif(mimeType: mimeType, fileURL: named))
+    #expect(RoomViewModel.isGif(mimeType: mimeType, fileURL: disguised))
+    #expect(!RoomViewModel.isGif(mimeType: mimeType, fileURL: picture))
+  }
+
+  @Test func aGifStickerIsNotSentWhereGifsAreOff() async {
+    let (room, timeline) = room(gifsOn: false)
+    await room.send(
+      sticker: Sticker(
+        id: "s", body: "wave", url: "mxc://s",
+        media: MediaReference(source: "s", mimeType: "image/gif")))
+    #expect(timeline.calls.isEmpty)
+    #expect(room.errorMessage == "GIFs are off in this chat, so GIF files cannot be sent here.")
+  }
+
+  @Test func aGifSentAsAFileIsHiddenToo() {
+    #expect(
+      RoomViewModel.isHiddenGif(gif(mimeType: nil, body: .file(name: "a.gif")), gifsOff: true))
+  }
+
+  @Test func aChangeOfTheRuleReachesTheOpenChat() async {
+    let (room, timeline) = room(gifsOn: true)
+    let following = Task { await room.followGifRule() }
+    while room.gifsOff { await Task.yield() }
+    timeline.gifsOn = false
+    timeline.changeGifRule()
+    while !room.gifsOff { await Task.yield() }
+    #expect(room.gifsRuleKnown)
+    following.cancel()
+    await following.value
+  }
+
+  @Test func aChangeOfTheRuleReachesTheOpenMediaTab() async {
+    let timeline = FakeTimelineRepository()
+    let tab = RoomContentViewModel(
+      kind: .media, repository: timeline, media: FakeMediaRepository())
+    let started = Task { await tab.start() }
+    while !timeline.isFollowingGifRule { await Task.yield() }
+    timeline.publish([picture("1", mimeType: "image/gif"), picture("2", mimeType: "image/png")])
+    while tab.entries.count != 2 { await Task.yield() }
+    timeline.gifsOn = false
+    timeline.changeGifRule()
+    while tab.entries.count != 1 { await Task.yield() }
+    #expect(tab.entries.map(\.id) == ["2"])
+    timeline.finish()
+    await started.value
   }
 }

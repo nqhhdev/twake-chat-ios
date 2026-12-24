@@ -1342,6 +1342,7 @@ struct TimelineRowBuildTests {
     }
     let task = Task { await viewModel.start() }
     while !repository.calls.contains(.open) { await Task.yield() }
+    while !viewModel.gifsRuleKnown { await Task.yield() }
     #expect(count.value == 0)
 
     let item = TimelineItem(id: "1", kind: .message(message("$1")))

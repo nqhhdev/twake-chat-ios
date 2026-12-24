@@ -108,7 +108,8 @@ public final class RoomViewModel {
   public private(set) var botCommands: [BotCommand] = []
   @ObservationIgnored let gifs: (any GifRepository)?
   public internal(set) var gifsAvailable = false
-  public internal(set) var gifsOff = false {
+  public internal(set) var gifsRuleKnown = false
+  public internal(set) var gifsOff = true {
     didSet { if gifsOff != oldValue { rebuildRows() } }
   }
   @ObservationIgnored let drive: DriveAccess?
@@ -406,6 +407,10 @@ public final class RoomViewModel {
       }
     }
     defer { identities.cancel() }
+    let gifRule = Task { [weak self] in
+      await self?.followGifRule()
+    }
+    defer { gifRule.cancel() }
     // The draft left in this room, here or on another device, comes back in the composer.
     if draft.isEmpty, let saved = await repository.loadDraft() { draft = saved }
     // What decorates the room loads beside the timeline, so the messages show without waiting for it (one of these
@@ -417,14 +422,13 @@ public final class RoomViewModel {
       async let reactions: Void = loadRecentReactions()
       async let saved: Void = loadSaved()
       async let threadPref: Void = loadThreadPref()
-      async let gifs: Void = loadGifsAvailability()
       async let stickers: Void = loadStickerPacks()
       async let emotes: Void = loadEmotes()
       async let scheduling: Void = loadScheduleCapability()
       async let driveAvailability: Void = loadDriveAvailability()
       let commands = await repository.botCommands()
       _ = await (
-        pinned, roomState, reactions, saved, threadPref, gifs, stickers, emotes, scheduling,
+        pinned, roomState, reactions, saved, threadPref, stickers, emotes, scheduling,
         driveAvailability
       )
       botCommands = commands

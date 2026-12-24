@@ -140,10 +140,11 @@ extension RoomViewModel {
       let loaded = AttachmentLoader.Loaded(
         kind: Self.driveKind(document), fileURL: file, mimeType: document.mimeType,
         size: document.size)
-      if isCancelled {
-      } else if gifsOff, Self.isGif(mimeType: loaded.mimeType) {
-        errorMessage = Self.gifsOffRefusal
-      } else {
+      var isRefused = isCancelled
+      if !isRefused {
+        isRefused = await refusesGif(mimeType: loaded.mimeType, fileURL: loaded.fileURL)
+      }
+      if !isRefused {
         do {
           let ready = try await prepared(loaded)
           let isSent = await upload(

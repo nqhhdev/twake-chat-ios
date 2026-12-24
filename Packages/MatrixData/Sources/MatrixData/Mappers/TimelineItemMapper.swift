@@ -223,7 +223,8 @@ enum TimelineItemMapper {
     case .image(let content):
       let info = content.info
       return reference(
-        content.source, info?.thumbnailSource, info?.mimetype, info?.size, info?.width,
+        content.source, info?.thumbnailSource,
+        gifAware(info?.mimetype, fileName: content.filename), info?.size, info?.width,
         info?.height,
         blurhash: info?.blurhash)
     case .video(let content):
@@ -236,10 +237,18 @@ enum TimelineItemMapper {
       return reference(content.source, nil, content.info?.mimetype, content.info?.size, nil, nil)
     case .file(let content):
       let info = content.info
-      return reference(content.source, info?.thumbnailSource, info?.mimetype, info?.size, nil, nil)
+      return reference(
+        content.source, info?.thumbnailSource,
+        gifAware(info?.mimetype, fileName: content.filename), info?.size, nil, nil)
     default:
       return nil
     }
+  }
+
+  static func gifAware(_ mimeType: String?, fileName: String) -> String? {
+    let isUnnamed = mimeType == nil || mimeType == "application/octet-stream"
+    return isUnnamed && GifFormat.isGif(mimeType: nil, fileName: fileName)
+      ? GifFormat.mimeType : mimeType
   }
 
   private static func reference(

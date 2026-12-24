@@ -47,10 +47,7 @@ extension RoomViewModel {
     attachment kind: OutgoingAttachment.Kind, fileURL: URL, mimeType: String?, size: Int?,
     caption: String? = nil, batchId: String? = nil
   ) async {
-    if gifsOff, Self.isGif(mimeType: mimeType) {
-      errorMessage = Self.gifsOffRefusal
-      return
-    }
+    if await refusesGif(mimeType: mimeType, fileURL: fileURL) { return }
     beginSend()
     defer { endSend() }
     let reply = takeReply()
@@ -104,10 +101,7 @@ extension RoomViewModel {
     attachment kind: OutgoingAttachment.Kind, fileURL: URL, mimeType: String?, size: Int?,
     caption: String? = nil, replyTo: String? = nil, batchId: String? = nil
   ) async -> Bool {
-    if gifsOff, Self.isGif(mimeType: mimeType) {
-      errorMessage = Self.gifsOffRefusal
-      return false
-    }
+    if await refusesGif(mimeType: mimeType, fileURL: fileURL) { return false }
     errorMessage = nil
     uploadCount += 1
     sendCount += 1

@@ -22,8 +22,12 @@ struct MessageMediaView: View {
 
   var body: some View {
     switch message.body {
-    case .image where RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff):
-      HiddenGifNotice()
+    case .image, .sticker,
+      .file
+    where RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff):
+      HiddenGifNotice(
+        isRuleKnown: viewModel.gifsRuleKnown,
+        retry: { Task { await viewModel.loadGifsAvailability() } })
     case .image, .sticker, .video:
       thumbnail
     case .audio:
@@ -694,14 +698,28 @@ struct ViewerStart: Identifiable {
 }
 
 struct HiddenGifNotice: View {
+  let isRuleKnown: Bool
+  let retry: () -> Void
+
   var body: some View {
-    Label(localized("GIF hidden"), systemImage: "eye.slash")
+    if isRuleKnown {
+      label(localized("GIF hidden"))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(localized("The owner of this chat turned GIFs off."))
+    } else {
+      Button(action: retry) {
+        label(localized("GIF hidden: could not check this chat's settings. Tap to try again."))
+      }
+      .buttonStyle(.plain)
+    }
+  }
+
+  private func label(_ text: String) -> some View {
+    Label(text, systemImage: "eye.slash")
       .textStyle(TextStyles.bodyMedium)
       .foregroundStyle(SurfaceColors.secondaryText)
       .padding(.horizontal, 12)
       .padding(.vertical, 10)
       .background(SysColors.surface, in: .rect(cornerRadius: 12))
-      .accessibilityElement(children: .combine)
-      .accessibilityHint(localized("The owner of this chat turned GIFs off."))
   }
 }

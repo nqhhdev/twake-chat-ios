@@ -4,43 +4,76 @@ import Observation
 
 extension RoomViewModel {
   func loadGifsAvailability() async {
-    let enabled = await repository.gifsEnabled()
-    gifsOff = !enabled
-    guard let gifs, enabled else {
-      gifsAvailable = false
-      return
-    }
-    gifsAvailable = await gifs.searchPlaceholder() != nil
+    await applyGifRule(await repository.gifsEnabled())
   }
 
   func gifsChanged(enabled: Bool) async {
-    gifsOff = !enabled
-    guard enabled, let gifs else {
+    await applyGifRule(enabled)
+  }
+
+  private func applyGifRule(_ enabled: Bool?) async {
+    gifsRuleKnown = enabled != nil
+    gifsOff = enabled != true
+    guard enabled == true, let gifs else {
       gifsAvailable = false
       return
     }
     gifsAvailable = await gifs.searchPlaceholder() != nil
   }
 
-  nonisolated static func isHiddenGif(_ message: TimelineMessage, gifsOff: Bool) -> Bool {
-    guard gifsOff, case .image = message.body else { return false }
-    return isGif(mimeType: message.media?.mimeType)
+  func followGifRule() async {
+    let changes = await repository.gifRuleChanges()
+    await loadGifsAvailability()
+    for await _ in changes { await loadGifsAvailability() }
   }
 
-  nonisolated static func isGif(mimeType: String?) -> Bool {
-    mimeType?.lowercased() == "image/gif"
+  nonisolated static func isHiddenGif(_ message: TimelineMessage, gifsOff: Bool) -> Bool {
+    guard gifsOff else { return false }
+    return isGif(message)
+  }
+
+  nonisolated static func isGif(_ message: TimelineMessage) -> Bool {
+    switch message.body {
+    case .image, .sticker: GifFormat.isGif(mimeType: message.media?.mimeType)
+    case .file(let name): GifFormat.isGif(mimeType: message.media?.mimeType, fileName: name)
+    default: false
+    }
+  }
+
+  nonisolated static func isGif(mimeType: String?, fileURL: URL) -> Bool {
+    if GifFormat.isGif(mimeType: mimeType, fileName: fileURL.lastPathComponent) { return true }
+    guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return false }
+    defer { try? handle.close() }
+    return GifFormat.isGif(header: (try? handle.read(upToCount: 6)) ?? Data())
   }
 
   static let gifsOffRefusal = localized(
     "GIFs are off in this chat, so GIF files cannot be sent here.")
 
-  func sendable(_ loaded: [AttachmentLoader.Loaded]) -> [AttachmentLoader.Loaded] {
-    guard gifsOff else { return loaded }
-    let gifs = loaded.filter { Self.isGif(mimeType: $0.mimeType) }
-    guard !gifs.isEmpty else { return loaded }
+  static let gifsUnknownRefusal = localized(
+    "Could not check this chat's settings, so the GIF was not sent. Please try again.")
+
+  func gifRefusal() async -> String? {
+    if !gifsRuleKnown { await loadGifsAvailability() }
+    guard gifsOff else { return nil }
+    return gifsRuleKnown ? Self.gifsOffRefusal : Self.gifsUnknownRefusal
+  }
+
+  func refusesGif(mimeType: String?, fileURL: URL) async -> Bool {
+    guard Self.isGif(mimeType: mimeType, fileURL: fileURL), let refusal = await gifRefusal() else {
+      return false
+    }
+    errorMessage = refusal
+    return true
+  }
+
+  func sendable(_ loaded: [AttachmentLoader.Loaded]) async -> [AttachmentLoader.Loaded] {
+    let gifs = loaded.filter { Self.isGif(mimeType: $0.mimeType, fileURL: $0.fileURL) }
+    guard !gifs.isEmpty, let refusal = await gifRefusal() else { return loaded }
+    let refused = Set(gifs.map(\.id))
     gifs.forEach(AttachmentLoader.remove)
-    errorMessage = Self.gifsOffRefusal
-    return loaded.filter { !Self.isGif(mimeType: $0.mimeType) }
+    errorMessage = refusal
+    return loaded.filter { !refused.contains($0.id) }
   }
 
   func makeGifPicker() -> GifPicker? {
