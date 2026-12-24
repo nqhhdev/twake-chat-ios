@@ -84,14 +84,14 @@ struct RoomSummaryMapperTests {
     #expect(summary.lastMessageSender == "@bob:example.org")
   }
 
-  @Test func anInviteHasADateButNoMessage() {
+  @Test func anInviteHasNeitherDateNorMessage() {
     let summary = RoomSummaryMapper.summary(
       id: id, displayName: "Team",
-      latestEvent: .remoteInvite(
-        timestamp: millis, inviter: "@bob:example.org", inviterProfile: .pending))
+      latestEvent: .remoteInvite(inviter: "@bob:example.org", inviterProfile: .pending))
+    #expect(summary.name == "Team")
     #expect(summary.lastMessageText == nil)
     #expect(summary.lastMessageSender == nil)
-    #expect(summary.lastActivity == date)
+    #expect(summary.lastActivity == nil)
   }
 
   // MARK: The row's own-message mark and the kinds that need no SDK struct.

@@ -20,7 +20,7 @@ else
 fi
 
 sdk_package="matrix-rust-components-swift"
-# Modules of matrix-rust-components-swift 26.11.23 (ADR 0043), read from its Package.swift: the MatrixRustSDK
+# Modules of matrix-rust-components-swift 26.12.21 (ADR 0046), read from its Package.swift: the MatrixRustSDK
 # product and the MatrixSDKFFI binary target behind it.
 sdk_modules=" MatrixRustSDK MatrixSDKFFI "
 
