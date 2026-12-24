@@ -26,7 +26,8 @@ struct RingHomeserverTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.ring", accessGroup: group)
+      service: "app.twake.ios.chat.tests.ring", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     storeDirectory = FileManager.default.temporaryDirectory
       .appending(path: "RingHomeserverTests-\(UUID().uuidString)", directoryHint: .isDirectory)
