@@ -26,6 +26,12 @@ public actor MeetCallProxy: MeetCallRepository {
 
   static func meetBase(of capabilities: ServerCapabilities) -> URL? {
     capabilities.callFoci.lazy.compactMap(MeetLink.base).first
+      ?? capabilities.twakeChat.meetURL.flatMap(MeetLink.base)
+  }
+
+  public func accountUserId() async -> String? {
+    guard let client = await clientProxy() else { return nil }
+    return try? client.userId
   }
 
   public func startCall(inRoom roomId: String, base: URL, text: String) async throws(MeetCallError)

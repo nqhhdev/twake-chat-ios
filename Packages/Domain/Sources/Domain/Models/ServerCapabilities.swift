@@ -18,12 +18,14 @@ public struct ServerCapabilities: Sendable, Equatable {
     public let sideService: URL?
     public let webURL: URL?
     public let driveEnabled: Bool
+    public let meetURL: URL?
 
     public init(
       supportContact: String? = nil, commonSettingsURL: String? = nil,
       invitationsEnabled: Bool = false, sideService: URL? = nil, webURL: URL? = nil,
-      driveEnabled: Bool = false
+      driveEnabled: Bool = false, meetURL: URL? = nil
     ) {
+      self.meetURL = meetURL
       self.driveEnabled = driveEnabled
       self.supportContact = supportContact
       self.commonSettingsURL = commonSettingsURL

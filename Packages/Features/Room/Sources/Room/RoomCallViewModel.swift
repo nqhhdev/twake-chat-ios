@@ -101,10 +101,12 @@ public final class ActiveCall: Identifiable {
   public let title: String
   public private(set) var hasEnded = false
   @ObservationIgnored let session: any CallWidgetSession
+  let meetBase: URL?
 
-  init(session: any CallWidgetSession, title: String) {
+  init(session: any CallWidgetSession, title: String, meetBase: URL? = nil) {
     self.session = session
     self.title = title
+    self.meetBase = meetBase
   }
 
   public var url: URL { session.url }

@@ -39,12 +39,16 @@ final class AccountsCoordinator {
   @ObservationIgnored private let inbox: SharedInbox?
   @ObservationIgnored private var installChain: Task<Void, Never>?
   let callCenter: CallCenter
+  @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
     calls: AccountCallAvailability? = nil, inbox: SharedInbox? = SharedInbox.inAppGroup(),
-    callCenter: CallCenter, makeRoot: @escaping MakeRoot
+    callCenter: CallCenter,
+    removeWebData: @escaping @MainActor (UUID) async -> Void = { await MeetWebData.remove($0) },
+    makeRoot: @escaping MakeRoot
   ) {
+    self.removeWebData = removeWebData
     let list = registry.migrate(legacyUserId: legacyUserId)
     let slot = list.active?.slot ?? list.slotForSignIn()
     let relay = SessionRelay()
@@ -182,11 +186,16 @@ final class AccountsCoordinator {
         await added.discardSession()
         await added.retire()
       }
-    case .signedOut:
+    case .signedOut(let userId):
+      if slot == rootSlot { await callCenter.end() }
       registry.update { _ = $0.remove(slot: slot) }
       badges?.forget(slot)
       calls?.forget(slot)
       reloadList()
+      if list.account(userId: userId) == nil {
+        let identifier = MeetWebData.identifier(userId: userId)
+        Task { await removeWebData(identifier) }
+      }
       guard slot == rootSlot, let next = list.active, next.slot != slot else { return }
       await install(makeRoot(next.slot, relay.forward(next.slot)), slot: next.slot)
     }

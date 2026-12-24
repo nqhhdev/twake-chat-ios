@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Open in Safari": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ouvrir dans Safari" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Mở trong Safari" } }
+      }
+    },
+    "The call could not be loaded.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de charger l’appel." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không tải được cuộc gọi." } }
+      }
+    },
     "%lld calls": {
       "localizations": {
         "en": {

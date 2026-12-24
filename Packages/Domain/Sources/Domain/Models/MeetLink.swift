@@ -67,4 +67,40 @@ public enum MeetLink {
     guard let url = URL(string: text), slug(of: url, base: base) != nil else { return nil }
     return url
   }
+
+  public static func isSameOrigin(scheme: String?, host: String?, port: Int?, base: URL) -> Bool {
+    guard scheme?.lowercased() == "https", base.scheme?.lowercased() == "https",
+      let host, let home = base.host(), host.lowercased() == home.lowercased()
+    else { return false }
+    let requested = port.flatMap { $0 == 0 ? nil : $0 } ?? 443
+    return requested == (base.port ?? 443)
+  }
+
+  public static func isSameOrigin(_ url: URL, base: URL) -> Bool {
+    isSameOrigin(scheme: url.scheme, host: url.host(), port: url.port, base: base)
+  }
+
+  public enum Navigation: Sendable, Equatable {
+    case load
+    case loadInPlace
+    case openOutside
+  }
+
+  public static func navigation(
+    to url: URL, from page: URL?, base: URL, isLinkTap: Bool, opensNewWindow: Bool
+  ) -> Navigation {
+    let isWeb = ["https", "http", "about", "blob", "data"].contains(url.scheme?.lowercased())
+    if !isWeb { return .openOutside }
+    let isOnMeet = page.map { isSameOrigin($0, base: base) } ?? true
+    if opensNewWindow {
+      return isOnMeet && !isSameOrigin(url, base: base) ? .openOutside : .loadInPlace
+    }
+    if isOnMeet, isLinkTap, !isSameOrigin(url, base: base) { return .openOutside }
+    return .load
+  }
+
+  public static func hasLeft(room: URL, current: URL, base: URL) -> Bool {
+    isSameOrigin(current, base: base)
+      && current.path().split(separator: "/") != room.path().split(separator: "/")
+  }
 }

@@ -48,31 +48,46 @@ public actor ServerCapabilitiesProxy: ServerCapabilitiesRepository {
     let task = Task { [session, build] in
       await Self.fetch(account, session: session, build: build)
     }
-    loading = (account.userId, task)
-    let capabilities = await task.value
+    loading = (account.userId, Task { await task.value.capabilities })
+    let fetched = await task.value
     if loading?.userId == account.userId { loading = nil }
-    cached = (account.userId, capabilities)
-    return capabilities
+    if fetched.isDefinitive { cached = (account.userId, fetched.capabilities) }
+    return fetched.capabilities
+  }
+
+  private struct Fetched: Sendable {
+    let capabilities: ServerCapabilities
+    let isDefinitive: Bool
+  }
+
+  private struct Answer {
+    let data: Data?
+    let isDefinitive: Bool
   }
 
   private static func fetch(_ account: Account, session: URLSession, build: BuildServices) async
-    -> ServerCapabilities
+    -> Fetched
   {
     let serverName = ServerCapabilitiesParser.serverName(ofUserId: account.userId) ?? ""
-    let wellKnown = await body(
+    let wellKnown = await answer(
       of: URL(string: "https://\(serverName)/.well-known/matrix/client"), session: session)
-    let versions = await body(
+    let versions = await answer(
       of: account.homeserver?.appending(path: "_matrix/client/versions"), session: session)
-    return ServerCapabilitiesParser.capabilities(
-      wellKnown: wellKnown, versions: versions, serverName: serverName,
-      homeserver: account.homeserver, build: build)
+    return Fetched(
+      capabilities: ServerCapabilitiesParser.capabilities(
+        wellKnown: wellKnown.data, versions: versions.data, serverName: serverName,
+        homeserver: account.homeserver, build: build),
+      isDefinitive: wellKnown.isDefinitive)
   }
 
-  private static func body(of url: URL?, session: URLSession) async -> Data? {
-    guard let url, url.host() != nil,
-      case (let data, let response)? = try? await session.data(from: url),
-      (response as? HTTPURLResponse)?.statusCode == 200
-    else { return nil }
-    return data
+  private static func answer(of url: URL?, session: URLSession) async -> Answer {
+    guard let url, url.host() != nil else { return Answer(data: nil, isDefinitive: true) }
+    guard case (let data, let response)? = try? await session.data(from: url),
+      let status = (response as? HTTPURLResponse)?.statusCode
+    else { return Answer(data: nil, isDefinitive: false) }
+    if status == 404 { return Answer(data: nil, isDefinitive: true) }
+    guard status == 200, (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
+    else { return Answer(data: nil, isDefinitive: false) }
+    return Answer(data: data, isDefinitive: true)
   }
 }

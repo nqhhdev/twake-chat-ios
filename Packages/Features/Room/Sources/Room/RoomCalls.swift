@@ -76,41 +76,50 @@ public struct CallOverlay: View {
   public var body: some View {
     if let call = center.call {
       let minimized = center.isMinimized
+      page(of: call)
+        .id(call.id)
+        .background(Color.black)
+        .accessibilityHidden(minimized)
+        .frame(
+          width: minimized ? Self.minimizedSize.width : nil,
+          height: minimized ? Self.minimizedSize.height : nil
+        )
+        .clipShape(RoundedRectangle(cornerRadius: minimized ? 12 : 0))
+        .overlay {
+          if minimized {
+            Color.clear
+              .contentShape(Rectangle())
+              .onTapGesture { center.restore() }
+              .accessibilityElement()
+              .accessibilityLabel(localized("Return to call"))
+              .accessibilityAddTraits(.isButton)
+              .accessibilityAction { center.restore() }
+          }
+        }
+        .overlay(alignment: .top) {
+          if !minimized { controls }
+        }
+        .shadow(radius: minimized ? 8 : 0)
+        .padding(.trailing, minimized ? 16 : 0)
+        .padding(.bottom, minimized ? 96 : 0)
+        .frame(
+          maxWidth: .infinity, maxHeight: .infinity,
+          alignment: minimized ? .bottomTrailing : .center
+        )
+        .ignoresSafeArea(edges: minimized ? [] : .all)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: minimized)
+    }
+  }
+
+  @ViewBuilder
+  private func page(of call: ActiveCall) -> some View {
+    if let base = call.meetBase {
+      MeetPageView(call: call, base: base, center: center, isMinimized: center.isMinimized)
+    } else {
       ElementCallWebView(call: call) { message in
         let callId = call.id
         Task { await center.fromWidget(message, callId: callId) }
       }
-      .id(call.id)
-      .background(Color.black)
-      .accessibilityHidden(minimized)
-      .frame(
-        width: minimized ? Self.minimizedSize.width : nil,
-        height: minimized ? Self.minimizedSize.height : nil
-      )
-      .clipShape(RoundedRectangle(cornerRadius: minimized ? 12 : 0))
-      .overlay {
-        if minimized {
-          Color.clear
-            .contentShape(Rectangle())
-            .onTapGesture { center.restore() }
-            .accessibilityElement()
-            .accessibilityLabel(localized("Return to call"))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { center.restore() }
-        }
-      }
-      .overlay(alignment: .top) {
-        if !minimized { controls }
-      }
-      .shadow(radius: minimized ? 8 : 0)
-      .padding(.trailing, minimized ? 16 : 0)
-      .padding(.bottom, minimized ? 96 : 0)
-      .frame(
-        maxWidth: .infinity, maxHeight: .infinity,
-        alignment: minimized ? .bottomTrailing : .center
-      )
-      .ignoresSafeArea(edges: minimized ? [] : .all)
-      .animation(.spring(response: 0.35, dampingFraction: 0.85), value: minimized)
     }
   }
 
