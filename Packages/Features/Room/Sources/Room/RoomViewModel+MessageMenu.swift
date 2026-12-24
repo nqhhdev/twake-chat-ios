@@ -39,7 +39,7 @@ extension RoomViewModel {
   }
 
   func shareable(_ media: [TimelineMessage]) -> [TimelineMessage] {
-    media.filter { !Self.isHiddenGif($0, gifsOff: gifsOff) }
+    media.filter { mediaAccess(to: $0) == .shown }
   }
 
   func actionContext(

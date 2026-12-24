@@ -99,24 +99,30 @@ struct EmoteImage: View {
 struct EmoteText: View {
   let text: AttributedString
   let viewModel: RoomViewModel
+  var showsImages = true
   @ScaledMetric(relativeTo: .body) private var side: CGFloat = 22
+
+  private var sources: [String] {
+    showsImages ? RoomViewModel.emoteSources(in: text) : []
+  }
 
   var body: some View {
     composed
-      .task(id: text) {
-        for source in RoomViewModel.emoteSources(in: text) {
+      .task(id: sources) {
+        for source in sources {
           await viewModel.loadEmoteImage(source)
         }
       }
-      .modifier(
-        EmotesOnScreen(sources: RoomViewModel.emoteSources(in: text), viewModel: viewModel))
+      .modifier(EmotesOnScreen(sources: sources, viewModel: viewModel))
   }
 
   private var composed: Text {
     var result = Text(verbatim: "")
     for run in text.runs {
       let piece: Text
-      if let source = run[EmoteAttribute.self], let image = viewModel.emoteImage(source) {
+      if showsImages, let source = run[EmoteAttribute.self],
+        let image = viewModel.emoteImage(source)
+      {
         piece = Text(
           Image(uiImage: MessageTextCache.shared.emotes.image(image, of: source, side: side))
         )

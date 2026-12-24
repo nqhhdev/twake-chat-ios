@@ -222,6 +222,7 @@ public final class RoomViewModel {
   @ObservationIgnored let repository: any TimelineRepository
   /// Loads the pictures and files of messages.
   @ObservationIgnored public let media: any MediaRepository
+  @ObservationIgnored var mediaGate: MediaGate
   @ObservationIgnored var images = DecodedImageCache.shared
   @ObservationIgnored let detailsRepository: (any RoomDetailsRepository)?
   @ObservationIgnored private let onLeft: @MainActor () -> Void
@@ -275,8 +276,10 @@ public final class RoomViewModel {
     scrollMemory: TimelineScrollMemory? = nil,
     gifs: (any GifRepository)? = nil,
     drive: DriveAccess? = nil,
-    knockRequests: (any KnockRequestsRepository)? = nil
+    knockRequests: (any KnockRequestsRepository)? = nil,
+    mediaPreviews: (any MediaPreviewRepository)? = nil
   ) {
+    mediaGate = MediaGate(repository: mediaPreviews)
     self.gifs = gifs
     self.drive = drive
     self.scrollMemory = scrollMemory
@@ -325,6 +328,7 @@ public final class RoomViewModel {
       saved: saved, threadTimeline: nil, threadRootId: eventId, threadPrefs: threadPrefs,
       gifs: gifs, drive: drive, knockRequests: nil)
     thread.onFixSession = onFixSession
+    thread.mediaGate = mediaGate
     return thread
   }
 
@@ -345,6 +349,7 @@ public final class RoomViewModel {
         }, joinRequests: joinRequests)
     }
     .map { details in
+      details.mediaGate = mediaGate
       details.personVerification = personVerification
       details.onGifsChanged = { [weak self] enabled in
         Task { await self?.gifsChanged(enabled: enabled) }
@@ -434,6 +439,10 @@ public final class RoomViewModel {
       if thisStart == startCount { state = .failed(localized("Could not open this chat.")) }
       return
     }
+    let previews = Task { [mediaGate, repository] in
+      await mediaGate.follow(joinRuleOf: repository)
+    }
+    defer { previews.cancel() }
     stopUnreadHold()
     await prepareUnread()
     guard thisStart == startCount else { return }
@@ -466,7 +475,10 @@ public final class RoomViewModel {
     defer { gifRule.cancel() }
     let roomState = Task { [weak self] in
       await self?.loadRoomState()
-      for await _ in changes { await self?.loadRoomState() }
+      for await _ in changes {
+        await self?.loadRoomState()
+        await self?.loadRoomPrivacy()
+      }
     }
     defer { roomState.cancel() }
     let pins = Task { [weak self] in
@@ -578,6 +590,10 @@ public final class RoomViewModel {
       items.lazy.compactMap { item in
         if case .message(let message) = item.kind { message.media?.source } else { nil }
       })
+  }
+
+  func loadRoomPrivacy() async {
+    await mediaGate.loadPrivacy(from: repository)
   }
 
   /// Loads a picture (an avatar) as data; `nil` when it fails.

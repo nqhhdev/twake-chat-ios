@@ -21,11 +21,51 @@ struct MessageMediaView: View {
   @State private var previewFile: DownloadedMedia?
 
   var body: some View {
-    switch message.body {
-    case _ where RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff):
+    ZStack { accessible }
+      .onChange(of: viewModel.mediaAccess(to: message)) { _, access in
+        if access != .shown { closeOpened() }
+      }
+  }
+
+  private func closeOpened() {
+    isViewerShown = false
+    cancelDownload()
+    playedVideo.wrappedValue = nil
+  }
+
+  @ViewBuilder private var accessible: some View {
+    switch viewModel.mediaAccess(to: message) {
+    case .hiddenGif:
       HiddenGifNotice(
         reason: viewModel.hiddenGifReason,
         retry: { Task { await viewModel.loadGifsAvailability() } })
+    case .blurred:
+      hidden
+    case .pending:
+      PendingMediaView()
+        .frame(width: thumbnailSize.width, height: thumbnailSize.height)
+        .clipShape(.rect(cornerRadius: 12))
+    case .shown:
+      content
+    }
+  }
+
+  private var hidden: some View {
+    let size = thumbnailSize
+    return Button {
+      guard viewModel.focus == nil else { return }
+      viewModel.mediaGate.reveal([message])
+    } label: {
+      HiddenMediaView(media: media, label: HiddenMediaView.label(of: message.body))
+        .frame(width: size.width, height: size.height)
+        .clipShape(.rect(cornerRadius: 12))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+  }
+
+  @ViewBuilder private var content: some View {
+    switch message.body {
     case .image, .sticker, .video:
       thumbnail
     case .audio:
@@ -629,7 +669,48 @@ struct AlbumGrid: View {
 
   private var pictures: [MediaReference] { album.messages.compactMap(\.media) }
 
+  private var isBlurred: Bool {
+    album.messages.contains { viewModel.mediaAccess(to: $0) != .shown }
+  }
+
+  private var isPending: Bool {
+    album.messages.contains { viewModel.mediaAccess(to: $0) == .pending }
+  }
+
   var body: some View {
+    ZStack { accessible }
+      .onChange(of: isBlurred) { _, blurred in
+        if blurred { viewerStart = nil }
+      }
+  }
+
+  @ViewBuilder private var accessible: some View {
+    if isPending {
+      grid
+    } else if isBlurred {
+      Button {
+        guard viewModel.focus == nil else { return }
+        viewModel.mediaGate.reveal(album.messages)
+      } label: {
+        grid
+          .allowsHitTesting(false)
+          .overlay { ShowMediaBadge() }
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(localized("\(pictures.count) hidden pictures"))
+      .accessibilityHint(localized("Double-tap to show"))
+    } else {
+      grid
+        .fullScreenCover(item: $viewerStart) { start in
+          ImageViewer(
+            pictures: pictures, startIndex: start.index, repository: viewModel.media,
+            title: album.messages.first?.senderName ?? "")
+        }
+    }
+  }
+
+  @ViewBuilder private var grid: some View {
     let cells = Array(pictures.prefix(Self.maxCells).enumerated())
     let half = (width - Self.spacing) / 2
     VStack(spacing: Self.spacing) {
@@ -649,23 +730,29 @@ struct AlbumGrid: View {
       }
     }
     .clipShape(.rect(cornerRadius: 12))
-    .fullScreenCover(item: $viewerStart) { start in
-      ImageViewer(
-        pictures: pictures, startIndex: start.index, repository: viewModel.media,
-        title: album.messages.first?.senderName ?? "")
-    }
   }
 
   private func cell(
     _ entry: (offset: Int, element: MediaReference), width: CGFloat, height: CGFloat
   ) -> some View {
-    Button {
-      guard viewModel.focus == nil else { return }
-      viewerStart = ViewerStart(index: entry.offset)
-    } label: {
-      cellImage(entry, width: width, height: height)
+    Group {
+      if isPending {
+        PendingMediaView()
+          .frame(width: width, height: height)
+      } else if isBlurred {
+        HiddenMediaView(media: entry.element, label: "", showsButton: false)
+          .frame(width: width, height: height)
+          .clipped()
+      } else {
+        Button {
+          guard viewModel.focus == nil else { return }
+          viewerStart = ViewerStart(index: entry.offset)
+        } label: {
+          cellImage(entry, width: width, height: height)
+        }
+        .buttonStyle(.plain)
+      }
     }
-    .buttonStyle(.plain)
   }
 
   private func cellImage(

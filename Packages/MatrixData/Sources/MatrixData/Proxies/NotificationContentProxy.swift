@@ -22,19 +22,45 @@ public actor NotificationContentProxy: NotificationContentRepository {
       let status = try? await notifications.getNotification(roomId: roomId, eventId: eventId)
       guard Self.isWorthRetrying(status), let pause = pauses.popFirst(), !Task.isCancelled else {
         let outcome = Self.outcome(of: status, ownUserId: ownUserId, roomId: roomId)
-        return await Self.withAvatars(outcome, of: status, client: client)
+        let shows = await showsInviteAvatars(client)
+        return await Self.withAvatars(
+          outcome, of: status, showsInviteAvatars: shows, client: client)
       }
       try? await Task.sleep(for: pause)
     }
+  }
+
+  private func showsInviteAvatars(_ client: Client) async -> Bool {
+    Self.showsInviteAvatars(
+      stored: try? await client.getInviteAvatarsDisplayPolicy(),
+      lastKnown: authentication.mediaPreviewCache.read())
+  }
+
+  static func showsInviteAvatars(
+    stored: InviteAvatars?, lastKnown: Domain.MediaPreviewConfig?
+  ) -> Bool {
+    switch stored {
+    case .on: true
+    case .off: false
+    case nil: lastKnown?.showsInviteAvatars ?? Domain.MediaPreviewConfig.standard.showsInviteAvatars
+    }
+  }
+
+  static func loadsAvatars(of event: NotificationEvent, showsInviteAvatars: Bool) -> Bool {
+    if case .invite = event { return showsInviteAvatars }
+    return true
   }
 
   static let avatarSize: UInt64 = 96
   static let avatarTimeout: Duration = .seconds(3)
 
   private static func withAvatars(
-    _ outcome: NotificationOutcome, of status: NotificationStatus?, client: Client
+    _ outcome: NotificationOutcome, of status: NotificationStatus?, showsInviteAvatars: Bool,
+    client: Client
   ) async -> NotificationOutcome {
-    guard case .show(var content) = outcome, case .event(let item)? = status else {
+    guard case .show(var content) = outcome, case .event(let item)? = status,
+      loadsAvatars(of: item.event, showsInviteAvatars: showsInviteAvatars)
+    else {
       return outcome
     }
     let roomURL = content.isDirect ? nil : item.roomInfo.avatarUrl
