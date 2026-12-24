@@ -59,6 +59,8 @@ public actor ElementCallProxy: RoomCallRepository {
       let client = await clock.whenReady(within: Self.readiness, clientProxy),
       let room = try? client.client.getRoom(roomId: roomId)
     else { return }
+    client.beginWork()
+    defer { client.endWork() }
     do {
       try await room.declineCall(rtcNotificationEventId: notificationEventId)
     } catch {
@@ -192,6 +194,12 @@ public actor ElementCallProxy: RoomCallRepository {
   {
     guard let client = await clientProxy() else { throw .notJoined }
     guard let base = await callURL(client) else { throw .unavailable }
+    return try await session(roomId: roomId, intent: intent, client: client, base: base)
+  }
+
+  func session(
+    roomId: String, intent: CallIntent, client: ClientProxy, base: URL
+  ) async throws(RoomCallError) -> ElementCallSession {
     guard let room = try? client.client.getRoom(roomId: roomId), room.membership() == .joined
     else { throw .notJoined }
     guard let userId = try? client.userId, let deviceId = try? client.deviceId else {
@@ -203,8 +211,9 @@ public actor ElementCallProxy: RoomCallRepository {
     }
     let isDirect = await room.isDirect()
     let isEncrypted = await room.isEncrypted()
+    let widgetId = UUID().uuidString
     let props = VirtualElementCallWidgetProperties(
-      elementCallUrl: base.absoluteString, widgetId: UUID().uuidString, parentUrl: nil,
+      elementCallUrl: base.absoluteString, widgetId: widgetId, parentUrl: nil,
       fontScale: nil, font: nil, encryption: isEncrypted ? .perParticipantKeys : .unencrypted,
       posthogUserId: nil, posthogApiHost: nil, posthogApiKey: nil, rageshakeSubmitUrl: nil,
       sentryDsn: nil, sentryEnvironment: nil)
@@ -225,7 +234,7 @@ public actor ElementCallProxy: RoomCallRepository {
         ownUserId: userId, ownDeviceId: deviceId)
       return ElementCallSession(
         url: url, userId: userId, client: client, room: room, driver: driver.driver,
-        handle: driver.handle,
+        pipe: WidgetPipe(widgetId: widgetId, handle: driver.handle),
         capabilities: capabilities)
     } catch {
       throw .failed
@@ -277,8 +286,8 @@ extension Clock where Duration == Swift.Duration {
 final class ElementCallSession: CallWidgetSession {
   let url: URL
   let userId: String
-  private let handle: WidgetDriverHandle
-  private let running: Task<Void, Never>
+  private let pipe: WidgetPipe
+  let running: Task<Void, Never>
   private let client: ClientProxy
   private let room: Room
   private let rings: AsyncStream<String>
@@ -286,24 +295,26 @@ final class ElementCallSession: CallWidgetSession {
 
   init(
     url: URL, userId: String, client: ClientProxy, room: Room, driver: WidgetDriver,
-    handle: WidgetDriverHandle, capabilities: WidgetCapabilities
+    pipe: WidgetPipe, capabilities: WidgetCapabilities
   ) {
     (rings, ringSent) = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
     self.client = client
     self.room = room
     self.url = url
     self.userId = userId
-    self.handle = handle
+    self.pipe = pipe
     let provider = FixedCapabilities(capabilities: capabilities)
     running = Task { await driver.run(room: room, capabilitiesProvider: provider) }
   }
 
+  var isAwaitingMessage: Bool { pipe.isReceiving }
+
   func messagesToWidget() async -> AsyncStream<String> {
-    let handle = handle
+    let pipe = pipe
     let ringSent = ringSent
     return AsyncStream { continuation in
       let reading = Task {
-        while !Task.isCancelled, let message = await handle.recv() {
+        while !Task.isCancelled, let message = await pipe.receive() {
           if let ringEventId = OutgoingRing.eventId(inDriverMessage: message) {
             ringSent.yield(ringEventId)
           }
@@ -316,7 +327,7 @@ final class ElementCallSession: CallWidgetSession {
   }
 
   func receiveFromWidget(_ message: String) async {
-    _ = handle.send(msg: message)
+    pipe.send(message)
   }
 
   func peerDecline() async -> AsyncStream<Void> {
@@ -326,6 +337,7 @@ final class ElementCallSession: CallWidgetSession {
 
   func end() async {
     running.cancel()
+    pipe.close()
     ringSent.finish()
   }
 }

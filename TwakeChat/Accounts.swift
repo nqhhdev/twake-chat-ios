@@ -155,11 +155,12 @@ final class AccountsCoordinator {
   }
 
   private func follow(_ ring: CallRing, on watched: RootCoordinator) async {
+    let userId = activeUserId
     guard callSystem.isRinging(ring), watched === root,
       let watch = await watched.roomCalls?.incomingRingSignals(
         roomId: ring.roomId, ringEventId: ring.eventId)
     else { return }
-    guard callSystem.isRinging(ring), watched === root else {
+    guard callSystem.isRinging(ring), watched === root, userId == activeUserId else {
       watch.cancel()
       return
     }
@@ -349,11 +350,13 @@ final class AccountsCoordinator {
         images.close()
         root.forgetActivity()
         await callCenter.end()
+        await root.messageIndex?.close()
       }
       registry.update { _ = $0.remove(slot: slot) }
       badges?.forget(slot)
       calls?.forget(slot)
       reloadList()
+      if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {
         let identifier = MeetWebData.identifier(userId: userId)
         Task { await removeWebData(identifier) }
@@ -385,6 +388,7 @@ final class AccountsCoordinator {
     let carriesShare = old.shares.pending != nil || old.shares.suggested != nil
     root = newRoot
     rootSlot = slot
+    callCenter.stopIncomingRings()
     keepSyncWhileCalling(newRoot)
     AppDelegate.push = newRoot.push
     newRoot.shareSuggestions.accountUserId = activeUserId

@@ -641,7 +641,9 @@ final class FakeHomeserver: @unchecked Sendable {
       status = "200 OK"
       body = #"{"flows":[{"type":"m.login.password"}]}"#
     } else if let override = lock.withLock({
-      responses.first(where: { path.hasSuffix($0.key) })?.value
+      responses.first(where: {
+        path.hasSuffix($0.key) || $0.key.hasSuffix("*") && path.contains($0.key.dropLast())
+      })?.value
     }) {
       status = override.status
       body = override.body

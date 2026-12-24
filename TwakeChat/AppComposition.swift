@@ -59,7 +59,8 @@ struct AppComposition: Sendable {
         contactMatches.sessionChanged(change)
         onSessionChange(change)
       },
-      outgoingDirectory: OutgoingFiles.directory(for: slot.id))
+      outgoingDirectory: OutgoingFiles.directory(for: slot.id),
+      background: SystemBackgroundAssertions())
     func url(_ key: String) -> URL? {
       (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap {
         $0.isEmpty ? nil : URL(string: $0)
@@ -146,7 +147,8 @@ struct AppComposition: Sendable {
       signInConfiguration: configuration, webAuthenticator: SystemWebAuthenticator(),
       capabilities: capabilities, accountDeletion: devices,
       analytics: AnalyticsProxy(authentication: repository),
-      knockRequests: KnockRequestsProxy(authentication: repository))
+      knockRequests: KnockRequestsProxy(authentication: repository), client: repository,
+      messageIndex: messageIndex)
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }
       badges.record(count, for: slot)
@@ -155,6 +157,10 @@ struct AppComposition: Sendable {
     return root
   }
 }
+
+extension MatrixAuthenticationRepository: Closable {}
+
+extension MessageIndex: Closable {}
 
 struct RecordedRoomCalls: RoomCallRepository {
   let base: any RoomCallRepository
