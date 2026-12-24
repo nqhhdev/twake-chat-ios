@@ -383,6 +383,7 @@ final class RootCoordinator {
       await signedIn.logOut()
       return signedIn.errorMessage == nil
     }
+    viewModel.isInCall = { [weak lifecycle] in lifecycle?.isSyncNeeded() ?? false }
     viewModel.personalQR.openLink = { [weak self] url in _ = self?.links.handle(url) }
     if let capabilities {
       viewModel.appGrid = AppGridViewModel(capabilities: capabilities)

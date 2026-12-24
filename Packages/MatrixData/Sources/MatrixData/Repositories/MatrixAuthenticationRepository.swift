@@ -45,6 +45,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private let background: (any BackgroundAssertions)?
   private let retireLimit: Duration
   let retentionSettings: MediaRetentionSettings
+  nonisolated let sends = SendRegister()
+  private var isClearing = false
   let applyMediaPolicy: MediaPolicyApplier
   var appliesMediaRetention: Bool { lockHolderName == "app" }
 
@@ -244,7 +246,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     expirations.continuation.finish()
     guard let closing else { return }
     await closing.stopSync()
-    guard await closing.hasPendingWork() else { return await closing.close() }
+    let sends = sends
+    guard await closing.hasPendingWork() || sends.active > 0 else { return await closing.close() }
     let store = storeDirectory
     let limit = retireLimit
     let finished = await background?.begin("Send before closing") {
@@ -252,12 +255,71 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     }
     let waiting = Task {
       _ = await ContinuousClock().whenReady(within: limit) {
-        await closing.hasPendingWork() ? nil : true
+        await closing.hasPendingWork() || sends.active > 0 ? nil : true
       }
       await closing.close()
       await finished?()
     }
     RetiringClients.add(waiting, at: store)
+  }
+
+  public func unsentWork() async -> UnsentWork? {
+    let work = await proxy?.unsentWork(threadDrafts: threadDrafts.all())
+    return work.map {
+      UnsentWork(messages: $0.messages, drafts: $0.drafts, sending: sends.active)
+    }
+  }
+
+  public func isOffline() async -> Bool {
+    await proxy?.isOffline() ?? false
+  }
+
+  public func clearCache(
+    unless isInCall: @escaping @Sendable () async -> Bool = { false }
+  ) async throws(SettingsError) {
+    try await clearCache(unless: isInCall, stopLimit: ClientProxy.syncStopLimit, delayingStop: {})
+  }
+
+  func clearCache(
+    unless isInCall: @escaping @Sendable () async -> Bool, stopLimit: Duration,
+    delayingStop: @escaping @Sendable () async -> Void
+  ) async throws(SettingsError) {
+    guard !isClosed, !isClearing, !isLoggingOut, let clearing = proxy else {
+      throw .notSignedIn
+    }
+    isClearing = true
+    defer { isClearing = false }
+    if await isInCall() { throw .inCall }
+    guard await clearing.pauseSync(within: stopLimit, delayedBy: delayingStop) else {
+      await clearing.resumeSync()
+      throw .syncStillRunning
+    }
+    if await isInCall() {
+      await clearing.resumeSync()
+      throw .inCall
+    }
+    guard !isClosed, !isLoggingOut, proxy === clearing else { throw .notSignedIn }
+    isClosed = true
+    clearRestoreInFlight()
+    proxy = nil
+    expirations.continuation.finish()
+    let finished = await background?.begin("Clear cache")
+    let work = Task {
+      var cleared = true
+      do {
+        try await clearing.clearCaches()
+      } catch {
+        DebugLog.failure("clearCaches", error)
+        cleared = false
+      }
+      await clearing.close()
+      return cleared
+    }
+    RetiringClients.add(Task { _ = await work.value }, at: storeDirectory)
+    let cleared = await work.value
+    await finished?()
+    onSessionChange(.storeCleared(failed: !cleared))
+    if !cleared { throw .requestFailed }
   }
 
   public func peekStoredSession() async -> UserSession? {
@@ -369,4 +431,5 @@ extension MatrixAuthenticationRepository: SyncLifecycle {
 public enum SessionChange: Sendable, Equatable {
   case signedIn(userId: String)
   case signedOut(userId: String)
+  case storeCleared(failed: Bool)
 }

@@ -366,16 +366,62 @@ public final class SettingsViewModel {
     cacheSize = await repository.cacheSize()
   }
 
-  public func clearCache() async {
-    guard !isClearingCache else { return }
+  public struct ClearPrompt: Equatable {
+    public let lost: UnsentWork?
+    public var isOffline = false
+
+    public var losesNothing: Bool { lost?.isEmpty == true }
+  }
+
+  public private(set) var clearPrompt: ClearPrompt?
+  @ObservationIgnored public var isInCall: @MainActor @Sendable () -> Bool = { false }
+
+  public func askToClearCache() async {
+    guard !isClearingCache, mayClearCache() else { return }
     isClearingCache = true
     defer { isClearingCache = false }
+    clearPrompt = await currentPrompt()
+  }
+
+  private func currentPrompt() async -> ClearPrompt {
+    ClearPrompt(lost: await repository.unsentWork(), isOffline: await repository.isOffline())
+  }
+
+  public func cancelClearingCache() {
+    clearPrompt = nil
+  }
+
+  private func mayClearCache() -> Bool {
     errorMessage = nil
-    do {
-      try await repository.clearCache()
+    guard !isInCall() else {
+      errorMessage = localized("End the call before clearing the cache.")
+      return false
+    }
+    return true
+  }
+
+  public func clearCache() async {
+    let agreed = clearPrompt
+    clearPrompt = nil
+    guard !isClearingCache, mayClearCache() else { return }
+    isClearingCache = true
+    defer { isClearingCache = false }
+    let current = await currentPrompt()
+    guard current.losesNothing || current.lost == agreed?.lost && agreed != nil else {
+      clearPrompt = current
+      return
+    }
+    do throws(SettingsError) {
+      try await repository.clearCache(unless: { [isInCall] in await isInCall() })
       cacheSize = await repository.cacheSize()
     } catch {
-      errorMessage = localized("Could not clear the cache. Please try again.")
+      errorMessage =
+        switch error {
+        case .inCall: localized("End the call before clearing the cache.")
+        case .syncStillRunning:
+          localized("Syncing did not stop, so nothing was cleared. Please try again.")
+        default: localized("Could not clear the cache. Please try again.")
+        }
     }
   }
 

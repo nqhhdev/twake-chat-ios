@@ -16,6 +16,8 @@ public actor TimelineProxy: TimelineRepository {
   var typingHandles: [TaskHandle] = []
   let clientProxy: @Sendable () async -> ClientProxy?
   let mustEncrypt: MustEncryptRooms
+  let threadDrafts: ThreadDrafts
+  private let sends: SendRegister
   let index: MessageIndex?
   var opened: Opened?
   var knownEmotes: [String: String] = [:]
@@ -42,6 +44,8 @@ public actor TimelineProxy: TimelineRepository {
     self.index = index
     clientProxy = { await authentication.clientProxy }
     mustEncrypt = authentication.mustEncryptRooms
+    threadDrafts = authentication.threadDrafts
+    sends = authentication.sends
   }
 
   public func open() async throws(TimelineError) -> AsyncStream<[Domain.TimelineItem]> {
@@ -173,6 +177,10 @@ public actor TimelineProxy: TimelineRepository {
     let target: Room
     if let room { target = room } else { target = try openedState().room }
     guard await mustEncrypt.allowsSending(into: target) else { throw .notEncrypted }
+  }
+
+  public nonisolated func holdSend() -> @Sendable () -> Void {
+    sends.hold()
   }
 
   public func send(text: String) async throws(TimelineError) {

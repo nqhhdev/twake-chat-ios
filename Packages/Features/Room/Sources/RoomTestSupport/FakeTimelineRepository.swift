@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import os
 
 /// A hand-written `TimelineRepository` for tests (ADR 0010): records each call and answers with the scripted result.
 /// `publish(_:)` sends a new list to the stream `open()` returned.
@@ -238,6 +239,15 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public var reportedUploadProgress: [Double] = []
   public var beforeAttachmentSent: (@Sendable () async -> Void)?
+
+  private let held = OSAllocatedUnfairLock(initialState: 0)
+
+  public var heldSends: Int { held.withLock { $0 } }
+
+  public func holdSend() -> @Sendable () -> Void {
+    held.withLock { $0 += 1 }
+    return { [held] in held.withLock { $0 -= 1 } }
+  }
 
   public func sendAttachment(
     _ attachment: OutgoingAttachment, progress: @escaping UploadProgress

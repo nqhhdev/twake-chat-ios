@@ -12,12 +12,22 @@ final class AccountsCoordinator {
   enum Notice: Equatable {
     case alreadyAdded(String)
     case full
+    case cacheNotCleared
+
+    var title: String {
+      switch self {
+      case .alreadyAdded, .full: String(localized: "Account not added")
+      case .cacheNotCleared: String(localized: "Cache not cleared")
+      }
+    }
 
     var message: String {
       switch self {
       case .alreadyAdded(let userId):
         String(localized: "\(userId) is already signed in on this device.")
       case .full: String(localized: "You can add up to \(AccountList.maximum) accounts.")
+      case .cacheNotCleared:
+        String(localized: "The cache could not be cleared completely. Please try again.")
       }
     }
   }
@@ -363,26 +373,40 @@ final class AccountsCoordinator {
       }
       guard slot == rootSlot, let next = list.active, next.slot != slot else { return }
       await install(makeRoot(next.slot, relay.forward(next.slot)), slot: next.slot)
+    case .storeCleared(let failed):
+      if failed { notice = .cacheNotCleared }
+      if slot == rootSlot { await rebuild(slot) }
     }
+  }
+
+  private func rebuild(_ slot: AccountSlot) async {
+    let fresh = makeRoot(slot, relay.forward(slot))
+    fresh.unsavedRecoveryKey = root.unsavedRecoveryKey
+    fresh.push.pendingRoomName = root.push.pendingRoomName
+    fresh.push.pendingRoomId = root.push.pendingRoomId
+    await install(fresh, slot: slot, endsCall: false)
+    if fresh.lifecycle.isInBackground() { fresh.lifecycle.phaseChanged(to: .background) }
   }
 
   private func reloadList() {
     list = registry.load() ?? list
   }
 
-  private func install(_ newRoot: RootCoordinator, slot: AccountSlot) async {
+  private func install(
+    _ newRoot: RootCoordinator, slot: AccountSlot, endsCall: Bool = true
+  ) async {
     let previous = installChain
     let next = Task { @MainActor in
       await previous?.value
-      await self.apply(newRoot, slot: slot)
+      await self.apply(newRoot, slot: slot, endsCall: endsCall)
     }
     installChain = next
     await next.value
   }
 
-  private func apply(_ newRoot: RootCoordinator, slot: AccountSlot) async {
+  private func apply(_ newRoot: RootCoordinator, slot: AccountSlot, endsCall: Bool) async {
     await offscreenDeclines[slot]?.value
-    await callCenter.end()
+    if endsCall { await callCenter.end() }
     let old = root
     guard old !== newRoot else { return }
     let carriesShare = old.shares.pending != nil || old.shares.suggested != nil
@@ -436,7 +460,7 @@ struct AccountsView: View {
             }
         }
       }
-      .alert("Account not added", isPresented: hasNotice) {
+      .alert(accounts.notice?.title ?? "", isPresented: hasNotice) {
         Button("OK", role: .cancel) {}
       } message: {
         Text(accounts.notice?.message ?? "")

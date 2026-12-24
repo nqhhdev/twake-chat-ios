@@ -3,56 +3,146 @@
   "strings": {
     "Try again": {
       "localizations": {
-        "fr": { "stringUnit": { "state": "translated", "value": "Réessayer" } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Thử lại" } }
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réessayer"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thử lại"
+          }
+        }
       }
     },
     "You and %@ asked at the same time, so both requests stopped. Try again.": {
       "localizations": {
-        "fr": { "stringUnit": { "state": "translated", "value": "Vous et %@ avez fait la demande en même temps : les deux se sont arrêtées. Réessayez." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Bạn và %@ đã yêu cầu cùng lúc nên cả hai yêu cầu đều dừng. Hãy thử lại." } }
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous et %@ avez fait la demande en même temps : les deux se sont arrêtées. Réessayez."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn và %@ đã yêu cầu cùng lúc nên cả hai yêu cầu đều dừng. Hãy thử lại."
+          }
+        }
       }
     },
     "%@ already cancelled that request.": {
       "localizations": {
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ a déjà annulé cette demande." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "%@ đã hủy yêu cầu đó." } }
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a déjà annulé cette demande."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đã hủy yêu cầu đó."
+          }
+        }
       }
     },
     "The verification with %@ finished.": {
       "localizations": {
-        "fr": { "stringUnit": { "state": "translated", "value": "La vérification avec %@ est terminée." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Đã hoàn tất xác minh với %@." } }
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vérification avec %@ est terminée."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã hoàn tất xác minh với %@."
+          }
+        }
       }
     },
     "%@ is verified.": {
       "localizations": {
-        "fr": { "stringUnit": { "state": "translated", "value": "%@ est vérifié." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "%@ đã được xác minh." } }
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ est vérifié."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đã được xác minh."
+          }
+        }
       }
     },
     "Ask %@ to check that the same numbers show.": {
       "localizations": {
-        "fr": { "stringUnit": { "state": "translated", "value": "Demandez à %@ de vérifier que les mêmes nombres s’affichent." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Hãy nhờ %@ kiểm tra rằng các con số giống nhau hiện ra." } }
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demandez à %@ de vérifier que les mêmes nombres s’affichent."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy nhờ %@ kiểm tra rằng các con số giống nhau hiện ra."
+          }
+        }
       }
     },
     "Ask %@ to check that the same emojis show, in the same order.": {
       "localizations": {
-        "fr": { "stringUnit": { "state": "translated", "value": "Demandez à %@ de vérifier que les mêmes émojis s’affichent, dans le même ordre." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Hãy nhờ %@ kiểm tra rằng các biểu tượng cảm xúc giống nhau hiện ra, theo cùng thứ tự." } }
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demandez à %@ de vérifier que les mêmes émojis s’affichent, dans le même ordre."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy nhờ %@ kiểm tra rằng các biểu tượng cảm xúc giống nhau hiện ra, theo cùng thứ tự."
+          }
+        }
       }
     },
     "Waiting for %@ to accept.": {
       "localizations": {
-        "fr": { "stringUnit": { "state": "translated", "value": "En attente de l’acceptation de %@." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Đang chờ %@ chấp nhận." } }
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente de l’acceptation de %@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ %@ chấp nhận."
+          }
+        }
       }
     },
     "Verify a person": {
       "localizations": {
-        "fr": { "stringUnit": { "state": "translated", "value": "Vérifier une personne" } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Xác minh một người" } }
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier une personne"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xác minh một người"
+          }
+        }
       }
     },
     "A verified device is trusted by your other devices and can read your older encrypted messages.": {
@@ -3335,6 +3425,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nội dung đa phương tiện không được mở trong khoảng thời gian này sẽ bị xóa khỏi thiết bị, và bộ nhớ đệm được giữ dưới 1 GB. Tệp lớn hơn 100 MB không được lưu trên thiết bị này. Nội dung đã xóa sẽ được tải lại khi bạn mở, trừ khi máy chủ đã xóa nó."
+          }
+        }
+      }
+    },
+    "End the call before clearing the cache.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminez l’appel avant de vider le cache."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy kết thúc cuộc gọi trước khi xóa bộ nhớ đệm."
+          }
+        }
+      }
+    },
+    "Delete and clear": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer et vider"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xóa và dọn bộ nhớ đệm"
+          }
+        }
+      }
+    },
+    "Could not check for messages not sent yet or drafts. Clearing the cache may delete them.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de vérifier les messages non envoyés ou les brouillons. Vider le cache pourrait les supprimer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể kiểm tra tin nhắn chưa gửi hoặc bản nháp. Xóa bộ nhớ đệm có thể xóa chúng."
+          }
+        }
+      }
+    },
+    "Messages not sent yet: %lld. Drafts: %lld.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages pas encore envoyés : %1$lld. Brouillons : %2$lld."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tin nhắn chưa gửi: %1$lld. Bản nháp: %2$lld."
+          }
+        }
+      }
+    },
+    "Files still being sent: %lld.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers en cours d’envoi : %lld."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp đang gửi: %lld."
+          }
+        }
+      }
+    },
+    "Clearing the cache deletes them for good.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vider le cache les supprime définitivement."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xóa bộ nhớ đệm sẽ xóa chúng vĩnh viễn."
+          }
+        }
+      }
+    },
+    "Drafts in threads saved by an older version of the app are not counted and may be lost.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les brouillons de fils enregistrés par une version antérieure de l’application ne sont pas comptés et peuvent être perdus."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bản nháp trong chủ đề được lưu bởi phiên bản ứng dụng cũ hơn không được tính và có thể bị mất."
+          }
+        }
+      }
+    },
+    "You are offline: chats stay empty until there is a connection.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous êtes hors ligne : les discussions restent vides jusqu’au retour d’une connexion."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn đang ngoại tuyến: các cuộc trò chuyện sẽ trống cho đến khi có kết nối."
+          }
+        }
+      }
+    },
+    "Syncing did not stop, so nothing was cleared. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La synchronisation ne s’est pas arrêtée, rien n’a donc été effacé. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đồng bộ chưa dừng nên chưa xóa gì. Vui lòng thử lại."
           }
         }
       }
