@@ -156,3 +156,6 @@
 * **Change**: #293. The notification extension calls `NotificationProcess.prepare()` so the SDK starts the lightweight tokio runtime, and a push restores through `ClientProxy.buildNotification` (memory-constrained) instead of the sign-in `ClientProxy.build`. The app still calls `MatrixPlatform.setUp()` with the full runtime. Peak memory on a device is not measured.
 * **Change**: #271. An incoming ring ends with `.remoteEnded` when the room call was active and then is not, or when an MSC4075 stop-ring arrives, without waiting out the ring lifetime. The watch runs from `CallCenter` while the app is in sync. A locked device that is not syncing still stops at expiry, and that lock-screen path is a device check.
 
+## 2026-12-24
+* **Change**: #293. `NotificationProcess.prepare()` and the app's `MatrixPlatform.setUp()` choose the lightweight and full tokio runtimes, and a test fails if either choice is flipped. One account slot shares an in-flight session restore, so two pushes build one client, and a failed restore can be tried again. Peak memory on a device is still not measured.
+

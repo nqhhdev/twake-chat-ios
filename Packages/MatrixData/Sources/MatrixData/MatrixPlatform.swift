@@ -2,10 +2,14 @@ import MatrixRustSDK
 import os
 
 public enum NotificationProcess {
-  public static let lightweightRuntime = true
+  public static let isNotificationExtension = true
+
+  static func runtimeRequest() -> Bool {
+    MatrixPlatform.usesLightweightRuntime(notificationExtension: isNotificationExtension)
+  }
 
   public static func prepare() {
-    MatrixPlatform.setUp(lightweightRuntime: lightweightRuntime)
+    MatrixPlatform.begin(lightweight: runtimeRequest())
   }
 }
 
@@ -14,10 +18,22 @@ public enum NotificationProcess {
 public enum MatrixPlatform {
   /// Calls the SDK's `initPlatform` once per process, before any client is built. Later calls do nothing; a failure is
   /// swallowed, because the SDK then runs with whatever platform it has.
-  public static func setUp(lightweightRuntime: Bool = false) {
+  public static func setUp() {
+    begin(lightweight: appRuntimeRequest())
+  }
+
+  static func appRuntimeRequest() -> Bool {
+    usesLightweightRuntime(notificationExtension: false)
+  }
+
+  static func usesLightweightRuntime(notificationExtension: Bool) -> Bool {
+    notificationExtension
+  }
+
+  static func begin(lightweight: Bool) {
     runtimeChoice.withLock { state in
       if !state.captured {
-        state.lightweight = lightweightRuntime
+        state.lightweight = lightweight
         state.captured = true
       }
     }

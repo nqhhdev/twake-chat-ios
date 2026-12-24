@@ -17,7 +17,6 @@ struct ClientBuildFlagsTests {
     #expect(flags.slidingSync == .discoverNative)
     #expect(ClientBuildFlagsFactory.versionBuilder(flags.slidingSync) == .discover)
     #expect(!flags.memoryConstrained)
-    #expect(!flags.lightweightRuntime)
     #expect(flags.request == nil)
   }
 
@@ -30,7 +29,6 @@ struct ClientBuildFlagsTests {
   @Test func appRestoreDoesNotConstrainTheClient() {
     let flags = ClientBuildFlagsFactory.flags(mode: .restore(.app), storedIsNative: true)
     #expect(!flags.memoryConstrained)
-    #expect(!flags.lightweightRuntime)
     #expect(flags.request == nil)
   }
 
@@ -39,8 +37,6 @@ struct ClientBuildFlagsTests {
       mode: .restore(.notificationExtension), storedIsNative: true)
     let request = ClientBuildFlagsFactory.notificationRequest
     #expect(flags.memoryConstrained)
-    #expect(flags.lightweightRuntime)
-    #expect(flags.lightweightRuntime == NotificationProcess.lightweightRuntime)
     #expect(flags.request == request)
     #expect(request.timeout <= 30_000)
     #expect(request.maxRetryTime <= 30_000)
@@ -59,9 +55,7 @@ struct ClientBuildFlagsTests {
     let notification = ClientBuildFlagsFactory.flags(mode: .restore(.notificationExtension))
     let signIn = ClientBuildFlagsFactory.flags(mode: .signIn)
     #expect(notification.memoryConstrained)
-    #expect(notification.lightweightRuntime)
     #expect(!signIn.memoryConstrained)
-    #expect(!signIn.lightweightRuntime)
   }
 
   private static func discovers(_ choice: SlidingSyncBuildChoice) -> Bool {

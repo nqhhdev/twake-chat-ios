@@ -27,7 +27,6 @@ enum SlidingSyncBuildChoice: Equatable, Sendable {
 struct ClientBuildFlags: Equatable, Sendable {
   var slidingSync: SlidingSyncBuildChoice
   var memoryConstrained: Bool
-  var lightweightRuntime: Bool
   var request: ClientRequestBounds?
 }
 
@@ -45,14 +44,12 @@ enum ClientBuildFlagsFactory {
     switch mode {
     case .signIn:
       return ClientBuildFlags(
-        slidingSync: .discoverNative, memoryConstrained: false, lightweightRuntime: false,
-        request: nil)
+        slidingSync: .discoverNative, memoryConstrained: false, request: nil)
     case .restore(let kind):
       let extensionProcess = kind == .notificationExtension
       return ClientBuildFlags(
         slidingSync: storedIsNative ? .native : .none,
         memoryConstrained: extensionProcess,
-        lightweightRuntime: extensionProcess && NotificationProcess.lightweightRuntime,
         request: extensionProcess ? notificationRequest : nil)
     }
   }
