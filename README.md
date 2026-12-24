@@ -6,9 +6,43 @@ build of the Flutter app and installs over it with the same bundle identifier.
 **Status:** in development. Internal and TestFlight builds only; no App Store release until the project owner accepts
 the feature gap with the Flutter app ([ADR 0012](docs/adr/0012-reuse-flutter-bundle-identifier.md)).
 
+## Features
+
+What the code on `main` does. Built does not mean tried on a device: much of it has only run in tests or on a
+simulator.
+
+- **Sign-in:** Twake ID or a company server with SSO (password on a server without SSO), several accounts, app lock,
+  account deletion.
+- **Chat list:** invitations, filters, favourites, archive, spaces, folders, public groups, mentions and activity,
+  saved messages, search, quick switcher.
+- **Messages:** replies, edits, reactions, threads, polls, mentions, formatting, forward, pin, report, drafts,
+  search in a chat (encrypted chats: only messages this device has decrypted), custom emotes and stickers,
+  translation and voice transcription with Apple's on-device frameworks.
+- **Media:** pictures, albums, video, files, voice messages, link previews (not in encrypted chats), share
+  extension.
+- **People and rooms:** direct chats and groups, roles and access, join requests, personal QR code.
+- **Encryption:** recovery key, emoji verification, device list, identity reset.
+- **Also:** notification settings, profile, French and Vietnamese, iPad layout.
+
+Needs a server that offers it:
+
+- **Calls:** Element Call in the app where the server's well-known names a LiveKit token service; Twake Meet in the
+  same call window where it names a Meet server; neither otherwise
+  ([ADR 0038](docs/adr/0038-in-app-calls-with-element-call-widget.md)).
+- **Twake ToM server:** contacts directory and address book, invitation status, keeping the recovery key.
+- **Other services:** invitations by e-mail or phone (identity server), scheduled messages (MSC4140, unencrypted
+  chats), Twake Drive, the GIF picker.
+
+Needs a device check, or more than the code:
+
+- Push: notifications decrypted by the extension, with inline reply. They need a signed build and the Twake push
+  gateway.
+- Ringing a closed or locked phone waits for an Apple entitlement the app does not have yet; camera, audio routes
+  and calls with other clients are unchecked on a device ([ADR 0038](docs/adr/0038-in-app-calls-with-element-call-widget.md)).
+
 ## Requirements
 
-- Xcode 26 or newer (iOS 26 SDK), with an iOS 26 simulator
+- Xcode 26.2 or newer (iOS 26 SDK, Swift 6.2), with an iOS 26 simulator; CI uses Xcode 26.6
 - Deployment target: iOS 18 ([ADR 0002](docs/adr/0002-ios-18-minimum-ios-26-styling.md))
 - A Matrix homeserver with sliding sync ([ADR 0003](docs/adr/0003-matrix-rust-sdk.md))
 
@@ -25,9 +59,12 @@ Run every command from the repository root. Swift Package Manager resolves the d
 | Lint | `scripts/lint.sh` |
 | Format | `scripts/lint.sh --fix` |
 | Architecture rules only | `scripts/check-architecture.sh` |
+| Translations, permission texts, privacy manifests, ADR index | `scripts/check-localization.sh`, `scripts/check-usage-descriptions.sh`, `scripts/check-privacy-manifest.sh`, `scripts/check-adr-status.sh` |
 
 A build passes when it ends with `** BUILD SUCCEEDED **` and has no warning. Details and edge cases:
-[Build](.okf/workflows/build.md), [Test](.okf/workflows/test.md). Tests against the staging server are opt-in and
+[Build](.okf/workflows/build.md), [Test](.okf/workflows/test.md). Every pull request runs format, architecture,
+build and unit tests in [CI](.github/workflows/ci.yml)
+([ADR 0027](docs/adr/0027-ci-builds-and-tests-every-pull-request.md)). Tests against the staging server are opt-in and
 local only ([ADR 0020](docs/adr/0020-opt-in-local-staging-integration-tests.md)).
 End-to-end UI tests (XCUITest, test plan `E2E`) run against a local Synapse with `scripts/e2e.sh all`; see
 [E2E tests](docs/e2e.md).
@@ -89,7 +126,7 @@ Matrix SDK -> proxy (MatrixData) -> AsyncStream of Domain models -> view model -
   ([ADR 0007](docs/adr/0007-shared-session-store-app-group.md),
   [ADR 0009](docs/adr/0009-push-gateway-and-nse-decryption.md)).
 - **The SDK is pinned to an exact version**; an upgrade is its own pull request
-  ([ADR 0015](docs/adr/0015-pin-matrix-rust-components-swift-26-04-01.md)).
+  ([ADR 0043](docs/adr/0043-pin-matrix-rust-components-swift-26-11-23.md)).
 - **A decision changes through an ADR first**, then the code.
 
 The full rule list, with what enforces each rule, is in [Constraints](.okf/engineering/constraints.md).
@@ -106,10 +143,12 @@ Packages/
   DesignSystem/       Colours, typography, components
   AppShared/          Code shared by the app and its extensions
   Features/           Authentication, ChatList, Room, People, Settings
-Tests/                App-level, MatrixData and acceptance tests
-scripts/              Test, lint and architecture checks
+Tests/                App, MatrixData, end-to-end UI and acceptance tests
+e2e/                  Local Synapse for the end-to-end tests
+scripts/              Test, lint and project checks
 docs/adr/             Architecture Decision Records
 .okf/                 Knowledge base
+.github/              CI workflows
 ```
 
 ## Decisions
@@ -119,11 +158,14 @@ Every choice has a record in [docs/adr](docs/adr/index.md). The ones a newcomer 
 | Topic | Record |
 |---|---|
 | Platforms and iOS versions | [ADR 0002](docs/adr/0002-ios-18-minimum-ios-26-styling.md) |
-| Matrix Rust SDK and its pin | [ADR 0003](docs/adr/0003-matrix-rust-sdk.md), [ADR 0015](docs/adr/0015-pin-matrix-rust-components-swift-26-04-01.md) |
+| Matrix Rust SDK and its pin | [ADR 0003](docs/adr/0003-matrix-rust-sdk.md), [ADR 0043](docs/adr/0043-pin-matrix-rust-components-swift-26-11-23.md) |
 | Layers and the SDK boundary | [ADR 0005](docs/adr/0005-layered-local-swift-packages.md), [ADR 0006](docs/adr/0006-sdk-behind-proxy-protocols.md) |
 | Sign-in | [ADR 0008](docs/adr/0008-authentication-sso-and-discovery.md), [ADR 0021](docs/adr/0021-sign-in-as-the-flutter-app.md) |
 | Push | [ADR 0009](docs/adr/0009-push-gateway-and-nse-decryption.md) |
-| Testing | [ADR 0010](docs/adr/0010-testing-strategy-two-ios-versions.md), [ADR 0018](docs/adr/0018-behaviour-oracle-for-v1.md) |
+| Calls | [ADR 0038](docs/adr/0038-in-app-calls-with-element-call-widget.md) |
+| Multiple accounts | [ADR 0039](docs/adr/0039-multiple-accounts.md) |
+| Features that need a Twake server | [ADR 0026](docs/adr/0026-matrix-first-client-server-features.md), [ADR 0034](docs/adr/0034-server-capabilities-and-account-services.md) |
+| Testing | [ADR 0010](docs/adr/0010-testing-strategy-two-ios-versions.md), [ADR 0018](docs/adr/0018-behaviour-oracle-for-v1.md), [ADR 0027](docs/adr/0027-ci-builds-and-tests-every-pull-request.md) |
 | Scope and feature status | [ADR 0011](docs/adr/0011-v1-scope-core-chat.md), [ADR 0013](docs/adr/0013-flutter-baseline-and-feature-status.md), [ADR 0023](docs/adr/0023-features-from-web-client-ux-from-best-messengers.md) |
 | Upgrade from the Flutter app | [ADR 0012](docs/adr/0012-reuse-flutter-bundle-identifier.md), [ADR 0017](docs/adr/0017-flutter-upgrade-keep-and-drop-lists.md) |
 | Adaptive layout | [ADR 0022](docs/adr/0022-adaptive-layout-flutter-breakpoints.md) |
