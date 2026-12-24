@@ -21,7 +21,7 @@ struct ChatListViewModelTests {
 
   /// Waits, yielding to the view model's task, until `condition` holds.
   private func waitUntil(_ condition: () -> Bool) async {
-    for _ in 0..<10_000 where !condition() { await Task.yield() }
+    while !condition() { await Task.yield() }
   }
 
   @Test func startsLoading() {
@@ -522,8 +522,11 @@ struct ChatListSearchTests {
       lastActivity: Date(timeIntervalSince1970: 10))
     let task = Task { await viewModel.start() }
     while !repository.isStarted { await Task.yield() }
-    let waiting = Task { await viewModel.summary(for: team.id, waitingUpTo: .seconds(2)) }
-    try? await Task.sleep(for: .milliseconds(20))
+    let clock = StoppedClock()
+    let waiting = Task {
+      await viewModel.summary(for: team.id, waitingUpTo: .seconds(2), clock: clock)
+    }
+    while clock.sleeps == 0 { await Task.yield() }
     repository.send([team])
     let found = await waiting.value
     #expect(found == team)
@@ -560,4 +563,17 @@ private struct FoundPeople: PeopleRepository {
 @MainActor
 private final class OpenedPeople {
   var ids: [String] = []
+}
+
+private final class StoppedClock: Clock, @unchecked Sendable {
+  let now = ContinuousClock.now
+  let minimumResolution = Duration.zero
+  private let lock = NSLock()
+  private var count = 0
+  var sleeps: Int { lock.withLock { count } }
+
+  func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {
+    lock.withLock { count += 1 }
+    await Task.yield()
+  }
 }

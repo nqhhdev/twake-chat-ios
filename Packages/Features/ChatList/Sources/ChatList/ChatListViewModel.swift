@@ -479,15 +479,16 @@ public final class ChatListViewModel {
   }
 
   /// The room `roomId` once it appears in the loaded list, or `nil` if it is still unknown after `limit`.
-  public func summary(for roomId: String, waitingUpTo limit: Duration = .seconds(10)) async
-    -> RoomSummary?
-  {
+  public func summary<C: Clock>(
+    for roomId: String, waitingUpTo limit: Duration = .seconds(10),
+    clock: C = ContinuousClock()
+  ) async -> RoomSummary? where C.Duration == Duration {
     if let found = loadedRooms.first(where: { $0.id == roomId }) { return found }
-    let deadline = ContinuousClock.now + limit
-    while ContinuousClock.now < deadline {
+    let deadline = clock.now.advanced(by: limit)
+    while clock.now < deadline {
       if Task.isCancelled { return nil }
       if let found = loadedRooms.first(where: { $0.id == roomId }) { return found }
-      try? await Task.sleep(for: .milliseconds(50))
+      try? await clock.sleep(for: .milliseconds(50))
     }
     return loadedRooms.first(where: { $0.id == roomId })
   }
