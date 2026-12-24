@@ -110,6 +110,7 @@ public final class RoomViewModel {
   let presenceDots = PerKeyState<Presence.Dot>()
   public internal(set) var emotes: [Emote] = []
   let translations = PerKeyState<MessageTranslation>()
+  let shownPreviews = PerKeyState<LinkPreview>()
   @ObservationIgnored var translationSources: [String: String] = [:]
   let transcriptions = PerKeyState<MessageTranscription>()
   @ObservationIgnored var transcriber: any VoiceTranscribing = SpeechTranscriber()
@@ -331,9 +332,15 @@ public final class RoomViewModel {
     withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { sessionWarning = warning }
   }
 
-  /// The card of a link, from the homeserver.
-  func linkPreview(of url: URL) async -> LinkPreview? {
-    await linkPreviews?.preview(of: url, inRoom: roomId)
+  func shownPreview(of url: URL) -> LinkPreview? {
+    shownPreviews[url.absoluteString]
+  }
+
+  func loadLinkPreview(of url: URL) async {
+    guard shownPreview(of: url) == nil,
+      let preview = await linkPreviews?.preview(of: url, inRoom: roomId), !Task.isCancelled
+    else { return }
+    withAnimation(.easeOut(duration: 0.2)) { shownPreviews[url.absoluteString] = preview }
   }
 
   /// Whether the app gave a way to search inside the room.

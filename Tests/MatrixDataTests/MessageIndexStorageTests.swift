@@ -6,6 +6,7 @@ import Testing
 
 @testable import AppShared
 @testable import MatrixData
+import Security
 
 struct MessageIndexStorageTests {
   private let secret = "zqxvkjsecret"
@@ -201,7 +202,8 @@ struct MessageIndexStorageTests {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: try folder(),
       sessionStore: KeychainSessionStore(
-        service: "app.twake.ios.chat.tests.index", accessGroup: "tests"))
+        service: "app.twake.ios.chat.tests.index", accessGroup: "tests",
+        items: InMemoryKeychainItems(failing: errSecMissingEntitlement)))
     try await RoomListProxy(authentication: repository, index: index).forget(roomId: "!gone")
     #expect(!holds(secret, in: url))
   }
@@ -213,7 +215,8 @@ struct MessageIndexStorageTests {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: try folder(),
       sessionStore: KeychainSessionStore(
-        service: "app.twake.ios.chat.tests.index", accessGroup: "tests"))
+        service: "app.twake.ios.chat.tests.index", accessGroup: "tests",
+        items: InMemoryKeychainItems(failing: errSecMissingEntitlement)))
     try await RoomListProxy(authentication: repository, index: index).forget(roomId: "!back")
     #expect(await index.search(secret, roomId: nil).count == 1)
   }

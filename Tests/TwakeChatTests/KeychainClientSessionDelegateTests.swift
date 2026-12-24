@@ -4,8 +4,8 @@ import Testing
 
 @testable import MatrixData
 
-/// The session delegate `ClientProxy` gives the SDK for its multi-process lock (TWAK-64). Hosted, because it reads and
-/// writes the Keychain; a test-only service keeps it off a real session. SDK values are built through the mapper, so
+/// The session delegate `ClientProxy` gives the SDK for its multi-process lock (TWAK-64). The session is kept in
+/// memory. SDK values are built through the mapper, so
 /// this file does not import the SDK (ADR 0006).
 @Suite(.serialized)
 struct KeychainClientSessionDelegateTests {
@@ -16,7 +16,8 @@ struct KeychainClientSessionDelegateTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     store = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.keychain-client-session-delegate", accessGroup: group)
+      service: "app.twake.ios.chat.tests.keychain-client-session-delegate", accessGroup: group,
+      items: InMemoryKeychainItems())
     try store.delete()
     delegate = KeychainClientSessionDelegate(sessionStore: store)
   }

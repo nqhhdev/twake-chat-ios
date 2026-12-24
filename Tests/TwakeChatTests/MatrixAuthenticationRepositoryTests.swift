@@ -6,9 +6,8 @@ import Testing
 
 @testable import MatrixData
 
-/// `MatrixAuthenticationRepository` without a homeserver (TWAK-64). Hosted, because the Keychain needs the app's
-/// entitlements; a test-only service and a temporary store directory keep it off a real session. The unreachable
-/// server is a closed local port, so nothing leaves the machine.
+/// `MatrixAuthenticationRepository` without a homeserver (TWAK-64). The session is kept in memory and the store
+/// directory is temporary. The unreachable server is a closed local port, so nothing leaves the machine.
 @Suite(.serialized)
 struct MatrixAuthenticationRepositoryTests {
   private static let unreachable = URL(string: "http://127.0.0.1:9")!
@@ -19,7 +18,8 @@ struct MatrixAuthenticationRepositoryTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.matrix-authentication-repository", accessGroup: group)
+      service: "app.twake.ios.chat.tests.matrix-authentication-repository", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     storeDirectory = FileManager.default.temporaryDirectory
       .appending(
@@ -641,7 +641,9 @@ final class FakeHomeserver: @unchecked Sendable {
       status = "200 OK"
       body = #"{"flows":[{"type":"m.login.password"}]}"#
     } else if let override = lock.withLock({
-      responses.first(where: { path.hasSuffix($0.key) })?.value
+      responses.first(where: {
+        path.hasSuffix($0.key) || $0.key.hasSuffix("*") && path.contains($0.key.dropLast())
+      })?.value
     }) {
       status = override.status
       body = override.body

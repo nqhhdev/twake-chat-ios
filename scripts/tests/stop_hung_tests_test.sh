@@ -10,44 +10,67 @@ printf '#!/bin/sh\necho com.apple.main-thread >"$4"\n' >"$work/bin/sample"
 printf '#!/bin/sh\necho "$@" >>"%s/killed"\n' "$work" >"$work/bin/pkill"
 chmod +x "$work"/bin/*
 export PATH="$work/bin:$PATH"
+echo started >"$work/output"
 
 fail() {
   echo "FAIL: $1"
   exit 1
 }
 
-"$script" 30 "$work/early" >"$work/early.log" &
-watchdog=$!
-sleep 1
-kill "$watchdog"
-wait "$watchdog" || fail "a stopped watchdog exits 0"
+# run_for SECONDS NAME: runs the watchdog with a 60 s limit, then stops it as the CI step does.
+run_for() {
+  "$script" 60 "$work/$2" "$work/output" >"$work/$2.log" 2>/dev/null &
+  watchdog=$!
+  sleep "$1"
+  kill "$watchdog"
+  wait "$watchdog" || fail "$2: a stopped watchdog exits 0"
+}
+
+run_for 1 early
 [[ ! -e "$work/early" && ! -e "$work/killed" ]] || fail "a stopped watchdog does nothing"
 
-"$script" 1 "$work/late" >"$work/late.log"
+"$script" 1 "$work/late" "$work/output" >"$work/late.log"
 grep -q '^::error::' "$work/late.log" || fail "a hang is reported"
 [[ -f "$work/late/sample-4242.txt" ]] || fail "the test process is sampled"
 grep -q -- "-INT -P $$ -x xcodebuild" "$work/killed" || fail "only the caller's xcodebuild is interrupted"
 rm "$work/killed"
 
-SAMPLE_LIMIT=487 "$script" 1 "$work/tidy" >"$work/tidy.log"
+SAMPLE_LIMIT=487 "$script" 1 "$work/tidy" "$work/output" >"$work/tidy.log"
 sleep 1
 ! ps -A -o args= | grep -qx 'sleep 487' || fail "the kill timer's sleep ends with its sample"
 rm "$work/killed"
 
-SAMPLE_INTERVAL=1 SAMPLE_KEEP=2 "$script" 60 "$work/ring" >"$work/ring.log" &
-watchdog=$!
-sleep 5
-kill "$watchdog"
-wait "$watchdog" || fail "a stopped sampler exits 0"
-[[ ! -e "$work/ring/host-1-4242.txt" ]] || fail "old host samples are dropped"
-kept=("$work"/ring/host-*.txt)
-[[ -f "${kept[0]}" && ${#kept[@]} -le 3 ]] || fail "the newest host samples are kept"
-grep -q 'show its main thread' "$work/ring.log" || fail "the sampler says what it took"
+(for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  echo line >>"$work/output"
+  sleep 0.5
+done) &
+writer=$!
+SAMPLE_INTERVAL=1 SAMPLE_AFTER_QUIET=3 run_for 5 busy
+wait "$writer"
+compgen -G "$work/busy/host-*" >/dev/null && fail "no sample while the tests write output"
+grep -q 'load average' "$work/busy/load.txt" || fail "the load is recorded while the tests run"
+(($(wc -l <"$work/busy/load.txt") > 6)) || fail "the busiest processes are recorded"
+
+SAMPLE_INTERVAL=1 SAMPLE_AFTER_QUIET=2 SAMPLE_KEEP=2 run_for 7 quiet
+[[ ! -e "$work/quiet/host-1-4242.txt" ]] || fail "old host samples are dropped"
+kept=("$work"/quiet/host-*.txt)
+[[ -f "${kept[0]}" && ${#kept[@]} -le 3 ]] || fail "silent tests are sampled and the newest samples are kept"
+grep -q 'show its main thread' "$work/quiet.log" || fail "the sampler says what it took"
 [[ ! -e "$work/killed" ]] || fail "sampling does not interrupt xcodebuild"
+
+printf '#!/bin/sh\necho "$4" >>"%s/started"\nexec sleep 483\n' "$work" >"$work/bin/sample"
+SAMPLE_INTERVAL=1 SAMPLE_AFTER_QUIET=1 SAMPLE_LIMIT=100 run_for 5 single
+(($(wc -l <"$work/started") == 1)) || fail "one sample runs at a time"
+sleep 1
+! ps -A -o args= | grep -qx 'sleep 483' || fail "a stopped watchdog leaves no sample running"
+
+SAMPLE_INTERVAL=1 SAMPLE_AFTER_QUIET=1 SAMPLE_LIMIT=2 run_for 7 slow
+grep -q 'wrote nothing' "$work/slow/host-1-4242.txt" || fail "a killed sample leaves a note"
+grep -q 'wrote nothing' "$work/slow.log" || fail "the sampler counts the samples that wrote nothing"
 
 printf '#!/bin/sh\nexec sleep 60\n' >"$work/bin/sample"
 started=$SECONDS
-SAMPLE_LIMIT=1 "$script" 1 "$work/stuck" >"$work/stuck.log" 2>/dev/null
+SAMPLE_LIMIT=1 "$script" 1 "$work/stuck" "$work/output" >"$work/stuck.log" 2>/dev/null
 ((SECONDS - started < 30)) || fail "a stuck sample is stopped"
 grep -q -- "-INT" "$work/killed" || fail "the interrupt comes after a stuck sample"
 echo "OK"

@@ -180,6 +180,12 @@ struct MessageRow: View {
     }
   }
 
+  private var previewLink: URL? {
+    guard message.eventId != nil, message.sendState == .sent, case .text(let text) = message.body
+    else { return nil }
+    return RoomViewModel.previewLink(in: text)
+  }
+
   private var contentWidth: CGFloat {
     RoomMetrics.contentWidth(bubbleWidth: bubbleWidth, isOwn: message.isOwn)
   }
@@ -242,6 +248,7 @@ struct MessageRow: View {
         TranslatedText(text: translated) { viewModel.showOriginal(message) }
           .tint(SurfaceColors.accent)
       } else {
+        let link = previewLink
         MessageBody(
           content: message.body, formatted: message.formatted,
           isDeviceVerified: viewModel.sessionWarning == nil, emotes: viewModel
@@ -253,6 +260,7 @@ struct MessageRow: View {
           if viewModel.translation(of: message) == .translating { ProgressView() }
         }
         .modifier(MessageTranslationTask(message: message, viewModel: viewModel))
+        .modifier(LinkPreviewTask(url: link, viewModel: viewModel))
         if case .unableToDecrypt = message.body, !viewModel.decryptionGaveUp, !isPreview {
           Button {
             Task { await viewModel.retryDecryption() }
@@ -261,8 +269,9 @@ struct MessageRow: View {
           }
           .buttonStyle(.plain)
         }
-        if case .text(let text) = message.body, let link = RoomViewModel.previewLink(in: text) {
-          LinkPreviewCard(url: link, width: contentWidth, viewModel: viewModel)
+        if let link, let preview = viewModel.shownPreview(of: link) {
+          LinkPreviewCard(preview: preview, width: contentWidth, viewModel: viewModel)
+            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
         }
       }
       HStack(spacing: 4) {
@@ -335,7 +344,7 @@ struct MessageRow: View {
       Image(systemName: symbol)
         .foregroundStyle(
           message.sendState == .failed(isRecoverable: false)
-            ? SysColors.error : SysColors.textSecondary
+            ? SysColors.error : SurfaceColors.secondaryText
         )
         .contentTransition(.symbolEffect(.replace))
         .animation(.default, value: message.sendState)

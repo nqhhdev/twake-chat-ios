@@ -118,22 +118,22 @@ struct ThreadSummaryButton: View {
     Button(action: open) {
       HStack(spacing: 6) {
         Image(systemName: "bubble.left.and.text.bubble.right.fill")
-          .foregroundStyle(SysColors.primary)
+          .foregroundStyle(SurfaceColors.accent)
         Text(
           localized("\(thread.replyCount) replies")
         )
         .textStyle(TextStyles.labelMedium)
-        .foregroundStyle(SysColors.primary)
+        .foregroundStyle(SurfaceColors.accent)
         .contentTransition(.numericText(value: Double(thread.replyCount)))
         if let latest = latestLine {
           Text(latest)
             .textStyle(TextStyles.bodySmall)
-            .foregroundStyle(SysColors.textSecondary)
+            .foregroundStyle(SurfaceColors.secondaryText)
             .lineLimit(1)
         }
         Image(systemName: "chevron.right")
           .font(.caption2.weight(.semibold))
-          .foregroundStyle(SysColors.textSecondary)
+          .foregroundStyle(SurfaceColors.secondaryText)
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 6)

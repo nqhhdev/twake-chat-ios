@@ -47,17 +47,20 @@ struct AppComposition: Sendable {
     let contactMatches = ContactMatchCache(
       container: AppGroupContainer().containerURL() ?? FileManager.default.temporaryDirectory)
     if SystemAddressBook.isAccessRevoked { contactMatches.removeAll() }
+    let signOuts = AsyncStream<Void>.makeStream()
     let repository = MatrixAuthenticationRepository(
       storeDirectory: registry.storeDirectory(for: slot), sessionStore: sessionStore(slot),
       signsOutWithoutStore: true,
       onSessionChange: { change in
         if case .signedOut(let userId) = change {
           TwakeDriveProxy.forget(userId: userId, in: driveSecrets)
+          signOuts.continuation.yield()
         }
         contactMatches.sessionChanged(change)
         onSessionChange(change)
       },
-      outgoingDirectory: OutgoingFiles.directory(for: slot.id))
+      outgoingDirectory: OutgoingFiles.directory(for: slot.id),
+      background: SystemBackgroundAssertions())
     func url(_ key: String) -> URL? {
       (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap {
         $0.isEmpty ? nil : URL(string: $0)
@@ -76,13 +79,17 @@ struct AppComposition: Sendable {
     let accountSettings = AccountSettingsProxy(
       authentication: repository, recoveryVault: recoveryVault, capabilities: capabilities,
       contactMatches: contactMatches)
+    let linkPreviews = LinkPreviewProxy(authentication: repository)
+    Task { [weak linkPreviews] in
+      for await _ in signOuts.stream { await linkPreviews?.forget() }
+    }
     let syncBroadcast = repository.syncStates
     let root = RootCoordinator(
       repository: repository, roomList: roomList, archive: roomList,
       publicRooms: PublicRoomsProxy(authentication: repository),
       spaces: SpacesProxy(authentication: repository),
       folders: FoldersProxy(authentication: repository),
-      linkPreviews: LinkPreviewProxy(authentication: repository),
+      linkPreviews: linkPreviews,
       makeTimeline: {
         TimelineProxy(
           roomId: $0, authentication: repository, only: $1, index: messageIndex,
@@ -141,7 +148,8 @@ struct AppComposition: Sendable {
       signInConfiguration: configuration, webAuthenticator: SystemWebAuthenticator(),
       capabilities: capabilities, accountDeletion: devices,
       analytics: AnalyticsProxy(authentication: repository),
-      knockRequests: KnockRequestsProxy(authentication: repository))
+      knockRequests: KnockRequestsProxy(authentication: repository), client: repository,
+      messageIndex: messageIndex)
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }
       badges.record(count, for: slot)
@@ -150,6 +158,10 @@ struct AppComposition: Sendable {
     return root
   }
 }
+
+extension MatrixAuthenticationRepository: Closable {}
+
+extension MessageIndex: Closable {}
 
 struct RecordedRoomCalls: RoomCallRepository {
   let base: any RoomCallRepository
