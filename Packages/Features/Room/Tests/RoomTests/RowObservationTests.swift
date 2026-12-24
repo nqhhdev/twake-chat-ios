@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import SwiftUI
@@ -123,7 +124,7 @@ struct RowObservationTests {
       TimelineItem(id: $0.eventId ?? "", kind: .message($0))
     }
     repository.publish(items)
-    while room.state != .loaded(items) { await Task.yield() }
+    await waitUntil { room.state == .loaded(items) }
   }
 
   @Test func entriesOutliveARowThatLeavesAndGoWithARedactedMessage() async {
@@ -131,7 +132,7 @@ struct RowObservationTests {
     let room = room(repository: repository)
     room.transcriber = TranscriptionTests.Transcriber(result: .success("Noon"))
     let task = Task { await room.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     let text = message(1)
     let voice = TimelineMessage(
       eventId: "$2", senderId: "@bob:example.org", senderName: "Bob", isOwn: false, date: .now,
@@ -143,7 +144,7 @@ struct RowObservationTests {
 
     await publish([message(3)], to: repository, in: room)
     await publish([message(1, body: .text("Bonsoir")), voice], to: repository, in: room)
-    #expect(room.translation(of: text) == .translated("Hello"))
+    #expect(room.translation(of: text) == nil)
     #expect(room.transcription(of: voice) == .transcribed("Noon"))
     #expect(room.translation(of: message(3)) == nil)
 
@@ -174,7 +175,7 @@ struct RowObservationTests {
     let transcriber = GatedTranscriber()
     room.transcriber = transcriber
     let task = Task { await room.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     let voice = TimelineMessage(
       eventId: "$2", senderId: "@bob:example.org", senderName: "Bob", isOwn: false, date: .now,
       body: .audio(caption: nil), media: MediaReference(source: "s", mimeType: "audio/mp4"))

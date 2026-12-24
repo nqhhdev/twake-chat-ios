@@ -123,7 +123,7 @@ struct MessageBody: View {
       switch content {
       case .text(let text): written(text)
       case .emote(let text): written(text, as: Self.emote)
-      case .notice(let text): written(text).foregroundStyle(SysColors.textSecondary)
+      case .notice(let text): written(text).foregroundStyle(SurfaceColors.secondaryText)
       case .image(let caption): Label(caption ?? localized("Picture"), systemImage: "photo")
       case .video(let caption): Label(caption ?? localized("Video"), systemImage: "video")
       case .audio(let caption): Label(caption ?? localized("Audio"), systemImage: "waveform")
@@ -138,7 +138,7 @@ struct MessageBody: View {
       case .poll(let question): Label(question, systemImage: "chart.bar")
       case .redacted:
         Label(localized("This message has been deleted"), systemImage: "trash").foregroundStyle(
-          SysColors.textSecondary)
+          SurfaceColors.secondaryText)
       case .unableToDecrypt(let reason):
         // The web's wording: the line, then why the key is missing or what brings it back.
         VStack(alignment: .leading, spacing: 2) {
@@ -148,9 +148,9 @@ struct MessageBody: View {
           Text(reason.help(isDeviceVerified: isDeviceVerified))
             .textStyle(TextStyles.labelSmall)
         }
-        .foregroundStyle(SysColors.textSecondary)
+        .foregroundStyle(SurfaceColors.secondaryText)
       case .unsupported:
-        Text(localized("Unknown event")).foregroundStyle(SysColors.textSecondary)
+        Text(localized("Unknown event")).foregroundStyle(SurfaceColors.secondaryText)
       }
     }
     .textStyle(TextStyleToken(size: 15, lineHeight: 20, weight: .regular, letterSpacing: 0))
@@ -291,13 +291,14 @@ struct LinkPreviewCard: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(preview.siteName ?? preview.url.host() ?? "")
           .font(.caption.weight(.medium))
-          .foregroundStyle(SysColors.primary)
+          .foregroundStyle(SurfaceColors.accent)
           .lineLimit(1)
         if let title = preview.title {
           Text(title).font(.subheadline.weight(.semibold)).lineLimit(2)
         }
         if let description = preview.description {
-          Text(description).font(.footnote).foregroundStyle(SysColors.textSecondary).lineLimit(3)
+          Text(description).font(.footnote).foregroundStyle(SurfaceColors.secondaryText).lineLimit(
+            3)
         }
       }
       .padding(.horizontal, 10)
@@ -344,7 +345,7 @@ private struct LocationCard: View {
           .multilineTextAlignment(.leading)
         Text(localized("Open in Maps"))
           .textStyle(TextStyles.bodyMedium)
-          .foregroundStyle(SysColors.textSecondary)
+          .foregroundStyle(SurfaceColors.secondaryText)
       }
     }
     .buttonStyle(.plain)

@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -20,9 +21,6 @@ struct ChatListViewModelTests {
   private let family = room("!family:example.org", "Family", text: "Dinner?", at: 5)
 
   /// Waits, yielding to the view model's task, until `condition` holds.
-  private func waitUntil(_ condition: () -> Bool) async {
-    while !condition() { await Task.yield() }
-  }
 
   @Test func startsLoading() {
     let viewModel = ChatListViewModel(repository: FakeRoomListRepository(), logOut: { true })
@@ -473,9 +471,9 @@ struct ChatListSearchTests {
     ]
     // The stream exists only once `start()` has stored its continuation; `startCallCount` grows before that, so
     // waiting on it let `send` reach no stream now and then (the flaky run).
-    while !repository.isStarted { await Task.yield() }
+    await waitUntil { repository.isStarted }
     repository.send(rooms)
-    while viewModel.state != .loaded(rooms) { await Task.yield() }
+    await waitUntil { viewModel.state == .loaded(rooms) }
     #expect(viewModel.visibleRooms.map(\.id) == ["!a", "!b"])
     viewModel.query = "design"
     #expect(viewModel.visibleRooms.map(\.id) == ["!a"])
@@ -505,9 +503,9 @@ struct ChatListSearchTests {
       id: "!team:example.org", name: "Team", lastMessageText: "Hello", lastMessageSender: "Alice",
       lastActivity: Date(timeIntervalSince1970: 10))
     let task = Task { await viewModel.start() }
-    while !repository.isStarted { await Task.yield() }
+    await waitUntil { repository.isStarted }
     repository.send([team])
-    while viewModel.state != .loaded([team]) { await Task.yield() }
+    await waitUntil { viewModel.state == .loaded([team]) }
     let found = await viewModel.summary(for: team.id, waitingUpTo: .seconds(1))
     #expect(found == team)
     repository.finish()
@@ -521,7 +519,7 @@ struct ChatListSearchTests {
       id: "!family:example.org", name: "Family", lastMessageText: "Dinner?",
       lastMessageSender: "Alice", lastActivity: Date(timeIntervalSince1970: 5))
     let task = Task { await viewModel.start() }
-    while !repository.isStarted { await Task.yield() }
+    await waitUntil { repository.isStarted }
     repository.send([family])
     let found = await viewModel.summary(for: "!team:example.org", waitingUpTo: .milliseconds(40))
     #expect(found == nil)

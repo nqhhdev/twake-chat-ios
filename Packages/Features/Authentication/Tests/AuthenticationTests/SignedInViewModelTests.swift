@@ -1,5 +1,6 @@
 import AuthenticationTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -48,7 +49,7 @@ struct SignedInViewModelTests {
       session: session, repository: repository, webAuthenticator: FakeWebAuthenticator()
     ) { loggedOut += 1 }
     let first = Task { await viewModel.logOut() }
-    while repository.logoutCallCount == 0 { await Task.yield() }
+    await waitUntil { repository.logoutCallCount != 0 }
     #expect(viewModel.isLoggingOut)
     await viewModel.logOut()
     #expect(repository.logoutCallCount == 1)

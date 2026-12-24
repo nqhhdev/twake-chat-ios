@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -11,10 +12,6 @@ struct UndecryptedPreviewRetryTests {
     RoomSummary(
       id: id, name: id, lastMessageText: nil, lastMessageSender: "Alice",
       lastActivity: Date(timeIntervalSince1970: 0), lastMessageKind: kind)
-  }
-
-  private func waitUntil(_ condition: () -> Bool) async {
-    while !condition() { await Task.yield() }
   }
 
   @Test func asksTheRepositoryToDecryptOnlyTheRoomsWhosePreviewIsStillEncrypted() async {

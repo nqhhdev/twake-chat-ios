@@ -55,7 +55,7 @@ struct AccountCallDeclineTests {
     """
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func decliningAnotherSlotSendsTheReferenceDeclineAndReleasesItsClient() async throws {
     defer { cleanUp() }
     let notEncrypted = (
@@ -88,7 +88,7 @@ struct AccountCallDeclineTests {
     #expect(!released.isAlive)
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func aSignedOutAccountDeclinesNothingAndGetsNoStore() async throws {
     defer { cleanUp() }
 
@@ -101,7 +101,7 @@ struct AccountCallDeclineTests {
     case answered, declined, nothing, onThisDevice
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: Elsewhere.allCases)
+  @Test(arguments: Elsewhere.allCases)
   func anExpiredRingIsReadFromTheServer(_ elsewhere: Elsewhere) async throws {
     defer { cleanUp() }
     let device = elsewhere == .onThisDevice ? "DEVICE" : "OTHER"

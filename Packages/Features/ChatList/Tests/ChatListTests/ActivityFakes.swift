@@ -1,6 +1,8 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
+import Testing
 
 @testable import ChatList
 
@@ -22,22 +24,16 @@ final class ActivityClock: Clock, @unchecked Sendable {
 actor Gate {
   private var isOpen = true
   private var held: [CheckedContinuation<Void, Never>] = []
-  private var arrivals: [CheckedContinuation<Void, Never>] = []
 
   func close() { isOpen = false }
 
   func pass() async {
     guard !isOpen else { return }
-    await withCheckedContinuation {
-      held.append($0)
-      for arrival in arrivals { arrival.resume() }
-      arrivals = []
-    }
+    await withCheckedContinuation { held.append($0) }
   }
 
-  func waitForArrival() async {
-    guard held.isEmpty else { return }
-    await withCheckedContinuation { arrivals.append($0) }
+  func waitForArrival(sourceLocation: SourceLocation = #_sourceLocation) async {
+    await waitUntil(sourceLocation: sourceLocation) { !held.isEmpty }
   }
 
   func open() {
@@ -116,16 +112,16 @@ final class ActivityHarness {
     activityClock: clock, logOut: { true })
   private var running: Task<Void, Never>?
 
-  func start(_ rooms: [RoomSummary]) async {
+  func start(_ rooms: [RoomSummary], sourceLocation: SourceLocation = #_sourceLocation) async {
     running = Task { [viewModel] in await viewModel.start() }
-    while !repository.isStarted { await Task.yield() }
-    await send(rooms)
+    await waitUntil(sourceLocation: sourceLocation) { repository.isStarted }
+    await send(rooms, sourceLocation: sourceLocation)
   }
 
-  func send(_ rooms: [RoomSummary]) async {
+  func send(_ rooms: [RoomSummary], sourceLocation: SourceLocation = #_sourceLocation) async {
     repository.send(rooms)
     let expected: ChatListViewModel.State = rooms.isEmpty ? .empty : .loaded(rooms)
-    while viewModel.state != expected { await Task.yield() }
+    await waitUntil(sourceLocation: sourceLocation) { viewModel.state == expected }
   }
 
   func open() async {

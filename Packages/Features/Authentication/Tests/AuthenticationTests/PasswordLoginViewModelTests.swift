@@ -1,5 +1,6 @@
 import AuthenticationTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -150,7 +151,7 @@ struct PasswordLoginViewModelTests {
     viewModel.username = "alice"
     viewModel.password = "secret"
     let first = Task { await viewModel.signIn() }
-    while repository.loginCalls.isEmpty { await Task.yield() }
+    await waitUntil { !repository.loginCalls.isEmpty }
     #expect(viewModel.isLoading)
     await viewModel.signIn()
     #expect(repository.loginCalls.count == 1)

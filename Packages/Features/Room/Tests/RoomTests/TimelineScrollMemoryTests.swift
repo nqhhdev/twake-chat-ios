@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -30,9 +31,9 @@ struct TimelineScrollMemoryTests {
       scrollMemory: memory)
     viewModel.pendingEventId = pendingEventId
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     repository.publish(items)
-    while viewModel.state != .loaded(items) { await Task.yield() }
+    await waitUntil { viewModel.state == .loaded(items) }
     return (viewModel, repository, task)
   }
 
@@ -103,7 +104,7 @@ struct TimelineScrollMemoryTests {
     chat.0.restoreTarget = nil
     let more = [item("b1", event: "$1"), item("b2", event: "$2")]
     chat.1.publish(more)
-    while chat.0.state != .loaded(more) { await Task.yield() }
+    await waitUntil { chat.0.state == .loaded(more) }
     #expect(chat.0.restoreTarget == nil)
     await close(chat)
   }

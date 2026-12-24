@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import SwiftUI
@@ -29,9 +30,9 @@ struct ComposerKeysTests {
       roomId: "!room:example.org", roomName: "Team", repository: repository,
       media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     repository.publish(items)
-    while viewModel.state != .loaded(items) { await Task.yield() }
+    await waitUntil { viewModel.state == .loaded(items) }
     return (viewModel, repository, task)
   }
 
@@ -51,7 +52,7 @@ struct ComposerKeysTests {
     let (viewModel, repository, task) = await loaded([])
     viewModel.draft = "Hi"
     #expect(viewModel.handle(.send))
-    while !repository.calls.contains(.send("Hi")) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.send("Hi")) }
     #expect(viewModel.draft.isEmpty)
     repository.finish()
     await task.value

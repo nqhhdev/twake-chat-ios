@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -79,10 +80,10 @@ struct ThreadFollowTests {
     let viewModel = thread(FakeThreadPrefs(), repository: repository)
     #expect(!viewModel.threadFollow.isFollowing)
     let task = Task { await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await waitUntil { repository.calls.contains(.open) }
     let items = [message("$root", own: false), message("$reply", own: true)]
     repository.publish(items)
-    while viewModel.state != .loaded(items) { await Task.yield() }
+    await waitUntil { viewModel.state == .loaded(items) }
     #expect(viewModel.threadFollow == ThreadFollow(isFollowing: true, isMuted: false))
     repository.finish()
     await task.value

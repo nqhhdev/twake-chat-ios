@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import SwiftUI
 import Testing
@@ -138,7 +139,7 @@ struct MessageTextCacheTests {
   }
 
   private func started(_ gate: Gate) async {
-    while !hasStarted(gate) { await Task.yield() }
+    await waitUntil { hasStarted(gate) }
   }
 
   private func settle() async {

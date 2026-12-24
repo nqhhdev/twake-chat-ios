@@ -28,7 +28,7 @@ struct StoreLockSharingTests {
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: holder)
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func theAppAndTheExtensionOpenTheStoreAtTheSameTimeOnAColdStart() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver()
@@ -59,7 +59,7 @@ struct StoreLockSharingTests {
     await firstLaunch.pauseSync()
   }
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func theExtensionOpensTheStoreAgainAfterTheAppHadIt() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver()

@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -47,14 +48,14 @@ struct JoinRequestsViewModelTests {
     let knocks = Knocks()
     knocks.canReviewResult = false
     let viewModel = viewModel(knocks, requests: [ada])
-    while viewModel.requests.isEmpty { await Task.yield() }
+    await waitUntil { !viewModel.requests.isEmpty }
     #expect(!viewModel.showsBanner)
   }
 
   @Test func acceptCallsTheRepositoryAndRemovesTheRow() async {
     let knocks = Knocks()
     let viewModel = viewModel(knocks, requests: [ada])
-    while viewModel.requests.isEmpty { await Task.yield() }
+    await waitUntil { !viewModel.requests.isEmpty }
     #expect(viewModel.showsBanner)
     await viewModel.accept(ada)
     #expect(knocks.accepted == ["$a"])
@@ -66,7 +67,7 @@ struct JoinRequestsViewModelTests {
     let knocks = Knocks()
     knocks.acceptFails = true
     let viewModel = viewModel(knocks, requests: [ada])
-    while viewModel.requests.isEmpty { await Task.yield() }
+    await waitUntil { !viewModel.requests.isEmpty }
     await viewModel.accept(ada)
     #expect(viewModel.requests.map(\.id) == ["$a"])
     #expect(viewModel.errorMessage != nil)
@@ -75,7 +76,7 @@ struct JoinRequestsViewModelTests {
   @Test func declineAndBanWaitsForConfirmation() async {
     let knocks = Knocks()
     let viewModel = viewModel(knocks, requests: [ada])
-    while viewModel.requests.isEmpty { await Task.yield() }
+    await waitUntil { !viewModel.requests.isEmpty }
     viewModel.prepareDeclineAndBan(ada)
     #expect(viewModel.pendingBan?.id == "$a")
     #expect(knocks.banned.isEmpty)

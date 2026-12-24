@@ -109,6 +109,9 @@ jobs:
       - name: Coverage report tests (#351)
         run: scripts/tests/coverage_report_test.sh
 
+      - name: Hung test watchdog tests
+        run: scripts/tests/stop_hung_tests_test.sh
+
   build:
     name: build
     runs-on: macos-26
@@ -163,7 +166,10 @@ jobs:
           swift test --package-path Packages/AppShared --enable-code-coverage
 
       - name: Simulator tests (TwakeChat test plan)
+        timeout-minutes: 30
         run: |
+          scripts/stop-hung-tests.sh 1500 build/hang &
+          trap "kill $! 2>/dev/null || true" EXIT
           xcodebuild test \
             -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat \
             -derivedDataPath build/DerivedData \
@@ -209,7 +215,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: unit-tests-xcresult
-          path: build/TestResults.xcresult
+          path: |
+            build/TestResults.xcresult
+            build/hang
           if-no-files-found: ignore
           retention-days: 7
 

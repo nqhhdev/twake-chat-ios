@@ -1,5 +1,6 @@
 import AppShared
 import Domain
+import DomainTestSupport
 import Foundation
 import MatrixData
 import Testing
@@ -47,7 +48,7 @@ struct RoomListProxyTests {
   /// runs while the room list is started, then the screen goes away and its view model calls `stop()`. Logout still
   /// signs out and deletes the store and the Keychain item, the server sees no sync request after the logout request,
   /// `stop()` afterwards is safe, and the next `start()` reports `notSignedIn` instead of reusing the signed-out client.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func logoutWhileTheRoomListRunsStopsSyncAndSignsOut() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
@@ -87,7 +88,7 @@ struct RoomListProxyTests {
   /// keep running: the open chat's timeline lives on it, and showed no new message, nor its own sent ones, until the
   /// chat was opened again. The fake server holds the sync request until something new is set, and a running sync loop
   /// asks again once answered.
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func stoppingTheRoomListKeepsSyncRunning() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: [
@@ -118,8 +119,8 @@ struct RoomListProxyTests {
   // MARK: Tester (TWAK-66, round 2): the `RoomListRepository` contract on the proxy itself.
 
   /// `RoomListRepository`: the stream finishes when `stop()` is called, and a second `start()` finishes the stream of
-  /// the first. The chat list view model relies on both to end its loop. Without them, the time limit fails the test.
-  @Test(.timeLimit(.minutes(1)))
+  /// the first. The chat list view model relies on both to end its loop. Without them, the bounded wait fails the test.
+  @Test
   func stopAndASecondStartFinishTheStream() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
@@ -134,16 +135,16 @@ struct RoomListProxyTests {
 
     let first = try await roomList.start()
     let second = try await roomList.start()
-    for await _ in first {}
+    await waitForValue { for await _ in first {} }
     await roomList.stop()
-    for await _ in second {}
+    await waitForValue { for await _ in second {} }
 
     try await repository.logout()
   }
 
   /// The SDK's entries task borrows the room list. `stop()` right after `start()` cancels that task while it is still
   /// setting up its stream; the list must not be freed before the task has ended (it crashed in the SDK otherwise).
-  @Test(.timeLimit(.minutes(1)))
+  @Test
   func stoppingRightAfterStartingManyTimesDoesNotCrash() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])

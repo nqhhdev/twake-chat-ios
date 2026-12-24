@@ -1,8 +1,10 @@
 import AVFoundation
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
+import os
 
 @testable import Room
 
@@ -484,57 +486,27 @@ private final class PausingSession: CallWidgetSession, @unchecked Sendable {
 }
 
 private final class PauseSignal: @unchecked Sendable {
-  private let lock = NSLock()
-  private var continuation: CheckedContinuation<Void, Never>?
-  private var fired = false
+  private let fired = OSAllocatedUnfairLock(initialState: false)
 
   func fire() {
-    lock.lock()
-    fired = true
-    let continuation = continuation
-    self.continuation = nil
-    lock.unlock()
-    continuation?.resume()
+    fired.withLock { $0 = true }
   }
 
-  func wait() async {
-    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      lock.lock()
-      if fired {
-        lock.unlock()
-        continuation.resume()
-        return
-      }
-      self.continuation = continuation
-      lock.unlock()
-    }
+  func wait(sourceLocation: SourceLocation = #_sourceLocation) async {
+    await waitUntil(sourceLocation: sourceLocation) { fired.withLock { $0 } }
   }
 }
 
 private final class PauseGate: @unchecked Sendable {
-  private let lock = NSLock()
-  private var continuation: CheckedContinuation<Void, Never>?
-  private var opened = false
+  private let opened = OSAllocatedUnfairLock(initialState: false)
 
-  func wait() async {
-    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      lock.lock()
-      if opened {
-        lock.unlock()
-        continuation.resume()
-        return
-      }
-      self.continuation = continuation
-      lock.unlock()
+  func wait(sourceLocation: SourceLocation = #_sourceLocation) async {
+    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) {
+      opened.withLock { $0 }
     }
   }
 
   func open() {
-    lock.lock()
-    opened = true
-    let continuation = continuation
-    self.continuation = nil
-    lock.unlock()
-    continuation?.resume()
+    opened.withLock { $0 = true }
   }
 }

@@ -32,6 +32,7 @@ let package = Package(
       name: "ChatListTests",
       dependencies: [
         "ChatList", "ChatListTestSupport",
+        .product(name: "DomainTestSupport", package: "Domain"),
         .product(name: "Domain", package: "Domain"),
       ],
       swiftSettings: [.treatAllWarnings(as: .error)]
