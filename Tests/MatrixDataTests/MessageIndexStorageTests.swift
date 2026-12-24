@@ -1,7 +1,9 @@
+import Domain
 import Foundation
 import SQLite3
 import Testing
 
+@testable import AppShared
 @testable import MatrixData
 
 struct MessageIndexStorageTests {
@@ -29,11 +31,13 @@ struct MessageIndexStorageTests {
 
   private func makeIndex(
     at url: URL, rowLimit: Int = MessageIndex.rowLimit, byteLimit: Int = MessageIndex.byteLimit,
-    leftRooms: IndexLeftRooms = IndexLeftRooms()
+    leftRooms: IndexLeftRooms = IndexLeftRooms(),
+    knownRooms: @escaping @Sendable () async -> Set<String>? = { nil }
   ) -> MessageIndex {
     MessageIndex(
       location: { MessageIndex.Location(userId: "@me:example.org", url: url) },
-      hasLeft: { leftRooms.contains($0) }, rowLimit: rowLimit, byteLimit: byteLimit)
+      roomState: { leftRooms.contains($0) ? .left : .joined }, knownRooms: knownRooms,
+      rowLimit: rowLimit, byteLimit: byteLimit)
   }
 
   private func files(of url: URL) -> [URL] {
@@ -130,6 +134,95 @@ struct MessageIndexStorageTests {
     let index = makeIndex(at: url, leftRooms: rooms)
     #expect(await index.search("anything", roomId: nil).isEmpty)
     #expect(!holds(secret, in: url))
+  }
+
+  @Test func forgettingAChatLeftOnAnotherDeviceRemovesItsText() async throws {
+    let url = try database()
+    let index = makeIndex(at: url)
+    await index.record([entry("$s", secret, room: "!gone")])
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: try folder(),
+      sessionStore: KeychainSessionStore(
+        service: "app.twake.ios.chat.tests.index", accessGroup: "tests"))
+    try await RoomListProxy(authentication: repository, index: index).forget(roomId: "!gone")
+    #expect(!holds(secret, in: url))
+  }
+
+  @Test func unknownRoomsArePurgedOnlyOnceTheRoomListIsKnown() async throws {
+    let url = try database()
+    let first = makeIndex(at: url)
+    await first.record([entry("$s", secret, room: "!gone"), entry("$k", "kept words")])
+    await first.close()
+    let known = IndexKnownRooms()
+    let index = makeIndex(at: url, knownRooms: { known.rooms })
+    #expect(await index.search(secret, roomId: nil).count == 1)
+    await index.finishRoomSweep()
+    #expect(holds(secret, in: url))
+    known.rooms = ["!a"]
+    _ = await index.search("kept", roomId: nil)
+    await index.finishRoomSweep()
+    #expect(!holds(secret, in: url))
+    #expect(await index.search("kept", roomId: nil).count == 1)
+  }
+
+  @Test func theRoomListIsKnownOnlyWhenTheServerAnswers() {
+    let body = Data(#"{"joined_rooms":["!b"]}"#.utf8)
+    #expect(MessageIndex.knownRooms(local: ["!a"], status: 200, body: body) == ["!a", "!b"])
+    #expect(MessageIndex.knownRooms(local: ["!a"], status: 500, body: body) == nil)
+    #expect(MessageIndex.knownRooms(local: ["!a"], status: 200, body: Data("{}".utf8)) == nil)
+  }
+
+  @Test(arguments: [
+    TimelineMessage.Body.image(caption: nil), .image(caption: "  "), .text(" "),
+  ])
+  func anEditThatLeavesNoTextRemovesTheOldText(_ edited: TimelineMessage.Body) async throws {
+    let url = try database()
+    let index = makeIndex(at: url)
+    let recorder = IndexRecorder(index: index)
+    func items(_ body: TimelineMessage.Body) -> [TimelineItem] {
+      [
+        TimelineItem(
+          id: "$s",
+          kind: .message(
+            TimelineMessage(
+              eventId: "$s", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+              date: Date(timeIntervalSince1970: 1), body: body, sendState: .sent)))
+      ]
+    }
+    await recorder.record(roomId: "!a", items: items(.image(caption: secret)))
+    #expect(holds(secret, in: url))
+    await recorder.record(roomId: "!a", items: items(edited))
+    #expect(!holds(secret, in: url))
+  }
+
+  @Test func aRecordInFlightDuringALeaveWritesNothingUntilRejoined() async throws {
+    let url = try database()
+    let gate = IndexGate()
+    let index = MessageIndex(
+      location: { MessageIndex.Location(userId: "@me:example.org", url: url) },
+      roomState: { _ in
+        await gate.pass()
+        return .joined
+      })
+    let inFlight = Task { await index.record([entry("$s", secret)]) }
+    await gate.waitForArrival()
+    await index.removeRoom("!a")
+    await gate.open()
+    _ = await inFlight.value
+    #expect(!holds(secret, in: url))
+    await index.record([entry("$s", secret)])
+    #expect(await index.search(secret, roomId: nil).count == 1)
+  }
+
+  @Test func aRoomTheRunningClientDropsAsLeftIsPurgedAtOnce() async throws {
+    let url = try database()
+    let rooms = IndexLeftRooms()
+    let index = makeIndex(at: url, leftRooms: rooms)
+    await index.record([entry("$s", secret, room: "!gone"), entry("$k", "kept words")])
+    rooms.leave("!gone")
+    await index.purgeLeft(among: ["!gone", "!a"])
+    #expect(!holds(secret, in: url))
+    #expect(await index.search("kept", roomId: nil).count == 1)
   }
 
   @Test func signingOutLeavesNothingBehind() async throws {
@@ -271,6 +364,42 @@ struct MessageIndexStorageTests {
       }
     }
     #expect(elapsed < .seconds(60))
+  }
+}
+
+final class IndexKnownRooms: @unchecked Sendable {
+  private let lock = NSLock()
+  private var _rooms: Set<String>?
+
+  var rooms: Set<String>? {
+    get { lock.withLock { _rooms } }
+    set { lock.withLock { _rooms = newValue } }
+  }
+}
+
+actor IndexGate {
+  private var isOpen = false
+  private var arrived = false
+  private var held: [CheckedContinuation<Void, Never>] = []
+  private var arrivals: [CheckedContinuation<Void, Never>] = []
+
+  func pass() async {
+    arrived = true
+    for arrival in arrivals { arrival.resume() }
+    arrivals = []
+    if isOpen { return }
+    await withCheckedContinuation { held.append($0) }
+  }
+
+  func waitForArrival() async {
+    if arrived { return }
+    await withCheckedContinuation { arrivals.append($0) }
+  }
+
+  func open() {
+    isOpen = true
+    for continuation in held { continuation.resume() }
+    held = []
   }
 }
 

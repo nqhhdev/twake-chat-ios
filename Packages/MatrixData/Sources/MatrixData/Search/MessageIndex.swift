@@ -17,6 +17,10 @@ public actor MessageIndex {
     let text: String
   }
 
+  enum RoomState: Sendable {
+    case joined, left, unknown
+  }
+
   static let searchLimit = 50
   static let rowLimit = 50_000
   static let byteLimit = 100_000_000
@@ -24,13 +28,18 @@ public actor MessageIndex {
   static let version = 1
 
   private let location: @Sendable () async -> Location?
-  private let hasLeft: @Sendable (String) async -> Bool
+  private let roomState: @Sendable (String) async -> RoomState
+  private let knownRooms: @Sendable () async -> Set<String>?
   private let rowLimit: Int
   private let byteLimit: Int
   private var database: IndexDatabase?
   private var openedAt: Location?
   private var unscrubbed = false
   private var writtenSinceMaintenance = 0
+  private var removals = 0
+  private var removedAt: [String: Int] = [:]
+  private var awaitingRoomList = false
+  private var sweep: Task<Void, Never>?
 
   public init(authentication: MatrixAuthenticationRepository) {
     location = {
@@ -39,18 +48,21 @@ public actor MessageIndex {
       }
       return Location(userId: userId, url: authentication.messageIndexURL)
     }
-    hasLeft = { await Self.hasLeft(roomId: $0, authentication: authentication) }
+    roomState = { await Self.roomState(roomId: $0, authentication: authentication) }
+    knownRooms = { await authentication.clientProxy?.roomIdsOnceLoaded() }
     rowLimit = Self.rowLimit
     byteLimit = Self.byteLimit
   }
 
   init(
     location: @escaping @Sendable () async -> Location?,
-    hasLeft: @escaping @Sendable (String) async -> Bool = { _ in false },
+    roomState: @escaping @Sendable (String) async -> RoomState = { _ in .unknown },
+    knownRooms: @escaping @Sendable () async -> Set<String>? = { nil },
     rowLimit: Int = MessageIndex.rowLimit, byteLimit: Int = MessageIndex.byteLimit
   ) {
     self.location = location
-    self.hasLeft = hasLeft
+    self.roomState = roomState
+    self.knownRooms = knownRooms
     self.rowLimit = rowLimit
     self.byteLimit = byteLimit
   }
@@ -58,9 +70,11 @@ public actor MessageIndex {
   @discardableResult
   func record(_ entries: [Entry]) async -> Bool {
     guard !entries.isEmpty else { return true }
-    let left = await leftRooms(among: entries.map(\.roomId))
-    let kept = entries.filter { !left.contains($0.roomId) }
+    let start = removals
+    let states = await states(of: entries.map(\.roomId))
     guard let database = await open() else { return false }
+    let writable = Set(states.keys.filter { allows($0, state: states[$0], since: start) })
+    let kept = entries.filter { writable.contains($0.roomId) }
     return perform {
       let edited = try database.transaction {
         var edited = false
@@ -98,7 +112,17 @@ public actor MessageIndex {
 
   @discardableResult
   func removeRoom(_ roomId: String) async -> Bool {
-    await delete("DELETE FROM message WHERE room_id = ?", [roomId])
+    removals += 1
+    removedAt[roomId] = removals
+    return await delete("DELETE FROM message WHERE room_id = ?", [roomId])
+  }
+
+  func purgeLeft(among roomIds: [String]) async {
+    for roomId in await leftRooms(among: roomIds) { await removeRoom(roomId) }
+  }
+
+  func finishRoomSweep() async {
+    await sweep?.value
   }
 
   func search(_ term: String, roomId: String?, limit: Int = searchLimit) async
@@ -158,9 +182,14 @@ public actor MessageIndex {
         redacted.append(eventId)
         continue
       }
-      guard message.sendState == .sent, let text = message.body.plainText,
+      if case .unableToDecrypt = message.body { continue }
+      guard message.sendState == .sent else { continue }
+      guard let text = message.body.plainText,
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      else { continue }
+      else {
+        redacted.append(eventId)
+        continue
+      }
       entries.append(
         Entry(
           eventId: eventId, roomId: roomId, senderId: message.senderId,
@@ -176,6 +205,7 @@ public actor MessageIndex {
     }
     if let database, openedAt == current, !database.hasMoved {
       if unscrubbed { scrub() }
+      startRoomSweep()
       return database
     }
     close()
@@ -196,7 +226,9 @@ public actor MessageIndex {
     database = opened
     openedAt = current
     scrub()
-    await purgeLeftRooms()
+    awaitingRoomList = true
+    await purgeLeft(among: indexedRooms())
+    startRoomSweep()
     perform {
       try prune(opened)
       scrub()
@@ -204,7 +236,7 @@ public actor MessageIndex {
     return openedAt == current ? database : nil
   }
 
-  private func purgeLeftRooms() async {
+  private func indexedRooms() -> [String] {
     var roomIds: [String] = []
     perform {
       roomIds =
@@ -212,13 +244,42 @@ public actor MessageIndex {
           IndexDatabase.text($0, 0)
         } ?? []
     }
-    for roomId in await leftRooms(among: roomIds) { await removeRoom(roomId) }
+    return roomIds
+  }
+
+  private func startRoomSweep() {
+    guard awaitingRoomList, sweep == nil else { return }
+    sweep = Task {
+      await purgeUnknownRooms()
+      sweep = nil
+    }
+  }
+
+  private func purgeUnknownRooms() async {
+    let location = openedAt
+    let indexed = indexedRooms()
+    guard let known = await knownRooms(), openedAt == location else { return }
+    awaitingRoomList = false
+    for roomId in indexed where !known.contains(roomId) { await removeRoom(roomId) }
+  }
+
+  private func states(of roomIds: [String]) async -> [String: RoomState] {
+    var states: [String: RoomState] = [:]
+    for roomId in Set(roomIds) { states[roomId] = await roomState(roomId) }
+    return states
+  }
+
+  private func allows(_ roomId: String, state: RoomState?, since start: Int) -> Bool {
+    if state == .left { return false }
+    guard let removed = removedAt[roomId] else { return true }
+    guard state == .joined, removed <= start else { return false }
+    removedAt[roomId] = nil
+    return true
   }
 
   private func leftRooms(among roomIds: [String]) async -> Set<String> {
-    var left: Set<String> = []
-    for roomId in Set(roomIds) where await hasLeft(roomId) { left.insert(roomId) }
-    return left
+    let states = await states(of: roomIds)
+    return Set(states.keys.filter { states[$0] == .left })
   }
 
   private func delete(_ sql: String, _ keys: [String]) async -> Bool {

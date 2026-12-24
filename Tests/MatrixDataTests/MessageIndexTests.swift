@@ -119,7 +119,7 @@ struct MessageIndexTests {
     #expect(entries.map(\.eventId) == ["$1", "$2"])
     #expect(entries.map(\.text) == ["hello", "beach"])
     #expect(entries.first?.roomId == "!a")
-    #expect(redacted == ["$4"])
+    #expect(redacted == ["$3", "$4", "$7"])
   }
 
   @Test func serverAndDeviceResultsMergeNewestFirstWithoutDuplicates() {

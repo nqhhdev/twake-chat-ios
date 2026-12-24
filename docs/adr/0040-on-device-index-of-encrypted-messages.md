@@ -30,7 +30,8 @@ The owner's direction of 2026-11-25, verbatim:
 1. **What is indexed.** For a room the SDK reports as encrypted, every sent message a timeline of the app decrypts
    (the chat, a thread, a media tab, and the in-chat search, which pages back to the start) is recorded: event id,
    room, sender id and name, time, and the message text (text, emote, notice, location, caption, file name, poll
-   question). An edit replaces the text; a redaction removes the row. Unencrypted rooms are not indexed: the server
+   question). An edit replaces the text; a redaction, or an edit that leaves no text, removes the row. Unencrypted rooms are not indexed:
+   the server
    searches them.
 2. **Where.** `message-index.sqlite3` in the account's store directory, an FTS5 table with the `unicode61` tokenizer
    (`remove_diacritics 2`), searched by word prefixes (every word must match). The index is opened per signed-in
@@ -44,9 +45,11 @@ The owner's direction of 2026-11-25, verbatim:
    and `-shm` files are protected until the first unlock and excluded from backups.
 5. **Removal (amended 2026-12-24, #296).** An edit, a redaction and leaving a room take the old text out of the files,
    not only out of the results: SQLite and FTS5 `secure_delete` are on, and every removal ends with a truncating
-   checkpoint of the write-ahead log. A room left or banned from another device is purged when the index opens or when
-   a search would show it, and is not indexed again while it stays left. An index written by an earlier build is kept,
-   rebuilt and vacuumed once.
+   checkpoint of the write-ahead log. Deleting a chat from the Archive purges it. A kick or ban is purged when the
+   running room list drops the room, and otherwise when the index opens or when a search would show it. Rooms the
+   client does not know are purged after the index opens, only once the room list has loaded and the homeserver has
+   answered `joined_rooms`. A removed room takes no writes until it is joined again. An index written by an earlier
+   build is kept, rebuilt and vacuumed once.
 6. **Retention (Proposed, amended 2026-12-24, #296).** At most 50 000 messages and 100 MB of used database pages; the
    oldest messages go first. Both numbers are the example of issue #296 and await the owner's decision. They are
    applied when the index opens and after every 1 000 written messages, which also runs FTS5 `optimize`, on the
