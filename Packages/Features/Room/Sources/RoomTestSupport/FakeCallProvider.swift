@@ -50,6 +50,10 @@ public final class FakeCallProvider: CallProviding {
 
   public func end(_ id: UUID) { events?.providerEnded(id) }
 
+  public func activateAudio() { events?.providerActivatedAudio() }
+
+  public func deactivateAudio() { events?.providerDeactivatedAudio() }
+
   public func reportIncoming(_ id: UUID, update: CallProviderUpdate?) async throws {
     record(.incoming(id, update))
   }

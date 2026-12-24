@@ -87,3 +87,27 @@ final class AppLifecycle {
     backgroundTask = .invalid
   }
 }
+
+struct SystemBackgroundAssertions: BackgroundAssertions {
+  @MainActor func begin(_ name: String) -> @MainActor @Sendable () -> Void {
+    let assertion = BackgroundAssertion(name)
+    return { assertion.end() }
+  }
+}
+
+@MainActor
+private final class BackgroundAssertion {
+  private var task = UIBackgroundTaskIdentifier.invalid
+
+  init(_ name: String) {
+    task = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+      MainActor.assumeIsolated { self?.end() }
+    }
+  }
+
+  func end() {
+    guard task != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(task)
+    task = .invalid
+  }
+}
