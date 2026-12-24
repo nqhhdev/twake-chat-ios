@@ -180,6 +180,10 @@ jobs:
             | tee build/test-output.log \
             | xcbeautify --renderer github-actions
 
+      - name: Widget test timing
+        if: success() || failure()
+        run: grep -a 'TIMING' build/test-output.log || true
+
       - name: Coverage report (#351)
         if: success() || failure()
         continue-on-error: true

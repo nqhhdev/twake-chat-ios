@@ -3,6 +3,7 @@ import Domain
 import DomainTestSupport
 import Foundation
 import Testing
+import os
 
 @testable import MatrixData
 
@@ -527,6 +528,49 @@ struct MatrixAuthenticationRepositoryTests {
 }
 
 /// A homeserver on the loopback interface for the tests above: `GET …/versions` advertises native sliding sync,
+final class StepTimer: Sendable {
+  private struct State {
+    var last: ContinuousClock.Instant
+    var steps: [String] = []
+  }
+
+  private let test: String
+  private let start: ContinuousClock.Instant
+  private let state: OSAllocatedUnfairLock<State>
+
+  init(_ test: String) {
+    self.test = test
+    let now = ContinuousClock.now
+    start = now
+    state = OSAllocatedUnfairLock(initialState: State(last: now))
+    Self.write("TIMING \(test) begins at \(Date().formatted(Self.time))")
+  }
+
+  func mark(_ step: String) {
+    let now = ContinuousClock.now
+    let line = state.withLock { state in
+      let line = "\(step) start=+\(state.last - start) took=\(now - state.last)"
+      state.last = now
+      state.steps.append(line)
+      return line
+    }
+    Self.write("TIMING \(test) step \(line)")
+  }
+
+  func end() {
+    let total = ContinuousClock.now - start
+    Self.write("TIMING \(test) ends at \(Date().formatted(Self.time)) total=\(total)")
+    guard total > .seconds(30) else { return }
+    for line in state.withLock({ $0.steps }) { Self.write("TIMING SLOW \(test) \(line)") }
+  }
+
+  private static let time = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+
+  private static func write(_ line: String) {
+    FileHandle.standardError.write(Data((line + "\n").utf8))
+  }
+}
+
 /// `…/logout` fails with `400 M_UNKNOWN`, anything else is `404 M_UNRECOGNIZED`. `responses` replaces the answer for
 /// a path suffix (for example `/login`). It records each request line and body.
 /// Plain BSD sockets (re-exported by Foundation), one thread per connection; nothing leaves the machine.

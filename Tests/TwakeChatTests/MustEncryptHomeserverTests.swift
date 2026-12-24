@@ -113,32 +113,45 @@ struct MustEncryptHomeserverTests {
     _ = try await client.room(id: Self.roomId)
   }
 
-  @Test
-  func aRoomThatDoesNotReadEncryptedTakesNothingAlsoAfterARestart() async throws {
+  @Test(arguments: 1...3)
+  func aRoomThatDoesNotReadEncryptedTakesNothingAlsoAfterARestart(run: Int) async throws {
+    let timing = StepTimer("mustEncrypt run \(run)")
+    defer { timing.end() }
     defer { cleanUp() }
     let server = try homeserver(encrypted: false)
     defer { server.stop() }
-    try await createBroadcast(try await signedIn())
+    let firstRepository = try await signedIn()
+    timing.mark("firstSignIn")
+    try await createBroadcast(firstRepository)
+    timing.mark("createBroadcast")
 
     let repository = try await signedIn()
+    timing.mark("secondSignIn")
     let timeline = TimelineProxy(roomId: Self.roomId, authentication: repository)
     _ = try await timeline.open()
+    timing.mark("timelineOpen")
 
     await #expect(throws: TimelineError.notEncrypted) { try await timeline.send(text: "Hi") }
+    timing.mark("sendText")
     await #expect(throws: TimelineError.notEncrypted) { try await timeline.send(emote: "waves") }
+    timing.mark("sendEmote")
     await #expect(throws: TimelineError.notEncrypted) {
       try await timeline.reply(text: "Hi", to: "$event")
     }
+    timing.mark("reply")
     await #expect(throws: TimelineError.notEncrypted) {
       try await timeline.edit(eventId: "$event", text: "Hi")
     }
+    timing.mark("edit")
     await #expect(throws: TimelineError.notEncrypted) {
       try await timeline.toggleReaction("👍", on: "$event")
     }
+    timing.mark("reaction")
     await #expect(throws: TimelineError.notEncrypted) {
       try await timeline.forward(
         ForwardContent(eventType: "m.room.message", json: Data("{}".utf8)), to: Self.roomId)
     }
+    timing.mark("forward")
     let file = storeDirectory.appending(path: "note.txt", directoryHint: .notDirectory)
     try Data("note".utf8).write(to: file)
     await #expect(throws: TimelineError.notEncrypted) {
@@ -146,14 +159,19 @@ struct MustEncryptHomeserverTests {
         OutgoingAttachment(kind: .file, fileURL: file, mimeType: "text/plain", size: 4),
         progress: { _ in })
     }
+    timing.mark("attachment")
     await #expect(throws: NotificationActionError.notEncrypted) {
       try await NotificationActionProxy(authentication: repository)
         .reply(text: "Hi", roomId: Self.roomId, threadId: nil, eventId: "$event")
     }
+    timing.mark("notificationReply")
     #expect(await repository.allowsSending(roomId: Self.roomId) == false)
+    timing.mark("allowsSending")
     #expect(!server.requests.contains { $0.contains("/send/") || $0.contains("/upload/") })
     await timeline.close()
+    timing.mark("timelineClose")
     try await repository.logout()
+    timing.mark("logout")
   }
 
   @Test

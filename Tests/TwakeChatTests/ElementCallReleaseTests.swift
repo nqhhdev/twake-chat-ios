@@ -46,8 +46,10 @@ struct ElementCallReleaseTests {
     """
   }
 
-  @Test
-  func endingACallStopsItsWidgetDriver() async throws {
+  @Test(arguments: 1...5)
+  func endingACallStopsItsWidgetDriver(run: Int) async throws {
+    let timing = StepTimer("widget run \(run)")
+    defer { timing.end() }
     defer { cleanUp() }
     let notFound = (
       status: "404 Not Found", body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#
@@ -58,6 +60,7 @@ struct ElementCallReleaseTests {
       "/state/m.room.encryption/": notFound,
     ])
     defer { server.stop() }
+    timing.mark("fakeHomeserver")
     try sessionStore.save(
       StoredSession(
         userId: Self.me, deviceId: "DEVICE", homeserverURL: server.url,
@@ -65,26 +68,37 @@ struct ElementCallReleaseTests {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
     _ = try #require(try await repository.restoreSession())
+    timing.mark("restoreSession")
     let client = try #require(await repository.clientProxy)
+    timing.mark("clientProxy")
     _ = try await client.room(id: Self.roomId)
+    timing.mark("room")
     let calls = ElementCallProxy(
       authentication: repository, fallbackURL: nil, clientId: "tests",
       background: IdleAssertions())
     let session = try await calls.session(
       roomId: Self.roomId, intent: .join, client: client,
       base: try #require(URL(string: "https://call.example.org")))
+    timing.mark("session")
     let messages = await session.messagesToWidget()
+    timing.mark("messagesToWidget")
     let reading = Task { for await _ in messages {} }
     await waitUntil { session.isAwaitingMessage }
+    timing.mark("awaitingMessage")
 
     await session.end()
+    timing.mark("sessionEnd")
 
     let stopped = await waitForValue(within: .seconds(60)) { () -> Bool in
       await session.running.value
+      timing.mark("driverStopped")
       await reading.value
+      timing.mark("readingStopped")
       return true
     }
     #expect(stopped == true, "\(server.requests)")
+    timing.mark("stopped")
     try? await repository.logout()
+    timing.mark("logout")
   }
 }

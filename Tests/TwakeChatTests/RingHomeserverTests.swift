@@ -139,24 +139,33 @@ struct RingHomeserverTests {
       expiresAt: Date().addingTimeInterval(60))
   }
 
-  @Test
-  func watchingARingSubscribesTheRoomAndEndingItUnsubscribes() async throws {
+  @Test(arguments: 1...3)
+  func watchingARingSubscribesTheRoomAndEndingItUnsubscribes(run: Int) async throws {
+    let timing = StepTimer("ring run \(run)")
+    defer { timing.end() }
     defer { cleanUp() }
     let server = try homeserver(sync(1, timeline: [ring(from: Self.peer)]))
     defer { server.stop() }
     let (repository, _) = try await signedIn(server)
+    timing.mark("signIn")
     let calls = proxy(repository)
     let watch = await calls.incomingRingSignals(roomId: Self.roomId, ringEventId: "$ring")
+    timing.mark("watch")
     await server.waitUntil { _ in self.subscriptionRequests(server) > 0 }
+    timing.mark("subscribed")
     #expect(await calls.watchedRooms == [Self.roomId: 1])
     watch.cancel()
     await waitUntil { await calls.watchedRooms.isEmpty }
+    timing.mark("unwatched")
     let before = subscriptionRequests(server)
     let again = await calls.incomingRingSignals(roomId: Self.roomId, ringEventId: "$ring")
+    timing.mark("watchAgain")
     await server.waitUntil { _ in self.subscriptionRequests(server) > before }
+    timing.mark("subscribedAgain")
     #expect(subscriptionRequests(server) > before)
     again.cancel()
     try await repository.logout()
+    timing.mark("logout")
   }
 
   @Test

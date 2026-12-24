@@ -277,11 +277,21 @@ public final class ClientProxy: Sendable {
   /// happens even when this throws; sync is stopped first, and cannot start again on this client, so nothing writes to
   /// the store while it is removed.
   func logout() async throws {
+    FileHandle.standardError.write(
+      Data("TIMING logout begins at \(Date().timeIntervalSince1970)\n".utf8))
     sendQueues?.stop()
     await client.enableAllSendQueues(enable: false)
+    FileHandle.standardError.write(
+      Data("TIMING logout sendQueuesOff at \(Date().timeIntervalSince1970)\n".utf8))
     await uploadPendingRoomKeys()
+    FileHandle.standardError.write(
+      Data("TIMING logout roomKeysUploaded at \(Date().timeIntervalSince1970)\n".utf8))
     await sync.close()
+    FileHandle.standardError.write(
+      Data("TIMING logout syncClosed at \(Date().timeIntervalSince1970)\n".utf8))
     try await client.logout()
+    FileHandle.standardError.write(
+      Data("TIMING logout serverAnswered at \(Date().timeIntervalSince1970)\n".utf8))
   }
 
   /// How long a logout waits for the keys of recent messages to reach the chat backup.
