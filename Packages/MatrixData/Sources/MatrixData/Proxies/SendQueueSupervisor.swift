@@ -64,6 +64,8 @@ actor SendQueueSupervisor {
       }
       await group.waitForAll()
     }
+    pending?.cancel()
+    pending = nil
   }
 
   func receive(_ failure: SendQueueFailure) {

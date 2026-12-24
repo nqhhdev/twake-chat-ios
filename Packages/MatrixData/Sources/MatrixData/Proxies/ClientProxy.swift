@@ -19,6 +19,7 @@ public final class ClientProxy: Sendable {
   /// Keeps the SDK's delegate registration alive for as long as this proxy lives.
   private let authErrorHandle = OSAllocatedUnfairLock<TaskHandle?>(initialState: nil)
   private let sendQueues: SendQueueDriver?
+  private let work = OSAllocatedUnfairLock(initialState: 0)
 
   private init(client: Client, watchesSendQueue: Bool) {
     self.client = client
@@ -112,8 +113,10 @@ public final class ClientProxy: Sendable {
   }
 
   /// Starts the client's sync service once and returns its room list service; later calls reuse the running service.
-  func startSync() async throws -> RoomListService {
-    try await sync.start(client: client).roomListService()
+  func startSync(
+    beforeRunning: @Sendable () async -> Void = {}
+  ) async throws -> RoomListService {
+    try await sync.start(client: client, beforeRunning: beforeRunning).roomListService()
   }
 
   /// The SDK room `id`, waiting when it is not in the store yet (a cold start from a notification, issue #84).
@@ -206,11 +209,42 @@ public final class ClientProxy: Sendable {
     await sync.resume()
   }
 
+  func beginWork() {
+    work.withLock { $0 += 1 }
+  }
+
+  func endWork() {
+    work.withLock { $0 -= 1 }
+  }
+
+  func hasPendingWork() async -> Bool {
+    if work.withLock({ $0 > 0 }) { return true }
+    let unsent = UnsentCounter()
+    let subscription = try? await client.subscribeToSendQueueUpdates(listener: unsent)
+    subscription?.cancel()
+    return unsent.count > 0
+  }
+
+  func stopSync() async {
+    await sync.close()
+  }
+
+  func close() async {
+    sendQueues?.stop()
+    await client.enableAllSendQueues(enable: false)
+    await sync.close()
+  }
+
+  func isSendQueueEnabled(roomId: String) -> Bool? {
+    (try? client.getRoom(roomId: roomId))?.isSendQueueEnabled()
+  }
+
   /// Stops sync for good, then signs this device out on the server. Removing the local store is the caller's job, so it
   /// happens even when this throws; sync is stopped first, and cannot start again on this client, so nothing writes to
   /// the store while it is removed.
   func logout() async throws {
     sendQueues?.stop()
+    await client.enableAllSendQueues(enable: false)
     await uploadPendingRoomKeys()
     await sync.close()
     try await client.logout()
@@ -234,8 +268,8 @@ public final class ClientProxy: Sendable {
     }
   }
 
-  func enableSendQueues() async {
-    await client.enableAllSendQueues(enable: true)
+  func enableSendQueues(_ enable: Bool = true) async {
+    await client.enableAllSendQueues(enable: enable)
   }
 
   func setSendQueueForeground(_ active: Bool) {
@@ -366,6 +400,17 @@ struct SyncBoundObjects: Sendable {
   }
 }
 
+private final class UnsentCounter: SendQueueRoomUpdateListener {
+  private let unsent = OSAllocatedUnfairLock(initialState: 0)
+
+  var count: Int { unsent.withLock { $0 } }
+
+  func onUpdate(roomId: String, update: RoomSendQueueUpdate) {
+    guard case .newLocalEvent = update else { return }
+    unsent.withLock { $0 += 1 }
+  }
+}
+
 private final class SyncStateBridge: SyncServiceStateObserver, @unchecked Sendable {
   private let forward: @Sendable (SyncServiceState) -> Void
 
@@ -424,11 +469,15 @@ private actor SyncServiceHolder {
     await objects.cancelEntries()
   }
 
-  func start(client: Client) async throws -> SyncService {
+  func start(
+    client: Client, beforeRunning: @Sendable () async -> Void
+  ) async throws -> SyncService {
     guard !isClosed else { throw Closed() }
     await restart.set { [weak self] in
       await self?.restartRunning()
     }
+    await beforeRunning()
+    guard !isClosed else { throw Closed() }
     let task =
       running
       ?? Task {

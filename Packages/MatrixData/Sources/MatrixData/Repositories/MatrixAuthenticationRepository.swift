@@ -30,6 +30,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private var syncForwarding: Task<Void, Never>?
   public nonisolated let syncStates = SyncStateBroadcast()
   private var isLoggingOut = false
+  private var isClosed = false
   private let expirations = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
   private let signsOutWithoutStore: Bool
   private var pendingSSO: PendingSSOLogin?
@@ -41,6 +42,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private var restoreInFlight: Task<ClientProxy, any Error>?
   private var restoreGeneration = 0
   private(set) var sendQueueEnableCount = 0
+  private let background: (any BackgroundAssertions)?
+  private let retireLimit: Duration
 
   public init(
     storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String = "app",
@@ -49,13 +52,15 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     signsOutWithoutStore: Bool = false,
     onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in },
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
-    outgoingDirectory: URL = OutgoingFiles.directory(for: "default")
+    outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
+    background: (any BackgroundAssertions)? = nil, retireLimit: Duration = .seconds(30)
   ) {
     self.init(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
       initialDeviceName: initialDeviceName, discovery: discovery,
       signsOutWithoutStore: signsOutWithoutStore, onSessionChange: onSessionChange,
-      temporaryFiles: temporaryFiles, outgoingDirectory: outgoingDirectory, restoreClient: nil)
+      temporaryFiles: temporaryFiles, outgoingDirectory: outgoingDirectory,
+      background: background, retireLimit: retireLimit, restoreClient: nil)
   }
 
   init(
@@ -66,6 +71,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in },
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
     outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
+    background: (any BackgroundAssertions)? = nil, retireLimit: Duration = .seconds(30),
     restoreClient: (@Sendable (StoredSession) async throws -> ClientProxy)?
   ) {
     self.onSessionChange = onSessionChange
@@ -77,6 +83,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.initialDeviceName = initialDeviceName
     self.temporaryFiles = temporaryFiles
     self.outgoingDirectory = outgoingDirectory
+    self.background = background
+    self.retireLimit = retireLimit
     self.restoreClient =
       restoreClient
       ?? { stored in
@@ -189,6 +197,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
 
   public func restoreSession() async throws(AuthenticationError) -> UserSession? {
     do {
+      guard !isClosed else { throw AuthenticationError.unknown }
       guard let stored = try sessionStore.load() else { return nil }
       if proxy != nil { return UserSessionMapper.userSession(from: stored) }
       if signsOutWithoutStore, !hasStore {
@@ -210,6 +219,30 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     } catch {
       throw UserSessionMapper.authenticationError(from: error)
     }
+  }
+
+  public func close() async {
+    isClosed = true
+    clearRestoreInFlight()
+    let closing = proxy
+    proxy = nil
+    expirations.continuation.finish()
+    guard let closing else { return }
+    await closing.stopSync()
+    guard await closing.hasPendingWork() else { return await closing.close() }
+    let store = storeDirectory
+    let limit = retireLimit
+    let finished = await background?.begin("Send before closing") {
+      await RetiringClients.end(at: store)
+    }
+    let waiting = Task {
+      _ = await ContinuousClock().whenReady(within: limit) {
+        await closing.hasPendingWork() ? nil : true
+      }
+      await closing.close()
+      await finished?()
+    }
+    RetiringClients.add(waiting, at: store)
   }
 
   public func peekStoredSession() async -> UserSession? {
@@ -259,7 +292,11 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     if let restoreInFlight { return try await restoreInFlight.value }
     let generation = restoreGeneration
     let restoreClient = restoreClient
-    let task = Task { try await restoreClient(stored) }
+    let store = storeDirectory
+    let task = Task {
+      await RetiringClients.end(at: store)
+      return try await restoreClient(stored)
+    }
     restoreInFlight = task
     do {
       return try await task.value
