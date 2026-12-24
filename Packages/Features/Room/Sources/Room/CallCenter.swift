@@ -10,6 +10,7 @@ public final class CallCenter {
   public private(set) var microphoneMuted = false
   public private(set) var outputRoute = CallOutputRoute.speaker
   public var pendingJoinRoomId: String?
+  @ObservationIgnored public var onCallEnded: (@MainActor () -> Void)?
 
   @ObservationIgnored public let callSystem: (any CallSystemReporting)?
   @ObservationIgnored public let audio: AudioSessionCoordinator
@@ -244,6 +245,7 @@ public final class CallCenter {
     await call.session.end()
     await system?.reportEnded(id)
     audio.releaseCall()
+    onCallEnded?()
     if let history, let room, let started {
       history.remember(
         CallHistoryRecord(
@@ -266,6 +268,7 @@ public final class CallCenter {
   private func peerDeclined(_ id: UUID) {
     guard let call, call.id == id, !call.isDeclined else { return }
     call.markDeclined()
+    call.postToWidget(CallWidgetAction.hangUp())
     declineNotice = clock.after(Self.declinedNoticeTime) { [weak self] in
       self?.endFromSystem(id)
     }

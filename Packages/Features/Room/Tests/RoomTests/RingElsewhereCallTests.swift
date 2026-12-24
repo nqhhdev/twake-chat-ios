@@ -178,6 +178,7 @@ struct RingElsewhereCallTests {
     session.decline.finish()
     await harness.center.peerWatch?.value
     #expect(call.isDeclined)
+    #expect(call.postedToWidget.contains { $0.contains("im.vector.hangup") })
     #expect(harness.center.call != nil)
     await harness.center.fromWidget(
       #"{"api":"fromWidget","action":"io.element.close"}"#, callId: call.id)

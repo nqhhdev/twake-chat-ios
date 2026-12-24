@@ -138,6 +138,10 @@ public final class CallRingDispatcher {
     provider.end(id, reason: reason)
   }
 
+  public var ringingRings: [CallRing] {
+    order.compactMap { byEvent[$0] }.filter(\.active).map(\.ring)
+  }
+
   public func isRinging(eventId: String) -> Bool {
     byEvent[eventId]?.active == true
   }

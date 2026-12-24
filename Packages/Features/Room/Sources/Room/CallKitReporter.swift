@@ -85,6 +85,10 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     return delivery
   }
 
+  public var ringingRings: [CallRing] { rings.ringingRings }
+
+  public var isAwaitingAnswer: Bool { lifecycle.isAwaitingJoin }
+
   public func isRinging(_ ring: CallRing) -> Bool {
     rings.isRinging(eventId: ring.eventId)
   }

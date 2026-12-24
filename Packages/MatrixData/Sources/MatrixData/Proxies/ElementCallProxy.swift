@@ -308,26 +308,8 @@ final class ElementCallSession: CallWidgetSession {
   }
 
   func peerDecline() async -> AsyncStream<Void> {
-    let (stream, continuation) = AsyncStream<Void>.makeStream()
-    let watching = Task { [rings, room, client, userId] in
-      defer { continuation.finish() }
-      for await ringEventId in rings {
-        let observed = RingObservation.updates(of: ringEventId, in: room, keeping: client)
-        defer { observed.task.cancel() }
-        for await update in observed.updates
-        where OutgoingRing.isDeclined(
-          by: update.declinedBy, ownUserId: userId,
-          memberCount: Int(room.activeMembersCount()),
-          participants: room.activeRoomCallParticipants())
-        {
-          continuation.yield(())
-          return
-        }
-        return
-      }
-    }
-    continuation.onTermination = { _ in watching.cancel() }
-    return stream
+    RingObservation.peerDecline(
+      of: rings, roomId: room.id(), keeping: client, ownUserId: userId)
   }
 
   func end() async {

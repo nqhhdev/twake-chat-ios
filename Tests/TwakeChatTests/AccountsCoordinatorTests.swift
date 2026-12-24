@@ -495,6 +495,24 @@ struct AccountsCoordinatorTests {
     #expect(background.begun == ["Decline call"])
   }
 
+  @Test func aRingStillRingingIsWatchedAgainAfterSwitchingBack() async throws {
+    defer { cleanUp() }
+    let calls = RecordingRoomCalls()
+    let roots = Roots(inbox: inbox)
+    roots.roomCalls = calls
+    let reporter = CallKitReporter(provider: FakeCallProvider())
+    let accounts = coordinator(roots, callSystem: reporter)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    var watches = calls.watches.makeAsyncIterator()
+    #expect(await reporter.reportIncoming(ring(account: "@bob:b")) == .ringing)
+    #expect(await watches.next() == "$ring")
+    await accounts.switchTo(userId: "@alice:a")
+    await accounts.switchTo(userId: "@bob:b")
+    #expect(await watches.next() == "$ring")
+  }
+
   @Test func tappingARingingNotificationAnswersIt() async throws {
     defer { cleanUp() }
     let (accounts, _) = try await twoAccounts(Roots(inbox: inbox))
@@ -697,6 +715,20 @@ private actor RecordingRoomCalls: RoomCallRepository {
   var declined: [(String, String)] = []
   private(set) var openAssertionsWhenDeclining: [String] = []
   private var openAssertions: (@Sendable () async -> [String])?
+  nonisolated let watches: AsyncStream<String>
+  private let watched: AsyncStream<String>.Continuation
+  private var kept: [AsyncStream<IncomingRingSignal>.Continuation] = []
+
+  init() {
+    (watches, watched) = AsyncStream<String>.makeStream()
+  }
+
+  func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
+    let (signals, continuation) = AsyncStream<IncomingRingSignal>.makeStream()
+    kept.append(continuation)
+    watched.yield(ringEventId)
+    return IncomingRingWatch(signals: signals) { continuation.finish() }
+  }
 
   func whileDeclining(_ open: @escaping @Sendable () async -> [String]) { openAssertions = open }
 

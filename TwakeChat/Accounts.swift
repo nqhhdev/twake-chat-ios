@@ -85,6 +85,10 @@ final class AccountsCoordinator {
     rootSlot = slot
     root = makeRoot(slot, relay.forward(slot))
     relay.target = self
+    keepSyncWhileCalling(root)
+    callCenter.onCallEnded = { [weak self] in
+      Task { await self?.root.lifecycle.settleSync() }
+    }
     AppDelegate.push = root.push
     AppDelegate.accounts = self
     callSystem.onRinging = { [weak self] ring in
@@ -117,6 +121,12 @@ final class AccountsCoordinator {
     }
   }
 
+  private func keepSyncWhileCalling(_ root: RootCoordinator) {
+    root.lifecycle.isSyncNeeded = { [weak callCenter, weak callSystem] in
+      callCenter?.call != nil || callSystem?.isAwaitingAnswer == true
+    }
+  }
+
   var canAddAccount: Bool { !list.isFull && adding == nil }
 
   var activeUserId: String? { list.account(slot: rootSlot)?.userId }
@@ -124,7 +134,15 @@ final class AccountsCoordinator {
   func followIncoming(_ ring: CallRing) async {
     if let userId = ring.accountUserId, userId != activeUserId { return }
     let watched = root
+    let finished = background.begin("Watch ring")
     await watched.push.startSession?()
+    await watched.lifecycle.holdSync()
+    await follow(ring, on: watched)
+    await watched.lifecycle.releaseSync()
+    finished()
+  }
+
+  private func follow(_ ring: CallRing, on watched: RootCoordinator) async {
     guard callSystem.isRinging(ring), watched === root,
       let watch = await watched.roomCalls?.incomingRingSignals(
         roomId: ring.roomId, ringEventId: ring.eventId)
@@ -192,6 +210,7 @@ final class AccountsCoordinator {
     {
       callCenter.pendingJoinRoomId = nil
     }
+    Task { await root.lifecycle.settleSync() }
     if end == .expired { callCenter.noteRing(ring, outcome: .missed) }
   }
 
@@ -293,12 +312,16 @@ final class AccountsCoordinator {
     let carriesShare = old.shares.pending != nil || old.shares.suggested != nil
     root = newRoot
     rootSlot = slot
+    keepSyncWhileCalling(newRoot)
     AppDelegate.push = newRoot.push
     newRoot.shareSuggestions.accountUserId = activeUserId
     if carriesShare { newRoot.shares.load() }
     await old.retire()
     messageTexts.removeAll()
     messageTexts.open()
+    for ring in callSystem.ringingRings {
+      Task { await followIncoming(ring) }
+    }
   }
 }
 

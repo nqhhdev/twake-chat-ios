@@ -82,12 +82,17 @@ enum CallWidgetAction {
     return object["action"] as? String == "io.element.join"
   }
 
+  static func hangUp() -> String {
+    toWidget("im.vector.hangup", data: [:])
+  }
+
   static func deviceMute(audioEnabled: Bool) -> String {
+    toWidget("io.element.device_mute", data: ["audio_enabled": audioEnabled])
+  }
+
+  private static func toWidget(_ action: String, data: [String: Any]) -> String {
     let object: [String: Any] = [
-      "api": "toWidget",
-      "action": "io.element.device_mute",
-      "requestId": UUID().uuidString,
-      "data": ["audio_enabled": audioEnabled],
+      "api": "toWidget", "action": action, "requestId": UUID().uuidString, "data": data,
     ]
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
       let text = String(data: data, encoding: .utf8)
@@ -195,9 +200,11 @@ public final class RoomCallViewModel {
   }
 
   public func watch() async {
+    var wasActive = false
     for await next in await repository.callStates(roomId: roomId) {
       state = next
-      if !next.isActive { system?.endIncoming(roomId: roomId) }
+      if wasActive && !next.isActive { system?.endIncoming(roomId: roomId) }
+      wasActive = next.isActive
     }
   }
 

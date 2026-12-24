@@ -32,6 +32,32 @@ enum RingObservation {
     return (updates, task)
   }
 
+  static func peerDecline(
+    of ringIds: AsyncStream<String>, roomId: String, keeping client: ClientProxy, ownUserId: String
+  ) -> AsyncStream<Void> {
+    let (stream, continuation) = AsyncStream<Void>.makeStream()
+    let watching = Task {
+      defer { continuation.finish() }
+      guard let room = try? client.client.getRoom(roomId: roomId) else { return }
+      for await ringEventId in ringIds {
+        let observed = updates(of: ringEventId, in: room, keeping: client)
+        defer { observed.task.cancel() }
+        for await update in observed.updates
+        where OutgoingRing.isDeclined(
+          by: update.declinedBy, ownUserId: ownUserId,
+          memberCount: Int(room.activeMembersCount()),
+          participants: room.activeRoomCallParticipants())
+        {
+          continuation.yield(())
+          return
+        }
+        return
+      }
+    }
+    continuation.onTermination = { _ in watching.cancel() }
+    return stream
+  }
+
   private static func items(in diff: TimelineDiff) -> [MatrixRustSDK.TimelineItem] {
     switch diff {
     case .append(let values), .reset(let values): values
