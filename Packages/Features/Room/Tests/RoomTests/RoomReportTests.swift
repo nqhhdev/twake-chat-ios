@@ -1,6 +1,5 @@
 import DesignSystem
 import Domain
-import DomainTestSupport
 import RoomTestSupport
 import Testing
 
@@ -77,23 +76,27 @@ struct RoomReportTests {
     #expect(reports.reports == ["room !r:example.org "])
     #expect(repository.leftRooms == ["!r:example.org"])
     #expect(left == 1)
+    #expect(!viewModel.isLeaving)
   }
 
   @Test func aFailedReportDoesNotLeave() async {
     let reports = FakeReportRepository()
     reports.error = .requestFailed
     let repository = FakeRoomDetailsRepository()
-    let flow = await loaded(reports, repository: repository).roomReport()
+    let viewModel = await loaded(reports, repository: repository)
+    let flow = viewModel.roomReport()
     await flow?.submit()
     #expect(repository.leftRooms.isEmpty)
     #expect(flow?.errorMessage != nil)
+    #expect(viewModel.errorMessage == nil)
   }
 
   @Test func aFailedLeaveIsRetriedWithoutASecondReport() async {
     let reports = FakeReportRepository()
     let repository = FakeRoomDetailsRepository()
     repository.leaveResult = .failure(.requestFailed)
-    let flow = await loaded(reports, repository: repository).roomReport()
+    let viewModel = await loaded(reports, repository: repository)
+    let flow = viewModel.roomReport()
     await flow?.submit()
     #expect(flow?.isSent == true)
     #expect(flow?.isDone == false)
@@ -101,5 +104,6 @@ struct RoomReportTests {
     await flow?.submit()
     #expect(flow?.isDone == true)
     #expect(reports.reports.count == 1)
+    #expect(viewModel.errorMessage == nil)
   }
 }

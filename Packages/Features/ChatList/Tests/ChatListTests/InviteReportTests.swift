@@ -1,7 +1,5 @@
 import ChatListTestSupport
-import DesignSystem
 import Domain
-import DomainTestSupport
 import Testing
 
 @testable import ChatList
@@ -19,7 +17,7 @@ struct InviteReportTests {
 
   private func opened(
     _ reports: FakeReportRepository, repository: FakeRoomListRepository, blocked: Blocked
-  ) async -> ReportFlow? {
+  ) async -> ChatListViewModel {
     let viewModel = ChatListViewModel(
       repository: repository, reports: reports,
       block: { id in
@@ -29,7 +27,7 @@ struct InviteReportTests {
       logOut: { true })
     await viewModel.refreshReportSupport()
     await viewModel.openReport(of: invite)
-    return viewModel.inviteReport
+    return viewModel
   }
 
   private func spammer() -> FakeReportRepository {
@@ -42,9 +40,9 @@ struct InviteReportTests {
     let reports = spammer()
     let repository = FakeRoomListRepository()
     let blocked = Blocked()
-    let flow = await opened(reports, repository: repository, blocked: blocked)
-    #expect(flow?.choices.first?.isOn == false)
-    await flow?.submit()
+    let viewModel = await opened(reports, repository: repository, blocked: blocked)
+    #expect(viewModel.inviteReport?.choices.first?.isOn == false)
+    await viewModel.inviteReport?.submit()
     #expect(reports.reports == ["room !i:example.org "])
     #expect(repository.decisions == ["decline !i:example.org"])
     #expect(blocked.ids.isEmpty)
@@ -53,9 +51,9 @@ struct InviteReportTests {
   @Test func blocksTheInviterWhenAsked() async {
     let repository = FakeRoomListRepository()
     let blocked = Blocked()
-    let flow = await opened(spammer(), repository: repository, blocked: blocked)
-    flow?.choices[0].isOn = true
-    await flow?.submit()
+    let viewModel = await opened(spammer(), repository: repository, blocked: blocked)
+    viewModel.inviteReport?.choices[0].isOn = true
+    await viewModel.inviteReport?.submit()
     #expect(repository.decisions == ["decline !i:example.org"])
     #expect(blocked.ids == ["@spam:example.org"])
   }
@@ -65,9 +63,10 @@ struct InviteReportTests {
     reports.error = .requestFailed
     let repository = FakeRoomListRepository()
     let blocked = Blocked()
-    let flow = await opened(reports, repository: repository, blocked: blocked)
-    flow?.choices[0].isOn = true
-    await flow?.submit()
+    let viewModel = await opened(reports, repository: repository, blocked: blocked)
+    viewModel.inviteReport?.choices[0].isOn = true
+    await viewModel.inviteReport?.submit()
+    #expect(viewModel.inviteReport?.errorMessage != nil)
     #expect(repository.decisions.isEmpty)
     #expect(blocked.ids.isEmpty)
   }
@@ -76,7 +75,7 @@ struct InviteReportTests {
   func offersNoReportWithoutADefiniteYes(support: ReportSupport) async {
     let reports = spammer()
     reports.roomSupport = support
-    let flow = await opened(reports, repository: FakeRoomListRepository(), blocked: Blocked())
-    #expect(flow == nil)
+    let viewModel = await opened(reports, repository: FakeRoomListRepository(), blocked: Blocked())
+    #expect(viewModel.inviteReport?.title == nil)
   }
 }
