@@ -10,6 +10,7 @@ import UIKit
 
 private final class Previews: LinkPreviewRepository, Sendable {
   private let state = Mutex((asked: [URL](), cancelled: 0))
+  private let heights = Mutex([URL: Double]())
   private let answer: LinkPreview?
   private let delay: Duration
 
@@ -20,6 +21,14 @@ private final class Previews: LinkPreviewRepository, Sendable {
 
   var asked: [URL] { state.withLock { $0.asked } }
   var cancelled: Int { state.withLock { $0.cancelled } }
+
+  func cardHeight(of url: URL, inRoom roomId: String, width: Double) -> Double? {
+    heights.withLock { $0[url] }
+  }
+
+  func noteCardHeight(_ height: Double, of url: URL, inRoom roomId: String, width: Double) {
+    heights.withLock { $0[url] = height }
+  }
 
   func preview(of url: URL, inRoom roomId: String) async -> LinkPreview? {
     state.withLock { $0.asked.append(url) }
@@ -118,6 +127,31 @@ struct LinkPreviewCardTests {
     await room.loadLinkPreview(of: link)
     await room.loadLinkPreview(of: link)
     #expect(previews.asked == [link])
+  }
+
+  @Test func aCardSeenBeforeKeepsItsSpaceUntilItIsBack() async {
+    let previews = Previews(answer: card)
+    let first = room(previews)
+    let text = "see \(link.absoluteString)"
+    show(row(text, in: first))
+    await until { previews.cardHeight(of: link, inRoom: "!r", width: 0) != nil }
+    let withCard = height(of: row(text, in: first))
+
+    let reopened = room(previews)
+    #expect(reopened.shownPreview(of: link) == nil)
+    #expect(abs(height(of: row(text, in: reopened)) - withCard) < 1)
+  }
+
+  @Test func theSpaceOfACardThatNoLongerComesIsGivenBack() async {
+    let previews = Previews()
+    let room = room(previews)
+    let message = row("see \(link.absoluteString)", in: room)
+    let before = height(of: message)
+    previews.noteCardHeight(120, of: link, inRoom: "!r", width: 0)
+    #expect(height(of: message) > before + 100)
+
+    await room.loadLinkPreview(of: link)
+    #expect(height(of: message) == before)
   }
 
   @Test func aLinkWithoutAPreviewLeavesTheBubbleAsItWas() async {
