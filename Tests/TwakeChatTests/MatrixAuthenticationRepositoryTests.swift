@@ -477,7 +477,7 @@ struct MatrixAuthenticationRepositoryTests {
 final class FakeHomeserver: @unchecked Sendable {
   let url: URL
   private let listening: Int32
-  private let responses: [String: (status: String, body: String)]
+  private var responses: [String: (status: String, body: String)]
   private let lock = NSLock()
   private var recorded: [String] = []
   private var recordedBodies: [(request: String, body: String)] = []
@@ -521,6 +521,10 @@ final class FakeHomeserver: @unchecked Sendable {
 
   func stop() {
     lock.withLock { stopped = true }
+  }
+
+  func answer(pathEndingWith suffix: String, with body: String) {
+    lock.withLock { responses[suffix] = (status: "200 OK", body: body) }
   }
 
   private var isStopped: Bool { lock.withLock { stopped } }
@@ -577,7 +581,9 @@ final class FakeHomeserver: @unchecked Sendable {
       // The homeserver picker reads the login flows first: a password-only server.
       status = "200 OK"
       body = #"{"flows":[{"type":"m.login.password"}]}"#
-    } else if let override = responses.first(where: { path.hasSuffix($0.key) })?.value {
+    } else if let override = lock.withLock({
+      responses.first(where: { path.hasSuffix($0.key) })?.value
+    }) {
       status = override.status
       body = override.body
     } else if path.hasSuffix("/_matrix/client/versions") {

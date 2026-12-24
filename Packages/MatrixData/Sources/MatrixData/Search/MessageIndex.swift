@@ -117,6 +117,10 @@ public actor MessageIndex {
     return await delete("DELETE FROM message WHERE room_id = ?", [roomId])
   }
 
+  func removeRoomUnlessJoined(_ roomId: String) async {
+    if await roomState(roomId) != .joined { await removeRoom(roomId) }
+  }
+
   func purgeLeft(among roomIds: [String]) async {
     for roomId in await leftRooms(among: roomIds) { await removeRoom(roomId) }
   }
@@ -260,7 +264,9 @@ public actor MessageIndex {
     let indexed = indexedRooms()
     guard let known = await knownRooms(), openedAt == location else { return }
     awaitingRoomList = false
-    for roomId in indexed where !known.contains(roomId) { await removeRoom(roomId) }
+    for roomId in indexed where !known.contains(roomId) {
+      await removeRoomUnlessJoined(roomId)
+    }
   }
 
   private func states(of roomIds: [String]) async -> [String: RoomState] {

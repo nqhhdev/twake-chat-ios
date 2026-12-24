@@ -36,7 +36,7 @@ struct MessageIndexStorageTests {
   ) -> MessageIndex {
     MessageIndex(
       location: { MessageIndex.Location(userId: "@me:example.org", url: url) },
-      roomState: { leftRooms.contains($0) ? .left : .joined }, knownRooms: knownRooms,
+      roomState: { leftRooms.state(of: $0) }, knownRooms: knownRooms,
       rowLimit: rowLimit, byteLimit: byteLimit)
   }
 
@@ -138,8 +138,10 @@ struct MessageIndexStorageTests {
 
   @Test func forgettingAChatLeftOnAnotherDeviceRemovesItsText() async throws {
     let url = try database()
-    let index = makeIndex(at: url)
+    let rooms = IndexLeftRooms()
+    let index = makeIndex(at: url, leftRooms: rooms)
     await index.record([entry("$s", secret, room: "!gone")])
+    rooms.leave("!gone")
     let repository = MatrixAuthenticationRepository(
       storeDirectory: try folder(),
       sessionStore: KeychainSessionStore(
@@ -148,13 +150,38 @@ struct MessageIndexStorageTests {
     #expect(!holds(secret, in: url))
   }
 
+  @Test func forgettingARoomThatIsJoinedAgainKeepsItsText() async throws {
+    let url = try database()
+    let index = makeIndex(at: url)
+    await index.record([entry("$s", secret, room: "!back")])
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: try folder(),
+      sessionStore: KeychainSessionStore(
+        service: "app.twake.ios.chat.tests.index", accessGroup: "tests"))
+    try await RoomListProxy(authentication: repository, index: index).forget(roomId: "!back")
+    #expect(await index.search(secret, roomId: nil).count == 1)
+  }
+
+  @Test func aRoomJoinedWhileTheRoomListIsFetchedKeepsItsText() async throws {
+    let url = try database()
+    let first = makeIndex(at: url)
+    await first.record([entry("$s", secret, room: "!new")])
+    await first.close()
+    let index = makeIndex(at: url, knownRooms: { ["!a"] })
+    _ = await index.search(secret, roomId: nil)
+    await index.finishRoomSweep()
+    #expect(await index.search(secret, roomId: nil).count == 1)
+  }
+
   @Test func unknownRoomsArePurgedOnlyOnceTheRoomListIsKnown() async throws {
     let url = try database()
     let first = makeIndex(at: url)
     await first.record([entry("$s", secret, room: "!gone"), entry("$k", "kept words")])
     await first.close()
     let known = IndexKnownRooms()
-    let index = makeIndex(at: url, knownRooms: { known.rooms })
+    let rooms = IndexLeftRooms()
+    rooms.lose("!gone")
+    let index = makeIndex(at: url, leftRooms: rooms, knownRooms: { known.rooms })
     #expect(await index.search(secret, roomId: nil).count == 1)
     await index.finishRoomSweep()
     #expect(holds(secret, in: url))
@@ -405,13 +432,17 @@ actor IndexGate {
 
 final class IndexLeftRooms: @unchecked Sendable {
   private let lock = NSLock()
-  private var rooms: Set<String> = []
+  private var states: [String: MessageIndex.RoomState] = [:]
 
   func leave(_ roomId: String) {
-    _ = lock.withLock { rooms.insert(roomId) }
+    lock.withLock { states[roomId] = .left }
   }
 
-  func contains(_ roomId: String) -> Bool {
-    lock.withLock { rooms.contains(roomId) }
+  func lose(_ roomId: String) {
+    lock.withLock { states[roomId] = .unknown }
+  }
+
+  func state(of roomId: String) -> MessageIndex.RoomState {
+    lock.withLock { states[roomId] ?? .joined }
   }
 }
