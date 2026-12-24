@@ -10,7 +10,7 @@ import Testing
 /// Added by the TWAK-65 tester. The card's manual check (sign in, kill and relaunch, log out, relaunch), run with the
 /// repository the composition root builds and a homeserver on the loopback interface (`FakeHomeserver`), so nothing
 /// leaves the machine. A "relaunch" is a new `MatrixAuthenticationRepository` and a new `RootCoordinator` on the same
-/// Keychain service and store directory. The Keychain service is used by this suite only.
+/// in-memory session store and store directory.
 @MainActor
 @Suite(.serialized)
 struct RootLaunchLifecycleTests {
@@ -28,7 +28,8 @@ struct RootLaunchLifecycleTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.root-launch-lifecycle", accessGroup: group)
+      service: "app.twake.ios.chat.tests.root-launch-lifecycle", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     storeDirectory = FileManager.default.temporaryDirectory
       .appending(path: "RootLaunchLifecycleTests-\(UUID().uuidString)", directoryHint: .isDirectory)

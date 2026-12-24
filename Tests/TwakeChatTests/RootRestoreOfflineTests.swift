@@ -81,7 +81,8 @@ struct RootRestoreOfflineTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     let sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.root-restore-offline", accessGroup: group)
+      service: "app.twake.ios.chat.tests.root-restore-offline", accessGroup: group,
+      items: InMemoryKeychainItems())
     let storeDirectory = FileManager.default.temporaryDirectory
       .appending(path: "RootRestoreOfflineTests-\(UUID().uuidString)", directoryHint: .isDirectory)
     defer {

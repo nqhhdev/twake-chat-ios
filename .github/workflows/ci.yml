@@ -168,7 +168,8 @@ jobs:
       - name: Simulator tests (TwakeChat test plan)
         timeout-minutes: 30
         run: |
-          scripts/stop-hung-tests.sh 1500 build/hang &
+          mkdir -p build
+          scripts/stop-hung-tests.sh 1500 build/hang build/test-output.log &
           trap "kill $! 2>/dev/null || true" EXIT
           xcodebuild test \
             -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat \
@@ -176,6 +177,7 @@ jobs:
             -clonedSourcePackagesDirPath build/SourcePackages \
             -destination "$SIMULATOR_DESTINATION" \
             -resultBundlePath build/TestResults.xcresult \
+            | tee build/test-output.log \
             | xcbeautify --renderer github-actions
 
       - name: Coverage report (#351)

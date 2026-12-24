@@ -12,7 +12,8 @@ struct StoreLockSharingTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.store-lock-sharing", accessGroup: group)
+      service: "app.twake.ios.chat.tests.store-lock-sharing", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     storeDirectory = FileManager.default.temporaryDirectory
       .appending(path: "StoreLockSharingTests-\(UUID().uuidString)", directoryHint: .isDirectory)
