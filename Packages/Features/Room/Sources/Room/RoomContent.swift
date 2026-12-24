@@ -158,8 +158,8 @@ public final class RoomContentViewModel {
   }
 
   /// The first web link in a text (Flutter `firstValidUrl`), or `nil`.
-  static func firstLink(in text: String) -> URL? {
-    MessageTextCache.shared.link(in: text)
+  static func firstLink(in text: String, cache: MessageTextCache = .shared) -> URL? {
+    cache.link(in: text)
   }
 }
 

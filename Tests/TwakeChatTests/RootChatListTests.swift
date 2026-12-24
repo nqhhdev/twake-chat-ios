@@ -5,7 +5,6 @@ import Domain
 import Foundation
 import Testing
 
-@testable import Room
 @testable import TwakeChat
 
 /// The root joins the two features: signed in, it gives the chat list, whose Log out runs the authentication logout and
@@ -61,16 +60,6 @@ struct RootChatListTests {
       return
     }
     #expect(root.chatList(for: signedIn) == nil)
-  }
-
-  @Test func leavingTheAccountForgetsTheParsedMessageTexts() async throws {
-    let (root, signedIn) = try await signedInRoot(FakeAuthenticationRepository())
-    let chatList = try #require(root.chatList(for: signedIn))
-    for leave in [{ await chatList.logOut() }, { await root.retire() }] {
-      _ = MessageTextCache.shared.text(for: "a decrypted secret")
-      await leave()
-      #expect(MessageTextCache.shared.cachedText(for: "a decrypted secret") == nil)
-    }
   }
 
   @Test func chatListLogOutReturnsToTheSignInForm() async throws {

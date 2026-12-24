@@ -82,8 +82,10 @@ struct EmoteText: View {
     for run in text.runs {
       let piece: Text
       if let source = run[EmoteAttribute.self], let image = viewModel.emoteImage(source) {
-        piece = Text(Image(uiImage: EmoteResizeCache.shared.image(image, of: source, side: side)))
-          .accessibilityLabel(String(text[run.range].characters))
+        piece = Text(
+          Image(uiImage: MessageTextCache.shared.emotes.image(image, of: source, side: side))
+        )
+        .accessibilityLabel(String(text[run.range].characters))
       } else {
         piece = Text(AttributedString(text[run.range]))
       }
@@ -105,9 +107,7 @@ struct EmoteText: View {
 }
 
 @MainActor
-public final class EmoteResizeCache {
-  public static let shared = EmoteResizeCache()
-
+final class EmoteResizeCache {
   private final class Entry {
     let original: UIImage
     let resized: UIImage
@@ -133,7 +133,7 @@ public final class EmoteResizeCache {
     return resized
   }
 
-  public func removeAll() {
+  func removeAll() {
     store.removeAllObjects()
   }
 }

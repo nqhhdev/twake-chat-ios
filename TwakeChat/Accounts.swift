@@ -46,6 +46,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private(set) var webDataSweep: Task<Void, Never>?
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
   @ObservationIgnored private let isAccountListLost: Bool
+  @ObservationIgnored private let messageTexts: MessageTextCache
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
@@ -55,9 +56,11 @@ final class AccountsCoordinator {
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
     storedWebData: @escaping @MainActor () async -> [UUID] = { await MeetWebData.stored() },
     removeWebData: @escaping @MainActor (UUID) async -> Void = { await MeetWebData.remove($0) },
+    messageTexts: MessageTextCache = .shared,
     makeRoot: @escaping MakeRoot
   ) {
     self.removeWebData = removeWebData
+    self.messageTexts = messageTexts
     let isAccountListLost = registry.isUnreadable
     self.isAccountListLost = isAccountListLost
     let list = registry.migrate(legacyUserId: legacyUserId)
@@ -229,7 +232,10 @@ final class AccountsCoordinator {
     case .signedIn(let userId):
       let result = registry.update { $0.add(userId: userId, slot: slot) }
       reloadList()
-      if slot == rootSlot { root.shareSuggestions.accountUserId = activeUserId }
+      if slot == rootSlot {
+        messageTexts.open()
+        root.shareSuggestions.accountUserId = activeUserId
+      }
       guard slot == addingSlot, let added = adding else { return }
       adding = nil
       addingSlot = nil
@@ -242,7 +248,10 @@ final class AccountsCoordinator {
         await added.retire()
       }
     case .signedOut(let userId):
-      if slot == rootSlot { await callCenter.end() }
+      if slot == rootSlot {
+        messageTexts.close()
+        await callCenter.end()
+      }
       registry.update { _ = $0.remove(slot: slot) }
       badges?.forget(slot)
       calls?.forget(slot)
@@ -281,6 +290,8 @@ final class AccountsCoordinator {
     newRoot.shareSuggestions.accountUserId = activeUserId
     if carriesShare { newRoot.shares.load() }
     await old.retire()
+    messageTexts.removeAll()
+    messageTexts.open()
   }
 }
 

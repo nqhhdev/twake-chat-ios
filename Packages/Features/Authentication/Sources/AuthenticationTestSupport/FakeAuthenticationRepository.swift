@@ -51,8 +51,14 @@ public final class FakeAuthenticationRepository: AuthenticationRepository, @unch
   private var _holdsRestore = false
   private var _savedSession: UserSession?
   private var _refusesLoginWhileSessionSaved = false
+  private var _onSignedOut: (@Sendable () async -> Void)?
 
   public init() {}
+
+  public var onSignedOut: (@Sendable () async -> Void)? {
+    get { lock.withLock { _onSignedOut } }
+    set { lock.withLock { _onSignedOut = newValue } }
+  }
 
   /// What `login` returns or throws.
   public var loginResult: Result<UserSession, AuthenticationError> {
@@ -250,5 +256,6 @@ public final class FakeAuthenticationRepository: AuthenticationRepository, @unch
     }
     try logoutResult.get()
     savedSession = nil
+    await onSignedOut?()
   }
 }

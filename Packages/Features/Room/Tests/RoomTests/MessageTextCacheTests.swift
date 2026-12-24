@@ -20,7 +20,7 @@ private final class Counter: @unchecked Sendable {
 @MainActor
 struct MessageTextCacheTests {
   private func cache(
-    _ parses: Counter, _ scans: Counter = Counter(),
+    _ parses: Counter,
     notifications: NotificationCenter = NotificationCenter()
   ) -> MessageTextCache {
     MessageTextCache(
@@ -28,10 +28,7 @@ struct MessageTextCacheTests {
         parses.record($0)
         return MessageTextCache.parsed($0)
       },
-      detect: {
-        scans.record($0)
-        return MessageTextCache.detectedLink(in: $0)
-      }, notifications: notifications)
+      notifications: notifications)
   }
 
   nonisolated private static let fixtures = [
@@ -109,26 +106,129 @@ struct MessageTextCacheTests {
     #expect(parses.all.count == 4)
   }
 
-  @Test func aLinkIsLookedUpOncePerText() {
-    let scans = Counter()
-    let cache = cache(Counter(), scans)
-    for _ in 0..<3 {
-      #expect(cache.link(in: "see https://twake.app")?.absoluteString == "https://twake.app")
-      #expect(cache.link(in: "no link") == nil)
+  @Test func theFirstLinkIsFoundWithTheSharedDetectorAndNoOther() {
+    #expect(MessageTextCache().detector === MatrixHTML.linkDetector)
+    let blind = MessageTextCache(detector: nil, notifications: NotificationCenter())
+    #expect(
+      RoomContentViewModel.firstLink(in: "see https://twake.app", cache: blind) == nil)
+    #expect(
+      RoomContentViewModel.firstLink(in: "see https://twake.app", cache: cache(Counter()))?
+        .absoluteString == "https://twake.app")
+  }
+
+  private final class Gate: Sendable {
+    let started = DispatchSemaphore(value: 0)
+    let release = DispatchSemaphore(value: 0)
+  }
+
+  private func gated(_ parses: Counter, _ gate: Gate) -> MessageTextCache {
+    MessageTextCache(
+      parse: {
+        parses.record($0)
+        if $0 == "first" {
+          gate.started.signal()
+          _ = gate.release.wait(timeout: .now() + 30)
+        }
+        return MessageTextCache.parsed($0)
+      }, notifications: NotificationCenter())
+  }
+
+  private func hasStarted(_ gate: Gate) -> Bool {
+    gate.started.wait(timeout: .now()) == .success
+  }
+
+  private func started(_ gate: Gate) async {
+    while !hasStarted(gate) { await Task.yield() }
+  }
+
+  private func settle() async {
+    for _ in 0..<50 { await Task.yield() }
+  }
+
+  @Test func aTextParsedAcrossAnEmptyingIsNotKept() async {
+    let gate = Gate()
+    let cache = gated(Counter(), gate)
+    let load = Task { await cache.loadText(for: "first") }
+    await started(gate)
+    cache.removeAll()
+    gate.release.signal()
+    #expect(await load.value != nil)
+    #expect(cache.cachedText(for: "first") == nil)
+  }
+
+  @Test func twoLoadsOfOneTextParseItOnce() async {
+    let parses = Counter()
+    let gate = Gate()
+    let cache = gated(parses, gate)
+    let one = Task { await cache.loadText(for: "first") }
+    await started(gate)
+    let two = Task { await cache.loadText(for: "first") }
+    await settle()
+    gate.release.signal()
+    let texts = await (one.value, two.value)
+    #expect(texts.0 != nil && texts.0 == texts.1)
+    #expect(parses.all == ["first"])
+  }
+
+  @Test func aLoadNobodyWaitsForIsNotParsed() async {
+    let parses = Counter()
+    let gate = Gate()
+    let cache = gated(parses, gate)
+    let first = Task { await cache.loadText(for: "first") }
+    await started(gate)
+    let gone = Task { await cache.loadText(for: "gone") }
+    await settle()
+    gone.cancel()
+    await settle()
+    gate.release.signal()
+    _ = await first.value
+    #expect(await gone.value == nil)
+    _ = await cache.loadText(for: "after")
+    #expect(parses.all == ["first", "after"])
+  }
+
+  @Test func aHeldTextOutlivesAnEvictionAndIsNotGivenToAnotherText() {
+    let cache = cache(Counter())
+    let held = MessageBody.HeldText()
+    let shown = cache.text(for: "**first**")
+    #expect(held.text(for: "**first**", in: cache) == shown)
+    cache.removeAll()
+    #expect(held.text(for: "**first**", in: cache) == shown)
+    #expect(held.text(for: "second", in: cache) == nil)
+  }
+
+  @Test func aShownLongRowStaysParsedAfterAMemoryWarning() {
+    let cache = cache(Counter())
+    let long = String(repeating: "**long** ", count: 2_000)
+    _ = cache.text(for: long)
+    let row = UIHostingController(rootView: MessageBody(content: .text(long), cache: cache))
+    let space = CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude)
+    let parsed = row.sizeThatFits(in: space).height
+    cache.removeAll()
+    row.rootView = MessageBody(content: .text(long), isDeviceVerified: false, cache: cache)
+    #expect(row.sizeThatFits(in: space).height == parsed)
+  }
+
+  @Test func aLinkHeavyPlaceholderStaysCloseToTheParsedHeight() {
+    let source = String(
+      repeating: "[the notes](https://docs.example.org/a/very/long/path?id=1234567890) ", count: 130
+    )
+    func height(_ text: Text) -> CGFloat {
+      UIHostingController(rootView: text).sizeThatFits(
+        in: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude)
+      ).height
     }
-    #expect(scans.all == ["see https://twake.app", "no link"])
+    let parsed = height(Text(MessageTextCache.parsed(source)))
+    let shown = height(Text(verbatim: MessageBody.placeholder(of: source)))
+    #expect(shown < parsed * 1.5)
+    #expect(height(Text(verbatim: source)) > parsed * 2)
   }
 
   @Test func emptyingItForgetsEveryText() {
-    let parses = Counter()
-    let scans = Counter()
-    let cache = cache(parses, scans)
+    let cache = cache(Counter())
     _ = cache.text(for: "secret")
-    _ = cache.link(in: "secret")
     cache.removeAll()
     #expect(cache.cachedText(for: "secret") == nil)
-    _ = cache.link(in: "secret")
-    #expect(scans.all.count == 2)
   }
 
   @Test func aMemoryWarningEmptiesIt() {

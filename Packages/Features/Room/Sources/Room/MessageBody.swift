@@ -13,6 +13,18 @@ struct MessageBody: View {
   var emotes: RoomViewModel?
   var cache = MessageTextCache.shared
   @State private var parsedInBackground: (source: String, text: AttributedString)?
+  @State private var held = HeldText()
+
+  @MainActor final class HeldText {
+    var parsed: (source: String, text: AttributedString)?
+
+    func text(for source: String, in cache: MessageTextCache) -> AttributedString? {
+      if let parsed, parsed.source == source { return parsed.text }
+      guard let cached = cache.cachedText(for: source) else { return nil }
+      parsed = (source, cached)
+      return cached
+    }
+  }
   /// The reader tapped the message: its spoilers show.
   @State private var revealsSpoilers = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -56,8 +68,13 @@ struct MessageBody: View {
     if source.utf16.count <= MessageTextCache.backgroundThreshold {
       return cache.text(for: source)
     }
-    if let cached = cache.cachedText(for: source) { return cached }
+    if let text = held.text(for: source, in: cache) { return text }
     return parsedInBackground?.source == source ? parsedInBackground?.text : nil
+  }
+
+  static func placeholder(of source: String) -> String {
+    source.replacingOccurrences(
+      of: #"\]\([^)\s]*\)"#, with: "]", options: .regularExpression)
   }
 
   @ViewBuilder private func written(
@@ -66,11 +83,12 @@ struct MessageBody: View {
     if let text = shownText(of: source) {
       rich(style(text))
     } else {
-      Text(verbatim: source)
+      Text(verbatim: Self.placeholder(of: source))
         .redacted(reason: .placeholder)
         .task(id: source) {
-          let text = await cache.loadText(for: source)
-          if !Task.isCancelled { parsedInBackground = (source, text) }
+          guard let text = await cache.loadText(for: source) else { return }
+          held.parsed = (source, text)
+          parsedInBackground = held.parsed
         }
     }
   }
