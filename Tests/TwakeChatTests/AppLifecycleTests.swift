@@ -32,8 +32,10 @@ struct AppLifecycleTests {
     let lifecycle = AppLifecycle(sync: sync, push: PushCenter(repository: nil), clock: clock)
     lifecycle.isInBackground = { true }
     lifecycle.phaseChanged(to: .background)
+    let grace = lifecycle.pausing
     clock.advance(by: AppLifecycle.gracePeriod)
-    await lifecycle.settleSync()
+    await grace?.value
+    await lifecycle.pauseWork?.value
     return lifecycle
   }
 

@@ -16,7 +16,8 @@ final class AppLifecycle {
   /// The unread messages of all chats, for the badge.
   var unreadCount: () -> Int = { 0 }
   var badgeTotal: (Int) -> Int = { $0 }
-  private var pausing: Task<Void, Never>?
+  private(set) var pausing: Task<Void, Never>?
+  private(set) var pauseWork: Task<Void, Never>?
   private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
   private var isPaused = false
   private var isStopped = false
@@ -117,7 +118,7 @@ final class AppLifecycle {
     pausing = nil
     guard !isPaused else { return }
     isPaused = true
-    Task {
+    pauseWork = Task {
       await syncing {
         guard self.isPaused, self.holds == 0, !self.isSyncNeeded() else { return }
         await self.sync?.pauseSync()
