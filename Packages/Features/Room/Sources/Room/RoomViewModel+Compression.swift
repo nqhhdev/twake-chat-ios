@@ -2,7 +2,8 @@ import Foundation
 
 extension RoomViewModel {
   public func cancelCompression() {
-    for preparation in preparations.values { preparation.cancel() }
+    guard let shownCompression else { return }
+    preparations[shownCompression]?.cancel()
   }
 
   func cancellablePreparation(
@@ -22,7 +23,7 @@ extension RoomViewModel {
     defer {
       preparations[id] = nil
       compressions[id] = nil
-      compressionProgress = compressions.values.min()
+      showCompression()
     }
     let ready = try await withTaskCancellationHandler {
       try await task.value
@@ -41,7 +42,14 @@ extension RoomViewModel {
   private func compression(_ id: UUID, didReach fraction: Double) {
     guard preparations[id] != nil else { return }
     compressions[id] = fraction
-    compressionProgress = compressions.values.min()
+    showCompression()
+  }
+
+  private func showCompression() {
+    if shownCompression.flatMap({ compressions[$0] }) == nil {
+      shownCompression = compressions.keys.first
+    }
+    compressionProgress = shownCompression.flatMap { compressions[$0] }
   }
 
   func beginSend() {

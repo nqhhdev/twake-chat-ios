@@ -114,6 +114,53 @@ struct SendCompressionTests {
     #expect(leftovers().isEmpty)
   }
 
+  @Test func cancellingStopsOnlyTheSendWhoseProgressIsShown() async throws {
+    let room = room()
+    let items = [try await clip(), try await clip()]
+    let first = Task { await room.send(batch: [items[0]], caption: "First") }
+    let second = Task { await room.send(batch: [items[1]], caption: "Second") }
+    for _ in 0..<12_000 where room.compressions.count < 2 {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    try #require(room.compressions.count == 2)
+    room.cancelCompression()
+    await first.value
+    await second.value
+
+    #expect(sent.count == 1)
+    #expect(["First", "Second"].contains(room.draft))
+    #expect(sent.first?.caption != room.draft)
+  }
+
+  @Test(arguments: [("", "Look"), ("typed since", "typed since")])
+  func aLateCloseNeverReplacesANewerDraft(stored: String, expected: String) async throws {
+    let room = room()
+    repository.actionResult = .failure(.uploadFailed)
+    let gate = AsyncStream<Void>.makeStream()
+    repository.beforeAttachmentSent = {
+      for await _ in gate.stream { break }
+    }
+    let screen = Task { await room.start() }
+    let items = [try picture()]
+    let sending = Task { await room.send(batch: items, caption: "Look") }
+    for _ in 0..<12_000 where sent.isEmpty {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    try #require(!sent.isEmpty)
+    screen.cancel()
+    for _ in 0..<12_000 where repository.savedDrafts.isEmpty {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    try #require(!repository.savedDrafts.isEmpty)
+    repository.draft = stored.isEmpty ? nil : stored
+    gate.continuation.yield()
+    gate.continuation.finish()
+    await sending.value
+    await screen.value
+
+    #expect(repository.draft == expected)
+  }
+
   @Test func aFailedSendGivesTheCaptionAndTheReplyBack() async throws {
     let room = room()
     repository.actionResult = .failure(.uploadFailed)

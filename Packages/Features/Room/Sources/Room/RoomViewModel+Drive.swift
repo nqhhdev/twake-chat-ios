@@ -124,6 +124,7 @@ extension RoomViewModel {
     let limit = await media.maxUploadSize()
     var files: [(DriveDocument, URL)] = []
     var failed = false
+    var reply = documents.isEmpty ? nil : takeReply()
     uploadCount += 1
     for document in documents {
       do {
@@ -133,7 +134,6 @@ extension RoomViewModel {
       }
     }
     uploadCount -= 1
-    var reply = files.isEmpty ? nil : takeReply()
     var isCancelled = false
     var refused: [MediaPreparer.Refusal] = []
     for (document, file) in files {

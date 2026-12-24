@@ -90,6 +90,7 @@ public final class RoomViewModel {
   public internal(set) var compressionProgress: Double?
   @ObservationIgnored var preparations: [UUID: Task<MediaPreparer.Prepared, any Error>] = [:]
   @ObservationIgnored var compressions: [UUID: Double] = [:]
+  @ObservationIgnored var shownCompression: UUID?
   @ObservationIgnored var sendsInFlight = 0
   @ObservationIgnored var sendWaiters: [CheckedContinuation<Void, Never>] = []
   @ObservationIgnored var isOpeningTimeline = false
@@ -454,7 +455,9 @@ public final class RoomViewModel {
       if !isEditing { await repository.saveDraft(left) }
       await sendsToFinish()
       guard thisStart == startCount else { return }
-      if !isEditing, draft != left { await repository.saveDraft(draft) }
+      if !isEditing, draft != left, (await repository.loadDraft() ?? "").isEmpty {
+        await repository.saveDraft(draft)
+      }
       await repository.close()
     }
   }
