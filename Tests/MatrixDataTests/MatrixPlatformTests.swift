@@ -1,5 +1,6 @@
-import MatrixData
 import Testing
+
+@testable import MatrixData
 
 struct MatrixPlatformTests {
   @Test func setUpCanBeCalledTwice() {
@@ -16,5 +17,10 @@ struct MatrixPlatformTests {
       }
     }
     MatrixPlatform.setUp()
+  }
+
+  @Test func notificationPrepareChoosesTheLightweightRuntimeAndTheAppChoosesTheFullOne() {
+    #expect(NotificationProcess.runtimeRequest())
+    #expect(!MatrixPlatform.appRuntimeRequest())
   }
 }
