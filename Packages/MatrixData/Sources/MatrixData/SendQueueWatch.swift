@@ -17,16 +17,22 @@ final class SendQueueWatch: SendQueueRoomUpdateListener {
   func onUpdate(roomId: String, update: RoomSendQueueUpdate) {
     switch update {
     case .newLocalEvent(let transactionId):
-      if isReplayed.withLock({ $0 }) { register.queue(transactionId) }
-    case .retryEvent(let transactionId):
-      register.queue(transactionId)
-    case .mediaUpload(let relatedTo, _, _, _):
-      register.queue(relatedTo)
-    case .sentEvent(let transactionId, _), .cancelledLocalEvent(let transactionId):
-      register.dequeue(transactionId)
+      if isReplayed.withLock({ $0 }) {
+        register.queue(transactionId, in: roomId)
+      } else {
+        register.block(roomId, at: transactionId, recovers: false)
+      }
+    case .sentEvent(let transactionId, _):
+      register.sent(transactionId, in: roomId)
+    case .cancelledLocalEvent(let transactionId):
+      register.cancelled(transactionId, in: roomId)
+    case .replacedLocalEvent(let transactionId):
+      register.replaced(transactionId, in: roomId)
     case .sendError(let transactionId, _, let isRecoverable):
-      if !isRecoverable { register.dequeue(transactionId) }
-    case .replacedLocalEvent:
+      register.block(roomId, at: transactionId, recovers: isRecoverable)
+    case .retryEvent:
+      register.unblock(roomId)
+    case .mediaUpload:
       break
     }
   }
@@ -35,6 +41,7 @@ final class SendQueueWatch: SendQueueRoomUpdateListener {
 extension ClientProxy {
   func watchSends(into register: SendRegister) async -> TaskHandle? {
     let watch = SendQueueWatch(register: register)
+    queuesResumed.withLock { $0 = { register.unblockRecoverable() } }
     do {
       let handle = try await client.subscribeToSendQueueUpdates(listener: watch)
       watch.replayEnded()

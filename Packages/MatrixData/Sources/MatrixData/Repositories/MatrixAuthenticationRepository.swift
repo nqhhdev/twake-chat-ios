@@ -33,6 +33,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   }
   private var syncForwarding: Task<Void, Never>?
   private var sendWatch: TaskHandle?
+  var isWatchingSends: Bool { sendWatch != nil }
   public nonisolated let syncStates = SyncStateBroadcast()
   private var isLoggingOut = false
   private var isClosed = false

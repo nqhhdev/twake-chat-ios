@@ -3,6 +3,7 @@ import Domain
 import DomainTestSupport
 import Foundation
 import Testing
+import os
 
 @testable import MatrixData
 
@@ -60,9 +61,11 @@ struct RetiredSendTests {
     return server
   }
 
-  private func repository(limit: Duration = .seconds(3600)) -> MatrixAuthenticationRepository {
+  private func repository(
+    limit: Duration = .seconds(3600), holder: String = "tests"
+  ) -> MatrixAuthenticationRepository {
     MatrixAuthenticationRepository(
-      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: holder,
       retireLimit: limit)
   }
 
@@ -88,6 +91,28 @@ struct RetiredSendTests {
 
   private func messagesSent(_ server: FakeHomeserver) -> Int {
     server.requests.filter { $0.contains("/send/m.room.message/") }.count
+  }
+
+  @Test
+  func theAppsQueuedEventsCountAsSendsUntilSent() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let repository = repository(holder: "app")
+    let retiring = try await signIn(repository)
+    await waitUntil { await repository.isWatchingSends }
+    try await queueMessage(in: repository, of: retiring)
+
+    await waitUntil { repository.sends.pending == 1 }
+    repository.sends.block(Self.roomId, at: "failed", recovers: true)
+    #expect(repository.sends.pending == 0)
+    retiring.client?.queuesResumed.withLock { $0 }?()
+    #expect(repository.sends.pending == 1)
+
+    await retiring.client?.enableSendQueues()
+    await waitUntil { repository.sends.pending == 0 }
+    await repository.close()
+    await RetiringClients.end(at: storeDirectory)
   }
 
   @Test

@@ -17,6 +17,8 @@ final class AppLifecycle {
   private(set) var pausing: Task<Void, Never>?
   private(set) var pauseWork: Task<Void, Never>?
   private var endAssertion: (@MainActor @Sendable () -> Void)?
+  private var draining: Task<Void, Never>?
+  private var backgroundGeneration = 0
   private var isPaused = false
   private var isStopped = false
   private var holds = 0
@@ -56,7 +58,6 @@ final class AppLifecycle {
       guard let self, !isStopped, holds == 0, !isSyncNeeded() else { return }
       guard isPaused || (pausing == nil && isInBackground()) else { return }
       isPaused = true
-      await sync?.setSendQueueForeground(false)
       await sync?.pauseSync()
     }
   }
@@ -74,8 +75,8 @@ final class AppLifecycle {
   func phaseChanged(to phase: ScenePhase) {
     switch phase {
     case .active:
-      Task { await sync?.setSendQueueForeground(true) }
       enterForeground()
+      Task { await syncing { await self.sync?.setSendQueueForeground(true) } }
     case .background:
       enterBackground()
     default: break
@@ -88,12 +89,7 @@ final class AppLifecycle {
     endBackgroundTask()
     if isPaused {
       isPaused = false
-      Task {
-        await syncing {
-          await self.sync?.resumeSync()
-          await self.sync?.setSendQueueForeground(true)
-        }
-      }
+      Task { await syncing { await self.sync?.resumeSync() } }
     }
     // A token can change between launches; asking again re-registers the pusher with the current one.
     Task { await push.refreshToken() }
@@ -106,17 +102,8 @@ final class AppLifecycle {
     endAssertion = assertions.begin("Sync") { [weak self] in
       await self?.assertionExpired()
     }
-    let timer = clock.after(Self.gracePeriod) {}
-    pausing = Task { @MainActor [weak self] in
-      await withTaskCancellationHandler {
-        await timer.value
-      } onCancel: {
-        timer.cancel()
-      }
-      guard !Task.isCancelled else { return }
-      await self?.sendsDrained(sync)
-      guard !Task.isCancelled else { return }
-      self?.pauseNow()
+    pausing = clock.after(Self.gracePeriod) { [weak self] in
+      self?.graceEnded(sync)
     }
   }
 
@@ -127,6 +114,17 @@ final class AppLifecycle {
     isPaused = true
     isStopped = true
     await syncing { await self.sync?.pauseSync() }
+  }
+
+  private func graceEnded(_ sync: any SyncLifecycle) {
+    pauseNow()
+    let generation = backgroundGeneration
+    draining = Task { @MainActor [weak self] in
+      await self?.pauseWork?.value
+      await self?.sendsDrained(sync)
+      guard !Task.isCancelled else { return }
+      await self?.finishBackground(generation)
+    }
   }
 
   private func sendsDrained(_ sync: any SyncLifecycle) async {
@@ -148,32 +146,43 @@ final class AppLifecycle {
   }
 
   private func assertionExpired() async {
+    draining?.cancel()
+    let generation = backgroundGeneration
     pauseNow()
     await pauseWork?.value
+    await finishBackground(generation)
+  }
+
+  private func finishBackground(_ generation: Int) async {
+    guard generation == backgroundGeneration else { return }
+    let end = endAssertion
+    endAssertion = nil
+    await syncing {
+      guard generation == self.backgroundGeneration, self.holds == 0, !self.isSyncNeeded() else {
+        return
+      }
+      await self.sync?.setSendQueueForeground(false)
+    }
+    end?()
   }
 
   private func pauseNow() {
     pausing?.cancel()
     pausing = nil
-    let end = endAssertion
-    endAssertion = nil
-    let isNew = !isPaused
+    guard !isPaused else { return }
     isPaused = true
-    let previous = pauseWork
     pauseWork = Task {
-      await previous?.value
-      if isNew {
-        await syncing {
-          guard self.isPaused, self.holds == 0, !self.isSyncNeeded() else { return }
-          await self.sync?.setSendQueueForeground(false)
-          await self.sync?.pauseSync()
-        }
+      await syncing {
+        guard self.isPaused, self.holds == 0, !self.isSyncNeeded() else { return }
+        await self.sync?.pauseSync()
       }
-      end?()
     }
   }
 
   private func endBackgroundTask() {
+    backgroundGeneration += 1
+    draining?.cancel()
+    draining = nil
     endAssertion?()
     endAssertion = nil
   }

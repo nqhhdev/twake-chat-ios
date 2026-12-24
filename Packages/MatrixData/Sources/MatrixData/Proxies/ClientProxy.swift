@@ -19,6 +19,7 @@ public final class ClientProxy: Sendable {
   /// Keeps the SDK's delegate registration alive for as long as this proxy lives.
   private let authErrorHandle = OSAllocatedUnfairLock<TaskHandle?>(initialState: nil)
   private let sendQueues: SendQueueDriver?
+  let queuesResumed: OSAllocatedUnfairLock<(@Sendable () -> Void)?>
   private let work = OSAllocatedUnfairLock(initialState: 0)
 
   private init(client: Client, watchesSendQueue: Bool) {
@@ -29,7 +30,11 @@ public final class ClientProxy: Sendable {
     if watchesSendQueue {
       client.enableSendQueueUploadProgress(enable: true)
     }
-    sendQueues = watchesSendQueue ? SendQueueDriver(client: client) : nil
+    let resumed = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+    queuesResumed = resumed
+    sendQueues =
+      watchesSendQueue
+      ? SendQueueDriver(client: client, willEnable: { resumed.withLock { $0 }?() }) : nil
   }
 
   deinit {

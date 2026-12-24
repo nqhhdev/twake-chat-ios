@@ -14,8 +14,23 @@ struct BackgroundSendTests {
     private var watchers: [UUID: AsyncStream<Int>.Continuation] = [:]
 
     var watcherCount: Int { watchers.count }
+    private var isPauseSlow = false
+    private var pauseGate: CheckedContinuation<Void, Never>?
 
-    func pauseSync() async { calls.append("pause") }
+    var isPausing: Bool { pauseGate != nil }
+
+    func slowThePause() { isPauseSlow = true }
+
+    func finishThePause() {
+      isPauseSlow = false
+      pauseGate?.resume()
+      pauseGate = nil
+    }
+
+    func pauseSync() async {
+      calls.append("pause")
+      if isPauseSlow { await withCheckedContinuation { pauseGate = $0 } }
+    }
     func resumeSync() async { calls.append("resume") }
     func setSendQueueForeground(_ active: Bool) async {
       calls.append(active ? "foreground" : "background")
@@ -106,23 +121,23 @@ struct BackgroundSendTests {
     #expect(await pauses() == 0)
     passTheGracePeriod()
     await waitUntil { assertions.ended == 1 }
-    #expect(await pauses() == 1)
-    #expect(await sync.calls.suffix(2) == ["background", "pause"])
+    #expect(await sync.calls == ["pause", "background"])
   }
 
-  @Test func aPendingSendHoldsThePauseUntilItIsDone() async {
+  @Test func aPendingSendKeepsTheQueueAndTheTaskButNotSync() async {
     let lifecycle = lifecycle()
     await sync.send(1)
     leave(lifecycle)
     passTheGracePeriod()
     await waitUntil { await sync.watcherCount == 1 }
-    #expect(await sync.calls.isEmpty)
+    #expect(await sync.calls == ["pause"])
+    #expect(assertions.ended == 0)
     await sync.send(0)
     await passTime { assertions.ended == 1 }
-    #expect(await pauses() == 1)
+    #expect(await sync.calls == ["pause", "background"])
   }
 
-  @Test func oneOfTwoSendsFailingDoesNotEndTheWait() async {
+  @Test func oneOfTwoSendsEndingDoesNotEndTheWait() async {
     let lifecycle = lifecycle()
     await sync.send(2)
     leave(lifecycle)
@@ -130,22 +145,34 @@ struct BackgroundSendTests {
     await waitUntil { await sync.watcherCount == 1 }
     await sync.send(1)
     for _ in 0..<50 { await Task.yield() }
-    #expect(await pauses() == 0)
+    #expect(assertions.ended == 0)
     await sync.send(0)
     await passTime { assertions.ended == 1 }
-    #expect(await pauses() == 1)
   }
 
-  @Test func theEndOfTheSystemTimePausesAtOnceAndEndsTheAssertion() async {
+  @Test func theEndOfTheSystemTimePausesAndEndsTheTask() async {
     let lifecycle = lifecycle()
     await sync.send(1)
     leave(lifecycle)
     await assertions.expire()
-    #expect(await pauses() == 1)
+    #expect(await sync.calls == ["pause", "background"])
     #expect(assertions.ended == 1)
   }
 
-  @Test func comingBackBeforeTheEndEndsTheAssertionWithoutAPause() async {
+  @Test func aPreparationThatEndsAfterTheSystemTimeChangesNothing() async {
+    let lifecycle = lifecycle()
+    await sync.send(1)
+    leave(lifecycle)
+    passTheGracePeriod()
+    await waitUntil { await sync.watcherCount == 1 }
+    await assertions.expire()
+    await sync.send(0)
+    for _ in 0..<50 { await Task.yield() }
+    #expect(await sync.calls == ["pause", "background"])
+    #expect(assertions.ended == 1)
+  }
+
+  @Test func comingBackBeforeTheEndEndsTheTaskWithoutAPause() async {
     let lifecycle = lifecycle()
     await sync.send(1)
     leave(lifecycle)
@@ -158,26 +185,35 @@ struct BackgroundSendTests {
     #expect(await pauses() == 0)
   }
 
-  @Test func aCallKeepsSyncAndStillEndsTheAssertion() async {
+  @Test func leavingAgainDuringASlowPauseKeepsTheNewTask() async {
+    let lifecycle = lifecycle()
+    await sync.send(1)
+    await sync.slowThePause()
+    leave(lifecycle)
+    passTheGracePeriod()
+    await waitUntil { await sync.isPausing }
+    lifecycle.isInBackground = { false }
+    lifecycle.phaseChanged(to: .active)
+    leave(lifecycle)
+    await sync.finishThePause()
+    await waitUntil { await sync.calls.contains("foreground") }
+    #expect(await sync.calls == ["pause", "resume", "foreground"])
+    #expect(assertions.began == 2)
+    #expect(assertions.ended == 1)
+    passTheGracePeriod()
+    await sync.send(0)
+    await passTime { assertions.ended == 2 }
+    #expect(await sync.calls == ["pause", "resume", "foreground", "pause", "background"])
+  }
+
+  @Test func aCallKeepsSyncAndStillEndsTheTask() async {
     let lifecycle = lifecycle()
     lifecycle.isSyncNeeded = { true }
     await sync.send(1)
     leave(lifecycle)
     await assertions.expire()
-    #expect(await pauses() == 0)
+    #expect(await sync.calls.isEmpty)
     #expect(assertions.ended == 1)
-  }
-
-  @Test func aPreparationThatEndsAfterTheSystemTimeChangesNothing() async {
-    let lifecycle = lifecycle()
-    await sync.send(1)
-    leave(lifecycle)
-    await assertions.expire()
-    await sync.send(0)
-    passTheGracePeriod()
-    for _ in 0..<50 { await Task.yield() }
-    #expect(await pauses() == 1)
-    #expect(assertions.ended == assertions.began)
   }
 
   @Test func aSendThatStartsAgainWhileSettlingIsWaitedFor() async {
@@ -192,13 +228,12 @@ struct BackgroundSendTests {
     for _ in 0..<50 { await Task.yield() }
     clock.advance(by: AppLifecycle.sendSettleDelay)
     for _ in 0..<50 { await Task.yield() }
-    #expect(await pauses() == 0)
+    #expect(assertions.ended == 0)
     await sync.send(0)
     await passTime { assertions.ended == 1 }
-    #expect(await pauses() == 1)
   }
 
-  @Test func stoppingEndsTheAssertionWithASendInFlight() async {
+  @Test func stoppingEndsTheTaskWithASendInFlight() async {
     let lifecycle = lifecycle()
     await sync.send(1)
     leave(lifecycle)
