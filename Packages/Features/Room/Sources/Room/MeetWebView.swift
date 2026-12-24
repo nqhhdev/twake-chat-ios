@@ -77,8 +77,10 @@ final class MeetPageState {
     return wasInRoom ? .left : .none
   }
 
-  func responded(status: Int) {
-    hasFailed = status >= 400
+  func responded(status: Int, url: URL) {
+    let isForeignSignIn =
+      (status == 401 || status == 403) && !MeetLink.isSameOrigin(url, base: base)
+    hasFailed = status >= 400 && !isForeignSignIn
   }
 
   func failed(_ error: any Error) {
@@ -292,7 +294,7 @@ struct MeetWebView: UIViewRepresentable {
       if navigationResponse.isForMainFrame,
         let response = navigationResponse.response as? HTTPURLResponse
       {
-        state.responded(status: response.statusCode)
+        state.responded(status: response.statusCode, url: response.url ?? base)
       }
       return .allow
     }

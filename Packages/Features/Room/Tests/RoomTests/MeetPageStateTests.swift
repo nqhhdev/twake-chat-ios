@@ -32,10 +32,17 @@ struct MeetPageStateTests {
     #expect(!state.isAway)
   }
 
-  @Test(arguments: [403, 500])
-  func aRefusedPageShowsTheErrorUntilRetried(status: Int) {
+  @Test(arguments: [401, 403])
+  func aSignInFormRefusedByTheProviderStaysVisible(status: Int) {
     let state = MeetPageState(room: room, base: base)
-    state.responded(status: status)
+    state.responded(status: status, url: provider)
+    #expect(!state.hasFailed)
+  }
+
+  @Test(arguments: [(403, "meet"), (401, "meet"), (500, "meet"), (500, "provider")])
+  func aRefusedPageShowsTheErrorUntilRetried(status: Int, origin: String) {
+    let state = MeetPageState(room: room, base: base)
+    state.responded(status: status, url: origin == "meet" ? room : provider)
     #expect(state.settled(provider) == .none)
     #expect(state.hasFailed)
     state.retry()
