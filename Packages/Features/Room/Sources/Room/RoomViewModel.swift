@@ -33,7 +33,7 @@ public final class RoomViewModel {
   @ObservationIgnored private let threadTimeline: ThreadTimeline?
   /// The room's picture, or `nil` when it has none.
   public private(set) var roomAvatar: MediaReference?
-  public private(set) var state: State = .loading {
+  public internal(set) var state: State = .loading {
     didSet { rebuildRows() }
   }
   public var rows: [ChatRow] {
