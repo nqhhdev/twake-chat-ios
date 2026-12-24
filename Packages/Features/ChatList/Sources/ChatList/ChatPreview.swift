@@ -101,6 +101,20 @@ public final class ChatPreviewViewModel {
 /// The preview above a chat row's long-press menu: the chat's picture and name, then its latest messages as bubbles,
 /// newest at the bottom.
 struct ChatPreview: View {
+  static func bubbleColor(isOwn: Bool) -> ColorToken {
+    isOwn
+      ? SysColors.primaryContainer
+      : ColorToken(SysColors.onPrimary.light, dark: SysColors.surfaceVariant.dark)
+  }
+
+  static func textColor(isPlaceholder: Bool) -> ColorToken {
+    isPlaceholder
+      ? ColorToken(SysColors.textSecondary.light, dark: SysColors.onSurfaceVariant.dark)
+      : SysColors.onSurface
+  }
+
+  static let senderColor = SysColors.onPrimaryContainer
+
   let room: RoomSummary
   let viewModel: ChatListViewModel
   let model: ChatPreviewViewModel
@@ -147,7 +161,7 @@ struct ChatPreview: View {
       if !line.isOwn && !room.isDirect {
         Text(line.senderName)
           .textStyle(TextStyles.labelMedium)
-          .foregroundStyle(SysColors.primary)
+          .foregroundStyle(Self.senderColor)
           .lineLimit(1)
       }
       Group {
@@ -158,13 +172,13 @@ struct ChatPreview: View {
         }
       }
       .textStyle(TextStyles.bodyMedium)
-      .foregroundStyle(line.isPlaceholder ? SysColors.textSecondary : SysColors.onSurface)
+      .foregroundStyle(Self.textColor(isPlaceholder: line.isPlaceholder))
       .lineLimit(3)
     }
     .padding(.horizontal, 10)
     .padding(.vertical, 6)
     .background(
-      line.isOwn ? SysColors.primaryContainer : SysColors.onPrimary,
+      Self.bubbleColor(isOwn: line.isOwn),
       in: RoundedRectangle(cornerRadius: 16)
     )
     .frame(maxWidth: 260, alignment: line.isOwn ? .trailing : .leading)

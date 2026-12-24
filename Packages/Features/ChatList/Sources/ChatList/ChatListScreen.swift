@@ -169,9 +169,13 @@ public struct ChatListScreen: View {
   private func foldersEntry(_ room: RoomSummary) -> ContextMenuEntry? {
     guard viewModel.hasFolders, !room.isSpace else { return nil }
     let folders = viewModel.userFolders.map { folder in
-      ContextMenuEntry(
+      let isOn = viewModel.isRoom(room, in: folder)
+      return ContextMenuEntry(
         folder.title, id: "folder \(folder.id)",
-        kind: .toggle(isOn: viewModel.isRoom(room, in: folder)) {
+        spokenTitle: isOn
+          ? localized("Remove from folder: \(folder.title)")
+          : localized("Move to folder: \(folder.title)"),
+        kind: .toggle(isOn: isOn) {
           Task { await viewModel.toggle(room, in: folder) }
         })
     }
@@ -501,7 +505,7 @@ public struct ChatListScreen: View {
       [
         .button(
           localized("Leave"), systemImage: "rectangle.portrait.and.arrow.right",
-          isDestructive: true
+          isDestructive: true, isSwipeAction: true
         ) {
           leaving = room
         }
@@ -529,7 +533,8 @@ public struct ChatListScreen: View {
     let isUnread = room.isUnread
     return .button(
       isUnread ? localized("Read") : localized("Unread"),
-      systemImage: isUnread ? "envelope.open" : "envelope.badge"
+      systemImage: isUnread ? "envelope.open" : "envelope.badge",
+      isSwipeAction: true
     ) {
       Task { await viewModel.setUnread(!isUnread, room: room) }
     }
@@ -538,7 +543,8 @@ public struct ChatListScreen: View {
   private func muteEntry(_ room: RoomSummary) -> ContextMenuEntry {
     .button(
       room.isMuted ? localized("Unmute") : localized("Mute"),
-      systemImage: room.isMuted ? "bell" : "bell.slash"
+      systemImage: room.isMuted ? "bell" : "bell.slash",
+      isSwipeAction: true
     ) {
       Task { await viewModel.setMuted(!room.isMuted, room: room) }
     }
@@ -547,7 +553,8 @@ public struct ChatListScreen: View {
   private func favouriteEntry(_ room: RoomSummary) -> ContextMenuEntry {
     .button(
       room.isFavourite ? localized("Unfavourite") : localized("Favourite"),
-      systemImage: room.isFavourite ? "star.slash" : "star"
+      systemImage: room.isFavourite ? "star.slash" : "star",
+      isSwipeAction: true
     ) {
       Task { await viewModel.setFavourite(!room.isFavourite, room: room) }
     }

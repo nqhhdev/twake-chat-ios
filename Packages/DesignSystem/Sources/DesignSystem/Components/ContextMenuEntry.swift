@@ -12,9 +12,16 @@ public struct ContextMenuEntry: Identifiable {
   public let kind: Kind
 
   public let id: String
+  public let spokenTitle: String
+  public let isSwipeAction: Bool
 
-  public init(_ title: String, id: String? = nil, systemImage: String? = nil, kind: Kind) {
+  public init(
+    _ title: String, id: String? = nil, spokenTitle: String? = nil, systemImage: String? = nil,
+    isSwipeAction: Bool = false, kind: Kind
+  ) {
     self.id = id ?? title
+    self.spokenTitle = spokenTitle ?? title
+    self.isSwipeAction = isSwipeAction
     self.title = title
     self.systemImage = systemImage
     self.kind = kind
@@ -29,11 +36,20 @@ public struct ContextMenuEntry: Identifiable {
 
   public static func button(
     _ title: String, systemImage: String, isDestructive: Bool = false,
-    action: @escaping @MainActor () -> Void
+    isSwipeAction: Bool = false, action: @escaping @MainActor () -> Void
   ) -> ContextMenuEntry {
     ContextMenuEntry(
-      title, systemImage: systemImage,
+      title, systemImage: systemImage, isSwipeAction: isSwipeAction,
       kind: .button(isDestructive: isDestructive, action: action))
+  }
+
+  public static func spoken(_ sections: [[ContextMenuEntry]]) -> [ContextMenuEntry] {
+    sections.flatMap { $0 }.flatMap(\.leaves).filter { !$0.isSwipeAction }
+  }
+
+  private var leaves: [ContextMenuEntry] {
+    if case .submenu(let entries) = kind { return entries.flatMap(\.leaves) }
+    return [self]
   }
 }
 

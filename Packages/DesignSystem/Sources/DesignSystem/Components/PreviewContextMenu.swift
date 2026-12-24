@@ -45,7 +45,11 @@ private struct PreviewContextMenuModifier: ViewModifier {
   func body(content: Content) -> some View {
     content
       .background(PreviewContextMenuAnchor(menu: menu, row: row).accessibilityHidden(true))
-      .accessibilityActions { ContextMenuEntries(menu.sections()) }
+      .accessibilityActions {
+        ForEach(ContextMenuEntry.spoken(menu.sections())) { entry in
+          Button(entry.spokenTitle) { entry.perform() }
+        }
+      }
       .onDisappear { row.coordinator?.dismiss() }
   }
 }
