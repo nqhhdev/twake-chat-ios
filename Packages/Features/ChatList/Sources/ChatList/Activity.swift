@@ -29,18 +29,47 @@ extension ChatListViewModel {
 
   var isAwaitingRooms: Bool { state == .loading }
 
+  var activityWindow: Set<String> { ActivityStore.reactionWindow(activityRooms ?? []) }
+
   func activityAppeared(_ visit: ActivityVisit) async {
-    guard !visit.isLoaded else { return }
-    if await loadActivity(full: false) { visit.isLoaded = true }
+    visit.isVisible = true
+    let window = activityWindow
+    guard visit.isLoaded else {
+      guard await loadActivity(.outdated) else { return }
+      visit.isLoaded = true
+      visit.seenRooms = window
+      await activityRoomsChanged(visit)
+      return
+    }
+    let wanted = window.subtracting(visit.seenRooms).union(visit.openedRooms)
+    if await loadActivity(.only(wanted, followed: true)) {
+      visit.seenRooms = window
+      visit.openedRooms = []
+    }
+  }
+
+  func activityRoomsChanged(_ visit: ActivityVisit) async {
+    guard visit.isLoaded, visit.isVisible, activityRooms != nil else { return }
+    let window = activityWindow
+    let entering = window.subtracting(visit.seenRooms)
+    if entering.isEmpty {
+      visit.seenRooms = window
+    } else if await loadActivity(.only(entering, followed: false)) {
+      visit.seenRooms = window
+    }
   }
 
   @discardableResult
   public func refreshActivity() async -> Bool {
-    await loadActivity(full: true)
+    await loadActivity(.everything)
   }
 
-  private func loadActivity(full: Bool) async -> Bool {
-    await activity.load(full: full) { [weak self] in self?.activityRooms }
+  public func forgetActivity() {
+    activity.clear()
+  }
+
+  private func loadActivity(_ reading: ActivityStore.Reading) async -> Bool {
+    await activity.load(reading) { [weak self] in self?.activityRooms }
   }
 
   /// "Sender reacted 👍 to your message", as the web's activity row says it.
@@ -123,6 +152,9 @@ struct ActivityScreen: View {
     .refreshable {
       await visit.pull { [viewModel] in _ = await viewModel.refreshActivity() }
     }
+    .onChange(of: viewModel.activityWindow) {
+      visit.start { [viewModel, visit] in await viewModel.activityRoomsChanged(visit) }
+    }
     .onDisappear { visit.leave() }
   }
 
@@ -130,6 +162,7 @@ struct ActivityScreen: View {
   /// message, as a saved message opens.
   private func reactionRow(_ reaction: ActivityReaction) -> some View {
     Button {
+      visit.openedRooms.insert(reaction.roomId)
       if let url = MatrixLink.room(idOrAlias: reaction.roomId, eventId: reaction.eventId, via: [])
         .url
       {
@@ -167,6 +200,7 @@ struct ActivityScreen: View {
   /// opens the thread, as a saved message opens.
   private func threadRow(_ thread: FollowedThread) -> some View {
     Button {
+      visit.openedRooms.insert(thread.entry.roomId)
       if let url = MatrixLink.room(
         idOrAlias: thread.entry.roomId, eventId: thread.entry.threadId, via: []
       ).url {
@@ -198,6 +232,7 @@ struct ActivityScreen: View {
   private func row(_ room: RoomSummary, badge: String) -> some View {
     HStack(spacing: 12) {
       Button {
+        visit.openedRooms.insert(room.id)
         onSelect(room)
       } label: {
         VStack(alignment: .leading, spacing: 3) {

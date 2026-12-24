@@ -6,6 +6,13 @@ import Observation
 final class ActivityStore {
   static let reactionRoomLimit = 20
   static let threadRoomLimit = 10
+  nonisolated static let maxAge = Duration.seconds(120)
+
+  enum Reading {
+    case outdated
+    case everything
+    case only(Set<String>, followed: Bool)
+  }
 
   private struct Stamp: Equatable {
     var name: String
@@ -27,25 +34,28 @@ final class ActivityStore {
 
   private struct Cache<Value> {
     private(set) var values: [String: [Value]] = [:]
-    private var stamps: [String: Stamp] = [:]
+    private var reads: [String: (stamp: Stamp, at: Duration)] = [:]
 
-    func outdated(in rooms: [RoomSummary], full: Bool) -> [RoomSummary] {
-      full ? rooms : rooms.filter { stamps[$0.id] != Stamp($0) }
+    func outdated(in rooms: [RoomSummary], at now: Duration) -> [RoomSummary] {
+      rooms.filter { room in
+        guard let read = reads[room.id] else { return true }
+        return read.stamp != Stamp(room) || now - read.at >= ActivityStore.maxAge
+      }
     }
 
     mutating func keep(only rooms: [RoomSummary]) {
       let kept = Set(rooms.map(\.id))
       values = values.filter { kept.contains($0.key) }
-      stamps = stamps.filter { kept.contains($0.key) }
+      reads = reads.filter { kept.contains($0.key) }
     }
 
-    mutating func save(_ found: [String: [Value]], for rooms: [RoomSummary]) {
+    mutating func save(_ found: [String: [Value]], for rooms: [RoomSummary], at now: Duration) {
       for room in rooms {
         if let value = found[room.id] {
           values[room.id] = value
-          stamps[room.id] = Stamp(room)
+          reads[room.id] = (Stamp(room), now)
         } else {
-          stamps[room.id] = nil
+          reads[room.id] = nil
         }
       }
     }
@@ -61,15 +71,28 @@ final class ActivityStore {
   @ObservationIgnored private let reactionRepository: (any ActivityReactionsRepository)?
   @ObservationIgnored private let threadRepository: (any ThreadPrefsRepository)?
 
+  @ObservationIgnored private let now: () -> Duration
+
   init(
-    reactions: (any ActivityReactionsRepository)?, threads: (any ThreadPrefsRepository)?
+    reactions: (any ActivityReactionsRepository)?, threads: (any ThreadPrefsRepository)?,
+    clock: any Clock<Duration>
   ) {
+    now = Self.stopwatch(clock)
     reactionRepository = reactions
     threadRepository = threads
   }
 
+  private static func stopwatch<C: Clock<Duration>>(_ clock: C) -> () -> Duration {
+    let start = clock.now
+    return { start.duration(to: clock.now) }
+  }
+
   static func eligible(_ rooms: [RoomSummary]) -> [RoomSummary] {
-    rooms.filter { !$0.isSpace && !$0.isMuted && !$0.isArchived }
+    rooms.filter { !$0.isSpace && !$0.isArchived }
+  }
+
+  static func reactionWindow(_ rooms: [RoomSummary]) -> Set<String> {
+    Set(eligible(rooms).prefix(reactionRoomLimit).map(\.id))
   }
 
   func reactions(in rooms: [RoomSummary]?) -> [ActivityReaction] {
@@ -97,17 +120,21 @@ final class ActivityStore {
       .filter { !hidden.contains($0.entry.roomId) }
   }
 
-  func load(full: Bool, rooms: @escaping @MainActor () -> [RoomSummary]?) async -> Bool {
+  func load(_ reading: Reading, rooms: @escaping @MainActor () -> [RoomSummary]?) async -> Bool {
     let previous = lastLoad
     let asked = generation
     let task = Task { [weak self] () -> Bool in
       _ = await previous?.value
-      guard let self, !Task.isCancelled, asked == generation, let rooms = rooms() else {
+      guard let self, !Task.isCancelled, asked == generation else { return false }
+      guard let rooms = rooms() else {
+        if case .only(_, followed: true) = reading {
+          await loadFollowed(generation: asked)
+        }
         return false
       }
       let eligible = Self.eligible(rooms)
-      async let reactions: Void = loadReactions(eligible, full: full, generation: asked)
-      async let threads: Void = loadThreads(eligible, full: full, generation: asked)
+      async let reactions: Void = loadReactions(eligible, reading, generation: asked)
+      async let threads: Void = loadThreads(eligible, reading, generation: asked)
       _ = await (reactions, threads)
       return !Task.isCancelled && asked == generation
     }
@@ -129,45 +156,84 @@ final class ActivityStore {
     roomsWhenFollowedLoaded = []
   }
 
-  private func loadReactions(_ eligible: [RoomSummary], full: Bool, generation asked: Int) async {
+  private func loadReactions(_ eligible: [RoomSummary], _ reading: Reading, generation asked: Int)
+    async
+  {
     guard let reactionRepository else { return }
     let window = Array(eligible.prefix(Self.reactionRoomLimit))
-    reactionCache.keep(only: window)
-    let outdated = reactionCache.outdated(in: window, full: full)
-    guard !outdated.isEmpty else { return }
-    let found = await reactionRepository.reactions(inRooms: outdated.map(\.id))
+    let time = now()
+    let wanted: [RoomSummary]
+    switch reading {
+    case .outdated:
+      reactionCache.keep(only: window)
+      wanted = reactionCache.outdated(in: window, at: time)
+    case .everything:
+      reactionCache.keep(only: window)
+      wanted = window
+    case .only(let ids, _):
+      wanted = reactionCache.outdated(in: window.filter { ids.contains($0.id) }, at: time)
+    }
+    guard !wanted.isEmpty else { return }
+    let found = await reactionRepository.reactions(inRooms: wanted.map(\.id))
     guard asked == generation else { return }
-    reactionCache.save(found, for: outdated)
+    reactionCache.save(found, for: wanted, at: time)
   }
 
-  private func loadThreads(_ eligible: [RoomSummary], full: Bool, generation asked: Int) async {
+  private func loadThreads(_ eligible: [RoomSummary], _ reading: Reading, generation asked: Int)
+    async
+  {
     guard let threadRepository else { return }
     let window = Array(eligible.prefix(Self.threadRoomLimit))
-    activeCache.keep(only: window)
-    let outdated = activeCache.outdated(in: window, full: full)
+    let time = now()
+    let wanted: [RoomSummary]
+    switch reading {
+    case .outdated:
+      activeCache.keep(only: window)
+      wanted = activeCache.outdated(in: window, at: time)
+    case .everything:
+      activeCache.keep(only: window)
+      wanted = window
+    case .only(_, let followed):
+      if followed { await loadFollowed(generation: asked, roomIds: eligible.map(\.id)) }
+      return
+    }
+    async let byChoice: Void = loadFollowed(generation: asked, roomIds: eligible.map(\.id))
+    let found =
+      wanted.isEmpty ? [:] : await threadRepository.activeThreads(inRooms: wanted.map(\.id))
+    await byChoice
+    guard asked == generation else { return }
+    activeCache.save(found, for: wanted, at: time)
+  }
+
+  private func loadFollowed(generation asked: Int, roomIds: [String]? = nil) async {
+    guard let threadRepository else { return }
     async let byChoice = threadRepository.followedThreads()
     async let choices = threadRepository.threadPrefs()
-    let found =
-      outdated.isEmpty
-      ? [:] : await threadRepository.activeThreads(inRooms: outdated.map(\.id))
     let (newFollowed, newPrefs) = await (byChoice, choices)
-    guard asked == generation else { return }
-    activeCache.save(found, for: outdated)
-    guard !Task.isCancelled else { return }
+    guard asked == generation, !Task.isCancelled else { return }
     followed = newFollowed
     prefs = newPrefs
-    roomsWhenFollowedLoaded = Set(eligible.map(\.id))
+    if let roomIds { roomsWhenFollowedLoaded = Set(roomIds) }
   }
 }
 
 @MainActor
 final class ActivityVisit {
   var isLoaded = false
-  private var refresh: Task<Void, Never>?
+  var isVisible = false
+  var seenRooms: Set<String> = []
+  var openedRooms: Set<String> = []
+  private var tasks: [Task<Void, Never>] = []
+
+  @discardableResult
+  func start(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+    let task = Task { await work() }
+    tasks.append(task)
+    return task
+  }
 
   func pull(_ work: @escaping @MainActor () async -> Void) async {
-    let task = Task { await work() }
-    refresh = task
+    let task = start(work)
     await withTaskCancellationHandler {
       await task.value
     } onCancel: {
@@ -176,6 +242,8 @@ final class ActivityVisit {
   }
 
   func leave() {
-    refresh?.cancel()
+    isVisible = false
+    for task in tasks { task.cancel() }
+    tasks = []
   }
 }

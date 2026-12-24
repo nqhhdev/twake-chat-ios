@@ -4,6 +4,21 @@ import Foundation
 
 @testable import ChatList
 
+final class ActivityClock: Clock, @unchecked Sendable {
+  struct Instant: InstantProtocol {
+    var offset: Duration = .zero
+    func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+    func duration(to other: Instant) -> Duration { other.offset - offset }
+    static func < (left: Instant, right: Instant) -> Bool { left.offset < right.offset }
+  }
+
+  private(set) var now = Instant()
+  let minimumResolution = Duration.zero
+
+  func advance(by duration: Duration) { now = now.advanced(by: duration) }
+  func sleep(until deadline: Instant, tolerance: Duration?) async throws {}
+}
+
 actor Gate {
   private var isOpen = true
   private var held: [CheckedContinuation<Void, Never>] = []
@@ -95,10 +110,10 @@ final class ActivityHarness {
   let repository = FakeRoomListRepository()
   let reactions = FakeActivityReactions()
   let threads = FakeActivityThreads()
-  var logOutSucceeds = true
+  let clock = ActivityClock()
   private(set) lazy var viewModel = ChatListViewModel(
     repository: repository, threadPrefs: threads, activityReactions: reactions,
-    logOut: { [unowned self] in logOutSucceeds })
+    activityClock: clock, logOut: { true })
   private var running: Task<Void, Never>?
 
   func start(_ rooms: [RoomSummary]) async {

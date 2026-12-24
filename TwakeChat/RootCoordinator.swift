@@ -183,6 +183,10 @@ final class RootCoordinator {
     return viewModel
   }
 
+  func forgetActivity() {
+    chatList?.viewModel.forgetActivity()
+  }
+
   private func presenceLookup() -> (@Sendable (String) async -> Presence?)? {
     guard let roomDetails else { return nil }
     return { userId in await roomDetails.presence(of: userId) }

@@ -103,20 +103,91 @@ struct ActivityReloadTests {
     harness.stop()
   }
 
-  @Test func aMutedRoomLeavesNoEntryAndIsNotAsked() async {
+  @Test func aMutedRoomKeepsItsEntries() async {
     let harness = await harness()
     harness.threads.followed = [FakeActivityThreads.thread("!b:x", "$chosen")]
     await harness.open()
 
     await harness.send([a, ActivityHarness.room("!b:x", muted: true)])
 
-    #expect(keys(harness) == ["👍"])
-    #expect(threadIds(harness) == ["$a"])
+    #expect(keys(harness) == ["🎉", "👍"])
+    #expect(threadIds(harness) == ["$a", "$b", "$chosen"])
 
     await harness.viewModel.refreshActivity()
 
-    #expect(harness.reactions.calls.last == ["!a:x"])
-    #expect(threadIds(harness) == ["$a"])
+    #expect(harness.reactions.calls.last == ["!a:x", "!b:x"])
+    #expect(threadIds(harness) == ["$a", "$b", "$chosen"])
+    harness.stop()
+  }
+
+  @Test func aRoomReadTwoMinutesAgoIsReadAgainOnTheNextOpening() async {
+    let harness = await harness()
+    await harness.open()
+    harness.reactions.keys["!a:x"] = ["👍", "🔥"]
+
+    harness.clock.advance(by: .seconds(119))
+    await harness.open()
+    #expect(harness.reactions.calls.count == 1)
+
+    harness.clock.advance(by: .seconds(1))
+    await harness.open()
+
+    #expect(harness.reactions.calls.last == ["!a:x", "!b:x"])
+    #expect(keys(harness) == ["🎉", "👍", "🔥"])
+    harness.stop()
+  }
+
+  @Test func comingBackReadsOnlyTheOpenedRoomAndOnlyWhenItIsOutdated() async {
+    let harness = await harness()
+    let visit = ActivityVisit()
+    await harness.viewModel.activityAppeared(visit)
+
+    visit.openedRooms = ["!b:x"]
+    await harness.viewModel.activityAppeared(visit)
+    #expect(harness.reactions.calls.count == 1)
+
+    harness.clock.advance(by: .seconds(120))
+    visit.openedRooms = ["!b:x"]
+    await harness.viewModel.activityAppeared(visit)
+
+    #expect(harness.reactions.calls.last == ["!b:x"])
+    #expect(harness.reactions.calls.count == 2)
+    #expect(harness.threads.calls.count == 1)
+    harness.stop()
+  }
+
+  @Test func comingBackDropsAThreadUnfollowedInTheChatWithoutAskingAnyRoom() async {
+    let harness = await harness()
+    harness.threads.followed = [FakeActivityThreads.thread("!a:x", "$chosen")]
+    let visit = ActivityVisit()
+    await harness.viewModel.activityAppeared(visit)
+    #expect(threadIds(harness) == ["$a", "$b", "$chosen"])
+
+    harness.threads.followed = []
+    harness.threads.prefs = [ThreadPrefEntry(roomId: "!a:x", threadId: "$a", pref: .unfollow)]
+    await harness.viewModel.activityAppeared(visit)
+
+    #expect(threadIds(harness) == ["$b"])
+    #expect(harness.threads.calls.count == 1)
+    #expect(harness.reactions.calls.count == 1)
+    harness.stop()
+  }
+
+  @Test func aRoomEnteringTheRecentOnesWhileTheScreenIsOpenIsRead() async {
+    let harness = ActivityHarness()
+    let rooms = (0...ActivityStore.reactionRoomLimit).map { ActivityHarness.room("!\($0):x") }
+    let last = rooms[ActivityStore.reactionRoomLimit]
+    harness.reactions.keys = [last.id: ["👍"]]
+    await harness.start(rooms)
+    let visit = ActivityVisit()
+    await harness.viewModel.activityAppeared(visit)
+    #expect(harness.viewModel.reactions.isEmpty)
+
+    await harness.send([last] + rooms.dropLast())
+    await harness.viewModel.activityRoomsChanged(visit)
+
+    #expect(harness.reactions.calls.last == [last.id])
+    #expect(keys(harness) == ["👍"])
     harness.stop()
   }
 
@@ -219,7 +290,7 @@ struct ActivityReloadTests {
     harness.stop()
   }
 
-  @Test func signingOutEmptiesTheActivityAlsoOfALoadStillRunning() async {
+  @Test func forgettingEmptiesTheActivityAlsoOfALoadStillRunning() async {
     let harness = await harness()
     harness.threads.followed = [FakeActivityThreads.thread("!a:x", "$chosen")]
     await harness.open()
@@ -227,23 +298,12 @@ struct ActivityReloadTests {
     let refresh = Task { await harness.viewModel.refreshActivity() }
     await harness.reactions.gate.waitForArrival()
 
-    await harness.viewModel.logOut()
+    harness.viewModel.forgetActivity()
     await harness.reactions.gate.open()
     _ = await refresh.value
 
     #expect(harness.viewModel.reactions.isEmpty)
     #expect(harness.viewModel.followedThreads.isEmpty)
-    harness.stop()
-  }
-
-  @Test func aFailedSignOutKeepsTheActivity() async {
-    let harness = await harness()
-    await harness.open()
-    harness.logOutSucceeds = false
-
-    await harness.viewModel.logOut()
-
-    #expect(keys(harness) == ["🎉", "👍"])
     harness.stop()
   }
 

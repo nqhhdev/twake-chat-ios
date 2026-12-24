@@ -106,6 +106,7 @@ public final class ChatListViewModel {
     previewTimeline: (@MainActor (String) -> any TimelineRepository)? = nil,
     presence: (@Sendable (String) async -> Presence?)? = nil,
     folders: (any FoldersRepository)? = nil,
+    activityClock: any Clock<Duration> = ContinuousClock(),
     logOut: @escaping @MainActor () async -> Bool
   ) {
     self.foldersRepository = folders
@@ -115,7 +116,8 @@ public final class ChatListViewModel {
     self.openPerson = openPerson
     self.saved = saved
     self.threadPrefs = threadPrefs
-    activity = ActivityStore(reactions: activityReactions, threads: threadPrefs)
+    activity = ActivityStore(
+      reactions: activityReactions, threads: threadPrefs, clock: activityClock)
     self.doNotDisturb = doNotDisturb
     self.messageSearch = messageSearch
     self.spaces = spaces
@@ -395,9 +397,7 @@ public final class ChatListViewModel {
     isLoggingOut = true
     defer { isLoggingOut = false }
     logOutErrorMessage = nil
-    if await logOutAction() {
-      activity.clear()
-    } else {
+    if await !logOutAction() {
       logOutErrorMessage = localized("Could not log out. Please try again.")
     }
   }

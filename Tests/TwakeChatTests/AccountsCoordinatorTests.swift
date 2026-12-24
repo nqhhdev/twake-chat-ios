@@ -168,6 +168,95 @@ struct AccountsCoordinatorTests {
     #expect(texts.cachedText(for: "the next session") != nil)
   }
 
+  private struct OneRoomList: RoomListRepository {
+    func start() async throws(RoomListError) -> AsyncStream<[RoomSummary]> {
+      AsyncStream {
+        $0.yield([
+          RoomSummary(
+            id: "!a:x", name: "a", lastMessageText: nil, lastMessageSender: nil,
+            lastActivity: nil)
+        ])
+      }
+    }
+    func accept(roomId: String) async throws(RoomListError) {}
+    func decline(roomId: String) async throws(RoomListError) {}
+    func setUnread(_ unread: Bool, roomId: String) async throws(RoomListError) {}
+    func setFavourite(_ favourite: Bool, roomId: String) async throws(RoomListError) {}
+    func leave(roomId: String) async throws(RoomListError) {}
+    func setMuted(_ muted: Bool, roomId: String) async throws(RoomListError) {}
+    func stop() async {}
+  }
+
+  private struct OneReaction: ActivityReactionsRepository {
+    func reactions(inRooms roomIds: [String]) async -> [String: [ActivityReaction]] {
+      [
+        "!a:x": [
+          ActivityReaction(
+            roomId: "!a:x", roomName: "a", eventId: "$1", key: "👍", senderId: "@b:b",
+            senderName: "Bob", reactedAt: .now, messageText: "a decrypted secret")
+        ]
+      ]
+    }
+  }
+
+  enum ActivityExit: CaseIterable {
+    case settingsLogOut, chatListLogOut, accountDeleted, sessionExpired, accountSwitch
+  }
+
+  @Test(arguments: ActivityExit.allCases)
+  func everySessionEndEmptiesTheActivity(exit: ActivityExit) async throws {
+    defer { cleanUp() }
+    let repository = FakeAuthenticationRepository()
+    repository.restoreResult = .success(
+      UserSession(
+        userId: "@alice:a", deviceId: "DEVICE",
+        homeserverURL: URL(string: "https://matrix.example.org")!, accessToken: "token",
+        refreshToken: nil))
+    let accounts = AccountsCoordinator(
+      registry: registry, legacyUserId: "@alice:a", badges: badges, inbox: inbox,
+      callCenter: CallCenter(), callSystem: CallKitReporter(provider: FakeCallProvider()),
+      temporaryFiles: TemporaryFiles(root: root.appending(path: "Temporary")),
+      storedWebData: { [] }, removeWebData: { _ in }, messageTexts: MessageTextCache(),
+      makeRoot: { _, _ in
+        RootCoordinator(
+          repository: repository, roomList: OneRoomList(), activityReactions: OneReaction(),
+          signInConfiguration: SignInConfiguration(
+            registrationURL: nil, workplaceHomeserver: nil, defaultHomeserver: nil,
+            privacyURL: URL(string: "https://twake.app/policy")!),
+          webAuthenticator: ClosedWebAuthenticator())
+      })
+    repository.onSignedOut = {
+      await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
+    }
+    let coordinator = accounts.root
+    await coordinator.start()
+    guard case .signedIn(let signedIn) = coordinator.authentication?.screen else {
+      Issue.record("expected the signed-in state")
+      return
+    }
+    let chatList = try #require(coordinator.chatList(for: signedIn))
+    let running = Task { await chatList.start() }
+    defer { running.cancel() }
+    while chatList.allJoinedRooms.isEmpty { await Task.yield() }
+    await chatList.refreshActivity()
+    #expect(!chatList.reactions.isEmpty)
+
+    switch exit {
+    case .settingsLogOut: await coordinator.settings(for: signedIn).logOut()
+    case .chatListLogOut: await chatList.logOut()
+    case .accountDeleted: await coordinator.accountDeleted()
+    case .sessionExpired:
+      repository.restoreResult = .success(nil)
+      await coordinator.sessionExpired()
+    case .accountSwitch:
+      accounts.startAddingAccount()
+      let slot = try #require(accounts.addingSlot)
+      await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    }
+
+    #expect(chatList.reactions.isEmpty)
+  }
+
   @Test func switchingAccountForgetsTheMessageTexts() async throws {
     defer { cleanUp() }
     let texts = MessageTextCache()
