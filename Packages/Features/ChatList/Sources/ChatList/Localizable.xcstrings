@@ -13,6 +13,38 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Không hủy được yêu cầu. Vui lòng thử lại." } }
       }
     },
+    "Move to folder: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer vers le dossier : %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển vào thư mục: %@"
+          }
+        }
+      }
+    },
+    "Remove from folder: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer du dossier : %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gỡ khỏi thư mục: %@"
+          }
+        }
+      }
+    },
     "Request sent": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Demande envoyée" } },

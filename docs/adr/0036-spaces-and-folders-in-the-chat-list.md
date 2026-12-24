@@ -1,7 +1,7 @@
 ---
 type: ADR
 title: "ADR 0036: Create spaces and keep chat folders as the web and Flutter do"
-description: "Proposed: spaces and sub-spaces are created with the web's /createRoom body; chat folders use the shared app.twake.chat.folders account data and u.<name> room tags; the public page link stays off; the chat preview opens from its menu."
+description: "Proposed: spaces and sub-spaces are created with the web's /createRoom body; chat folders use the shared app.twake.chat.folders account data and u.<name> room tags; the public page link stays off; a tap on the chat preview opens the chat through a UIKit context menu."
 tags: [adr, chat-list, spaces, folders]
 status: draft
 ---
@@ -62,12 +62,14 @@ status: draft
   the menu, read-only and newest last; it sends no read receipt; it closes its timeline when the menu closes; an
   undecryptable message shows the timeline's placeholder; spaces and invitations keep the plain menu; the row has a
   hover effect.
-- What #132 still asks is that a tap on the preview opens the chat, as in Messages. SwiftUI's
-  `contextMenu(menuItems:preview:)` gives no action for a tap on the preview: it only closes the menu. The menu now
-  starts with Open, which opens the chat as a tap on the row does.
-- A tap on the preview itself needs `UIContextMenuInteraction` (its `willPerformPreviewActionForMenuWith`) around the
-  row, which would replace SwiftUI's list row menu and swipe actions with a UIKit bridge. That is left for the owner to
-  decide; #132 stays open for it.
+- A tap on the preview opens the chat, as a tap on the row does. SwiftUI's `contextMenu(menuItems:preview:)` gives no
+  action for that tap, so a row with a preview uses `UIContextMenuInteraction` (`previewContextMenu` in
+  `DesignSystem`), added to the row's list cell. SwiftUI keeps the row, its swipe actions, hover effect and VoiceOver
+  actions. The menu is described once and drawn both as a `UIMenu` and as the accessibility actions. Spaces keep
+  SwiftUI's menu.
+- The cost is one empty view and one interaction for each row on screen, and a dependency on the list drawing its rows
+  in `UICollectionViewCell`s: if a later iOS stops doing that, those rows lose their long-press menu and the UI test
+  `ChatPreviewFlowTests` fails.
 
 ## Consequences
 **Good.** A space made on iOS is the same on the web and in Flutter; a folder made on one client shows on the others.
