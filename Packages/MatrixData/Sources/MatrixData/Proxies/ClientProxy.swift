@@ -347,9 +347,15 @@ struct SyncBoundObjects: Sendable {
   /// dropping `objects`. It gives up after a second, as a task that never ends must not block sign-out.
   func cancelEntries() async {
     entries.cancel()
-    let deadline = ContinuousClock.now + .seconds(1)
-    while !entries.isFinished(), ContinuousClock.now < deadline {
-      try? await Task.sleep(for: .milliseconds(2))
+    await Self.waitUntilFinished(clock: ContinuousClock()) { entries.isFinished() }
+  }
+
+  static func waitUntilFinished<C: Clock>(
+    within limit: Duration = .seconds(1), clock: C, isFinished: () -> Bool
+  ) async where C.Duration == Duration {
+    let deadline = clock.now.advanced(by: limit)
+    while !isFinished(), clock.now < deadline {
+      try? await clock.sleep(for: .milliseconds(2))
       await Task.yield()
     }
   }
@@ -527,7 +533,7 @@ final class KeychainClientSessionDelegate: ClientSessionDelegate {
 }
 
 /// Forwards the room list's loading-state updates so `ClientProxy` can wait until the first sync has filled the list.
-private final class RoomListLoadingWaiter: RoomListLoadingStateListener {
+final class RoomListLoadingWaiter: RoomListLoadingStateListener {
   private let stream: AsyncStream<RoomListLoadingState>
   private let continuation: AsyncStream<RoomListLoadingState>.Continuation
 
@@ -542,15 +548,14 @@ private final class RoomListLoadingWaiter: RoomListLoadingStateListener {
     if case .loaded = state { continuation.finish() }
   }
 
-  func wait(for timeout: Duration) async {
-    let sleeper = Task { try await Task.sleep(for: timeout) }
-    for await state in stream {
-      if case .loaded = state {
-        sleeper.cancel()
-        return
+  func wait<C: Clock>(for timeout: Duration, clock: C = ContinuousClock()) async
+  where C.Duration == Duration {
+    let stream = stream
+    try? await withTimeout(timeout, clock: clock) {
+      for await state in stream {
+        if case .loaded = state { return }
       }
     }
-    _ = try? await sleeper.value
   }
 }
 

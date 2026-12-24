@@ -7,8 +7,7 @@ import MatrixRustSDK
 /// publishes the list as Domain `RoomSummary` values, in the SDK's order (most recent activity first). Only the rooms an
 /// update carries are mapped again. Nothing here logs: the summaries hold message content (ADR 0009).
 public actor RoomListProxy: RoomListRepository {
-  /// One page large enough for the first version's room list; paging further is not part of this card.
-  static let pageSize: UInt32 = 200
+  static let pageSize = UInt32(RoomListPage.size)
 
   let clientProxy: @Sendable () async -> ClientProxy?
   let index: MessageIndex?
@@ -204,6 +203,66 @@ public actor RoomListProxy: RoomListRepository {
 
   public func loadMore() async {
     subscription?.pages.addOnePage()
+  }
+
+  public func rooms(named query: String) async -> AsyncStream<[RoomSummary]> {
+    let (rooms, roomsContinuation) = AsyncStream<[RoomSummary]>.makeStream(
+      bufferingPolicy: .bufferingNewest(1))
+    guard let client = subscription?.client,
+      let list = try? await client.startSync().allRooms()
+    else {
+      roomsContinuation.finish()
+      return rooms
+    }
+    let (updates, updatesContinuation) = AsyncStream<RoomListEvent>.makeStream()
+    let result = list.entriesWithDynamicAdapters(
+      pageSize: Self.pageSize, listener: EntriesListener(updatesContinuation))
+    let controller = result.controller()
+    _ = controller.setFilter(kind: Self.nameFilter(query))
+    let objects = SyncBoundObjects(
+      entries: result.entriesStream(), objects: [list, controller, result])
+    guard await client.keepWhileSyncing(objects) else {
+      await objects.cancelEntries()
+      roomsContinuation.finish()
+      return rooms
+    }
+    let applying = Task { [client] in
+      var summaries: [RoomSummary] = []
+      for await event in updates {
+        guard !Task.isCancelled, case .entries(let batch) = event else { continue }
+        for update in batch {
+          await ListDiff(update).map(RoomSummaryMapper.summary(for:)).apply(to: &summaries)
+        }
+        roomsContinuation.yield(summaries)
+      }
+      roomsContinuation.finish()
+      withExtendedLifetime(client) {}
+    }
+    let id = objects.id
+    roomsContinuation.onTermination = { _ in
+      updatesContinuation.finish()
+      applying.cancel()
+      Task { await client.release(id) }
+    }
+    return rooms
+  }
+
+  static func nameFilter(_ query: String) -> RoomListEntriesDynamicFilterKind {
+    switch NamePatterns(query) {
+    case .any(let variants):
+      .all(filters: [
+        .nonLeft, .any(filters: variants.map { .normalizedMatchRoomName(pattern: $0) }),
+      ])
+    case .all(let segments):
+      .all(filters: [.nonLeft] + segments.map { .normalizedMatchRoomName(pattern: $0) })
+    }
+  }
+
+  public func summary(roomId: String) async -> RoomSummary? {
+    guard let room = try? await clientProxy()?.client.getRoom(roomId: roomId),
+      room.membership() == .joined || room.membership() == .invited
+    else { return nil }
+    return await RoomSummaryMapper.summary(for: room)
   }
 
   public func retryDecryption(roomIds: [String]) async {

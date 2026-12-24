@@ -21,8 +21,23 @@ public actor ElementCallProxy: RoomCallRepository {
     return await callURL(client) != nil
   }
 
+  private static let readiness: Duration = .seconds(15)
+
+  static func whenReady<Value: Sendable>(
+    within readiness: Duration, every interval: Duration = .milliseconds(250),
+    _ value: @Sendable () async -> Value?
+  ) async -> Value? {
+    let deadline = ContinuousClock.now + readiness
+    while true {
+      if let found = await value() { return found }
+      guard ContinuousClock.now < deadline, !Task.isCancelled else { return nil }
+      try? await Task.sleep(for: interval)
+    }
+  }
+
   public func decline(roomId: String, notificationEventId: String) async {
-    guard let client = await clientProxy(), let room = try? client.client.getRoom(roomId: roomId)
+    guard let client = await Self.whenReady(within: Self.readiness, clientProxy),
+      let room = try? client.client.getRoom(roomId: roomId)
     else { return }
     do {
       try await room.declineCall(rtcNotificationEventId: notificationEventId)
@@ -45,8 +60,11 @@ public actor ElementCallProxy: RoomCallRepository {
     return stream
   }
 
-  public func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
-    guard let client = await clientProxy(), let room = try? client.client.getRoom(roomId: roomId)
+  public func incomingRingSignals(
+    roomId: String, ringEventId: String
+  ) async -> IncomingRingWatch {
+    guard let client = await Self.whenReady(within: Self.readiness, clientProxy),
+      let room = try? client.client.getRoom(roomId: roomId)
     else {
       return IncomingRingWatch(signals: AsyncStream { $0.finish() }, stop: {})
     }

@@ -1,5 +1,9 @@
 import Foundation
 
+public enum RoomListPage {
+  public static let size = 200
+}
+
 /// What the chat list needs from the data layer: the signed-in user's joined rooms, kept up to date. Implemented in
 /// MatrixData; no SDK type appears here (ADR 0006).
 public protocol RoomListRepository: Sendable {
@@ -35,6 +39,10 @@ public protocol RoomListRepository: Sendable {
   func retryDecryption(roomIds: [String]) async
 
   func loadMore() async
+
+  func rooms(named query: String) async -> AsyncStream<[RoomSummary]>
+
+  func summary(roomId: String) async -> RoomSummary?
 }
 
 extension RoomListRepository {
@@ -46,4 +54,10 @@ extension RoomListRepository {
   public func retryDecryption(roomIds: [String]) async {}
 
   public func loadMore() async {}
+
+  public func rooms(named query: String) async -> AsyncStream<[RoomSummary]> {
+    AsyncStream { $0.finish() }
+  }
+
+  public func summary(roomId: String) async -> RoomSummary? { nil }
 }

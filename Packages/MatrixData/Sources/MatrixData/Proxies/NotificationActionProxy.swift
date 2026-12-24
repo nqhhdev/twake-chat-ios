@@ -3,11 +3,11 @@ import Foundation
 import MatrixRustSDK
 
 public actor NotificationActionProxy: NotificationActionRepository {
-  private let clientProxy: @Sendable () async -> ClientProxy?
+  private let signedInClients: @Sendable () async -> AsyncStream<ClientProxy>
   private let readiness: Duration
 
   public init(authentication: MatrixAuthenticationRepository, readiness: Duration = .seconds(15)) {
-    clientProxy = { await authentication.clientProxy }
+    signedInClients = { await authentication.signedInClients() }
     self.readiness = readiness
   }
 
@@ -59,11 +59,9 @@ public actor NotificationActionProxy: NotificationActionRepository {
   }
 
   private func readyClient() async throws(NotificationActionError) -> ClientProxy {
-    let deadline = ContinuousClock.now + readiness
-    while true {
-      if let client = await clientProxy() { return client }
-      guard ContinuousClock.now < deadline, !Task.isCancelled else { throw .notSignedIn }
-      try? await Task.sleep(for: .milliseconds(250))
-    }
+    let client = await ValueWaiters<ClientProxy>.first(
+      of: await signedInClients(), within: readiness, clock: ContinuousClock())
+    guard let client else { throw .notSignedIn }
+    return client
   }
 }

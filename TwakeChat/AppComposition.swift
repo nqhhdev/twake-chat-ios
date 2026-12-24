@@ -4,6 +4,7 @@ import Domain
 import Foundation
 import MatrixData
 import People
+import Room
 import UIKit
 
 struct AppComposition: Sendable {
@@ -12,6 +13,8 @@ struct AppComposition: Sendable {
   let appLock: AppLock
   let badges: AccountBadges?
   let calls: AccountCallAvailability?
+
+  @MainActor static let callSystem = CallKitReporter(provider: CallKitProvider())
 
   func sessionStore(_ slot: AccountSlot) -> KeychainSessionStore {
     KeychainSessionStore(
