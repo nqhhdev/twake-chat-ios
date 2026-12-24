@@ -8,10 +8,13 @@ import MatrixRustSDK
 enum TimelineItemMapper {
   /// `nil` for an SDK item the room screen does not show. `ownUserId` tells which reactions the user sent.
   /// A single event as a message, for the pinned messages; `nil` when it is not message-like.
-  static func message(from event: EventTimelineItem, ownUserId: String?) -> TimelineMessage? {
+  static func message(
+    from event: EventTimelineItem, ownUserId: String?, marks: EventMarks = EventMarks()
+  ) -> TimelineMessage? {
     guard case .msgLike(let content) = event.content else { return nil }
     return message(
-      event, content, sender: name(event.sender, event.senderProfile), ownUserId: ownUserId)
+      event, content, sender: name(event.sender, event.senderProfile), ownUserId: ownUserId,
+      marks: marks)
   }
 
   private static func senderAvatar(_ profile: ProfileDetails) -> MediaReference? {
@@ -26,7 +29,9 @@ enum TimelineItemMapper {
     return event.lazyProvider.containsOnlyEmojis()
   }
 
-  static func item(_ item: MatrixRustSDK.TimelineItem, ownUserId: String?) -> Domain.TimelineItem? {
+  static func item(
+    _ item: MatrixRustSDK.TimelineItem, ownUserId: String?, marks: EventMarks = EventMarks()
+  ) -> Domain.TimelineItem? {
     let id = item.uniqueId().id
     if let virtual = item.asVirtual() {
       switch virtual {
@@ -40,8 +45,9 @@ enum TimelineItemMapper {
     let sender = name(event.sender, event.senderProfile)
     switch event.content {
     case .msgLike(let content):
-      return .init(
-        id: id, kind: .message(message(event, content, sender: sender, ownUserId: ownUserId)))
+      let message = message(
+        event, content, sender: sender, ownUserId: ownUserId, marks: marks)
+      return .init(id: id, kind: .message(message))
     case .roomMembership(let userId, let userDisplayName, let change, _):
       let target = userDisplayName.flatMap { $0.isEmpty ? nil : $0 } ?? userId
       return membership(change, sender: sender, target: target).map {
@@ -77,7 +83,8 @@ enum TimelineItemMapper {
   }
 
   private static func message(
-    _ event: EventTimelineItem, _ content: MsgLikeContent, sender: String, ownUserId: String?
+    _ event: EventTimelineItem, _ content: MsgLikeContent, sender: String, ownUserId: String?,
+    marks: EventMarks
   ) -> TimelineMessage {
     let eventId: String? =
       if case .eventId(let value) = event.eventOrTransactionId { value } else { nil }
@@ -126,7 +133,8 @@ enum TimelineItemMapper {
       replyToEventId: content.inReplyTo?.eventId(), formatted: formatted,
       uploadProgress: uploadProgress(event.localSendState), poll: poll,
       thread: content.threadSummary.map(thread), threadRootId: content.threadRoot,
-      batchId: batchId(body, event), transactionId: transactionId, call: call(body, event),
+      batchId: batchId(body, event, marks), transactionId: transactionId,
+      call: call(body, isEdited: isEdited, event, marks),
       voice: voice(content.kind), sendFailure: sendFailure(event.localSendState))
   }
 
@@ -139,19 +147,18 @@ enum TimelineItemMapper {
       waveform: TimelineMessage.Voice.waveform(amplitudes: audio.audio?.waveform ?? []))
   }
 
-  /// The call a text message starts (`CallEvents`), read from the event's original JSON; other messages skip it.
-  private static func call(_ body: TimelineMessage.Body, _ event: EventTimelineItem)
-    -> TimelineMessage.Call?
-  {
-    guard case .text = body else { return nil }
-    return CallEvents.mark(inOriginalJSON: event.lazyProvider.debugInfo().originalJson)
+  private static func call(
+    _ body: TimelineMessage.Body, isEdited: Bool, _ event: EventTimelineItem, _ marks: EventMarks
+  ) -> TimelineMessage.Call? {
+    guard case .text(let text) = body, isEdited || CallEvents.mayMark(text) else { return nil }
+    return marks.call(of: event)
   }
 
-  /// The album key of a picture (`MediaBatch`), read from the event's original JSON; only pictures form albums, so
-  /// other messages skip the parse.
-  private static func batchId(_ body: TimelineMessage.Body, _ event: EventTimelineItem) -> String? {
+  private static func batchId(
+    _ body: TimelineMessage.Body, _ event: EventTimelineItem, _ marks: EventMarks
+  ) -> String? {
     guard case .image = body else { return nil }
-    return MediaBatch.id(inOriginalJSON: event.lazyProvider.debugInfo().originalJson)
+    return marks.batchId(of: event)
   }
 
   private static func thread(_ summary: ThreadSummary) -> TimelineMessage.ThreadPreview {

@@ -3,24 +3,49 @@ import Foundation
 import MatrixRustSDK
 
 actor IndexRecorder {
-  private let index: MessageIndex
-  private var recorded: [String: String] = [:]
+  static let memoryLimit = 4096
 
-  init(index: MessageIndex) {
+  private let index: MessageIndex
+  private let limit: Int
+  private(set) var recorded: [String: String] = [:]
+  private var pendingEntries: [String: MessageIndex.Entry] = [:]
+  private var pendingRemovals: Set<String> = []
+
+  init(index: MessageIndex, limit: Int = memoryLimit) {
     self.index = index
+    self.limit = limit
   }
 
-  func record(roomId: String, items: [Domain.TimelineItem], onlyChanged: Bool = true) async {
+  func record(roomId: String, items: [Domain.TimelineItem]) async {
     let (entries, redacted) = MessageIndex.entries(roomId: roomId, items: items)
-    let changed = entries.filter { recorded[$0.eventId] != $0.text }
-    let removed = redacted.filter { recorded[$0] != "" }
-    if onlyChanged, changed.isEmpty, removed.isEmpty { return }
-    if await index.record(changed) {
-      for entry in changed { recorded[entry.eventId] = entry.text }
+    for entry in entries {
+      pendingRemovals.remove(entry.eventId)
+      pendingEntries[entry.eventId] = recorded[entry.eventId] == entry.text ? nil : entry
     }
-    if await index.remove(eventIds: removed) {
-      for eventId in removed { recorded[eventId] = "" }
+    for eventId in redacted {
+      pendingEntries[eventId] = nil
+      if recorded[eventId] != "" { pendingRemovals.insert(eventId) }
     }
+    let changed = Array(pendingEntries.values)
+    if !changed.isEmpty, await index.record(changed) {
+      for entry in changed {
+        remember(entry.text, of: entry.eventId)
+        if pendingEntries[entry.eventId] == entry { pendingEntries[entry.eventId] = nil }
+      }
+    }
+    let removed = Array(pendingRemovals)
+    if !removed.isEmpty, await index.remove(eventIds: removed) {
+      for eventId in removed {
+        remember("", of: eventId)
+        pendingRemovals.remove(eventId)
+      }
+    }
+    if pendingEntries.count > limit { pendingEntries.removeAll() }
+  }
+
+  private func remember(_ text: String, of eventId: String) {
+    if recorded.count >= limit, recorded[eventId] == nil { recorded.removeAll() }
+    recorded[eventId] = text
   }
 }
 final class SendHandles: @unchecked Sendable {
