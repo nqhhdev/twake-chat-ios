@@ -682,7 +682,7 @@ struct AlbumGrid: View {
     }
   }
 
-  private var grid: some View {
+  @ViewBuilder private var grid: some View {
     let cells = Array(pictures.prefix(Self.maxCells).enumerated())
     let half = (width - Self.spacing) / 2
     VStack(spacing: Self.spacing) {
