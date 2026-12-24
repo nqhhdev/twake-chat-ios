@@ -23,8 +23,6 @@ enum CallEvents {
     return "\(sender) started a call"
   }
 
-  /// The call mark of a text message, from its original JSON (`EventTimelineItemDebugInfo.originalJson`); `nil` for
-  /// any other message. The keys are looked for in the text first, so most messages skip the parse.
   static func mayMark(_ body: String) -> Bool {
     hasMeetLink(body) || isShortWithClockTime(body)
   }
