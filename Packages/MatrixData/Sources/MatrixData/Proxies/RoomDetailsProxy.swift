@@ -114,7 +114,8 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
         canNotifyRoom: !info.isDirect
           && (powerLevels?.canOwnUserTriggerRoomNotification() ?? false),
         isBroadcast: !info.isDirect && !info.isSpace
-          && (powerLevels?.values().eventsDefault ?? 0) >= 50
+          && (powerLevels?.values().eventsDefault ?? 0) >= 50,
+        canPin: powerLevels?.canOwnUserPinUnpin() ?? true
       )
     } catch {
       throw .requestFailed

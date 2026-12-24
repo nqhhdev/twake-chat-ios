@@ -181,8 +181,10 @@ struct PinnedListSheet: View {
           }
         }
         .swipeActions {
-          Button(localized("Unpin"), systemImage: "pin.slash") {
-            Task { await viewModel.togglePin(message) }
+          if viewModel.canPin {
+            Button(localized("Unpin"), systemImage: "pin.slash") {
+              Task { await viewModel.togglePin(message) }
+            }
           }
         }
       }

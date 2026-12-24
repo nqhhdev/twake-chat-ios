@@ -99,6 +99,23 @@ public struct RoomScreen: View {
             .padding(.horizontal, RoomMetrics.barInset)
             .padding(.vertical, 4)
         }
+        if viewModel.unsentVoice != nil && viewModel.isComposerReplaced {
+          HStack(spacing: 8) {
+            Label(
+              localized("Voice message not sent. It is deleted when you close the chat."),
+              systemImage: "mic"
+            )
+            .textStyle(TextStyles.bodySmall)
+            .foregroundStyle(SysColors.textSecondary)
+            Spacer()
+            Button(localized("Delete voice message"), systemImage: "trash", role: .destructive) {
+              viewModel.discardUnsentVoice()
+            }
+            .labelStyle(.iconOnly)
+          }
+          .padding(.horizontal, RoomMetrics.barInset)
+          .padding(.vertical, 4)
+        }
         if viewModel.isSelectingMessages {
           MessageSelectionBar(viewModel: viewModel) { messages in
             forwarding = ForwardItem(messages: messages)

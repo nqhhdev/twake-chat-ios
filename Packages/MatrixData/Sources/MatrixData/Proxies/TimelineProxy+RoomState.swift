@@ -48,19 +48,43 @@ extension TimelineProxy {
     return Self.gifsEnabled(content)
   }
 
-  func watchRoomState(_ room: Room, userId: String?) {
-    roomInfoHandle?.cancel()
-    guard let userId else {
-      roomInfoHandle = nil
-      roomInfoListener = nil
+  func watchRoomState(
+    _ room: Room, client: ClientProxy, userId: String?, pinned: PinnedFeed
+  ) async {
+    let roomId = roomId
+    let openedId = opened?.objects.id
+    let (changes, changesContinuation) = AsyncStream<Void>.makeStream(
+      bufferingPolicy: .bufferingNewest(1))
+    let listener = RoomStateListener(
+      invalidate: {
+        guard let userId else { return }
+        Task { await RoomStateStore.shared.invalidate(accountId: userId, roomId: roomId) }
+      }, changes: changesContinuation, pinned: pinned)
+    let handle = room.subscribeToRoomInfoUpdates(listener: listener)
+    let objects = SyncBoundObjects(entries: handle, objects: [room])
+    guard await client.keepWhileSyncing(objects) else {
+      await objects.cancelEntries()
+      changesContinuation.finish()
+      pinned.finish()
       return
     }
-    let roomId = roomId
-    let listener = RoomStateListener {
-      Task { await RoomStateStore.shared.invalidate(accountId: userId, roomId: roomId) }
+    if let info = try? await room.roomInfo() { listener.seed(info) }
+    guard opened?.objects.id == openedId else {
+      changesContinuation.finish()
+      pinned.finish()
+      await client.release(objects.id)
+      return
     }
-    roomInfoListener = listener
-    roomInfoHandle = room.subscribeToRoomInfoUpdates(listener: listener)
+    roomFeed = RoomFeed(
+      objects: objects, changes: changes, changesContinuation: changesContinuation, pinned: pinned)
+  }
+
+  func follow(_ feed: RoomFeed) {
+    roomFeed = feed
+  }
+
+  public func roomChanges() async -> AsyncStream<Void> {
+    roomFeed?.changes ?? AsyncStream { $0.finish() }
   }
 
   static let gifsStateType = ChannelSettings.gifsStateType
@@ -107,25 +131,84 @@ extension TimelineProxy {
   }
 }
 
-private final class RoomStateListener: RoomInfoListener, Sendable {
-  private let onChange: @Sendable () -> Void
-  private let seen = OSAllocatedUnfairLock<String?>(initialState: nil)
+struct RoomFeed {
+  let objects: SyncBoundObjects?
+  let changes: AsyncStream<Void>
+  let changesContinuation: AsyncStream<Void>.Continuation
+  let pinned: PinnedFeed
 
-  init(onChange: @escaping @Sendable () -> Void) {
-    self.onChange = onChange
+  func finish() {
+    changesContinuation.finish()
+    pinned.finish()
+  }
+}
+
+private final class RoomStateListener: RoomInfoListener, Sendable {
+  private struct Seen {
+    var state: String?
+    var chat: [String]?
+    var pinned: [String]?
+  }
+
+  private let invalidate: @Sendable () -> Void
+  private let changes: AsyncStream<Void>.Continuation
+  private let pinned: PinnedFeed
+  private let seen = OSAllocatedUnfairLock(initialState: Seen())
+
+  init(
+    invalidate: @escaping @Sendable () -> Void, changes: AsyncStream<Void>.Continuation,
+    pinned: PinnedFeed
+  ) {
+    self.invalidate = invalidate
+    self.changes = changes
+    self.pinned = pinned
+  }
+
+  func seed(_ info: RoomInfo) {
+    let state = Self.stateStamp(info)
+    let chat = Self.chatStamp(info)
+    let ids = info.pinnedEventIds
+    seen.withLock { current in
+      guard current.chat == nil else { return }
+      current = Seen(state: state, chat: chat, pinned: ids)
+      pinned.pin(ids)
+    }
   }
 
   func call(roomInfo: RoomInfo) {
-    let next = Self.stamp(roomInfo)
-    let changed = seen.withLock { current -> Bool in
-      let changed = current != nil && current != next
-      current = next
-      return changed
+    let state = Self.stateStamp(roomInfo)
+    let chat = Self.chatStamp(roomInfo)
+    let ids = roomInfo.pinnedEventIds
+    let stateChanged = seen.withLock { current -> Bool in
+      let stateChanged = current.state != nil && current.state != state
+      if current.chat != chat { changes.yield() }
+      if current.pinned != ids { pinned.pin(ids) }
+      current = Seen(state: state, chat: chat, pinned: ids)
+      return stateChanged
     }
-    if changed { onChange() }
+    if stateChanged { invalidate() }
   }
 
-  private static func stamp(_ info: RoomInfo) -> String {
+  private static func chatStamp(_ info: RoomInfo) -> [String] {
+    let levels = info.powerLevels
+    return [
+      info.displayName ?? "",
+      info.avatarUrl ?? "",
+      String(info.isDirect),
+      String(describing: info.membership),
+      String(describing: info.encryptionState),
+      String(info.joinedMembersCount),
+      info.heroes.map(\.userId).joined(separator: ","),
+      info.successorRoom?.roomId ?? "",
+      String(describing: levels?.canOwnUserSendMessage(message: .roomMessage)),
+      String(describing: levels?.canOwnUserRedactOther()),
+      String(describing: levels?.canOwnUserTriggerRoomNotification()),
+      String(describing: levels?.canOwnUserPinUnpin()),
+      String(describing: levels.map { $0.values().eventsDefault >= 50 }),
+    ]
+  }
+
+  private static func stateStamp(_ info: RoomInfo) -> String {
     [
       info.rawName ?? "",
       info.topic ?? "",

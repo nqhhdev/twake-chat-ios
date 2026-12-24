@@ -42,7 +42,6 @@ actor PreviewTimeline: TimelineRepository {
   func redact(eventId: String) async throws(TimelineError) {}
   func toggleReaction(_ key: String, on eventId: String) async throws(TimelineError) {}
   func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError) {}
-  func pinnedMessages() async -> [TimelineMessage] { [] }
   func forward(eventId: String, to roomId: String) async throws(TimelineError) {}
   func loadDraft() async -> String? { nil }
   func saveDraft(_ text: String) async {}

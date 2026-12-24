@@ -209,7 +209,20 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     lock.withLock { _calls.append(call) }
   }
 
+  private var _beforeOpen: (@Sendable () async -> Void)?
+
+  public var beforeOpen: (@Sendable () async -> Void)? {
+    get { lock.withLock { _beforeOpen } }
+    set { lock.withLock { _beforeOpen = newValue } }
+  }
+
   public func open() async throws(TimelineError) -> AsyncStream<[TimelineItem]> {
+    let hold = lock.withLock {
+      let hold = _beforeOpen
+      _beforeOpen = nil
+      return hold
+    }
+    await hold?()
     let queued: Result<Void, TimelineError>? = lock.withLock {
       guard !_openResults.isEmpty else { return nil }
       return _openResults.removeFirst()
@@ -267,18 +280,55 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   private var _pinned: [TimelineMessage] = []
 
-  /// What `pinnedMessages()` returns.
   public var pinned: [TimelineMessage] {
     get { lock.withLock { _pinned } }
-    set { lock.withLock { _pinned = newValue } }
+    set {
+      let continuation = lock.withLock {
+        _pinned = newValue
+        return pinsContinuation
+      }
+      continuation?.yield(newValue)
+    }
+  }
+
+  private var pinsContinuation: AsyncStream<[TimelineMessage]>.Continuation?
+  private var changesContinuation: AsyncStream<Void>.Continuation?
+
+  public var isFollowingPins: Bool { lock.withLock { pinsContinuation != nil } }
+  public var isFollowingRoom: Bool { lock.withLock { changesContinuation != nil } }
+
+  public func changeRoom() {
+    let continuation = lock.withLock { changesContinuation }
+    continuation?.yield()
+  }
+
+  public func pinnedUpdates() async -> AsyncStream<[TimelineMessage]> {
+    let (stream, continuation) = AsyncStream<[TimelineMessage]>.makeStream(
+      bufferingPolicy: .bufferingNewest(1))
+    continuation.onTermination = { [weak self] _ in
+      self?.lock.withLock { self?.pinsContinuation = nil }
+    }
+    let current = lock.withLock {
+      pinsContinuation = continuation
+      return _pinned
+    }
+    continuation.yield(current)
+    return stream
+  }
+
+  public func roomChanges() async -> AsyncStream<Void> {
+    let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    continuation.onTermination = { [weak self] _ in
+      self?.lock.withLock { self?.changesContinuation = nil }
+    }
+    lock.withLock { changesContinuation = continuation }
+    return stream
   }
 
   public func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError) {
     record(.pin(pinned, eventId))
     try actionResult.get()
   }
-
-  public func pinnedMessages() async -> [TimelineMessage] { pinned }
 
   private var _draft: String?
   private var _savedDrafts: [String] = []
@@ -400,5 +450,8 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   public func close() async {
     record(.close)
     finish()
+    let streams = lock.withLock { (pinsContinuation, changesContinuation) }
+    streams.0?.finish()
+    streams.1?.finish()
   }
 }
