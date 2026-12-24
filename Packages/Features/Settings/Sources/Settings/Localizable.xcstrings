@@ -2453,6 +2453,22 @@
         }
       }
     },
+    "The recovery key was accepted, but this device is still not verified. Verify it with another device.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La clé de récupération a été acceptée, mais cet appareil n’est toujours pas vérifié. Vérifiez-le avec un autre appareil."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khóa khôi phục đã được chấp nhận nhưng thiết bị này vẫn chưa được xác minh. Hãy xác minh bằng một thiết bị khác."
+          }
+        }
+      }
+    },
     "The reset was not approved. Please try again.": {
       "localizations": {
         "fr": {

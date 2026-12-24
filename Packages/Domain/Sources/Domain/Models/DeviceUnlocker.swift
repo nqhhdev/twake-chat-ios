@@ -80,13 +80,17 @@ public struct DeviceUnlocker: Sendable {
     var waited: Duration = .zero
     while waited < Self.waitForOtherDevice {
       if await encryption.recover(recoveryKey: key, fixingBackup: false) {
-        return .verifiedFromVault
+        return await outcomeAfterRecovery()
       }
       await sleep(Self.pollInterval)
       waited += Self.pollInterval
     }
     let fixed = await encryption.recover(recoveryKey: key, fixingBackup: true)
-    return fixed ? .verifiedFromVault : .needsKey
+    return fixed ? await outcomeAfterRecovery() : .needsKey
+  }
+
+  private func outcomeAfterRecovery() async -> DeviceUnlockOutcome {
+    await encryption.isDeviceVerified() ? .verifiedFromVault : .needsKey
   }
 
   private func setUp(replacingKept: Bool) async -> DeviceUnlockOutcome {

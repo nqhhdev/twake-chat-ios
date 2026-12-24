@@ -56,6 +56,8 @@ public protocol AccountSettingsRepository: Sendable {
   /// Restores the keys from the backup with the recovery key, so older encrypted messages can be read.
   func recover(recoveryKey: String) async throws(SettingsError)
 
+  func isDeviceVerified() async -> Bool
+
   /// Sets up key backup and recovery, and returns the new recovery key to show the user once.
   func enableRecovery() async throws(SettingsError) -> String
 

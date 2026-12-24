@@ -62,6 +62,7 @@ struct UnavailableAccountSettings: AccountSettingsRepository {
   func unblock(userId: String) async throws(SettingsError) { throw .notSignedIn }
   func recoveryStatus() async -> RecoveryStatus { .unknown }
   func recover(recoveryKey: String) async throws(SettingsError) { throw .notSignedIn }
+  func isDeviceVerified() async -> Bool { false }
   func enableRecovery() async throws(SettingsError) -> String { throw .notSignedIn }
   func defaultNotificationMode(isDirect: Bool) async -> NotificationMode { .allMessages }
   func setDefaultNotificationMode(_ mode: NotificationMode, isDirect: Bool)
