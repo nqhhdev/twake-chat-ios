@@ -6,20 +6,20 @@ struct MediaPreviewCache: Sendable {
 
   let file: URL
 
-  func read() -> MediaPreviewConfig? {
+  func read() -> Domain.MediaPreviewConfig? {
     Self.lock.withLock { stored() }
   }
 
-  func write(_ config: MediaPreviewConfig) {
+  func write(_ config: Domain.MediaPreviewConfig) {
     Self.lock.withLock {
       guard stored() != config else { return }
       try? JSONEncoder().encode(config).write(to: file, options: .atomic)
     }
   }
 
-  private func stored() -> MediaPreviewConfig? {
+  private func stored() -> Domain.MediaPreviewConfig? {
     guard let data = try? Data(contentsOf: file) else { return nil }
-    return try? JSONDecoder().decode(MediaPreviewConfig.self, from: data)
+    return try? JSONDecoder().decode(Domain.MediaPreviewConfig.self, from: data)
   }
 }
 

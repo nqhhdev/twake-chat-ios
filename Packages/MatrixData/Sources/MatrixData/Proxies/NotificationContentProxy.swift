@@ -36,11 +36,13 @@ public actor NotificationContentProxy: NotificationContentRepository {
       lastKnown: authentication.mediaPreviewCache.read())
   }
 
-  static func showsInviteAvatars(stored: InviteAvatars?, lastKnown: MediaPreviewConfig?) -> Bool {
+  static func showsInviteAvatars(
+    stored: InviteAvatars?, lastKnown: Domain.MediaPreviewConfig?
+  ) -> Bool {
     switch stored {
     case .on: true
     case .off: false
-    case nil: lastKnown?.showsInviteAvatars ?? MediaPreviewConfig.standard.showsInviteAvatars
+    case nil: lastKnown?.showsInviteAvatars ?? Domain.MediaPreviewConfig.standard.showsInviteAvatars
     }
   }
 

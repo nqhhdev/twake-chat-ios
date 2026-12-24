@@ -4,19 +4,19 @@ import MatrixRustSDK
 
 public actor MediaPreviewProxy: MediaPreviewRepository {
   private let authentication: MatrixAuthenticationRepository
-  private var followers: [UUID: AsyncStream<MediaPreviewConfig>.Continuation] = [:]
+  private var followers: [UUID: AsyncStream<Domain.MediaPreviewConfig>.Continuation] = [:]
 
   public init(authentication: MatrixAuthenticationRepository) {
     self.authentication = authentication
   }
 
-  public nonisolated func lastKnown() -> MediaPreviewConfig {
+  public nonisolated func lastKnown() -> Domain.MediaPreviewConfig {
     authentication.mediaPreviewCache.read() ?? .standard
   }
 
-  public func changes() async -> AsyncStream<MediaPreviewConfig> {
+  public func changes() async -> AsyncStream<Domain.MediaPreviewConfig> {
     let id = UUID()
-    let (stream, continuation) = AsyncStream<MediaPreviewConfig>.makeStream(
+    let (stream, continuation) = AsyncStream<Domain.MediaPreviewConfig>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
     followers[id] = continuation
     continuation.yield(lastKnown())
@@ -40,7 +40,7 @@ public actor MediaPreviewProxy: MediaPreviewRepository {
     return stream
   }
 
-  public func setPreviews(_ previews: MediaPreviews) async throws(SettingsError) {
+  public func setPreviews(_ previews: Domain.MediaPreviews) async throws(SettingsError) {
     try await change {
       try await $0.setMediaPreviewDisplayPolicy(policy: Self.policy(previews))
     } keeps: {
@@ -63,7 +63,7 @@ public actor MediaPreviewProxy: MediaPreviewRepository {
   private func change(
     _ write: @Sendable (Client) async throws -> Void,
     keeps: (MatrixRustSDK.MediaPreviewConfig) -> Bool,
-    apply: (inout MediaPreviewConfig) -> Void
+    apply: (inout Domain.MediaPreviewConfig) -> Void
   ) async throws(SettingsError) {
     guard let client = await authentication.clientProxy?.client else { throw .notSignedIn }
     do {
@@ -88,7 +88,7 @@ public actor MediaPreviewProxy: MediaPreviewRepository {
     followers[id]?.yield(config)
   }
 
-  private func publish(_ config: MediaPreviewConfig) {
+  private func publish(_ config: Domain.MediaPreviewConfig) {
     authentication.mediaPreviewCache.write(config)
     for continuation in followers.values { continuation.yield(config) }
   }
@@ -99,15 +99,15 @@ public actor MediaPreviewProxy: MediaPreviewRepository {
 
   static func config(
     previews: MatrixRustSDK.MediaPreviews?, avatars: InviteAvatars?,
-    lastKnown: MediaPreviewConfig
-  ) -> MediaPreviewConfig {
+    lastKnown: Domain.MediaPreviewConfig
+  ) -> Domain.MediaPreviewConfig {
     guard previews != nil || avatars != nil else { return lastKnown }
-    return MediaPreviewConfig(
-      previews: previews.map(Self.previews) ?? MediaPreviewConfig.standard.previews,
+    return Domain.MediaPreviewConfig(
+      previews: previews.map(Self.previews) ?? Domain.MediaPreviewConfig.standard.previews,
       showsInviteAvatars: avatars != .off)
   }
 
-  static func previews(_ policy: MatrixRustSDK.MediaPreviews) -> MediaPreviews {
+  static func previews(_ policy: MatrixRustSDK.MediaPreviews) -> Domain.MediaPreviews {
     switch policy {
     case .on: .always
     case .private: .privateChats
@@ -115,7 +115,7 @@ public actor MediaPreviewProxy: MediaPreviewRepository {
     }
   }
 
-  static func policy(_ previews: MediaPreviews) -> MatrixRustSDK.MediaPreviews {
+  static func policy(_ previews: Domain.MediaPreviews) -> MatrixRustSDK.MediaPreviews {
     switch previews {
     case .always: .on
     case .privateChats: .private
