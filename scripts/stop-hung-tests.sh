@@ -4,7 +4,8 @@
 # interval, it samples it: one sample per interval and one at a time, at low priority, at most STALL_SAMPLES for one
 # stall, keeping the newest SAMPLE_KEEP. TEST_OUTPUT does not decide: the SDK keeps logging while the tests stand
 # still, and the test lines can arrive only after a stall. OUT_DIR/stalls.txt and the job log get the time and the
-# last finished test known by then. A sample still running after SAMPLE_LIMIT seconds is killed and its file says so. If
+# last finished test known by then, and the job log also the main thread of the first sample of a stall that has one (its
+# heaviest path, the 40 innermost lines). A sample still running after SAMPLE_LIMIT seconds is killed and its file says so. If
 # nothing stopped it by LIMIT, samples the running test processes and interrupts the caller's xcodebuild, which then
 # still writes its result bundle. Start it in the background beside xcodebuild and kill it when xcodebuild ends.
 # Usage: scripts/stop-hung-tests.sh LIMIT OUT_DIR TEST_OUTPUT
@@ -23,12 +24,13 @@ pids=""
 used=""
 checked=$SECONDS
 in_stall=0
+stall=0
 
 stopped() {
   kill $(jobs -p) 2>/dev/null
   wait
   if ((taken > 0)); then
-    echo "Took $taken samples of the test host, $(count 'com.apple.main-thread') of the kept ones show its main" \
+    echo "Took $taken samples of the test host, $(count 'Main Thread|com\.apple\.main-thread') of the kept ones show its main" \
       "thread, $(count 'sample wrote nothing') wrote nothing."
   fi
   exit 0
@@ -36,7 +38,7 @@ stopped() {
 trap stopped TERM INT
 
 count() {
-  grep -l "$1" "$out"/host-*.txt 2>/dev/null | wc -l | tr -d ' '
+  grep -lE "$1" "$out"/host-*.txt 2>/dev/null | wc -l | tr -d ' '
 }
 
 record() {
@@ -58,6 +60,26 @@ cpu_time() {
 
 last_finished() {
   grep -aE '(Test|Test Case) .* (passed|failed)' "$output" 2>/dev/null | tail -n 1 | cut -c1-200
+}
+
+# main_stack FILE: the main thread's heaviest path in a sample, its 40 innermost lines.
+main_stack() {
+  awk '/^ +[0-9]+ Thread_/ { if (on) exit; on = /Main Thread|com\.apple\.main-thread/; if (on) print; next }
+    on { if (!match($0, /^[ +!:|]+[0-9]/) || RLENGTH <= depth) exit; depth = RLENGTH; sub(/^[ +!:|]+/, "  "); print }' "$1" |
+    cut -c1-200 | tail -n 40
+}
+
+# print_stack NAME PID...: once per stall, the first main thread stack among the samples NAME-pid.txt, to the job log.
+print_stack() {
+  local name="$1" pid stack
+  shift
+  [[ -e "$out/stack-$stall.txt" ]] && return
+  for pid in "$@"; do
+    stack="$(main_stack "$out/$name-$pid.txt" 2>/dev/null)"
+    [[ -n "$stack" ]] || continue
+    printf 'Main thread of the test host, stall %s, %s:\n%s\n' "$stall" "$name" "$stack" | tee "$out/stack-$stall.txt"
+    return
+  done
 }
 
 # take SECONDS NAME PID...: samples the processes at once into OUT_DIR/NAME-pid.txt. Run it in the background.
@@ -105,13 +127,17 @@ while ((SECONDS < limit)); do
   fi
   ((in_stall < per_stall)) || continue
   [[ -n "$sampler" ]] && kill -0 "$sampler" 2>/dev/null && continue
+  ((in_stall > 0)) || stall=$((stall + 1))
   in_stall=$((in_stall + 1))
   taken=$((taken + 1))
   rm -f "$out/host-$((taken - keep))-"*.txt
   mkdir -p "$out"
   echo "$(date -u '+%H:%M:%S') host-$taken: the test host used ${spent}s of CPU in ${since}s;" \
     "last finished: $(last_finished)" | tee -a "$out/stalls.txt"
-  take 1 "host-$taken" $pids &
+  {
+    take 1 "host-$taken" $pids
+    print_stack "host-$taken" $pids
+  } &
   sampler=$!
 done
 

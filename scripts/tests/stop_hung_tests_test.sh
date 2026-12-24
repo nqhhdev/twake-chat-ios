@@ -6,7 +6,19 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/bin"
 printf '#!/bin/sh\necho 4242\n' >"$work/bin/pgrep"
-printf '#!/bin/sh\necho com.apple.main-thread >"$4"\n' >"$work/bin/sample"
+cat >"$work/bin/sample" <<'STUB'
+#!/bin/sh
+cat >"$4" <<'SAMPLE'
+Call graph:
+    9 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)
+    + 9 start  (in dyld)
+    +   8 waitsOnAnotherProcess  (in App)
+    +   ! 8 mach_msg2_trap  (in libsystem_kernel.dylib)
+    +   1 otherBranch  (in App)
+    9 Thread_2
+    + 9 workerFrame  (in App)
+SAMPLE
+STUB
 printf '#!/bin/sh\necho "$@" >>"%s/killed"\n' "$work" >"$work/bin/pkill"
 cat >"$work/bin/ps" <<STUB
 #!/bin/sh
@@ -67,6 +79,9 @@ kept=("$work"/stall/host-*.txt)
 (($(wc -l <"$work/stall/stalls.txt") == 3)) || fail "one stall gets a limited number of samples"
 grep -q 'last finished: Test first() passed' "$work/stall/stalls.txt" || fail "the last finished test is noted"
 grep -q 'show its main thread' "$work/stall.log" || fail "the sampler says what it took"
+(($(grep -c '^Main thread of the test host, stall 1' "$work/stall.log") == 1)) || fail "one stack per stall is printed"
+grep -q 'mach_msg2_trap' "$work/stall.log" || fail "the stack reaches the blocking call"
+grep -qE 'otherBranch|workerFrame' "$work/stall.log" && fail "only the main thread's heaviest path is printed"
 [[ ! -e "$work/killed" ]] || fail "sampling does not interrupt xcodebuild"
 
 printf '#!/bin/sh\necho "$4" >>"%s/started"\nexec sleep 483\n' "$work" >"$work/bin/sample"
