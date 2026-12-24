@@ -110,6 +110,7 @@ public final class RoomViewModel {
   @ObservationIgnored let gifs: (any GifRepository)?
   public internal(set) var gifsAvailable = false
   public internal(set) var gifsRuleKnown = false
+  public internal(set) var gifsRuleUnanswered = false
   public internal(set) var gifsOff = true {
     didSet { if gifsOff != oldValue { rebuildRows() } }
   }

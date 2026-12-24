@@ -135,10 +135,13 @@ struct MessageActionsOverlay: View {
         })
     }
     if message.eventId != nil {
-      list.append(
-        .init(title: localized("Forward"), icon: "arrowshape.turn.up.right") {
-          onForward(focus.album?.messages ?? [message])
-        })
+      let forwardable = (focus.album?.messages ?? [message]).filter(RoomViewModel.canForward)
+      if !forwardable.isEmpty {
+        list.append(
+          .init(title: localized("Forward"), icon: "arrowshape.turn.up.right") {
+            onForward(forwardable)
+          })
+      }
       if message.media != nil,
         !RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff)
       {

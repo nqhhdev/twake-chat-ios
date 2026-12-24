@@ -17,6 +17,8 @@ public actor TimelineProxy: TimelineRepository {
   let clientProxy: @Sendable () async -> ClientProxy?
   let mustEncrypt: MustEncryptRooms
   let threadDrafts: ThreadDrafts
+  let gifRules: GifRules
+  let syncStates: SyncStateBroadcast
   private let sends: SendRegister
   let index: MessageIndex?
   var opened: Opened?
@@ -45,6 +47,8 @@ public actor TimelineProxy: TimelineRepository {
     clientProxy = { await authentication.clientProxy }
     mustEncrypt = authentication.mustEncryptRooms
     threadDrafts = authentication.threadDrafts
+    gifRules = authentication.gifRules
+    syncStates = authentication.syncStates
     sends = authentication.sends
   }
 

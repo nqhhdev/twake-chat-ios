@@ -278,4 +278,61 @@ struct GifsOffTests {
     timeline.finish()
     await started.value
   }
+
+  @Test(arguments: [false, true])
+  func theRememberedRuleIsUsedBeforeTheServerAnswers(remembered: Bool) async {
+    let (room, timeline) = room(gifsOn: remembered)
+    timeline.rememberedGifs = remembered
+    let gate = AsyncStream<Void>.makeStream()
+    timeline.beforeGifRule = {
+      for await _ in gate.stream { break }
+    }
+    let loading = Task { await room.loadGifsAvailability() }
+    while !room.gifsRuleKnown { await Task.yield() }
+    #expect(room.gifsOff == !remembered)
+    #expect(room.hiddenGifReason == .off)
+    gate.continuation.finish()
+    await loading.value
+    #expect(room.gifsOff == !remembered)
+  }
+
+  @Test func whileTheFirstAnswerLoadsThePlaceholderSaysNothing() async {
+    let (room, timeline) = room(gifsOn: true)
+    let gate = AsyncStream<Void>.makeStream()
+    timeline.beforeGifRule = {
+      for await _ in gate.stream { break }
+    }
+    let loading = Task { await room.loadGifsAvailability() }
+    for _ in 0..<40 { await Task.yield() }
+    #expect(room.gifsOff)
+    #expect(room.hiddenGifReason == .checking)
+    gate.continuation.finish()
+    await loading.value
+    #expect(!room.gifsOff)
+  }
+
+  @Test(arguments: [false, true])
+  func withoutAServerTheRememberedRuleHolds(remembered: Bool) async {
+    let (room, timeline) = room(gifsOn: true)
+    timeline.isGifRuleUnknown = true
+    timeline.rememberedGifs = remembered
+    await room.loadGifsAvailability()
+    #expect(room.gifsRuleKnown)
+    #expect(room.gifsOff == !remembered)
+  }
+
+  @Test func withoutAServerOrAMemoryGifsStayHiddenUntilTheConnectionIsBack() async {
+    let (room, timeline) = room(gifsOn: true)
+    timeline.isGifRuleUnknown = true
+    let following = Task { await room.followGifRule() }
+    while !room.gifsRuleUnanswered { await Task.yield() }
+    #expect(room.gifsOff)
+    #expect(room.hiddenGifReason == .unchecked)
+    timeline.isGifRuleUnknown = false
+    timeline.changeGifRule()
+    while room.gifsOff { await Task.yield() }
+    #expect(room.gifsRuleKnown)
+    following.cancel()
+    await following.value
+  }
 }

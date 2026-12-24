@@ -50,7 +50,24 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
   private var _gifsOn = true
 
-  public func gifsEnabled() async -> Bool? { isGifRuleUnknown ? nil : gifsOn }
+  public func gifsEnabled() async -> Bool? {
+    await beforeGifRule?()
+    return isGifRuleUnknown ? rememberedGifs : gifsOn
+  }
+
+  public func rememberedGifRule() async -> Bool? { rememberedGifs }
+
+  public var rememberedGifs: Bool? {
+    get { lock.withLock { _rememberedGifs } }
+    set { lock.withLock { _rememberedGifs = newValue } }
+  }
+  private var _rememberedGifs: Bool?
+
+  public var beforeGifRule: (@Sendable () async -> Void)? {
+    get { lock.withLock { _beforeGifRule } }
+    set { lock.withLock { _beforeGifRule = newValue } }
+  }
+  private var _beforeGifRule: (@Sendable () async -> Void)?
 
   public var isGifRuleUnknown: Bool {
     get { lock.withLock { _isGifRuleUnknown } }

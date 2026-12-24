@@ -4,6 +4,10 @@ import Observation
 
 extension RoomViewModel {
   func loadGifsAvailability() async {
+    if !gifsRuleKnown, let remembered = await repository.rememberedGifRule(), !gifsRuleKnown {
+      gifsRuleKnown = true
+      gifsOff = !remembered
+    }
     await applyGifRule(await repository.gifsEnabled())
   }
 
@@ -13,6 +17,7 @@ extension RoomViewModel {
 
   private func applyGifRule(_ enabled: Bool?) async {
     gifsRuleKnown = enabled != nil
+    gifsRuleUnanswered = enabled == nil
     gifsOff = enabled != true
     guard enabled == true, let gifs else {
       gifsAvailable = false
@@ -20,6 +25,11 @@ extension RoomViewModel {
     }
     let isReachable = await gifs.searchPlaceholder() != nil
     gifsAvailable = isReachable && !gifsOff
+  }
+
+  var hiddenGifReason: HiddenGifReason {
+    if gifsRuleKnown { return .off }
+    return gifsRuleUnanswered ? .unchecked : .checking
   }
 
   func followGifRule() async {

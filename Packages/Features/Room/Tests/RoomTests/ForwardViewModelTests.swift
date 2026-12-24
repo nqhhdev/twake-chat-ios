@@ -123,4 +123,29 @@ struct ForwardViewModelTests {
     timeline.finish()
     await task.value
   }
+
+  @Test func anUndecryptedMessageIsLeftOutAndSaid() async {
+    let (room, timeline) = room()
+    let locked = TimelineMessage(
+      eventId: "$1", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+      date: Date(timeIntervalSince1970: 1_700_000_000), body: .unableToDecrypt(.unknown))
+    #expect(!RoomViewModel.canForward(locked))
+    #expect(RoomViewModel.canForward(text("$2")))
+    let forward = ForwardViewModel(messages: [locked, text("$2")], room: room)
+    forward.toggle(chat("!a"))
+    await forward.send()
+    #expect(timeline.calls == [.forward("$2", "!a")])
+    #expect(
+      forward.summary(of: chat("!a"))
+        == "1 message could not be decrypted and was not forwarded.")
+    #expect(!forward.canRetry)
+  }
+
+  @Test func theRoomHoldsTheSendUntilTheForwardIsDone() async {
+    let (room, timeline) = room()
+    let forward = forward(["$1"], to: ["!a"], from: room)
+    await forward.send()
+    #expect(timeline.heldSends == 0)
+    #expect(room.sendsInFlight == 0)
+  }
 }

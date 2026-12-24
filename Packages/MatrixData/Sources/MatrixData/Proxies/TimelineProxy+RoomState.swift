@@ -34,8 +34,25 @@ extension TimelineProxy {
   public func gifsEnabled(in roomId: String) async -> Bool? {
     guard let client = await clientProxy()?.client,
       let room = try? client.getRoom(roomId: roomId)
-    else { return nil }
+    else { return gifRules.remembered(roomId) }
     if await room.isDirect() { return true }
+    guard let answer = await askedGifsEnabled(client: client, roomId: roomId) else {
+      return gifRules.remembered(roomId)
+    }
+    gifRules.remember(answer, roomId: roomId)
+    return answer
+  }
+
+  public func rememberedGifRule() async -> Bool? {
+    if let client = await clientProxy()?.client,
+      let room = try? client.getRoom(roomId: roomId), await room.isDirect()
+    {
+      return true
+    }
+    return gifRules.remembered(roomId)
+  }
+
+  private func askedGifsEnabled(client: Client, roomId: String) async -> Bool? {
     let encoded = ClientServerRequest.encode(roomId)
     guard
       var request = ClientServerRequest.make(
@@ -58,7 +75,9 @@ extension TimelineProxy {
     guard let client = await clientProxy(), let userId = try? client.userId else {
       return AsyncStream { $0.finish() }
     }
-    return await GifRuleFeed.shared.changes(accountId: userId, roomId: roomId)
+    return GifRuleSignals.merging(
+      changes: await GifRuleFeed.shared.changes(accountId: userId, roomId: roomId),
+      states: syncStates.states())
   }
 
   func watchRoomState(_ room: Room, userId: String?) {

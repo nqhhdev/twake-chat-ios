@@ -24,7 +24,7 @@ struct MessageMediaView: View {
     switch message.body {
     case _ where RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff):
       HiddenGifNotice(
-        isRuleKnown: viewModel.gifsRuleKnown,
+        reason: viewModel.hiddenGifReason,
         retry: { Task { await viewModel.loadGifsAvailability() } })
     case .image, .sticker, .video:
       thumbnail
@@ -695,16 +695,29 @@ struct ViewerStart: Identifiable {
   var id: Int { index }
 }
 
+enum HiddenGifReason: Equatable {
+  case off
+  case checking
+  case unchecked
+}
+
 struct HiddenGifNotice: View {
-  let isRuleKnown: Bool
+  let reason: HiddenGifReason
   let retry: () -> Void
 
   var body: some View {
-    if isRuleKnown {
+    switch reason {
+    case .off:
       label(localized("GIF hidden"))
         .accessibilityElement(children: .combine)
         .accessibilityHint(localized("The owner of this chat turned GIFs off."))
-    } else {
+    case .checking:
+      ProgressView()
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+        .background(SysColors.surface, in: .rect(cornerRadius: 12))
+        .accessibilityLabel(localized("Loading"))
+    case .unchecked:
       Button(action: retry) {
         label(localized("GIF hidden: could not check this chat's settings. Tap to try again."))
       }

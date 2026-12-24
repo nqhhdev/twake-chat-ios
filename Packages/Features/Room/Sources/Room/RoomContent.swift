@@ -42,6 +42,7 @@ public final class RoomContentViewModel {
   public private(set) var errorMessage: String?
   public private(set) var hidesUncheckedGifs = false
   @ObservationIgnored private var isGifRuleUnknown = false
+  @ObservationIgnored private var hasGifAnswer = false
 
   @ObservationIgnored private let repository: any TimelineRepository
   @ObservationIgnored let media: any MediaRepository
@@ -89,7 +90,12 @@ public final class RoomContentViewModel {
   }
 
   func loadGifRule() async {
+    if !hasGifAnswer, let remembered = await repository.rememberedGifRule(), !hasGifAnswer {
+      gifsOff = !remembered
+      show()
+    }
     let enabled = await repository.gifsEnabled()
+    hasGifAnswer = true
     gifsOff = enabled != true
     isGifRuleUnknown = enabled == nil
     show()
@@ -248,7 +254,7 @@ struct RoomContentScreen: View {
 
   @ViewBuilder private var content: some View {
     if viewModel.hidesUncheckedGifs {
-      HiddenGifNotice(isRuleKnown: false, retry: { Task { await viewModel.loadGifRule() } })
+      HiddenGifNotice(reason: .unchecked, retry: { Task { await viewModel.loadGifRule() } })
         .padding(.top, 8)
     }
     if viewModel.failed {

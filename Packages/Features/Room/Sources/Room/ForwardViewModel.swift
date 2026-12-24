@@ -16,10 +16,13 @@ final class ForwardViewModel {
     var failed = 0
     var error: TimelineError?
     var deleted = 0
+    var unreadable = 0
     var refusedGifs = 0
     var gifRefusal: RoomViewModel.GifForwardRefusal?
 
-    var isComplete: Bool { failed == 0 && deleted == 0 && refusedGifs == 0 }
+    var isComplete: Bool {
+      failed == 0 && deleted == 0 && unreadable == 0 && refusedGifs == 0
+    }
     var canRetry: Bool { failed > 0 || gifRefusal == .unknown }
   }
 
@@ -79,6 +82,8 @@ final class ForwardViewModel {
       phase == .picking ? selected : selected.filter { report(of: $0)?.canRetry == true }
     guard !pending.isEmpty else { return }
     phase = .sending
+    room.beginSend()
+    defer { room.endSend() }
     room.errorMessage = nil
     room.endSelecting()
     for target in pending { outcomes[target.id] = .waiting }
@@ -94,14 +99,21 @@ final class ForwardViewModel {
   private enum Prepared {
     case ready(ForwardContent)
     case deleted
+    case unreadable
     case failed(TimelineError)
   }
 
   private func contents() async -> [Prepared] {
     var contents: [Prepared] = []
     for message in messages {
-      guard let eventId = message.eventId, !room.isDeleted(eventId: eventId) else {
+      guard let eventId = message.eventId, message.body != .redacted,
+        !room.isDeleted(eventId: eventId)
+      else {
         contents.append(.deleted)
+        continue
+      }
+      if case .unableToDecrypt = message.body {
+        contents.append(.unreadable)
         continue
       }
       do {
@@ -126,6 +138,8 @@ final class ForwardViewModel {
       switch contents[index] {
       case .deleted:
         report.deleted += 1
+      case .unreadable:
+        report.unreadable += 1
       case .failed(let error):
         report.failed += 1
         report.error = error
@@ -185,6 +199,10 @@ final class ForwardViewModel {
     if report.deleted > 0 {
       parts.append(localized("\(report.deleted) deleted messages were not forwarded."))
     }
+    if report.unreadable > 0 {
+      parts.append(
+        localized("\(report.unreadable) messages could not be decrypted and were not forwarded."))
+    }
     if let refusal = report.gifRefusal {
       parts.append(
         RoomViewModel.gifsForwardRefusal(refusal, count: report.refusedGifs, room: target))
@@ -194,6 +212,14 @@ final class ForwardViewModel {
 }
 
 extension RoomViewModel {
+  nonisolated static func canForward(_ message: TimelineMessage) -> Bool {
+    guard message.eventId != nil else { return false }
+    return switch message.body {
+    case .redacted, .unableToDecrypt: false
+    default: true
+    }
+  }
+
   func isDeleted(eventId: String) -> Bool {
     guard case .loaded(let items) = state else { return false }
     return items.contains { item in

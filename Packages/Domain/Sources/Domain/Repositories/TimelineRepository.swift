@@ -117,6 +117,8 @@ public protocol TimelineRepository: Sendable {
 
   func gifRuleChanges() async -> AsyncStream<Void>
 
+  func rememberedGifRule() async -> Bool?
+
   func stickerPacks() async -> [StickerPack]
 
   func emotes() async -> [Emote]
@@ -237,6 +239,7 @@ extension TimelineRepository {
   public func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
     throw .requestFailed
   }
+  public func rememberedGifRule() async -> Bool? { nil }
   public func gifRuleChanges() async -> AsyncStream<Void> {
     AsyncStream { $0.finish() }
   }

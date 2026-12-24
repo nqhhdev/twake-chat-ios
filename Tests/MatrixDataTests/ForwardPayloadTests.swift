@@ -53,4 +53,12 @@ struct ForwardPayloadTests {
         originalJSON: #"{"type":"m.room.message","content":{}}"#, latestEditJSON: nil) == nil)
     #expect(ForwardPayload.content(originalJSON: nil, latestEditJSON: nil) == nil)
   }
+
+  @Test func anEncryptedEventThatWasNeverDecryptedIsRefused() {
+    #expect(
+      ForwardPayload.content(
+        originalJSON:
+          #"{"type":"m.room.encrypted","content":{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"x"}}"#,
+        latestEditJSON: nil) == nil)
+  }
 }

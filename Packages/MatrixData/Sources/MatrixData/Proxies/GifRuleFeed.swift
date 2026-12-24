@@ -57,3 +57,26 @@ actor GifRuleFeed {
     if followers[key]?.isEmpty == true { followers[key] = nil }
   }
 }
+
+enum GifRuleSignals {
+  static func merging(changes: AsyncStream<Void>, states: AsyncStream<SyncState>)
+    -> AsyncStream<Void>
+  {
+    let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    let changed = Task {
+      for await _ in changes { continuation.yield() }
+    }
+    let reconnected = Task {
+      var previous: SyncState?
+      for await state in states {
+        if state == .running, let previous, previous != .running { continuation.yield() }
+        previous = state
+      }
+    }
+    continuation.onTermination = { _ in
+      changed.cancel()
+      reconnected.cancel()
+    }
+    return stream
+  }
+}

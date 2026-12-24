@@ -2,9 +2,13 @@ import Domain
 import Foundation
 
 enum ForwardPayload {
+  private static let types: Set<String> = [
+    "m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start",
+  ]
+
   static func content(originalJSON: String?, latestEditJSON: String?) -> ForwardContent? {
     guard let original = object(originalJSON),
-      let type = original["type"] as? String,
+      let type = original["type"] as? String, types.contains(type),
       var content = original["content"] as? [String: Any], !content.isEmpty
     else { return nil }
     let relation = content["m.relates_to"] as? [String: Any]
