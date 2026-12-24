@@ -250,6 +250,7 @@ final class AccountsCoordinator {
     case .signedOut(let userId):
       if slot == rootSlot {
         messageTexts.close()
+        root.forgetActivity()
         await callCenter.end()
       }
       registry.update { _ = $0.remove(slot: slot) }
@@ -290,6 +291,7 @@ final class AccountsCoordinator {
     newRoot.shareSuggestions.accountUserId = activeUserId
     if carriesShare { newRoot.shares.load() }
     await old.retire()
+    old.forgetActivity()
     messageTexts.removeAll()
     messageTexts.open()
   }

@@ -171,9 +171,11 @@ public protocol ThreadPrefsRepository: Sendable {
     async throws(TimelineError)
   /// The threads followed by choice (`follow` or `mute`), newest choice first, with their root's preview.
   func followedThreads() async -> [FollowedThread]
-  func activeThreads(inRooms roomIds: [String]) async -> [FollowedThread]
+  func activeThreads(inRooms roomIds: [String]) async -> [String: [FollowedThread]]
 }
 
 extension ThreadPrefsRepository {
-  public func activeThreads(inRooms roomIds: [String]) async -> [FollowedThread] { [] }
+  public func activeThreads(inRooms roomIds: [String]) async -> [String: [FollowedThread]] {
+    Dictionary(roomIds.map { ($0, []) }, uniquingKeysWith: { first, _ in first })
+  }
 }
