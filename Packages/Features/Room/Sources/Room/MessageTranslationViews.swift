@@ -44,10 +44,10 @@ struct TranslatedText: View {
       HStack(spacing: 6) {
         Text(localized("TRANSLATED"))
           .font(.caption2.weight(.semibold))
-          .foregroundStyle(SysColors.textSecondary)
+          .foregroundStyle(SurfaceColors.secondaryText)
         Button(localized("Show original"), action: showOriginal)
           .font(.caption2.weight(.semibold))
-          .foregroundStyle(SysColors.primary)
+          .foregroundStyle(SurfaceColors.accent)
           .buttonStyle(.plain)
       }
     }

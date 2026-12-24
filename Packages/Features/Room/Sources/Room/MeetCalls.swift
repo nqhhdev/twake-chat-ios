@@ -132,6 +132,7 @@ struct CallLinkCard: View {
           UIPasteboard.general.url = link
         }
         .buttonStyle(.bordered)
+        .tint(SurfaceColors.tintedButton)
         Button(localized("Join call"), systemImage: "video") {
           Task { await calls?.join(link) { openURL($0) } }
         }

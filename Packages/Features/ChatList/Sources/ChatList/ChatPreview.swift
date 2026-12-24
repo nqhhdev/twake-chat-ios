@@ -104,12 +104,12 @@ struct ChatPreview: View {
   static func bubbleColor(isOwn: Bool) -> ColorToken {
     isOwn
       ? SysColors.primaryContainer
-      : ColorToken(SysColors.onPrimary.light, dark: SysColors.surfaceVariant.dark)
+      : SurfaceColors.incomingBubble
   }
 
   static func textColor(isPlaceholder: Bool) -> ColorToken {
     isPlaceholder
-      ? ColorToken(SysColors.textSecondary.light, dark: SysColors.onSurfaceVariant.dark)
+      ? SurfaceColors.secondaryText
       : SysColors.onSurface
   }
 
