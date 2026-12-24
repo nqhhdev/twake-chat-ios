@@ -468,6 +468,62 @@ struct MatrixAuthenticationRepositoryTests {
     #expect(await repository.sendQueueEnableCount == 1)
     try? await repository.logout()
   }
+
+  @Test func theAppSetsTheRetentionPolicyOncePerClientAndSignOutForgetsTheChoice() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    let suite = "media-retention-\(UUID().uuidString)"
+    let preferences = try #require(UserDefaults(suiteName: suite))
+    defer { preferences.removePersistentDomain(forName: suite) }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let factory = RestoreFactory(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app")
+    let applied = AppliedPolicies()
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app",
+      preferences: preferences,
+      applyMediaPolicy: { _, policy in applied.append(policy.lastAccessExpiry) },
+      restoreClient: { stored in try await factory.restore(stored) })
+
+    async let first = repository.restoreSession()
+    async let second = repository.restoreSession()
+    _ = try await (first, second)
+    _ = try await repository.restoreSession()
+    #expect(applied.all == [2_592_000])
+
+    try await repository.setMediaRetention(.week)
+    #expect(applied.all == [2_592_000, 604_800])
+    #expect(await repository.mediaRetention() == .week)
+
+    try? await repository.logout()
+    let settings = MediaRetentionSettings(defaults: preferences)
+    #expect(settings.retention(for: "@alice:example.org") == .month)
+  }
+
+  @Test func aProcessOtherThanTheAppSetsNoRetentionPolicy() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let factory = RestoreFactory(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse")
+    let applied = AppliedPolicies()
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse",
+      applyMediaPolicy: { _, policy in applied.append(policy.lastAccessExpiry) },
+      restoreClient: { stored in try await factory.restore(stored) })
+
+    _ = try await repository.restoreSession()
+
+    #expect(applied.all.isEmpty)
+  }
 }
 
 /// A homeserver on the loopback interface for the tests above: `GET …/versions` advertises native sliding sync,
@@ -702,6 +758,17 @@ private final class RestoreFactory: @unchecked Sendable {
     return try await ClientProxy.restore(
       session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
       sessionStore: sessionStore, lockHolderName: lockHolderName)
+  }
+}
+
+private final class AppliedPolicies: @unchecked Sendable {
+  private let lock = NSLock()
+  private var expiries: [TimeInterval?] = []
+
+  var all: [TimeInterval?] { lock.withLock { expiries } }
+
+  func append(_ expiry: TimeInterval?) {
+    lock.withLock { expiries.append(expiry) }
   }
 }
 

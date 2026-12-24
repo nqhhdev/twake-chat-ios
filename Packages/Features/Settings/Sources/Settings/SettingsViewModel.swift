@@ -379,6 +379,24 @@ public final class SettingsViewModel {
     }
   }
 
+  public private(set) var mediaRetention: MediaRetention?
+
+  public func loadMediaRetention() async {
+    mediaRetention = await repository.mediaRetention()
+  }
+
+  public func setMediaRetention(_ retention: MediaRetention) async {
+    let previous = mediaRetention
+    mediaRetention = retention
+    errorMessage = nil
+    do {
+      try await repository.setMediaRetention(retention)
+    } catch {
+      mediaRetention = previous
+      errorMessage = localized("Could not change how long media is kept. Please try again.")
+    }
+  }
+
   /// The status message others see on the user's profile.
   public private(set) var statusMessage: String?
 

@@ -107,6 +107,16 @@ public final class FakeAccountSettingsRepository: AccountSettingsRepository, @un
 
   public func clearCache() async throws(SettingsError) { cacheBytes = 0 }
 
+  public var retention: MediaRetention? = .standard
+  public var retentionFails = false
+
+  public func mediaRetention() async -> MediaRetention? { retention }
+
+  public func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError) {
+    if retentionFails { throw .requestFailed }
+    self.retention = retention
+  }
+
   /// What `startIdentityReset` answers; the password `finishIdentityReset` got.
   public var resetStep: IdentityResetStep = .password
   public private(set) var resetPassword: String?
