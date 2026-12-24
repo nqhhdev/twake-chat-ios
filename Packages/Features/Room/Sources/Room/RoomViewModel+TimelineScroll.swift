@@ -218,7 +218,9 @@ extension RoomViewModel {
     switch scrollMemory?.position(ofRoom: roomId) {
     case .message(let eventId): restoreTarget = rowId(containingEvent: eventId)
     case .bottom, nil:
-      if rows.contains(where: { $0.id == Self.unreadDividerId }) {
+      if unread.position?.isAllRead != true,
+        rows.contains(where: { $0.id == Self.unreadDividerId })
+      {
         restoreTarget = Self.unreadDividerId
       }
     }

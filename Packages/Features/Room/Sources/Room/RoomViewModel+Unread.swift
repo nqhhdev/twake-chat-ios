@@ -4,7 +4,6 @@ import Foundation
 public struct UnreadState: Equatable, Sendable {
   public internal(set) var position: ReadPosition?
   public internal(set) var openedAt = Date.distantPast
-  public internal(set) var isSettled = false
   public internal(set) var firstEventId: String?
   public internal(set) var isBeyondLoaded = false
   public internal(set) var count = 0
@@ -28,9 +27,8 @@ extension RoomViewModel {
     unread = UnreadState(position: position, openedAt: now())
     let isRestoring =
       if case .message = scrollMemory?.position(ofRoom: roomId) { true } else { false }
-    guard pendingEventId == nil, !didRestoreScroll, isRestoring || position != nil else {
-      return
-    }
+    let isBehind = position?.isAllRead == false
+    guard pendingEventId == nil, !didRestoreScroll, isRestoring || isBehind else { return }
     if case .loaded = state {
       isTimelineShown = false
       state = .loading
@@ -92,19 +90,18 @@ extension RoomViewModel {
   func updateUnread(in items: [TimelineItem]) {
     guard let position = unread.position else { return }
     var next = unread
-    if !next.isSettled, items.contains(where: Self.isMessage) {
-      if let boundary = readBoundary(of: position, in: items) {
+    if next.firstEventId == nil {
+      let boundary = readBoundary(of: position, in: items)
+      if let boundary {
         let first = items[boundary...].first { wasUnread($0, at: next.openedAt) }
         next.firstEventId = first.flatMap { Self.eventId(of: $0) }
-        next.isSettled = true
-      } else if reachedStart {
-        next.isSettled = true
       }
       next.isBeyondLoaded =
-        !next.isSettled && position.readAt != nil
+        boundary == nil && !reachedStart && !position.isAllRead && position.readAt != nil
         && items.contains { wasUnread($0, at: next.openedAt) }
     }
     if let first = next.firstEventId {
+      next.isBeyondLoaded = false
       let start = items.firstIndex { Self.eventId(of: $0) == first }
       next.count = start.map { items[$0...].count(where: isUnread) } ?? 0
     }
@@ -115,7 +112,7 @@ extension RoomViewModel {
     if let index = items.lastIndex(where: { Self.eventId(of: $0) == position.eventId }) {
       return index + 1
     }
-    if threadRootId == nil, !sentReceipts,
+    if threadRootId == nil, !sentReceipts, !position.isAllRead,
       let marker = items.firstIndex(where: { $0.kind == .readMarker })
     {
       return marker + 1
@@ -126,10 +123,6 @@ extension RoomViewModel {
       || items.contains { Self.date(of: $0).map { $0 > readAt } ?? false }
     guard reachesPast else { return nil }
     return items.lastIndex { Self.date(of: $0).map { $0 <= readAt } ?? false }.map { $0 + 1 }
-  }
-
-  private static func isMessage(_ item: TimelineItem) -> Bool {
-    date(of: item) != nil
   }
 
   private static func date(of item: TimelineItem) -> Date? {

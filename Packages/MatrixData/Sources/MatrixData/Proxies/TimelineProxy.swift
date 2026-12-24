@@ -437,21 +437,24 @@ public actor TimelineProxy: TimelineRepository {
     guard content == nil, let opened, let userId = try? opened.client.userId else { return nil }
     let receipt = await ownReceipt(in: opened.room, userId: userId)
     let eventId: String
+    let isAllRead: Bool
     if threadRoot != nil {
-      guard let receipt, await opened.timeline.latestEventId() != receipt.eventId else {
-        return nil
-      }
+      guard let receipt else { return nil }
       eventId = receipt.eventId
+      isAllRead = await opened.timeline.latestEventId() == eventId
     } else {
-      guard let info = try? await opened.room.roomInfo(), info.numUnreadMessages > 0,
-        let fullyRead = opened.timeline.fullyReadEventId()
-      else { return nil }
-      eventId = fullyRead
+      guard let info = try? await opened.room.roomInfo() else { return nil }
+      isAllRead = info.numUnreadMessages == 0
+      let place =
+        isAllRead
+        ? await opened.timeline.latestEventId() : opened.timeline.fullyReadEventId()
+      guard let place else { return nil }
+      eventId = place
     }
     return ReadPosition(
       eventId: eventId,
       readAt: receipt?.receipt.timestamp.map { Date(timeIntervalSince1970: Double($0) / 1000) },
-      isOffline: await opened.client.isOffline())
+      isOffline: await opened.client.isOffline(), isAllRead: isAllRead)
   }
 
   private func ownReceipt(in room: Room, userId: String) async -> UserReceipt? {

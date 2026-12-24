@@ -49,10 +49,12 @@ struct RoomUnreadTests {
     return viewModel
   }
 
-  private func position(_ eventId: String, at offset: Double = 1, isOffline: Bool = false)
-    -> ReadPosition
-  {
-    ReadPosition(eventId: eventId, readAt: date.addingTimeInterval(offset), isOffline: isOffline)
+  private func position(
+    _ eventId: String, at offset: Double = 1, isOffline: Bool = false, isAllRead: Bool = false
+  ) -> ReadPosition {
+    ReadPosition(
+      eventId: eventId, readAt: date.addingTimeInterval(offset), isOffline: isOffline,
+      isAllRead: isAllRead)
   }
 
   private func unread(after eventId: String = "$1") -> FakeTimelineRepository {
@@ -499,5 +501,51 @@ struct RoomUnreadTests {
 
     #expect(viewModel.unread.count == 0)
     await close(repository, second)
+  }
+
+  @Test(arguments: [nil, "$1"] as [String?], [nil, "$1"] as [String?])
+  func aMessageSyncedAfterAReadOpenGetsTheDivider(threadRootId: String?, link: String?) async {
+    let repository = FakeTimelineRepository()
+    repository.position = position("$1", isAllRead: true)
+    let viewModel = viewModel(repository, threadRootId: threadRootId)
+    viewModel.now = { [date] in date.addingTimeInterval(5) }
+    viewModel.pendingEventId = link
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$1")])
+    await waitUntil { viewModel.state != .loading }
+    #expect(!ids(viewModel).contains(divider))
+
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { ids(viewModel).contains("$2") }
+    #expect(ids(viewModel) == ["$1", divider, "$2"])
+
+    repository.publish([item("$1"), item("$2"), item("$9")])
+    await waitUntil { ids(viewModel).contains("$9") }
+
+    #expect(ids(viewModel) == ["$1", divider, "$2", "$9"])
+    #expect(viewModel.restoreTarget == nil)
+    await waitUntil { viewModel.scrollTarget == link }
+    #expect(!repository.calls.contains(.loadOlder))
+    await close(repository, task)
+  }
+
+  @Test func nothingUnreadLeavesAnOldFullyReadMarkerAlone() async {
+    let repository = FakeTimelineRepository()
+    repository.position = position("$3", at: 3, isAllRead: true)
+    let viewModel = viewModel(repository)
+    viewModel.now = { [date] in date.addingTimeInterval(5) }
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$1"), marker, item("$2"), item("$3")])
+    await waitUntil { viewModel.state != .loading }
+    #expect(ids(viewModel) == ["$1", "$2", "$3"])
+
+    repository.publish([item("$1"), marker, item("$2"), item("$3"), item("$4")])
+    await waitUntil { ids(viewModel).contains("$4") }
+
+    #expect(ids(viewModel) == ["$1", "$2", "$3", divider, "$4"])
+    #expect(viewModel.restoreTarget == nil)
+    await close(repository, task)
   }
 }
