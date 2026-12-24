@@ -29,6 +29,9 @@ public final class PhoneContactsViewModel {
   @ObservationIgnored public var regionCode: String? = Locale.current.region?.identifier
   @ObservationIgnored private let addressBook: any AddressBook
   @ObservationIgnored private let identity: (any IdentityRepository)?
+  @ObservationIgnored private var snapshot: Snapshot?
+  @ObservationIgnored private var shown: ContactMatches?
+  @ObservationIgnored private var isBusy = false
 
   public init(addressBook: any AddressBook, identity: (any IdentityRepository)?) {
     self.addressBook = addressBook
@@ -36,22 +39,39 @@ public final class PhoneContactsViewModel {
   }
 
   public func load() async {
-    guard let identity, state != .loading else { return }
-    let status = await identity.status()
-    guard status != .unavailable else {
-      state = .hidden
-      return
+    guard let identity, !isBusy else { return }
+    isBusy = true
+    defer { isBusy = false }
+    let access = await addressBook.access()
+    var request: ContactMatchRequest?
+    var cached = ContactMatches()
+    if access == .granted || access == .limited {
+      let read = await read(access)
+      cached = await identity.cachedContactMatches(read)
+      if !cached.answered.isEmpty {
+        await show(cached)
+        state = .loaded
+      }
+      request = read
+    } else {
+      await identity.forgetContactMatches()
+      clearRows()
+      snapshot = nil
     }
-    switch await addressBook.access() {
-    case .notDetermined:
-      state = .askPermission
-    case .denied:
-      state = .denied
-    case .granted:
-      if case .needsConsent(let server, let policies) = status {
-        state = .needsConsent(IdentityConsent(server: server, policies: policies))
+    let status = await identity.status()
+    switch status {
+    case .unavailable:
+      if let request, !(await identity.cachedContactMatches(request)).answered.isEmpty { return }
+      clearRows()
+      state = .hidden
+    case .needsConsent(let server, let policies) where request != nil:
+      clearRows()
+      state = .needsConsent(IdentityConsent(server: server, policies: policies))
+    case .needsConsent, .ready:
+      if let request {
+        await match(identity, request, since: cached.historyToken)
       } else {
-        await match(identity)
+        state = access == .notDetermined ? .askPermission : .denied
       }
     }
   }
@@ -63,7 +83,9 @@ public final class PhoneContactsViewModel {
   }
 
   public func acceptConsent() async {
-    guard case .needsConsent(let consent) = state, let identity else { return }
+    guard case .needsConsent(let consent) = state, let identity, !isBusy else { return }
+    isBusy = true
+    defer { isBusy = false }
     state = .loading
     do {
       try await identity.acceptTerms(consent.policies)
@@ -71,7 +93,9 @@ public final class PhoneContactsViewModel {
       state = .needsConsent(consent)
       return
     }
-    await match(identity)
+    let request = await read(await addressBook.access())
+    let cached = await identity.cachedContactMatches(request)
+    await match(identity, request, since: cached.historyToken)
   }
 
   public func filtered(_ entries: [Entry], by query: String) -> [Entry] {
@@ -83,37 +107,118 @@ public final class PhoneContactsViewModel {
     }
   }
 
-  private func match(_ identity: any IdentityRepository) async {
-    state = .loading
+  private func read(_ access: AddressBookAccess) async -> ContactMatchRequest {
+    let token = await addressBook.historyToken()
+    let isLimited = access == .limited
+    if !isLimited, let token, let snapshot, snapshot.request.historyToken == token,
+      snapshot.regionCode == regionCode
+    {
+      return snapshot.request
+    }
     let contacts = await addressBook.contacts()
-    let pairs = contacts.flatMap { contact in
-      contact.addresses(regionCode: regionCode).map { (contact, $0) }
+    let pairs = await Self.pairs(contacts, regionCode: regionCode)
+    let request = ContactMatchRequest(
+      addresses: pairs.map(\.address), historyToken: token, isLimitedAccess: isLimited)
+    snapshot = Snapshot(request: request, regionCode: regionCode, pairs: pairs)
+    shown = nil
+    return request
+  }
+
+  private func match(
+    _ identity: any IdentityRepository, _ request: ContactMatchRequest, since token: Data?
+  ) async {
+    if state != .loaded { state = .loading }
+    var request = request
+    if let token, token != request.historyToken {
+      request.isFullPass = await addressBook.historyExpired(since: token)
     }
-    let found: [ContactAddress: String]
     do {
-      found = try await identity.lookup(pairs.map(\.1))
+      let matches = try await identity.matchContacts(request) { [weak self] page in
+        await self?.showPage(page)
+      }
+      await show(matches)
+      state = .loaded
+    } catch .termsNotAccepted {
+      guard case .needsConsent(let server, let policies) = await identity.status() else {
+        state = .failed
+        return
+      }
+      clearRows()
+      state = .needsConsent(IdentityConsent(server: server, policies: policies))
     } catch {
-      state = .failed
-      return
+      if state != .loaded { state = .failed }
     }
+  }
+
+  private func showPage(_ page: ContactMatches) async {
+    let kept = shown?.userIds.filter { !page.answered.contains($0.key) } ?? [:]
+    await show(
+      ContactMatches(
+        answered: page.answered.union(shown?.answered ?? []),
+        userIds: page.userIds.merging(kept) { new, _ in new }))
+    state = .loaded
+  }
+
+  private func show(_ matches: ContactMatches) async {
+    guard let snapshot, shown?.answered != matches.answered || shown?.userIds != matches.userIds
+    else { return }
+    let rows = await Self.rows(snapshot.pairs, matches)
+    onMatrix = rows.onMatrix
+    invitable = rows.invitable
+    shown = matches
+  }
+
+  private func clearRows() {
+    onMatrix = []
+    invitable = []
+    shown = nil
+  }
+
+  private struct Pair: Sendable {
+    let contact: AddressBookContact
+    let address: ContactAddress
+  }
+
+  private struct Snapshot {
+    let request: ContactMatchRequest
+    let regionCode: String?
+    let pairs: [Pair]
+  }
+
+  @concurrent private nonisolated static func pairs(
+    _ contacts: [AddressBookContact], regionCode: String?
+  ) async -> [Pair] {
+    contacts.flatMap { contact in
+      contact.addresses(regionCode: regionCode).map { Pair(contact: contact, address: $0) }
+    }
+  }
+
+  @concurrent private nonisolated static func rows(
+    _ pairs: [Pair], _ matches: ContactMatches
+  ) async -> (onMatrix: [Entry], invitable: [Entry]) {
     var matched: [Entry] = []
     var seenUsers = Set<String>()
-    for (contact, address) in pairs {
-      guard let userId = found[address], seenUsers.insert(userId).inserted else { continue }
-      matched.append(Entry(contact: contact, address: address, userId: userId))
+    var unanswered = Set<String>()
+    for pair in pairs {
+      guard matches.answered.contains(pair.address) else {
+        unanswered.insert(pair.contact.id)
+        continue
+      }
+      guard let userId = matches.userIds[pair.address], seenUsers.insert(userId).inserted else {
+        continue
+      }
+      matched.append(Entry(contact: pair.contact, address: pair.address, userId: userId))
     }
-    var handled = Set(matched.map(\.contact.id))
+    var handled = Set(matched.map(\.contact.id)).union(unanswered)
     var others: [Entry] = []
-    for (contact, address) in pairs {
-      guard handled.insert(contact.id).inserted else { continue }
-      others.append(Entry(contact: contact, address: address, userId: nil))
+    for pair in pairs {
+      guard handled.insert(pair.contact.id).inserted else { continue }
+      others.append(Entry(contact: pair.contact, address: pair.address, userId: nil))
     }
-    onMatrix = matched.sorted {
-      $0.contact.name.localizedCompare($1.contact.name) == .orderedAscending
-    }
-    invitable = others.sorted {
-      $0.contact.name.localizedCompare($1.contact.name) == .orderedAscending
-    }
-    state = .loaded
+    return (matched.sorted(by: byName), others.sorted(by: byName))
+  }
+
+  private nonisolated static func byName(_ first: Entry, _ second: Entry) -> Bool {
+    first.contact.name.localizedCompare(second.contact.name) == .orderedAscending
   }
 }

@@ -1,3 +1,4 @@
+import ContactHistory
 import Contacts
 import Domain
 import Foundation
@@ -5,10 +6,18 @@ import Foundation
 public struct SystemAddressBook: AddressBook {
   public init() {}
 
+  public static var isAccessRevoked: Bool {
+    switch CNContactStore.authorizationStatus(for: .contacts) {
+    case .authorized, .limited: false
+    default: true
+    }
+  }
+
   public func access() async -> AddressBookAccess {
     switch CNContactStore.authorizationStatus(for: .contacts) {
     case .notDetermined: .notDetermined
-    case .authorized, .limited: .granted
+    case .authorized: .granted
+    case .limited: .limited
     case .denied, .restricted: .denied
     @unknown default: .denied
     }
@@ -37,6 +46,16 @@ public struct SystemAddressBook: AddressBook {
           AddressBookContact(id: contact.identifier, name: name, emails: emails, phones: phones))
       }
       return found
+    }.value
+  }
+
+  public func historyToken() async -> Data? {
+    await Task.detached(priority: .userInitiated) { CNContactStore().currentHistoryToken }.value
+  }
+
+  public func historyExpired(since token: Data) async -> Bool {
+    await Task.detached(priority: .userInitiated) {
+      TWKContactHistoryExpired(CNContactStore(), token)
     }.value
   }
 }

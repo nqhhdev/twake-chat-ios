@@ -25,12 +25,52 @@ public enum IdentityError: Error, Sendable, Equatable {
   case requestFailed
 }
 
+public struct ContactMatchRequest: Sendable, Equatable {
+  public let addresses: [ContactAddress]
+  public let historyToken: Data?
+  public let isLimitedAccess: Bool
+  public var isFullPass: Bool
+
+  public init(
+    addresses: [ContactAddress], historyToken: Data? = nil, isLimitedAccess: Bool = false,
+    isFullPass: Bool = false
+  ) {
+    self.addresses = addresses
+    self.historyToken = historyToken
+    self.isLimitedAccess = isLimitedAccess
+    self.isFullPass = isFullPass
+  }
+}
+
+public struct ContactMatches: Sendable, Equatable {
+  public let answered: Set<ContactAddress>
+  public let userIds: [ContactAddress: String]
+  public let historyToken: Data?
+
+  public init(
+    answered: Set<ContactAddress> = [], userIds: [ContactAddress: String] = [:],
+    historyToken: Data? = nil
+  ) {
+    self.answered = answered
+    self.userIds = userIds
+    self.historyToken = historyToken
+  }
+}
+
 public protocol IdentityRepository: Sendable {
   func status() async -> IdentityServerStatus
 
   func acceptTerms(_ policies: [IdentityPolicy]) async throws(IdentityError)
 
   func lookup(_ addresses: [ContactAddress]) async throws(IdentityError) -> [ContactAddress: String]
+
+  func cachedContactMatches(_ request: ContactMatchRequest) async -> ContactMatches
+
+  func matchContacts(
+    _ request: ContactMatchRequest, onPage: @Sendable (ContactMatches) async -> Void
+  ) async throws(IdentityError) -> ContactMatches
+
+  func forgetContactMatches() async
 
   func invite(_ address: ContactAddress, roomId: String) async throws(IdentityError)
 
@@ -62,6 +102,7 @@ public struct AddressBookContact: Sendable, Equatable, Identifiable {
 public enum AddressBookAccess: Sendable, Equatable {
   case notDetermined
   case granted
+  case limited
   case denied
 }
 
@@ -71,4 +112,8 @@ public protocol AddressBook: Sendable {
   func requestAccess() async -> Bool
 
   func contacts() async -> [AddressBookContact]
+
+  func historyToken() async -> Data?
+
+  func historyExpired(since token: Data) async -> Bool
 }

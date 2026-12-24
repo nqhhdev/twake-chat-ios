@@ -26,12 +26,16 @@ struct AppComposition: Sendable {
     for slot: AccountSlot, onSessionChange: @escaping @Sendable (SessionChange) -> Void
   ) -> RootCoordinator {
     let driveSecrets = KeychainSecretStore(service: "app.twake.ios.chat.drive", accessGroup: nil)
+    let contactMatches = ContactMatchCache(
+      container: AppGroupContainer().containerURL() ?? FileManager.default.temporaryDirectory)
+    if SystemAddressBook.isAccessRevoked { contactMatches.removeAll() }
     let repository = MatrixAuthenticationRepository(
       storeDirectory: registry.storeDirectory(for: slot), sessionStore: sessionStore(slot),
       signsOutWithoutStore: true,
       onSessionChange: { change in
         if case .signedOut(let userId) = change {
           TwakeDriveProxy.forget(userId: userId, in: driveSecrets)
+          contactMatches.remove(userId)
         }
         onSessionChange(change)
       },
@@ -52,7 +56,8 @@ struct AppComposition: Sendable {
     let devices = DevicesProxy(authentication: repository)
     let recoveryVault = TomRecoveryVault(authentication: repository, capabilities: capabilities)
     let accountSettings = AccountSettingsProxy(
-      authentication: repository, recoveryVault: recoveryVault, capabilities: capabilities)
+      authentication: repository, recoveryVault: recoveryVault, capabilities: capabilities,
+      contactMatches: contactMatches)
     let syncBroadcast = repository.syncStates
     let root = RootCoordinator(
       repository: repository, roomList: roomList, archive: roomList,
@@ -105,7 +110,8 @@ struct AppComposition: Sendable {
           authentication: repository, fallbackURL: url("ElementCallURL"),
           clientId: Bundle.main.bundleIdentifier ?? "app.twake.ios.chat"),
         record: { [calls] in calls?.record($0, for: slot) }),
-      identity: IdentityServerProxy(authentication: repository, capabilities: capabilities),
+      identity: IdentityServerProxy(
+        authentication: repository, capabilities: capabilities, contactMatches: contactMatches),
       addressBook: SystemAddressBook(),
       twakeContacts: TomContactsProxy(authentication: repository, capabilities: capabilities),
       gifs: url("TwakeProxyURL").map { GifProxy(baseURL: $0, authentication: repository) },

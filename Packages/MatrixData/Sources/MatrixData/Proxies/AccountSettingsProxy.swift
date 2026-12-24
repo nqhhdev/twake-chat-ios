@@ -12,14 +12,17 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   private var pendingReset: IdentityResetHandle?
   private var pendingResetSession: String?
   private let capabilities: (any ServerCapabilitiesRepository)?
+  private let contactMatches: ContactMatchCache?
 
   public init(
     authentication: MatrixAuthenticationRepository, recoveryVault: (any RecoveryVault)? = nil,
-    capabilities: (any ServerCapabilitiesRepository)? = nil
+    capabilities: (any ServerCapabilitiesRepository)? = nil,
+    contactMatches: ContactMatchCache? = nil
   ) {
     clientProxy = { await authentication.clientProxy }
     self.recoveryVault = recoveryVault
     self.capabilities = capabilities
+    self.contactMatches = contactMatches
   }
 
   /// `GET /profile/{userId}`, as Flutter `fetchOwnProfile` reads it: an unset name is `nil`, a failed request throws.
@@ -190,6 +193,7 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
     guard
       await lookup.setVisibility(visibility.rawValue, of: userId, tom: tom, accessToken: token)
     else { throw .requestFailed }
+    if visibility == .nobody { contactMatches?.remove(userId) }
   }
 
   public func canChangeLinkedAddresses() async -> Bool {

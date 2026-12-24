@@ -243,4 +243,95 @@ struct PhoneContactsViewModelTests {
     await contacts.load()
     #expect(contacts.state == .loaded)
   }
+
+  @Test func theBookIsReadAgainOnlyAfterItsHistoryMoved() async {
+    let book = FakeAddressBook(entries: [alice])
+    book.token = Data([1])
+    let identity = FakeIdentityRepository()
+    let contacts = PhoneContactsViewModel(addressBook: book, identity: identity)
+    await contacts.load()
+    await contacts.load()
+    #expect(book.reads == 1)
+    book.entries = [alice, nobody]
+    book.token = Data([2])
+    await contacts.load()
+    #expect(book.reads == 2)
+    #expect(contacts.invitable.map(\.contact.name) == ["Alice", "Zed"])
+  }
+
+  @Test(arguments: [false, true])
+  func anExpiredHistoryAsksForAFullPass(expired: Bool) async {
+    let book = FakeAddressBook(entries: [alice])
+    book.token = Data([2])
+    book.expired = expired
+    let identity = FakeIdentityRepository()
+    identity.cached = ContactMatches(historyToken: Data([1]))
+    let contacts = PhoneContactsViewModel(addressBook: book, identity: identity)
+    await contacts.load()
+    #expect(identity.matchRequests.map(\.isFullPass) == [expired])
+  }
+
+  @Test(arguments: [AddressBookAccess.denied, .notDetermined])
+  func losingThePermissionEmptiesTheMatches(access: AddressBookAccess) async {
+    let book = FakeAddressBook(entries: [alice])
+    let identity = FakeIdentityRepository()
+    let contacts = PhoneContactsViewModel(addressBook: book, identity: identity)
+    await contacts.load()
+    #expect(identity.forgotten == 0)
+    book.permission = access
+    await contacts.load()
+    #expect(identity.forgotten == 1)
+    #expect(contacts.invitable.isEmpty)
+  }
+
+  @Test func aLimitedBookIsReadOnEveryVisit() async {
+    let book = FakeAddressBook(access: .limited, entries: [alice])
+    book.token = Data([1])
+    let identity = FakeIdentityRepository()
+    let contacts = PhoneContactsViewModel(addressBook: book, identity: identity)
+    await contacts.load()
+    await contacts.load()
+    #expect(book.reads == 2)
+    #expect(identity.matchRequests.map(\.isLimitedAccess) == [true, true])
+  }
+
+  @Test func cachedMatchesStayWhenTheServerCannotBeReached() async {
+    let identity = FakeIdentityRepository()
+    identity.serverStatus = .unavailable
+    let address = ContactAddress.email("alice@example.org")!
+    identity.cached = ContactMatches(
+      answered: [address], userIds: [address: "@alice:example.org"])
+    let contacts = PhoneContactsViewModel(
+      addressBook: FakeAddressBook(entries: [alice]), identity: identity)
+    await contacts.load()
+    #expect(contacts.state == .loaded)
+    #expect(contacts.onMatrix.map(\.userId) == ["@alice:example.org"])
+    #expect(identity.lookups.isEmpty)
+  }
+
+  @Test func aPageNeverHidesRowsAlreadyShown() async {
+    let identity = FakeIdentityRepository()
+    let address = ContactAddress.email("alice@example.org")!
+    identity.cached = ContactMatches(
+      answered: [address], userIds: [address: "@alice:example.org"])
+    identity.page = ContactMatches(answered: [ContactAddress.email("zed@example.org")!])
+    identity.known = [address: "@alice:example.org"]
+    let contacts = PhoneContactsViewModel(
+      addressBook: FakeAddressBook(entries: [alice, nobody]), identity: identity)
+    let seen = Seen()
+    identity.afterPage = { [weak contacts] in
+      let users = await contacts?.onMatrix.map(\.userId) ?? []
+      await seen.set(users)
+    }
+    await contacts.load()
+    #expect(await seen.users == ["@alice:example.org"])
+  }
+}
+
+private actor Seen {
+  var users: [String?] = []
+
+  func set(_ users: [String?]) {
+    self.users = users
+  }
 }

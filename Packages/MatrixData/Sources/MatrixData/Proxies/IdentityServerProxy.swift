@@ -9,6 +9,8 @@ public actor IdentityServerProxy: IdentityRepository {
     var service: IdentityService??
     var token: String?
     var pepper: String?
+    var terms = IdentityTerms()
+    var matcher: ContactMatcher?
 
     func forAccount(_ userId: String) -> AccountState {
       self.userId == userId ? self : AccountState(userId: userId)
@@ -19,6 +21,7 @@ public actor IdentityServerProxy: IdentityRepository {
   private let capabilities: any ServerCapabilitiesRepository
   private let transport: IdentityService.Transport
   private let language: String
+  private let contactMatches: ContactMatchCache
   private var account = AccountState()
 
   private var service: IdentityService?? {
@@ -37,10 +40,12 @@ public actor IdentityServerProxy: IdentityRepository {
   public init(
     authentication: MatrixAuthenticationRepository,
     capabilities: any ServerCapabilitiesRepository,
+    contactMatches: ContactMatchCache,
     language: String = Locale.current.language.languageCode?.identifier ?? "en"
   ) {
     clientProxy = { await authentication.clientProxy }
     self.capabilities = capabilities
+    self.contactMatches = contactMatches
     transport = { request in
       guard let (data, response) = try? await URLSession.shared.data(for: request),
         let http = response as? HTTPURLResponse
@@ -51,12 +56,14 @@ public actor IdentityServerProxy: IdentityRepository {
   }
 
   public func status() async -> IdentityServerStatus {
-    guard let client = await clientProxy(), let service = await service(client),
-      let policies = try? await service.policies(language: language)
-    else { return .unavailable }
-    let accepted = await acceptedTerms(client)
-    if policies.allSatisfy({ accepted.contains($0.url.absoluteString) }) { return .ready }
-    return .needsConsent(server: service.idServer, policies: policies)
+    guard let client = await clientProxy(), let service = await service(client) else {
+      return .unavailable
+    }
+    let language = language
+    return await account.terms.status(
+      server: service.idServer,
+      fetch: { () async throws(IdentityError) in try await service.policies(language: language) },
+      accepted: { await self.acceptedTerms(client) })
   }
 
   public func acceptTerms(_ policies: [IdentityPolicy]) async throws(IdentityError) {
@@ -75,6 +82,7 @@ public actor IdentityServerProxy: IdentityRepository {
     {
       _ = await ClientServerRequest.answer(request)
     }
+    await account.terms.wereAccepted()
   }
 
   public func lookup(_ addresses: [ContactAddress]) async throws(IdentityError)
@@ -86,16 +94,44 @@ public actor IdentityServerProxy: IdentityRepository {
     let unique = Array(Set(addresses))
     for start in stride(from: 0, to: unique.count, by: Self.lookupBatch) {
       let batch = Array(unique[start..<min(start + Self.lookupBatch, unique.count)])
-      let mappings = try await withToken(client, service) { token throws(IdentityError) in
+      let mapped = try await withToken(client, service) { token throws(IdentityError) in
         try await self.lookup(batch, service: service, token: token)
       }
-      for address in batch {
-        guard let pepper, let userId = mappings[IdentityService.hash(address, pepper: pepper)]
-        else { continue }
-        found[address] = userId
-      }
+      found.merge(mapped) { _, new in new }
     }
     return found
+  }
+
+  public func cachedContactMatches(_ request: ContactMatchRequest) async -> ContactMatches {
+    guard let client = await clientProxy(), let matcher = matcher(client) else {
+      return ContactMatches()
+    }
+    return await matcher.cached(request)
+  }
+
+  public func matchContacts(
+    _ request: ContactMatchRequest, onPage: @Sendable (ContactMatches) async -> Void
+  ) async throws(IdentityError) -> ContactMatches {
+    let (client, service) = try await access()
+    guard let matcher = matcher(client) else { throw .notSignedIn }
+    let server = ContactMatcher.Server(
+      id: service.baseURL.absoluteString,
+      pepper: { () async throws(IdentityError) in
+        try await self.withToken(client, service) { token throws(IdentityError) in
+          try await service.pepper(token: token)
+        }
+      },
+      lookup: { (hashes, pepper) async throws(IdentityError) in
+        try await self.withToken(client, service) { token throws(IdentityError) in
+          try await service.lookup(hashes: hashes, pepper: pepper, token: token)
+        }
+      })
+    return try await matcher.match(request, server: server, onPage: onPage)
+  }
+
+  public func forgetContactMatches() async {
+    guard let client = await clientProxy(), let userId = try? client.userId else { return }
+    contactMatches.remove(userId)
   }
 
   public func invite(_ address: ContactAddress, roomId: String) async throws(IdentityError) {
@@ -166,13 +202,16 @@ public actor IdentityServerProxy: IdentityRepository {
   }
 
   private func lookup(_ batch: [ContactAddress], service: IdentityService, token: String)
-    async throws(IdentityError) -> [String: String]
+    async throws(IdentityError) -> [ContactAddress: String]
   {
     for attempt in 0..<2 {
       let pepper = try await currentPepper(service, token: token, refresh: attempt > 0)
       let hashes = batch.map { IdentityService.hash($0, pepper: pepper) }
       switch try await service.lookup(hashes: hashes, pepper: pepper, token: token) {
-      case .mappings(let mappings): return mappings
+      case .mappings(let mappings):
+        return Dictionary(
+          zip(batch, hashes).compactMap { address, hash in mappings[hash].map { (address, $0) } },
+          uniquingKeysWith: { first, _ in first })
       case .invalidPepper: continue
       }
     }
@@ -193,10 +232,15 @@ public actor IdentityServerProxy: IdentityRepository {
     _ body: (String) async throws(IdentityError) -> T
   ) async throws(IdentityError) -> T {
     do {
-      return try await body(try await currentToken(client, service))
-    } catch .notSignedIn {
-      token = nil
-      return try await body(try await currentToken(client, service))
+      do {
+        return try await body(try await currentToken(client, service))
+      } catch .notSignedIn {
+        token = nil
+        return try await body(try await currentToken(client, service))
+      }
+    } catch .termsNotAccepted {
+      await account.terms.forget()
+      throw .termsNotAccepted
     }
   }
 
@@ -214,7 +258,10 @@ public actor IdentityServerProxy: IdentityRepository {
     let fresh = try await service.register(openID: openID)
     token = fresh
     let accepted = Set(await acceptedTerms(client))
-    if let policies = try? await service.policies(language: language) {
+    let language = language
+    if let policies = try? await account.terms.policies({ () async throws(IdentityError) in
+      try await service.policies(language: language)
+    }) {
       let known = policies.map(\.url).filter { accepted.contains($0.absoluteString) }
       if !known.isEmpty { try? await service.accept(known, token: fresh) }
     }
@@ -225,6 +272,15 @@ public actor IdentityServerProxy: IdentityRepository {
     guard let client = await clientProxy() else { throw .notSignedIn }
     guard let service = await service(client) else { throw .unavailable }
     return (client, service)
+  }
+
+  private func matcher(_ client: ClientProxy) -> ContactMatcher? {
+    guard let userId = try? client.userId else { return nil }
+    account = account.forAccount(userId)
+    if let matcher = account.matcher { return matcher }
+    let matcher = ContactMatcher(userId: userId, cache: contactMatches)
+    account.matcher = matcher
+    return matcher
   }
 
   private func service(_ client: ClientProxy) async -> IdentityService? {
@@ -247,6 +303,9 @@ public actor IdentityServerProxy: IdentityRepository {
       let (status, data) = await ClientServerRequest.answer(request), status == 200
     {
       accountData = data
+    }
+    if let accountData, case .some(.none) = IdentityService.baseURL(fromAccountData: accountData) {
+      contactMatches.remove(userId)
     }
     return Self.server(accountData: accountData, capabilities: await capabilities.current())
   }
