@@ -401,6 +401,7 @@ struct ChatShell: View {
       }
       made.pendingEventId = eventId
       made.onFixSession = { [fixing = $isFixingSession] in fixing.wrappedValue = true }
+      made.personVerification = settings.verification
       room = made
     }
     isRoomPushed = true

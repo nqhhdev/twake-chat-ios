@@ -213,6 +213,7 @@ public final class RoomViewModel {
   @ObservationIgnored private let display: @MainActor () -> ChatDisplaySettings
   /// The banner's action: the app opens Privacy & Security, where the session is verified or the key entered.
   @ObservationIgnored public var onFixSession: (@MainActor () -> Void)?
+  @ObservationIgnored public var personVerification: (any PersonVerification)?
   public internal(set) var isArchived: Bool
   @ObservationIgnored let rejoinRoom: (@MainActor () async -> Bool)?
   public internal(set) var isRejoining = false
@@ -316,6 +317,7 @@ public final class RoomViewModel {
         }, joinRequests: joinRequests)
     }
     .map { details in
+      details.personVerification = personVerification
       details.onGifsChanged = { [weak self] enabled in
         Task { await self?.gifsChanged(enabled: enabled) }
       }

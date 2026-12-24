@@ -150,6 +150,12 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     try actionResult.get()
   }
 
+  public var onResolve: (@Sendable () async -> Void)? {
+    get { lock.withLock { _onResolve } }
+    set { lock.withLock { _onResolve = newValue } }
+  }
+  private var _onResolve: (@Sendable () async -> Void)?
+
   private let lock = NSLock()
   private var _calls: [Call] = []
   private var _openResult: Result<Void, TimelineError> = .success(())
@@ -345,6 +351,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {
     record(.resolve(transactionId, action))
+    await onResolve?()
     try actionResult.get()
   }
 
