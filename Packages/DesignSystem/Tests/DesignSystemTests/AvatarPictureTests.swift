@@ -69,6 +69,16 @@ struct AvatarPictureTests {
     #expect(await avatar.image() != nil)
   }
 
+  @Test func aReusedAvatarDoesNotKeepTheOldPicture() {
+    let alice = TwakeAvatar.Request(account: "@me:example.org", source: "a", pixels: 96)
+    let loaded = TwakeAvatar.Loaded(request: alice, image: image)
+    let person = TwakeAvatar.Request(account: "@me:example.org", source: "b", pixels: 96)
+    let account = TwakeAvatar.Request(account: "@other:example.org", source: "a", pixels: 96)
+    #expect(TwakeAvatar.kept(loaded, for: alice) === image)
+    #expect(TwakeAvatar.kept(loaded, for: person) == nil)
+    #expect(TwakeAvatar.kept(loaded, for: account) == nil)
+  }
+
   private func picture(width: Int, height: Int) -> Data {
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1

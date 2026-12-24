@@ -1,6 +1,7 @@
 import Domain
 import Foundation
 import Testing
+import UIKit
 
 @testable import MatrixData
 
@@ -9,9 +10,9 @@ private final class RefusingThumbnails: MediaFiles, @unchecked Sendable {
   private var asked: [Int] = []
   private var downloads = 0
   private let thumbnail: Data?
-  private let original: Data
+  private let original: Data?
 
-  init(thumbnail: Data? = nil, original: Data = Data()) {
+  init(thumbnail: Data? = nil, original: Data? = Data()) {
     self.thumbnail = thumbnail
     self.original = original
   }
@@ -21,6 +22,7 @@ private final class RefusingThumbnails: MediaFiles, @unchecked Sendable {
 
   func getMediaContent(source: String) async throws -> Data {
     lock.withLock { downloads += 1 }
+    guard let original else { throw CancellationError() }
     return original
   }
 
@@ -56,6 +58,41 @@ struct MediaAvatarThumbnailTests {
     await #expect(throws: MediaError.downloadFailed) {
       _ = try await media.thumbnail(avatar, width: 96, height: 96)
     }
+  }
+
+  @Test func anOriginalUnderTheCapIsShown() async throws {
+    let original = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40))
+      .jpegData(withCompressionQuality: 0.8) { context in
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+      }
+    let media = MediaProxy(files: RefusingThumbnails(original: original))
+    let shown = try await media.thumbnail(avatar, width: 96, height: 96)
+    #expect(UIImage(data: shown) != nil)
+  }
+
+  @Test func aRefusedOriginalIsNotAskedForAgain() async {
+    let files = RefusingThumbnails(
+      original: Data(count: MediaProxy.avatarFallbackLimit + 1))
+    let media = MediaProxy(files: files)
+    for _ in 0..<2 {
+      await #expect(throws: MediaError.downloadFailed) {
+        _ = try await media.thumbnail(avatar, width: 96, height: 96)
+      }
+    }
+    #expect(files.requestedWidths.count == 1)
+    #expect(files.originalDownloads == 1)
+  }
+
+  @Test func aFailedDownloadIsAskedForAgain() async {
+    let files = RefusingThumbnails(original: nil)
+    let media = MediaProxy(files: files)
+    for _ in 0..<2 {
+      await #expect(throws: MediaError.downloadFailed) {
+        _ = try await media.thumbnail(avatar, width: 96, height: 96)
+      }
+    }
+    #expect(files.requestedWidths.count == 2)
+    #expect(files.originalDownloads == 2)
   }
 
   @Test func anOriginalDeclaredAboveTheCapIsNotDownloaded() async {

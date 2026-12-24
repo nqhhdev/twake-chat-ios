@@ -15,7 +15,7 @@ public struct TwakeAvatar: View {
   @Environment(\.displayScale) private var scale
   @State private var loaded: Loaded?
 
-  private struct Loaded {
+  struct Loaded {
     let request: Request
     let image: UIImage
   }
@@ -65,7 +65,11 @@ public struct TwakeAvatar: View {
 
   private func shown(_ request: Request?) -> UIImage? {
     guard let request else { return nil }
-    return cached(request) ?? (loaded?.request == request ? loaded?.image : nil)
+    return cached(request) ?? Self.kept(loaded, for: request)
+  }
+
+  static func kept(_ loaded: Loaded?, for request: Request) -> UIImage? {
+    loaded?.request == request ? loaded?.image : nil
   }
 
   private func cached(_ request: Request) -> UIImage? {
