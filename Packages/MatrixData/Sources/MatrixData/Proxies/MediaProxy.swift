@@ -97,25 +97,26 @@ public actor MediaProxy: MediaRepository {
     let (width, height) = Self.serverSize(width: width, height: height)
     let key = "\(media.source)|\(width)x\(height)" as NSString
     if let cached = thumbnails.object(forKey: key) { return cached as Data }
-    let client = try await client()
+    let files = try await self.files()
     await beginThumbnail()
     defer { endThumbnail() }
     if let cached = thumbnails.object(forKey: key) { return cached as Data }
+    guard !Task.isCancelled else { throw .downloadFailed }
     do {
       let data: Data
       if let thumbnailSource = media.thumbnailSource {
         // The sender's own thumbnail: in an encrypted room the server cannot make one.
-        data = try await client.getMediaContent(mediaSource: Self.mediaSource(thumbnailSource))
+        data = try await files.getMediaContent(source: thumbnailSource)
       } else {
-        data = try await client.getMediaThumbnail(
-          mediaSource: Self.mediaSource(media.source), width: UInt64(width),
-          height: UInt64(height))
+        data = try await files.getMediaThumbnail(
+          source: media.source, width: width, height: height)
       }
       thumbnails.setObject(data as NSData, forKey: key, cost: data.count)
       return data
     } catch {
       guard media.mimeType?.hasPrefix("image/") == true else { throw .downloadFailed }
       let original = try await content(media)
+      guard !Task.isCancelled else { throw .downloadFailed }
       let limit = max(width, height)
       let data = await Task.detached(priority: .userInitiated) {
         MediaProxy.downsampledThumbnail(original, maxPixelSize: limit)
@@ -162,9 +163,9 @@ public actor MediaProxy: MediaRepository {
   }
 
   public func content(_ media: MediaReference) async throws(MediaError) -> Data {
-    let client = try await client()
+    let files = try await self.files()
     do {
-      return try await client.getMediaContent(mediaSource: Self.mediaSource(media.source))
+      return try await files.getMediaContent(source: media.source)
     } catch {
       throw .downloadFailed
     }
@@ -206,14 +207,12 @@ public actor MediaProxy: MediaRepository {
     return "\(name).\(ext)"
   }
 
-  private func client() async throws(MediaError) -> Client {
-    guard let client = await clientProvider() else { throw .notSignedIn }
-    return client
-  }
+  var queuedThumbnails: Int { waitingThumbnails.count }
 }
 
 protocol MediaFiles: Sendable {
   func getMediaContent(source: String) async throws -> Data
+  func getMediaThumbnail(source: String, width: Int, height: Int) async throws -> Data
   func getMediaFile(
     source: String, filename: String?, mimeType: String, useCache: Bool, tempDir: String?
   ) async throws -> DownloadedMedia
@@ -224,6 +223,12 @@ private struct SDKMediaFiles: MediaFiles {
 
   func getMediaContent(source: String) async throws -> Data {
     try await client.getMediaContent(mediaSource: try MediaProxy.mediaSource(source))
+  }
+
+  func getMediaThumbnail(source: String, width: Int, height: Int) async throws -> Data {
+    try await client.getMediaThumbnail(
+      mediaSource: try MediaProxy.mediaSource(source), width: UInt64(width),
+      height: UInt64(height))
   }
 
   func getMediaFile(

@@ -3,7 +3,7 @@ import UIKit
 
 @MainActor
 public final class MessageTextCache {
-  public static let shared = MessageTextCache()
+  public static let shared = MessageTextCache(encoded: .shared)
   static let countLimit = 600
   static let costLimit = 1_000_000
   static let backgroundThreshold = 8_000
@@ -28,6 +28,7 @@ public final class MessageTextCache {
   }
 
   let emotes = EmoteResizeCache()
+  private let encoded: EncodedImageCache
   private let parse: @Sendable (String) -> AttributedString
   let detector: NSDataDetector?
   private let parser = Parser()
@@ -41,8 +42,10 @@ public final class MessageTextCache {
   init(
     parse: @escaping @Sendable (String) -> AttributedString = { MessageTextCache.parsed($0) },
     detector: NSDataDetector? = MatrixHTML.linkDetector,
-    notifications: NotificationCenter = .default
+    notifications: NotificationCenter = .default,
+    encoded: EncodedImageCache = EncodedImageCache()
   ) {
+    self.encoded = encoded
     self.parse = parse
     self.detector = detector
     texts.countLimit = Self.countLimit
@@ -121,15 +124,18 @@ public final class MessageTextCache {
     texts.removeAllObjects()
     links.removeAllObjects()
     emotes.removeAll()
+    encoded.removeAll()
   }
 
   public func close() {
     isClosed = true
+    encoded.close()
     removeAll()
   }
 
   public func open() {
     isClosed = false
+    encoded.open()
   }
 
   private func store(_ text: AttributedString, for source: String) {
