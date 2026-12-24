@@ -91,7 +91,7 @@ struct StorageSettingsScreen: View {
         } footer: {
           Text(
             localized(
-              "Media not opened for this long is removed from this device, and the cache is kept under 1 GB. Removed media is downloaded again when you open it, unless the server has deleted it."
+              "Media not opened for this long is removed from this device, and the cache is kept under 1 GB. Files above 100 MB are not kept on this device. Removed media is downloaded again when you open it, unless the server has deleted it."
             ))
         }
       }

@@ -17,8 +17,9 @@ type (400 MiB, 20 MiB per file, 60 days) applies only when a client sets it.
 `Client.optimizeStores` rewrites the state, event cache and media databases with `VACUUM INTO` and a file swap. The same
 SDK source marks it "DO NOT use in production". The media cleanup already runs an incremental vacuum after it removes
 files. `Client.clearCaches` deletes the three databases, so there is nothing to compact after Clear Cache. iOS stops an
-app that holds a file lock in the App Group container when it is suspended, and the app has no background window long
-enough to promise that a rewrite finishes.
+app that holds a file lock in the App Group container when it is suspended (`0xdead10cc`). The app's only background
+time is the task `AppLifecycle` holds while sync winds down (a 20 s grace period, then the pause), iOS sets its limit and
+can expire it, and a `VACUUM INTO` cannot be stopped halfway, so the app cannot promise that a rewrite finishes first.
 
 ## Decision
 - The app, not the notification extension, sets the policy on each signed-in client: cache 1 GiB, file 100 MiB,
@@ -31,9 +32,13 @@ enough to promise that a rewrite finishes.
 **Good.** The media cache is bounded. Uploads that are still waiting are exempt: the send queue stores them outside the
 policy until the server has them.
 
-**Costly.** Removed media is downloaded again, and is lost if the server has deleted it. Files over 100 MiB are not
-cached. The SDK keeps the policy in the media store, so the notification extension can run a cleanup that is due when it
+**Costly.** The 30-day default also applies to media already on the phone: the first cleanup removes what was not opened
+for 30 days, and what the server no longer has is then gone. Removed media is otherwise downloaded again. Files over
+100 MiB are not cached. The SDK keeps the policy in the media store, so the notification extension can run a cleanup that is due when it
 reads media. The state and event cache databases are not compacted.
+
+**Open risks, to watch on a device.** The notification extension may run a due cleanup and be suspended while it holds
+the store lock, so `0xdead10cc` is not excluded. During a first large cleanup, media reads may fail for a short time.
 
 **Alternatives rejected.** Weekly `optimizeStores` in the background: not safe to suspend and not meant for production.
 The SDK's default values: a 20 MiB file limit would download ordinary videos again on every opening.
