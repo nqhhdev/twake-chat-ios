@@ -13,6 +13,8 @@ public protocol TimelineRepository: Sendable {
   func loadOlder() async throws(TimelineError) -> Bool
 
   /// Sends a text message, written in Markdown as the Flutter app's composer sends it.
+  func holdSend() -> @Sendable () -> Void
+
   func send(text: String) async throws(TimelineError)
 
   /// Sends `text` as an emote (`m.emote`), which reads as a sentence about the sender: « Alice waves ».
@@ -208,6 +210,8 @@ extension TimelineRepository {
   public func roomChanges() async -> AsyncStream<Void> {
     AsyncStream { $0.finish() }
   }
+  public func holdSend() -> @Sendable () -> Void { {} }
+
   public func allowDecryptionRetry() async {}
   public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {
     throw .requestFailed

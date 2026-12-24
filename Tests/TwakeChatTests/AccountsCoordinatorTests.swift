@@ -477,6 +477,48 @@ struct AccountsCoordinatorTests {
     #expect(roots.made.count == count)
   }
 
+  @Test(arguments: [false, true])
+  func aClearedCacheRebuildsOnlyTheAccountOnScreen(failed: Bool) async throws {
+    defer { cleanUp() }
+    let roots = Roots(inbox: inbox)
+    let (accounts, slot) = try await twoAccounts(roots)
+    let old = accounts.root
+    old.unsavedRecoveryKey = "key"
+    let listed = accounts.list
+    let count = roots.made.count
+
+    await accounts.sessionChanged(.storeCleared(failed: failed), in: slot)
+
+    #expect(accounts.root !== old)
+    #expect(accounts.rootSlot == slot)
+    #expect(accounts.root.unsavedRecoveryKey == "key")
+    #expect(accounts.list == listed)
+    #expect(roots.made.count == count + 1)
+    #expect(roots.made.last?.slot == slot)
+    #expect(accounts.notice == (failed ? .cacheNotCleared : nil))
+
+    await accounts.sessionChanged(.storeCleared(failed: false), in: .legacy)
+    #expect(roots.made.count == count + 1)
+  }
+
+  @Test func theRebuildAfterClearingKeepsACallAndTheRoomToOpen() async {
+    defer { cleanUp() }
+    let center = CallCenter()
+    let accounts = coordinator(Roots(inbox: inbox), callCenter: center)
+    await center.start(
+      ActiveCall(session: SilentSession(), title: "Team", meetBase: nil),
+      roomId: "!room:a", system: nil)
+    let old = accounts.root
+    old.push.pendingRoomId = "!room:a"
+
+    await accounts.sessionChanged(.storeCleared(failed: false), in: .legacy)
+
+    #expect(accounts.root !== old)
+    #expect(center.call != nil)
+    #expect(accounts.root.push.pendingRoomId == "!room:a")
+    await center.end()
+  }
+
   @Test func signingOutOfTheAccountOnScreenOpensTheNextOne() async throws {
     defer { cleanUp() }
     let accounts = coordinator(Roots(inbox: inbox))

@@ -54,9 +54,11 @@ extension RoomViewModel {
 
   func beginSend() {
     sendsInFlight += 1
+    sendHolds.append(repository.holdSend())
   }
 
   func endSend() {
+    sendHolds.popLast()?()
     sendsInFlight -= 1
     guard sendsInFlight == 0 else { return }
     let waiting = sendWaiters

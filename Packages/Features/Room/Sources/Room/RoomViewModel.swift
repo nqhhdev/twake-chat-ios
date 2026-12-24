@@ -94,6 +94,7 @@ public final class RoomViewModel {
   @ObservationIgnored var compressions: [UUID: Double] = [:]
   @ObservationIgnored var shownCompression: UUID?
   @ObservationIgnored var sendsInFlight = 0
+  @ObservationIgnored var sendHolds: [@Sendable () -> Void] = []
   @ObservationIgnored var sendWaiters: [CheckedContinuation<Void, Never>] = []
   @ObservationIgnored var isOpeningTimeline = false
   @ObservationIgnored var openWaiters: [CheckedContinuation<Void, Never>] = []

@@ -698,6 +698,38 @@
           }
         }
       }
+    },
+    "Cache not cleared": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache non vidé"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa xóa được bộ nhớ đệm"
+          }
+        }
+      }
+    },
+    "The cache could not be cleared completely. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le cache n’a pas pu être entièrement vidé. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể xóa hết bộ nhớ đệm. Vui lòng thử lại."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
