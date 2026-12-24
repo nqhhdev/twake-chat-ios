@@ -62,9 +62,13 @@ public actor MediaProxy: MediaRepository {
   /// other request of the app (sync, history, sending) timed out behind them.
   static let concurrentThumbnails = 2
 
+  static let avatarSide = 192
+  static let avatarFallbackLimit = 2 * 1024 * 1024
+
   /// The size asked of the server: the wanted size, scaled down to fit `largestThumbnail` with its shape kept.
   static func serverSize(width: Int, height: Int) -> (width: Int, height: Int) {
     guard width > 0, height > 0 else { return largestThumbnail }
+    if width == height, width <= avatarSide { return (avatarSide, avatarSide) }
     let largest = largestThumbnail
     let ratio = min(
       1, Double(largest.width) / Double(width), Double(largest.height) / Double(height))
@@ -115,8 +119,11 @@ public actor MediaProxy: MediaRepository {
       return data
     } catch {
       guard media.mimeType?.hasPrefix("image/") == true else { throw .downloadFailed }
+      let isAvatar = width == Self.avatarSide && height == Self.avatarSide
+      let cap = isAvatar ? Self.avatarFallbackLimit : .max
+      guard media.size ?? 0 <= cap else { throw .downloadFailed }
       let original = try await content(media)
-      guard !Task.isCancelled else { throw .downloadFailed }
+      guard !Task.isCancelled, original.count <= cap else { throw .downloadFailed }
       let limit = max(width, height)
       let data = await Task.detached(priority: .userInitiated) {
         MediaProxy.downsampledThumbnail(original, maxPixelSize: limit)

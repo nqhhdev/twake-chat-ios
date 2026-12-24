@@ -54,6 +54,7 @@ struct RootView: View {
             makeTwakeContacts: coordinator.twakeContacts,
             syncStates: coordinator.syncStates
           )
+          .environment(\.avatarAccount, signedIn.userId)
           // Signed in: ask for notifications and register this device.
           .task { await coordinator.push.start() }
           .task { await coordinator.unlockDevice(for: signedIn) }
