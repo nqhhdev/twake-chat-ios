@@ -82,7 +82,7 @@ struct EmoteText: View {
     for run in text.runs {
       let piece: Text
       if let source = run[EmoteAttribute.self], let image = viewModel.emoteImage(source) {
-        piece = Text(Image(uiImage: Self.resized(image, side: side)))
+        piece = Text(Image(uiImage: EmoteResizeCache.shared.image(image, of: source, side: side)))
           .accessibilityLabel(String(text[run.range].characters))
       } else {
         piece = Text(AttributedString(text[run.range]))
@@ -101,5 +101,39 @@ struct EmoteText: View {
     return UIGraphicsImageRenderer(size: target).image { _ in
       still.draw(in: CGRect(origin: .zero, size: target))
     }
+  }
+}
+
+@MainActor
+public final class EmoteResizeCache {
+  public static let shared = EmoteResizeCache()
+
+  private final class Entry {
+    let original: UIImage
+    let resized: UIImage
+    init(original: UIImage, resized: UIImage) {
+      self.original = original
+      self.resized = resized
+    }
+  }
+
+  private let resize: (UIImage, CGFloat) -> UIImage
+  private let store = NSCache<NSString, Entry>()
+
+  init(resize: @escaping (UIImage, CGFloat) -> UIImage = { EmoteText.resized($0, side: $1) }) {
+    self.resize = resize
+    store.countLimit = 200
+  }
+
+  func image(_ original: UIImage, of source: String, side: CGFloat) -> UIImage {
+    let key = "\(side) \(source)" as NSString
+    if let entry = store.object(forKey: key), entry.original === original { return entry.resized }
+    let resized = resize(original, side)
+    store.setObject(Entry(original: original, resized: resized), forKey: key)
+    return resized
+  }
+
+  public func removeAll() {
+    store.removeAllObjects()
   }
 }

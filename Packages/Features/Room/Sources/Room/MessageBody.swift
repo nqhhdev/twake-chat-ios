@@ -11,6 +11,8 @@ struct MessageBody: View {
   /// This device is verified, which decides the help under a message that cannot be decrypted.
   var isDeviceVerified = true
   var emotes: RoomViewModel?
+  var cache = MessageTextCache.shared
+  @State private var parsedInBackground: (source: String, text: AttributedString)?
   /// The reader tapped the message: its spoilers show.
   @State private var revealsSpoilers = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -45,17 +47,32 @@ struct MessageBody: View {
     }
   }
 
-  /// A message without HTML: its inline Markdown (bold, italic, code, links) and bare addresses as links. The text is
-  /// never looked up as a localisation key.
   static func plain(_ text: String) -> AttributedString {
-    let parsed =
-      (try? AttributedString(
-        markdown: text,
-        options: .init(
-          allowsExtendedAttributes: false, interpretedSyntax: .inlineOnlyPreservingWhitespace,
-          failurePolicy: .returnPartiallyParsedIfPossible)))
-      ?? AttributedString(text)
-    return MatrixHTML.linkingBareAddresses(parsed)
+    MessageTextCache.shared.text(for: text)
+  }
+
+  func shownText(of source: String) -> AttributedString? {
+    if let formatted { return formatted }
+    if source.utf16.count <= MessageTextCache.backgroundThreshold {
+      return cache.text(for: source)
+    }
+    if let cached = cache.cachedText(for: source) { return cached }
+    return parsedInBackground?.source == source ? parsedInBackground?.text : nil
+  }
+
+  @ViewBuilder private func written(
+    _ source: String, as style: (AttributedString) -> AttributedString = { $0 }
+  ) -> some View {
+    if let text = shownText(of: source) {
+      rich(style(text))
+    } else {
+      Text(verbatim: source)
+        .redacted(reason: .placeholder)
+        .task(id: source) {
+          let text = await cache.loadText(for: source)
+          if !Task.isCancelled { parsedInBackground = (source, text) }
+        }
+    }
   }
 
   /// An emote, as "* text" in italics.
@@ -86,10 +103,9 @@ struct MessageBody: View {
   var body: some View {
     Group {
       switch content {
-      case .text(let text): rich(formatted ?? Self.plain(text))
-      case .emote(let text): rich(Self.emote(formatted ?? Self.plain(text)))
-      case .notice(let text):
-        rich(formatted ?? Self.plain(text)).foregroundStyle(SysColors.textSecondary)
+      case .text(let text): written(text)
+      case .emote(let text): written(text, as: Self.emote)
+      case .notice(let text): written(text).foregroundStyle(SysColors.textSecondary)
       case .image(let caption): Label(caption ?? localized("Picture"), systemImage: "photo")
       case .video(let caption): Label(caption ?? localized("Video"), systemImage: "video")
       case .audio(let caption): Label(caption ?? localized("Audio"), systemImage: "waveform")

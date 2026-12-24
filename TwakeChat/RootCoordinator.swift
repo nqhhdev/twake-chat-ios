@@ -174,6 +174,7 @@ final class RootCoordinator {
         await push.stop()
         shareSuggestions.forgetAll()
         await signedIn.logOut()
+        Self.forgetMessageTexts()
         return signedIn.errorMessage == nil
       })
     chatList = (signedIn, viewModel)
@@ -465,6 +466,7 @@ final class RootCoordinator {
     await push.stop()
     shareSuggestions.forgetAll()
     try? await repository.logout()
+    Self.forgetMessageTexts()
     chatList = nil
     state = .restored(nil)
     authentication = makeAuthentication(session: nil)
@@ -476,6 +478,7 @@ final class RootCoordinator {
     shareSuggestions.forgetAll()
     try? await repository.logout()
     guard (try? await repository.restoreSession()) == nil else { return }
+    Self.forgetMessageTexts()
     chatList = nil
     sessionExpiredNotice = true
     state = .restored(nil)
@@ -484,6 +487,12 @@ final class RootCoordinator {
 
   func retire() async {
     await lifecycle.stop()
+    Self.forgetMessageTexts()
+  }
+
+  private static func forgetMessageTexts() {
+    MessageTextCache.shared.removeAll()
+    EmoteResizeCache.shared.removeAll()
   }
 
   func discardSession() async {
