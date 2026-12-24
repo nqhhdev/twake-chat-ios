@@ -15,7 +15,8 @@ struct ChatPreviewContrastTests {
     return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
   }
 
-  private func contrast(_ text: ColorToken, on bubble: ColorToken, _ scheme: ColorScheme) -> Double {
+  private func contrast(_ text: ColorToken, on bubble: ColorToken, _ scheme: ColorScheme) -> Double
+  {
     let pair = [luminance(text.argb(for: scheme)), luminance(bubble.argb(for: scheme))].sorted()
     return (pair[1] + 0.05) / (pair[0] + 0.05)
   }
