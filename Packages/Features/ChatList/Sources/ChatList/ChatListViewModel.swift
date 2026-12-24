@@ -106,6 +106,7 @@ public final class ChatListViewModel {
     previewTimeline: (@MainActor (String) -> any TimelineRepository)? = nil,
     presence: (@Sendable (String) async -> Presence?)? = nil,
     folders: (any FoldersRepository)? = nil,
+    activityClock: any Clock<Duration> = ContinuousClock(),
     logOut: @escaping @MainActor () async -> Bool
   ) {
     self.foldersRepository = folders
@@ -115,7 +116,8 @@ public final class ChatListViewModel {
     self.openPerson = openPerson
     self.saved = saved
     self.threadPrefs = threadPrefs
-    self.activityReactions = activityReactions
+    activity = ActivityStore(
+      reactions: activityReactions, threads: threadPrefs, clock: activityClock)
     self.doNotDisturb = doNotDisturb
     self.messageSearch = messageSearch
     self.spaces = spaces
@@ -129,11 +131,7 @@ public final class ChatListViewModel {
   @ObservationIgnored private let messageSearch: (any RoomSearchRepository)?
   @ObservationIgnored let saved: (any SavedMessagesRepository)?
   @ObservationIgnored let threadPrefs: (any ThreadPrefsRepository)?
-  /// The threads the user follows by choice, for the Activity (`Activity.swift`).
-  public internal(set) var followedThreads: [FollowedThread] = []
-  @ObservationIgnored let activityReactions: (any ActivityReactionsRepository)?
-  /// The reactions of other people on the user's messages, for the Activity (`Activity.swift`).
-  public internal(set) var reactions: [ActivityReaction] = []
+  @ObservationIgnored let activity: ActivityStore
   @ObservationIgnored private let people: (any PeopleRepository)?
   @ObservationIgnored private let openPerson: (@MainActor (String) async -> Bool)?
   /// The people the search text finds (the user directory and ToM contacts), for the global search.
