@@ -14,7 +14,7 @@ simulator.
 - **Sign-in:** Twake ID or a company server with SSO (password on a server without SSO), several accounts, app lock,
   account deletion.
 - **Chat list:** invitations, filters, favourites, archive, spaces, folders, public groups, mentions and activity,
-  saved messages, search, quick switcher.
+  saved messages, search, quick switcher (Command-K, needs a hardware keyboard).
 - **Messages:** replies, edits, reactions, threads, polls, mentions, formatting, forward, pin, report, drafts,
   search in a chat (encrypted chats: only messages this device has decrypted), custom emotes and stickers,
   translation and voice transcription with Apple's on-device frameworks.
@@ -31,7 +31,8 @@ Needs a server that offers it:
   ([ADR 0038](docs/adr/0038-in-app-calls-with-element-call-widget.md)).
 - **Twake ToM server:** contacts directory and address book, invitation status, keeping the recovery key.
 - **Other services:** invitations by e-mail or phone (identity server), scheduled messages (MSC4140, unencrypted
-  chats), Twake Drive, the GIF picker.
+  chats), Twake Drive, the GIF picker (also needs the build setting `TWAKE_PROXY_URL`, empty in
+  Release, so a TestFlight build has none).
 
 Needs a device check, or more than the code:
 
