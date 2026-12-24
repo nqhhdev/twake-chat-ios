@@ -86,6 +86,7 @@ extension RoomViewModel {
       } ?? localized("The server cannot hold a message that long.")
     case .tooMany: localized("Too many messages are scheduled. Cancel one first.")
     case .failed: localized("Could not schedule your message. Please try again.")
+    case .notEncrypted: notEncryptedRefusal
     }
   }
 }

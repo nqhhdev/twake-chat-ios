@@ -18,6 +18,7 @@ public actor IdentityServerProxy: IdentityRepository {
   }
 
   private let clientProxy: @Sendable () async -> ClientProxy?
+  private let mustEncrypt: MustEncryptRooms
   private let capabilities: any ServerCapabilitiesRepository
   private let transport: IdentityService.Transport
   private let language: String
@@ -40,6 +41,7 @@ public actor IdentityServerProxy: IdentityRepository {
     language: String = Locale.current.language.languageCode?.identifier ?? "en"
   ) {
     clientProxy = { await authentication.clientProxy }
+    mustEncrypt = authentication.mustEncryptRooms
     self.capabilities = capabilities
     self.contactMatches = contactMatches
     transport = { request in
@@ -147,6 +149,7 @@ public actor IdentityServerProxy: IdentityRepository {
     -> String
   {
     let (client, service) = try await access()
+    let mustEncrypt = mustEncrypt
     return try await withToken(client, service) { token throws(IdentityError) in
       guard
         let request = ClientServerRequest.make(
@@ -156,6 +159,7 @@ public actor IdentityServerProxy: IdentityRepository {
       guard let roomId = try await Self.matrixAnswer(request)["room_id"] as? String else {
         throw .requestFailed
       }
+      do { try mustEncrypt.add(roomId) } catch { throw .requestFailed }
       return roomId
     }
   }

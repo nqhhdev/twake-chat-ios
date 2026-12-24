@@ -4,6 +4,7 @@ import MatrixRustSDK
 
 extension TimelineProxy {
   public func reply(text: String, to eventId: String) async throws(TimelineError) {
+    try await requireEncryption()
     let timeline = try openedTimeline()
     do {
       _ = try await timeline.sendReply(
@@ -14,6 +15,7 @@ extension TimelineProxy {
   }
 
   public func edit(eventId: String, text: String) async throws(TimelineError) {
+    try await requireEncryption()
     let timeline = try openedTimeline()
     do {
       try await timeline.edit(
@@ -34,6 +36,7 @@ extension TimelineProxy {
   }
 
   public func toggleReaction(_ key: String, on eventId: String) async throws(TimelineError) {
+    try await requireEncryption()
     let timeline = try openedTimeline()
     do {
       _ = try await timeline.toggleReaction(itemId: .eventId(eventId: eventId), key: key)
@@ -84,6 +87,7 @@ extension TimelineProxy {
     guard let target = try? opened.client.client.getRoom(roomId: roomId) else {
       throw .roomNotFound
     }
+    try await requireEncryption(of: target)
     do {
       let event = try await opened.timeline.getEventTimelineItemByEventId(eventId: eventId)
       guard let json = event.lazyProvider.debugInfo().originalJson,

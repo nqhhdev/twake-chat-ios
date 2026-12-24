@@ -24,6 +24,7 @@ public enum RoomCallError: Error, Sendable, Equatable {
   case notJoined
   case notAllowed
   case failed
+  case notEncrypted
 }
 
 public protocol CallWidgetSession: Sendable {

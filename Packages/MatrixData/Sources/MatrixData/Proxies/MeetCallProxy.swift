@@ -7,6 +7,7 @@ import MatrixRustSDK
 /// the room as a text message with the link under `call_url`. Nothing here logs: the message is content.
 public actor MeetCallProxy: MeetCallRepository {
   private let clientProxy: @Sendable () async -> ClientProxy?
+  private let mustEncrypt: MustEncryptRooms
   private let meet: TwakeMeet
   private let capabilities: any ServerCapabilitiesRepository
 
@@ -15,6 +16,7 @@ public actor MeetCallProxy: MeetCallRepository {
     capabilities: any ServerCapabilitiesRepository
   ) {
     clientProxy = { await authentication.clientProxy }
+    mustEncrypt = authentication.mustEncryptRooms
     meet = TwakeMeet()
     self.capabilities = capabilities
   }
@@ -40,6 +42,7 @@ public actor MeetCallProxy: MeetCallRepository {
     guard let client = await clientProxy(), let room = try? client.client.getRoom(roomId: roomId),
       room.membership() == .joined
     else { throw .notJoined }
+    guard await mustEncrypt.allowsSending(into: room) else { throw .notEncrypted }
     let slug = try await slug(on: base, client: client)
     let link = MeetLink.link(slug: slug, base: base)
     guard

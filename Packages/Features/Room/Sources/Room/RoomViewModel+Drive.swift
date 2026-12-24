@@ -101,7 +101,7 @@ extension RoomViewModel {
         do {
           try await repository.send(text: text)
         } catch {
-          errorMessage = Self.driveCouldNotOpen
+          errorMessage = Self.sendFailure(error, else: Self.driveCouldNotOpen)
           return
         }
       }

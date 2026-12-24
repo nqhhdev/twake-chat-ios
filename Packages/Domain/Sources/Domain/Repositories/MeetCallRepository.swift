@@ -15,4 +15,5 @@ public enum MeetCallError: Error, Sendable, Equatable {
   case notJoined
   /// Meet did not make a room, or the message could not be sent.
   case failed
+  case notEncrypted
 }

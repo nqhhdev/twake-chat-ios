@@ -37,6 +37,19 @@ struct DeviceUnlockerTests {
     #expect(calls.last == RecoverCall(key: "words", fixingBackup: true))
   }
 
+  @Test(arguments: [false, true])
+  func recoveryThatLeavesTheDeviceUnverifiedIsNoSuccess(onlyWithABackupFix: Bool) async {
+    let encryption = FakeEncryption(
+      status: .incomplete, recoverSucceeds: { _, fixing in fixing == onlyWithABackupFix },
+      verifiesOnRecover: false)
+    let vault = FakeVault(fetches: [.key("words")])
+
+    let outcome = await unlocker(encryption, vault).run()
+
+    #expect(outcome == .recoveredUnverified)
+    #expect(await encryption.recoverCalls.last?.fixingBackup == onlyWithABackupFix)
+  }
+
   @Test func keyThatOpensNothingAsksTheUser() async {
     let encryption = FakeEncryption(status: .incomplete, recoverSucceeds: { _, _ in false })
     let vault = FakeVault(fetches: [.key("wrong")])
@@ -161,7 +174,8 @@ struct RecoverCall: Equatable {
 }
 
 private actor FakeEncryption: DeviceRecoveryRepository {
-  private let verified: Bool
+  private var verified: Bool
+  private let verifiesOnRecover: Bool
   /// The statuses returned in turn; the last one repeats.
   private var statuses: [RecoveryStatus]
   private let recoverSucceeds: @Sendable (String, Bool) -> Bool
@@ -172,9 +186,10 @@ private actor FakeEncryption: DeviceRecoveryRepository {
   init(
     verified: Bool = false, status: RecoveryStatus = .enabled, statuses: [RecoveryStatus]? = nil,
     recoverSucceeds: @escaping @Sendable (String, Bool) -> Bool = { _, _ in false },
-    newKey: String? = "fresh"
+    newKey: String? = "fresh", verifiesOnRecover: Bool = true
   ) {
     self.verified = verified
+    self.verifiesOnRecover = verifiesOnRecover
     self.statuses = statuses ?? [status]
     self.recoverSucceeds = recoverSucceeds
     self.newKey = newKey
@@ -188,7 +203,9 @@ private actor FakeEncryption: DeviceRecoveryRepository {
 
   func recover(recoveryKey: String, fixingBackup: Bool) async -> Bool {
     recoverCalls.append(RecoverCall(key: recoveryKey, fixingBackup: fixingBackup))
-    return recoverSucceeds(recoveryKey, fixingBackup)
+    let succeeds = recoverSucceeds(recoveryKey, fixingBackup)
+    if succeeds, verifiesOnRecover { verified = true }
+    return succeeds
   }
 
   func setUpRecovery() async -> String? {

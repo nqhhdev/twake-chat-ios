@@ -20,11 +20,17 @@ struct NotificationActionTests {
     private(set) var markedRead: [String] = []
     private let fails: Bool
 
-    init(fails: Bool = false) { self.fails = fails }
+    private let refuses: Bool
+
+    init(fails: Bool = false, refuses: Bool = false) {
+      self.fails = fails
+      self.refuses = refuses
+    }
 
     func reply(text: String, roomId: String, threadId: String?, eventId: String)
       async throws(NotificationActionError)
     {
+      if refuses { throw .notEncrypted }
       if fails { throw .requestFailed }
       replies.append(Reply(text: text, roomId: roomId, threadId: threadId, eventId: eventId))
     }
@@ -211,5 +217,24 @@ struct NotificationActionTests {
         actionIdentifier: UNNotificationDefaultActionIdentifier, userText: nil,
         userInfo: userInfo, title: ""))
     #expect(plain.ring == nil)
+  }
+
+  @Test func aReplyIntoAChatThatIsNotEncryptedSaysSo() async throws {
+    var failures: [NotificationAction] = []
+    var refusals: [NotificationAction] = []
+    let center = PushCenter(
+      repository: nil, actions: RecordingActions(refuses: true),
+      replyFailed: { failures.append($0) }, replyRefused: { refusals.append($0) })
+    let action = try #require(
+      NotificationAction(
+        actionIdentifier: PushPayload.replyAction, userText: "Hi", userInfo: userInfo,
+        title: "Team"))
+    await center.handle(action)
+    #expect(refusals == [action])
+    #expect(failures.isEmpty)
+    #expect(
+      NotificationAction.replyRefusalContent(for: action).body
+        == "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat."
+    )
   }
 }

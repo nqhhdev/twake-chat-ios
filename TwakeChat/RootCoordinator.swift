@@ -304,7 +304,7 @@ final class RootCoordinator {
     defer { isUnlockingDevice = false }
     switch await deviceUnlock.run() {
     case .setUpNotSaved(let key): unsavedRecoveryKey = key
-    case .verifiedFromVault:
+    case .verifiedFromVault, .recoveredUnverified:
       NotificationCenter.default.post(name: .encryptionKeysImported, object: nil)
     case .alreadyVerified, .setUp, .needsKey: break
     }

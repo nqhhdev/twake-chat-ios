@@ -7,6 +7,7 @@ import Testing
 @testable import TwakeChat
 
 /// The root runs the unlock of ADR 0024 once per sign-in, and shows a key ToM did not keep.
+@Suite(.serialized)
 @MainActor
 struct RootDeviceUnlockTests {
   /// A new account whose key ToM refuses: the unlock sets it up and must show the key.
@@ -58,9 +59,17 @@ struct RootDeviceUnlockTests {
   }
 
   private actor KeptKey: DeviceRecoveryRepository, RecoveryVault {
-    func isDeviceVerified() async -> Bool { false }
+    private let verifies: Bool
+    private var verified = false
+
+    init(verifies: Bool) { self.verifies = verifies }
+
+    func isDeviceVerified() async -> Bool { verified }
     func recoveryStatus() async -> RecoveryStatus { .enabled }
-    func recover(recoveryKey: String, fixingBackup: Bool) async -> Bool { true }
+    func recover(recoveryKey: String, fixingBackup: Bool) async -> Bool {
+      verified = verifies
+      return true
+    }
     func setUpRecovery() async -> String? { nil }
     func fetchRecoveryKey() async throws(RecoveryVaultError) -> String? { "EsTc kept" }
     func saveRecoveryKey(_ recoveryKey: String) async -> RecoveryVaultSaveResult { .saved }
@@ -71,8 +80,9 @@ struct RootDeviceUnlockTests {
     var count = 0
   }
 
-  @Test func aDeviceUnlockedFromTheVaultAsksOpenChatsToDecryptAgain() async throws {
-    let account = KeptKey()
+  @Test(arguments: [true, false])
+  func aRecoveryFromTheVaultAsksOpenChatsToDecryptAgain(verifies: Bool) async throws {
+    let account = KeptKey(verifies: verifies)
     let repository = FakeAuthenticationRepository()
     repository.restoreResult = .success(session)
     let root = RootCoordinator(

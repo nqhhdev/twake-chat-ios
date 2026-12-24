@@ -15,6 +15,7 @@ public actor TimelineProxy: TimelineRepository {
   let threadRoot: String?
   var typingHandles: [TaskHandle] = []
   let clientProxy: @Sendable () async -> ClientProxy?
+  let mustEncrypt: MustEncryptRooms
   let index: MessageIndex?
   var opened: Opened?
   var knownEmotes: [String: String] = [:]
@@ -40,6 +41,7 @@ public actor TimelineProxy: TimelineRepository {
     self.threadRoot = threadRoot
     self.index = index
     clientProxy = { await authentication.clientProxy }
+    mustEncrypt = authentication.mustEncryptRooms
   }
 
   public func open() async throws(TimelineError) -> AsyncStream<[Domain.TimelineItem]> {
@@ -167,7 +169,14 @@ public actor TimelineProxy: TimelineRepository {
     }
   }
 
+  func requireEncryption(of room: Room? = nil) async throws(TimelineError) {
+    let target: Room
+    if let room { target = room } else { target = try openedState().room }
+    guard await mustEncrypt.allowsSending(into: target) else { throw .notEncrypted }
+  }
+
   public func send(text: String) async throws(TimelineError) {
+    try await requireEncryption()
     let timeline = try openedTimeline()
     do {
       _ = try await timeline.send(msg: Self.content(text, emotes: knownEmotes))
@@ -177,6 +186,7 @@ public actor TimelineProxy: TimelineRepository {
   }
 
   public func send(emote text: String) async throws(TimelineError) {
+    try await requireEncryption()
     let timeline = try openedTimeline()
     do {
       _ = try await timeline.send(msg: Self.content(text, isEmote: true, emotes: knownEmotes))
@@ -188,6 +198,7 @@ public actor TimelineProxy: TimelineRepository {
   public func sendAttachment(
     _ attachment: OutgoingAttachment, progress: @escaping UploadProgress
   ) async throws(TimelineError) {
+    try await requireEncryption()
     if let batchId = attachment.batchId {
       switch attachment.kind {
       case .image, .video:
@@ -274,6 +285,7 @@ public actor TimelineProxy: TimelineRepository {
   }
 
   public func createPoll(_ draft: PollDraft) async throws(TimelineError) {
+    try await requireEncryption()
     let timeline = try openedTimeline()
     let answers = draft.cleanAnswers
     do {
@@ -288,6 +300,7 @@ public actor TimelineProxy: TimelineRepository {
   }
 
   public func vote(_ answerIds: [String], in pollEventId: String) async throws(TimelineError) {
+    try await requireEncryption()
     let timeline = try openedTimeline()
     do {
       try await timeline.sendPollResponse(pollStartEventId: pollEventId, answers: answerIds)
@@ -297,6 +310,7 @@ public actor TimelineProxy: TimelineRepository {
   }
 
   public func endPoll(_ pollEventId: String) async throws(TimelineError) {
+    try await requireEncryption()
     let timeline = try openedTimeline()
     do {
       // The fallback text of `m.poll.end`, for clients without polls.
@@ -352,6 +366,7 @@ public actor TimelineProxy: TimelineRepository {
 
   /// Reads the room's state over `GET /rooms/{id}/state` (the pinned SDK reads no custom state event) and keeps the
   public func send(command: BotCommand, text: String) async throws(TimelineError) {
+    try await requireEncryption()
     let room = try openedState().room
     guard let data = try? JSONSerialization.data(withJSONObject: command.content(for: text)),
       let content = String(data: data, encoding: .utf8)

@@ -10,12 +10,14 @@ public actor RoomListProxy: RoomListRepository {
   static let pageSize = UInt32(RoomListPage.size)
 
   let clientProxy: @Sendable () async -> ClientProxy?
+  let mustEncrypt: MustEncryptRooms
   let index: MessageIndex?
   private var subscription: Subscription?
 
   /// - Parameter authentication: Gives the signed-in client; the room list starts only after login or restore.
   public init(authentication: MatrixAuthenticationRepository, index: MessageIndex? = nil) {
     clientProxy = { await authentication.clientProxy }
+    mustEncrypt = authentication.mustEncryptRooms
     self.index = index
   }
 
@@ -183,6 +185,7 @@ public actor RoomListProxy: RoomListRepository {
     let room = try await room(roomId)
     let info = try? await room.roomInfo()
     do { try await room.leave() } catch { throw .requestFailed }
+    mustEncrypt.remove(roomId)
     await index?.removeRoom(roomId)
     guard let client = await clientProxy()?.client else { return }
     await ArchiveAccountData.archive(room, info: info, client: client)
@@ -280,6 +283,7 @@ public actor RoomListProxy: RoomListRepository {
       throw .requestFailed
     }
     do { try await room.leave() } catch { throw .requestFailed }
+    mustEncrypt.remove(roomId)
     await index?.removeRoom(roomId)
   }
 

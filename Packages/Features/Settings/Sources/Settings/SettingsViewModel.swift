@@ -427,7 +427,12 @@ public final class SettingsViewModel {
     errorMessage = nil
     do {
       try await repository.recover(recoveryKey: key)
-      didRecover = true
+      didRecover = await repository.isDeviceVerified()
+      if !didRecover {
+        errorMessage = localized(
+          "The recovery key was accepted, but this device is still not verified. Verify it with another device."
+        )
+      }
       recoveryStatus = await repository.recoveryStatus()
       NotificationCenter.default.post(name: .encryptionKeysImported, object: nil)
     } catch .wrongRecoveryKey {

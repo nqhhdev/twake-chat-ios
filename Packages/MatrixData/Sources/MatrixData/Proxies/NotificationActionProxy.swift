@@ -5,10 +5,12 @@ import MatrixRustSDK
 public actor NotificationActionProxy: NotificationActionRepository {
   private let signedInClients: @Sendable () async -> AsyncStream<ClientProxy>
   private let readiness: Duration
+  private let mustEncrypt: MustEncryptRooms
 
   public init(authentication: MatrixAuthenticationRepository, readiness: Duration = .seconds(15)) {
     signedInClients = { await authentication.signedInClients() }
     self.readiness = readiness
+    mustEncrypt = authentication.mustEncryptRooms
   }
 
   public func reply(text: String, roomId: String, threadId: String?, eventId: String)
@@ -18,6 +20,7 @@ public actor NotificationActionProxy: NotificationActionRepository {
       return
     }
     let room = try await room(roomId)
+    guard await mustEncrypt.allowsSending(into: room) else { throw .notEncrypted }
     do {
       _ = try await room.sendRaw(eventType: "m.room.message", content: content)
     } catch {
