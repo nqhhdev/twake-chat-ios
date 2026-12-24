@@ -1,13 +1,14 @@
 import AppShared
+import Authentication
 import AuthenticationTestSupport
 import Domain
 import DomainTestSupport
 import Foundation
-import Room
 import RoomTestSupport
 import Testing
 import UserNotifications
 
+@testable import Room
 @testable import TwakeChat
 
 private final class RecordingNotifications: MissedCallNotifications, @unchecked Sendable {
