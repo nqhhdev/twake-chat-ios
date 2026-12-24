@@ -1,4 +1,5 @@
 import AppShared
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -81,9 +82,7 @@ struct AccountCallDeclineTests {
     let relates = body?["m.relates_to"] as? [String: Any]
     #expect(relates?["rel_type"] as? String == "m.reference")
     #expect(relates?["event_id"] as? String == eventId)
-    for _ in 0..<1000 where released.isAlive {
-      await Task.yield()
-    }
+    await waitUntil { !released.isAlive }
     #expect(released.wasKept)
     #expect(!released.isAlive)
   }
