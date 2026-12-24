@@ -1,0 +1,89 @@
+import AppShared
+import Domain
+import DomainTestSupport
+import Foundation
+import Testing
+
+@testable import MatrixData
+
+private struct IdleAssertions: BackgroundAssertions {
+  @MainActor func begin(_ name: String) -> @MainActor @Sendable () -> Void { {} }
+}
+
+@Suite(.serialized)
+struct ElementCallReleaseTests {
+  private static let roomId = "!call:example.org"
+  private static let me = "@alice:example.org"
+
+  private let sessionStore: KeychainSessionStore
+  private let storeDirectory: URL
+
+  init() throws {
+    let group = try #require(
+      Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
+    sessionStore = KeychainSessionStore(
+      service: "app.twake.ios.chat.tests.element-call-release", accessGroup: group)
+    try sessionStore.delete()
+    storeDirectory = FileManager.default.temporaryDirectory
+      .appending(path: "ElementCallReleaseTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+  }
+
+  private func cleanUp() {
+    try? sessionStore.delete()
+    try? FileManager.default.removeItem(at: storeDirectory)
+  }
+
+  private var sync: String {
+    """
+    {"pos":"1","lists":{"all_rooms":{"count":1}},"extensions":{},"rooms":{"\(Self.roomId)":{\
+    "initial":true,"joined_count":1,"invited_count":0,"required_state":[\
+    {"type":"m.room.create","state_key":"","sender":"\(Self.me)","event_id":"$create",\
+    "origin_server_ts":1,"content":{"room_version":"10"}},\
+    {"type":"m.room.member","state_key":"\(Self.me)","sender":"\(Self.me)",\
+    "event_id":"$join","origin_server_ts":1,"content":{"membership":"join"}}],\
+    "timeline":[]}}}
+    """
+  }
+
+  @Test
+  func endingACallStopsItsWidgetDriver() async throws {
+    defer { cleanUp() }
+    let notFound = (
+      status: "404 Not Found", body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#
+    )
+    let server = try FakeHomeserver(responses: [
+      "/sync": (status: "200 OK", body: sync),
+      "/state/m.room.encryption": notFound,
+      "/state/m.room.encryption/": notFound,
+    ])
+    defer { server.stop() }
+    try sessionStore.save(
+      StoredSession(
+        userId: Self.me, deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
+    _ = try #require(try await repository.restoreSession())
+    let client = try #require(await repository.clientProxy)
+    _ = try #require(try await client.room(id: Self.roomId))
+    let calls = ElementCallProxy(
+      authentication: repository, fallbackURL: nil, clientId: "tests",
+      background: IdleAssertions())
+    let session = try await calls.session(
+      roomId: Self.roomId, intent: .join, client: client,
+      base: try #require(URL(string: "https://call.example.org")))
+    let messages = await session.messagesToWidget()
+    let reading = Task { for await _ in messages {} }
+    await waitUntil { session.isAwaitingMessage }
+
+    await session.end()
+
+    let stopped = await waitForValue(within: .seconds(60)) { () -> Bool in
+      await session.running.value
+      await reading.value
+      return true
+    }
+    #expect(stopped == true, "\(server.requests)")
+    try? await repository.logout()
+  }
+}
