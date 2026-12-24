@@ -65,7 +65,7 @@ final class FakeDrive: TwakeDriveRepository, @unchecked Sendable {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let file = folder.appending(path: document.name)
-    try? Data("x".utf8).write(to: file)
+    try? (document.mimeType == "image/png" ? TestMedia.png : Data("x".utf8)).write(to: file)
     return file
   }
 

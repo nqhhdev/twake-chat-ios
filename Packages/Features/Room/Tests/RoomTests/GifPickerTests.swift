@@ -93,7 +93,7 @@ struct GifPickerTests {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let file = directory.appending(path: "Cat 1.gif")
-    try Data("GIF89a".utf8).write(to: file)
+    try TestMedia.gif.write(to: file)
     let gifs = FakeGifRepository()
     gifs.downloadResult = .success(GifFile(fileURL: file, mimeType: "image/gif", size: 6))
     let timeline = FakeTimelineRepository()

@@ -13,7 +13,7 @@ struct AlbumSendTests {
     let folder = FileManager.default.temporaryDirectory.appending(path: "album-\(UUID())")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let url = folder.appending(path: name)
-    try Data([1]).write(to: url)
+    try TestMedia.png.write(to: url)
     return AttachmentLoader.Loaded(kind: kind, fileURL: url, mimeType: "image/png", size: 1)
   }
 

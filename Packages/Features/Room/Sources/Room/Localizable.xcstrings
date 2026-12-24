@@ -331,6 +331,22 @@
         }
       }
     },
+    "%lld files were not sent: their location could not be removed.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fichiers n’ont pas été envoyés : impossible d’en retirer le lieu."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi %lld tệp: không xoá được thông tin vị trí."
+          }
+        }
+      }
+    },
     "%lld files are larger than the server allows (%@).": {
       "localizations": {
         "fr": {
@@ -7033,6 +7049,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tệp này lớn hơn mức máy chủ cho phép (%@)."
+          }
+        }
+      }
+    },
+    "This file was not sent: its location could not be removed.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce fichier n’a pas été envoyé : impossible d’en retirer le lieu."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa gửi tệp này: không xoá được thông tin vị trí."
           }
         }
       }
