@@ -21,6 +21,8 @@ private final class RecordingMediaFiles: MediaFiles, @unchecked Sendable {
     return Data()
   }
 
+  func getMediaThumbnail(source: String, width: Int, height: Int) async throws -> Data { Data() }
+
   func getMediaFile(
     source: String, filename: String?, mimeType: String, useCache: Bool, tempDir: String?
   ) async throws -> DownloadedMedia {

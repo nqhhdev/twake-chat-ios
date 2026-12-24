@@ -39,7 +39,11 @@ struct DecodedImageCacheTests {
   }
 
   private func until(_ condition: () -> Bool) async {
-    while !condition() { await Task.yield() }
+    for _ in 0..<5_000 {
+      if condition() { return }
+      try? await Task.sleep(for: .milliseconds(1))
+    }
+    Issue.record("the condition was never met")
   }
 
   @Test func aSecondRequestForTheSameSourceAndSizeDoesNotDecodeAgain() async {

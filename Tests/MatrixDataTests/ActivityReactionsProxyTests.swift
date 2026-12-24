@@ -8,7 +8,9 @@ import Testing
 struct ActivityReactionsProxyTests {
   /// What the proxy finds on one message, of the user or not, with a 👍 from Alice and one from the user. The SDK types
   /// are built through the proxy's signature: only MatrixData imports the SDK (ADR 0006).
-  private func found(isOwn: Bool, sent: Bool = true) -> [ActivityReactionsProxy.Found] {
+  private func found(isOwn: Bool, sent: Bool = true, redacted: Bool = false)
+    -> [ActivityReactionsProxy.Found]
+  {
     ActivityReactionsProxy.ownReactions(
       on: .init(
         isRemote: true,
@@ -17,7 +19,9 @@ struct ActivityReactionsProxyTests {
         sender: isOwn ? "@me:x" : "@a:x", senderProfile: .unavailable, forwarder: nil,
         forwarderProfile: nil, isOwn: isOwn, isEditable: isOwn,
         content: .msgLike(
-          content: .init(kind: .redacted, inReplyTo: nil, threadRoot: nil, threadSummary: nil)),
+          content: .init(
+            kind: redacted ? .redacted : .unableToDecrypt(msg: .unknown), inReplyTo: nil,
+            threadRoot: nil, threadSummary: nil)),
         reactions: [
           .init(
             key: "👍",
@@ -36,7 +40,7 @@ struct ActivityReactionsProxyTests {
       found(isOwn: true) == [
         .init(
           eventId: "$msg", key: "👍", senderId: "@a:x",
-          reactedAt: Date(timeIntervalSince1970: 2), messageText: "This message has been deleted")
+          reactedAt: Date(timeIntervalSince1970: 2), messageText: "Waiting for this message")
       ])
   }
 
@@ -52,5 +56,9 @@ struct ActivityReactionsProxyTests {
     let configuration = ActivityReactionsProxy.configuration
     #expect(configuration.focus == .live(hideThreadedEvents: false))
     #expect(configuration.trackReadReceipts == .disabled)
+  }
+
+  @Test func aRedactedMessageListsNoReaction() {
+    #expect(found(isOwn: true, redacted: true).isEmpty)
   }
 }

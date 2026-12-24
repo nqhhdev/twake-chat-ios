@@ -85,7 +85,11 @@ struct ThumbnailImageTests {
   }
 
   private func until(_ condition: () -> Bool) async {
-    while !condition() { await Task.yield() }
+    for _ in 0..<5_000 {
+      if condition() { return }
+      try? await Task.sleep(for: .milliseconds(1))
+    }
+    Issue.record("the condition was never met")
   }
 
   @Test func aRowComingBackNeitherDownloadsNorDecodesAgain() async {
@@ -152,12 +156,20 @@ struct ForgottenPictureTests {
 
   private func show(_ items: [TimelineItem]) async {
     repository.publish(items)
-    while viewModel.state != .loaded(items) { await Task.yield() }
+    await until { viewModel.state == .loaded(items) }
+  }
+
+  private func until(_ condition: () -> Bool) async {
+    for _ in 0..<5_000 {
+      if condition() { return }
+      try? await Task.sleep(for: .milliseconds(1))
+    }
+    Issue.record("the condition was never met")
   }
 
   private func openWithTwoPictures() async -> Task<Void, Never> {
     let task = Task { [viewModel] in await viewModel.start() }
-    while !repository.calls.contains(.open) { await Task.yield() }
+    await until { repository.calls.contains(.open) }
     await show([
       item("$1", body: .image(caption: nil), picture: "one"),
       item("$2", body: .image(caption: nil), picture: "two"),

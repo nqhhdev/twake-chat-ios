@@ -304,10 +304,15 @@ struct RemoteImage: View {
   var prefersOriginal = false
   var images = DecodedImageCache.shared
 
-  @State private var image: UIImage?
-  @State private var failed = false
-  @State private var placeholder: UIImage?
+  @State private var image: Loaded?
+  @State private var failed: Request?
+  @State private var placeholder: Loaded?
   @Environment(\.displayScale) private var scale
+
+  private struct Loaded {
+    let source: String
+    let image: UIImage
+  }
 
   private struct Request: Hashable {
     let source: String
@@ -318,17 +323,19 @@ struct RemoteImage: View {
     let request = Request(
       source: media.source, pixels: ImageDecoding.maxPixelSize(fitting: size, scale: scale))
     ZStack {
-      if let shown = images.image(source: request.source, pixels: request.pixels) ?? image {
+      if let shown = images.image(source: request.source, pixels: request.pixels)
+        ?? stored(image, for: request)
+      {
         Image(uiImage: shown).resizable().scaledToFill()
           .transition(.opacity)
       } else {
-        if let placeholder {
+        if let placeholder = stored(placeholder, for: request) {
           // The sender's blurred colours hold the place while the picture loads.
           Image(uiImage: placeholder).resizable().scaledToFill()
         } else {
           Rectangle().fill(SysColors.surface)
         }
-        if failed {
+        if failed == request {
           Image(systemName: "photo").foregroundStyle(SysColors.textSecondary)
         } else {
           ProgressView()
@@ -338,18 +345,23 @@ struct RemoteImage: View {
     .task(id: request) { await load(request) }
   }
 
+  private func stored(_ loaded: Loaded?, for request: Request) -> UIImage? {
+    loaded?.source == request.source ? loaded?.image : nil
+  }
+
   private func load(_ request: Request) async {
     if let cached = images.image(source: request.source, pixels: request.pixels) {
-      image = cached
-      failed = false
+      image = Loaded(source: request.source, image: cached)
+      failed = nil
       return
     }
     let hash = media.blurhash
-    if image == nil, let hash {
+    if stored(image, for: request) == nil, let hash {
       let drawn = await Task.detached(priority: .userInitiated) {
         BlurHashImage.image(from: hash)
       }.value
-      if image == nil { placeholder = drawn }
+      guard !Task.isCancelled else { return }
+      if let drawn { placeholder = Loaded(source: request.source, image: drawn) }
     }
     let thumbnail = ThumbnailImage(
       media: media, width: Int(size.width * scale), height: Int(size.height * scale),
@@ -359,9 +371,11 @@ struct RemoteImage: View {
     }
     guard !Task.isCancelled else { return }
     if let loaded {
-      withAnimation(.easeIn(duration: 0.25)) { image = loaded }
+      withAnimation(.easeIn(duration: 0.25)) {
+        image = Loaded(source: request.source, image: loaded)
+      }
     }
-    failed = loaded == nil
+    failed = loaded == nil ? request : nil
   }
 }
 

@@ -15,32 +15,61 @@ extension ChatListViewModel {
   /// The mentions not read yet, read out with the bell.
   public var mentionTotal: Int { sections.mentionTotal }
 
-  /// Loads the threads the user follows by choice (follow or mute), shared with the web app. Threads followed only by
-  /// taking part are not listed: the SDK gives no list of them across rooms.
-  public func loadFollowedThreads() async {
-    guard let threadPrefs else { return }
-    let roomIds = joinedRooms.filter { !$0.isSpace }.prefix(Self.reactionRoomLimit).map(\.id)
-    async let followed = threadPrefs.followedThreads()
-    async let active = threadPrefs.activeThreads(inRooms: Array(roomIds))
-    followedThreads = FollowedThread.merged(followed: await followed, active: await active)
+  public var followedThreads: [FollowedThread] { activity.followedThreads(in: activityRooms) }
+
+  public var reactions: [ActivityReaction] { activity.reactions(in: activityRooms) }
+
+  private var activityRooms: [RoomSummary]? {
+    switch state {
+    case .loaded: allJoinedRooms
+    case .empty: []
+    case .loading, .failed: nil
+    }
   }
 
-  /// How many of the most recent chats the Activity reads reactions from: each one opens a timeline from the cache.
-  static let reactionRoomLimit = 20
+  var isAwaitingRooms: Bool { state == .loading }
 
-  /// Loads the reactions of other people on the user's messages in the most recent chats (web D58), from the history
-  /// this device holds.
-  public func loadReactions() async {
-    guard let activityReactions else { return }
-    let roomIds = joinedRooms.filter { !$0.isSpace }.prefix(Self.reactionRoomLimit).map(\.id)
-    reactions = await activityReactions.reactions(inRooms: Array(roomIds))
+  var activityWindow: Set<String> { ActivityStore.reactionWindow(activityRooms ?? []) }
+
+  func activityAppeared(_ visit: ActivityVisit) async {
+    visit.isVisible = true
+    let window = activityWindow
+    guard visit.isLoaded else {
+      guard await loadActivity(.outdated) else { return }
+      visit.isLoaded = true
+      visit.seenRooms = window
+      await activityRoomsChanged(visit)
+      return
+    }
+    let wanted = window.subtracting(visit.seenRooms).union(visit.openedRooms)
+    if await loadActivity(.only(wanted, followed: true)) {
+      visit.seenRooms = window
+      visit.openedRooms = []
+    }
   }
 
-  /// What the Activity loads besides the room list: the followed threads and the reactions, side by side.
-  public func loadActivity() async {
-    async let threads: Void = loadFollowedThreads()
-    async let reactions: Void = loadReactions()
-    _ = await (threads, reactions)
+  func activityRoomsChanged(_ visit: ActivityVisit) async {
+    guard visit.isLoaded, visit.isVisible, activityRooms != nil else { return }
+    let window = activityWindow
+    let entering = window.subtracting(visit.seenRooms)
+    if entering.isEmpty {
+      visit.seenRooms = window
+    } else if await loadActivity(.only(entering, followed: false)) {
+      visit.seenRooms = window
+    }
+  }
+
+  @discardableResult
+  public func refreshActivity() async -> Bool {
+    await loadActivity(.everything)
+  }
+
+  public func forgetActivity() {
+    activity.clear()
+  }
+
+  private func loadActivity(_ reading: ActivityStore.Reading) async -> Bool {
+    await activity.load(reading) { [weak self] in self?.activityRooms }
   }
 
   /// "Sender reacted 👍 to your message", as the web's activity row says it.
@@ -67,6 +96,7 @@ struct ActivityScreen: View {
   let viewModel: ChatListViewModel
   let onSelect: (RoomSummary) -> Void
   @Environment(\.openURL) private var openURL
+  @State private var visit = ActivityVisit()
 
   var body: some View {
     List {
@@ -118,14 +148,21 @@ struct ActivityScreen: View {
     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.inbox)
     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.followedThreads)
     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.reactions)
-    .task { await viewModel.loadActivity() }
-    .refreshable { await viewModel.loadActivity() }
+    .task(id: viewModel.isAwaitingRooms) { await viewModel.activityAppeared(visit) }
+    .refreshable {
+      await visit.pull { [viewModel] in _ = await viewModel.refreshActivity() }
+    }
+    .onChange(of: viewModel.activityWindow) {
+      visit.start { [viewModel, visit] in await viewModel.activityRoomsChanged(visit) }
+    }
+    .onDisappear { visit.leave() }
   }
 
   /// A reaction to one of the user's messages: who and which emoji, the message, its chat. A tap opens the chat at the
   /// message, as a saved message opens.
   private func reactionRow(_ reaction: ActivityReaction) -> some View {
     Button {
+      visit.openedRooms.insert(reaction.roomId)
       if let url = MatrixLink.room(idOrAlias: reaction.roomId, eventId: reaction.eventId, via: [])
         .url
       {
@@ -163,6 +200,7 @@ struct ActivityScreen: View {
   /// opens the thread, as a saved message opens.
   private func threadRow(_ thread: FollowedThread) -> some View {
     Button {
+      visit.openedRooms.insert(thread.entry.roomId)
       if let url = MatrixLink.room(
         idOrAlias: thread.entry.roomId, eventId: thread.entry.threadId, via: []
       ).url {
@@ -194,6 +232,7 @@ struct ActivityScreen: View {
   private func row(_ room: RoomSummary, badge: String) -> some View {
     HStack(spacing: 12) {
       Button {
+        visit.openedRooms.insert(room.id)
         onSelect(room)
       } label: {
         VStack(alignment: .leading, spacing: 3) {
