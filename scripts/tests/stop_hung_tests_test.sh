@@ -27,4 +27,10 @@ wait "$watchdog" || fail "a stopped watchdog exits 0"
 grep -q '^::error::' "$work/late.log" || fail "a hang is reported"
 [[ -f "$work/late/sample-4242.txt" ]] || fail "the test process is sampled"
 grep -q -- "-INT -P $$ -x xcodebuild" "$work/killed" || fail "only the caller's xcodebuild is interrupted"
+rm "$work/killed"
+printf '#!/bin/sh\nexec sleep 60\n' >"$work/bin/sample"
+started=$SECONDS
+SAMPLE_LIMIT=1 "$script" 1 "$work/stuck" >"$work/stuck.log" 2>/dev/null
+((SECONDS - started < 30)) || fail "a stuck sample is stopped"
+grep -q -- "-INT" "$work/killed" || fail "the interrupt comes after a stuck sample"
 echo "OK"

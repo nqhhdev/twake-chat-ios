@@ -1,6 +1,7 @@
 import AppShared
 import Authentication
 import Domain
+import DomainTestSupport
 import Foundation
 import Observation
 import RoomTestSupport
@@ -148,7 +149,7 @@ struct RingHomeserverTests {
     await server.waitUntil { _ in self.subscriptionRequests(server) > 0 }
     #expect(await calls.watchedRooms == [Self.roomId: 1])
     watch.cancel()
-    while await !calls.watchedRooms.isEmpty, !Task.isCancelled { await Task.yield() }
+    await waitUntil { await calls.watchedRooms.isEmpty }
     let before = subscriptionRequests(server)
     let again = await calls.incomingRingSignals(roomId: Self.roomId, ringEventId: "$ring")
     await server.waitUntil { _ in self.subscriptionRequests(server) > before }
@@ -228,17 +229,10 @@ struct RingHomeserverTests {
   }
 
   private func changes(
-    of model: RoomCallViewModel, until matches: (RoomCallViewModel) -> Bool
+    of model: RoomCallViewModel, sourceLocation: SourceLocation = #_sourceLocation,
+    until matches: (RoomCallViewModel) -> Bool
   ) async {
-    while !matches(model) {
-      await withCheckedContinuation { continuation in
-        withObservationTracking {
-          _ = model.state
-        } onChange: {
-          continuation.resume()
-        }
-      }
-    }
+    await waitUntil(sourceLocation: sourceLocation) { matches(model) }
   }
 
   @Test(.timeLimit(.minutes(1)))

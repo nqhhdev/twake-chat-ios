@@ -1,5 +1,6 @@
 import AppShared
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -486,8 +487,10 @@ final class FakeHomeserver: @unchecked Sendable {
 
   var requests: [String] { lock.withLock { recorded } }
 
-  func waitUntil(_ predicate: @Sendable ([String]) -> Bool) async {
-    while !predicate(requests), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+  func waitUntil(
+    sourceLocation: SourceLocation = #_sourceLocation, _ predicate: @Sendable ([String]) -> Bool
+  ) async {
+    await DomainTestSupport.waitUntil(sourceLocation: sourceLocation) { predicate(requests) }
   }
 
   /// The JSON body of the last request whose path ends with `suffix`.

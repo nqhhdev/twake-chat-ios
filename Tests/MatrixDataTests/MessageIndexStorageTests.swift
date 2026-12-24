@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import SQLite3
 import Testing
@@ -407,26 +408,18 @@ final class IndexKnownRooms: @unchecked Sendable {
 actor IndexGate {
   private var isOpen = false
   private var arrived = false
-  private var held: [CheckedContinuation<Void, Never>] = []
-  private var arrivals: [CheckedContinuation<Void, Never>] = []
 
-  func pass() async {
+  func pass(sourceLocation: SourceLocation = #_sourceLocation) async {
     arrived = true
-    for arrival in arrivals { arrival.resume() }
-    arrivals = []
-    if isOpen { return }
-    await withCheckedContinuation { held.append($0) }
+    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) { isOpen }
   }
 
-  func waitForArrival() async {
-    if arrived { return }
-    await withCheckedContinuation { arrivals.append($0) }
+  func waitForArrival(sourceLocation: SourceLocation = #_sourceLocation) async {
+    await waitUntil(sourceLocation: sourceLocation) { arrived }
   }
 
   func open() {
     isOpen = true
-    for continuation in held { continuation.resume() }
-    held = []
   }
 }
 

@@ -14,7 +14,15 @@ wait "$timer"
 
 echo "::error::Tests still running after ${limit}s: interrupting xcodebuild. Stacks are in $out."
 mkdir -p "$out"
+samples=""
 for pid in $(pgrep -f 'TwakeChat\.app/TwakeChat|Agents/xctest'); do
-  sample "$pid" 5 -file "$out/sample-$pid.txt" >/dev/null 2>&1
+  sample "$pid" 5 -file "$out/sample-$pid.txt" >/dev/null 2>&1 &
+  samples="$samples $!"
 done
+if [[ -n "$samples" ]]; then
+  (sleep "${SAMPLE_LIMIT:-60}" && kill -9 $samples) >/dev/null 2>&1 &
+  deadline=$!
+  wait $samples
+  kill "$deadline" 2>/dev/null
+fi
 pkill -INT -P "$PPID" -x xcodebuild

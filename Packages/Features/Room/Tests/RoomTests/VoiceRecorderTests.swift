@@ -1,3 +1,4 @@
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -16,6 +17,17 @@ struct VoiceRecorderTests {
     func averagePower(forChannel channelNumber: Int) -> Float { 0 }
   }
 
+  @MainActor private final class Permission {
+    private(set) var isAsked = false
+    var answer: Bool?
+
+    func ask() async -> Bool {
+      isAsked = true
+      await waitUntil(ignoringCancellation: true) { answer != nil }
+      return answer ?? false
+    }
+  }
+
   private let audio = AudioSessionCoordinator(session: FakeAudioSession(category: .ambient))
   private let account = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 
@@ -32,20 +44,17 @@ struct VoiceRecorderTests {
   }
 
   @Test func aHoldCancelledWhileAskingForTheMicrophoneRecordsNothing() async {
-    let (answers, answer) = AsyncStream.makeStream(of: Bool.self)
-    let (questions, asked) = AsyncStream.makeStream(of: Void.self)
+    let permission = Permission()
     let recorder = VoiceRecorder(
       requestPermission: {
-        asked.yield()
-        for await granted in answers { return granted }
-        return false
+        await permission.ask()
       }, makeCapture: Capture.init)
     recorder.holdChanged(true)
     let starting = Task { await recorder.start(in: account, audio: audio) }
-    for await _ in questions { break }
+    await waitUntil { permission.isAsked }
 
     recorder.holdChanged(false)
-    answer.yield(true)
+    permission.answer = true
     _ = await starting.value
 
     #expect(!recorder.isRecording)

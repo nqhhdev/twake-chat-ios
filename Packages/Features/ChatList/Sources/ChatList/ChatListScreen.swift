@@ -481,7 +481,7 @@ public struct ChatListScreen: View {
   }
 
   /// The long-press menu of a chat row.
-  private func menuSections(_ room: RoomSummary) -> [[ContextMenuEntry]] {
+  func menuSections(_ room: RoomSummary) -> [[ContextMenuEntry]] {
     var organise = [readEntry(room), favouriteEntry(room), muteEntry(room)]
     if let folders = foldersEntry(room) { organise.append(folders) }
     organise.append(

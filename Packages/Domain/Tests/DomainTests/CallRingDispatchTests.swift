@@ -1,3 +1,4 @@
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -123,26 +124,21 @@ private final class FakeRings: CallRingProviding {
   var incoming: [ReportedCall] = []
   var ends: [(UUID, CallRingEnd)] = []
   var holdReports = false
-  private var reporting: CheckedContinuation<Void, Never>?
-  private var gate: CheckedContinuation<Void, Never>?
+  private var isResumed = false
 
   func reportIncoming(_ call: ReportedCall) async throws {
     incoming.append(call)
-    reporting?.resume()
-    reporting = nil
     if holdReports {
-      await withCheckedContinuation { gate = $0 }
+      await waitUntil(ignoringCancellation: true) { isResumed }
     }
   }
 
-  func waitUntilReporting() async {
-    if !incoming.isEmpty { return }
-    await withCheckedContinuation { reporting = $0 }
+  func waitUntilReporting(sourceLocation: SourceLocation = #_sourceLocation) async {
+    await waitUntil(sourceLocation: sourceLocation) { !incoming.isEmpty }
   }
 
   func resume() {
-    gate?.resume()
-    gate = nil
+    isResumed = true
   }
 
   func end(_ id: UUID, reason: CallRingEnd) {
