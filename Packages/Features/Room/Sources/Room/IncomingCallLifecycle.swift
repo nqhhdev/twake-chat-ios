@@ -44,6 +44,13 @@ struct IncomingCallLifecycle {
     joined[appId] != nil
   }
 
+  mutating func reset() -> [CallRing] {
+    let unjoined = awaiting.map(\.ring)
+    awaiting.removeAll()
+    joined.removeAll()
+    return unjoined
+  }
+
   mutating func end(_ appId: UUID) {
     joined.removeValue(forKey: appId)
   }

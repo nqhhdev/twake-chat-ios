@@ -42,14 +42,21 @@ struct IncomingRingStopTests {
 
   @Test func anIdleSnapshotDoesNotEndAndALaterHangupDoes() {
     let idle = IncomingRingStop.apply(sawCall: false, signal: .snapshot(.idle))
-    #expect(idle == (sawCall: false, end: false))
+    #expect(idle == (sawCall: false, end: nil))
     let live = IncomingRingStop.apply(
       sawCall: false,
       signal: .snapshot(RoomCallState(isActive: true, participants: ["@a:b"])))
-    #expect(live == (sawCall: true, end: false))
+    #expect(live == (sawCall: true, end: nil))
     let hungUp = IncomingRingStop.apply(sawCall: true, signal: .update(.idle))
-    #expect(hungUp == (sawCall: false, end: true))
+    #expect(hungUp == (sawCall: false, end: .remoteEnded))
     let stopped = IncomingRingStop.apply(sawCall: false, signal: .stopRing)
-    #expect(stopped.end)
+    #expect(stopped.end == .remoteEnded)
+  }
+
+  @Test func ringsEndedElsewhereCarryTheirReason() {
+    let answered = IncomingRingStop.apply(sawCall: false, signal: .answeredElsewhere)
+    #expect(answered.end == .answeredElsewhere)
+    let declined = IncomingRingStop.apply(sawCall: true, signal: .declinedElsewhere)
+    #expect(declined.end == .declinedElsewhere)
   }
 }

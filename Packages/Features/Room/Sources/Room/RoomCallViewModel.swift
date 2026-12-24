@@ -41,6 +41,7 @@ public protocol CallSystemReporting: AnyObject {
   func reportConnected(_ id: UUID)
   func reportEnded(_ id: UUID) async
   func endIncoming(roomId: String)
+  func endIncoming(eventId: String, as reason: CallRingEnd)
   func reportMicrophoneMuted(_ muted: Bool)
   func applyOutputRoute(_ route: CallOutputRoute)
   func currentOutputRoute() -> CallOutputRoute
@@ -51,6 +52,7 @@ public protocol CallSystemReporting: AnyObject {
 
 extension CallSystemReporting {
   public func endIncoming(roomId: String) {}
+  public func endIncoming(eventId: String, as reason: CallRingEnd) {}
   public func reportMicrophoneMuted(_ muted: Bool) {}
   public func applyOutputRoute(_ route: CallOutputRoute) {}
   public func currentOutputRoute() -> CallOutputRoute { .speaker }
@@ -80,12 +82,17 @@ enum CallWidgetAction {
     return object["action"] as? String == "io.element.join"
   }
 
+  static func hangUp() -> String {
+    toWidget("im.vector.hangup", data: [:])
+  }
+
   static func deviceMute(audioEnabled: Bool) -> String {
+    toWidget("io.element.device_mute", data: ["audio_enabled": audioEnabled])
+  }
+
+  private static func toWidget(_ action: String, data: [String: Any]) -> String {
     let object: [String: Any] = [
-      "api": "toWidget",
-      "action": "io.element.device_mute",
-      "requestId": UUID().uuidString,
-      "data": ["audio_enabled": audioEnabled],
+      "api": "toWidget", "action": action, "requestId": UUID().uuidString, "data": data,
     ]
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
       let text = String(data: data, encoding: .utf8)
@@ -111,6 +118,7 @@ public final class ActiveCall: Identifiable {
   public let id = UUID()
   public let title: String
   public private(set) var hasEnded = false
+  public private(set) var isDeclined = false
   @ObservationIgnored let session: any CallWidgetSession
   let meetBase: URL?
 
@@ -139,6 +147,8 @@ public final class ActiveCall: Identifiable {
   }
 
   func markEnded() { hasEnded = true }
+
+  func markDeclined() { isDeclined = true }
 }
 
 @MainActor @Observable
@@ -190,9 +200,11 @@ public final class RoomCallViewModel {
   }
 
   public func watch() async {
+    var wasActive = false
     for await next in await repository.callStates(roomId: roomId) {
       state = next
-      if !next.isActive { system?.endIncoming(roomId: roomId) }
+      if wasActive && !next.isActive { system?.endIncoming(roomId: roomId) }
+      wasActive = next.isActive
     }
   }
 
