@@ -184,11 +184,11 @@ public final class RoomDetailsViewModel {
     }
     members = (try? await repository.members(roomId: roomId)) ?? []
     await loadChannel()
-    await loadReportSupport()
     if let current = try? await repository.notificationMode(roomId: roomId) {
       notificationMode = current.mode
       followsDefault = current.isDefault
     }
+    await loadReportSupport()
   }
 
   /// Sets the room's own mode, or the account default with `nil`; goes back on failure.
@@ -374,22 +374,26 @@ public final class RoomDetailsViewModel {
     personReportSupport = await reports.personReportSupport()
   }
 
-  func roomReport() -> ReportFlow? {
+  func roomReport() async -> ReportFlow? {
     guard let reports = repository.reports, canReportRoom else { return nil }
+    let target = ReportTarget.room(roomId)
+    let remaining = await reports.remainingSteps(of: target)
     let leaveStep = ReportStep(.leave) { [weak self] in await self?.leave() ?? false }
     return ReportFlow(
       title: localized("Report chat"),
-      choices: [ReportChoice(localized("Leave this chat"), isOn: true, step: leaveStep)]
-    ) { [weak self, roomId] reason in
-      do throws(ReportError) {
-        try await reports.reportRoom(roomId: roomId, reason: reason)
-        return .sent
-      } catch {
-        guard error == .unsupported else { return .failed }
-        self?.roomReportSupport = .unsupported
-        return .unsupported
-      }
-    }
+      choices: [ReportChoice(localized("Leave this chat"), isOn: true, step: leaveStep)],
+      resuming: remaining.contains(.leave) ? [.leave] : [],
+      keep: { await reports.keepRemaining($0.isEmpty ? [] : [.leave], of: target) },
+      send: { [weak self, roomId] reason in
+        do throws(ReportError) {
+          try await reports.reportRoom(roomId: roomId, reason: reason)
+          return .sent
+        } catch {
+          guard error == .unsupported else { return .failed }
+          self?.roomReportSupport = .unsupported
+          return .unsupported
+        }
+      })
   }
 
   func personReport(_ member: RoomMember) -> ReportFlow? {

@@ -204,7 +204,9 @@ public struct RoomDetailsScreen: View {
         }
         Section {
           if viewModel.canReportRoom {
-            Button(localized("Report chat"), role: .destructive) { report = viewModel.roomReport() }
+            Button(localized("Report chat"), role: .destructive) {
+              Task { report = await viewModel.roomReport() }
+            }
           }
           Button(localized("Leave chat"), role: .destructive) { isConfirmingLeave = true }
             .disabled(viewModel.isLeaving)

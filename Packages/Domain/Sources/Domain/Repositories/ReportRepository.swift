@@ -31,24 +31,55 @@ public struct ReportedPerson: Sendable, Equatable {
   }
 }
 
-public struct ReportSupportMemory: Sendable {
-  private struct Key: Hashable {
+public enum ReportTarget: Sendable, Equatable, Hashable {
+  case room(String)
+  case invitation(roomId: String, inviterId: String?)
+  case person(String)
+}
+
+public enum ReportFollowUp: Sendable, Equatable {
+  case leave
+  case decline
+  case block
+}
+
+public struct ReportMemory: Sendable {
+  private struct SupportKey: Hashable {
     let kind: ReportTargetKind
     let account: String
   }
 
-  private var answers: [Key: ReportSupport] = [:]
+  private struct TargetKey: Hashable {
+    let target: ReportTarget
+    let account: String
+  }
+
+  private var answers: [SupportKey: ReportSupport] = [:]
+  private var unfinished: [TargetKey: [ReportFollowUp]] = [:]
 
   public init() {}
 
   public func support(_ kind: ReportTargetKind, account: String) -> ReportSupport {
-    answers[Key(kind: kind, account: account)] ?? .unknown
+    answers[SupportKey(kind: kind, account: account)] ?? .unknown
   }
 
   public mutating func remember(_ support: ReportSupport, _ kind: ReportTargetKind, account: String)
   {
     guard support != .unknown else { return }
-    answers[Key(kind: kind, account: account)] = support
+    answers[SupportKey(kind: kind, account: account)] = support
+  }
+
+  public func remaining(of target: ReportTarget, account: String) -> [ReportFollowUp] {
+    unfinished[TargetKey(target: target, account: account)] ?? []
+  }
+
+  public mutating func keep(_ steps: [ReportFollowUp], of target: ReportTarget, account: String) {
+    unfinished[TargetKey(target: target, account: account)] = steps.isEmpty ? nil : steps
+  }
+
+  public mutating func forget() {
+    answers = [:]
+    unfinished = [:]
   }
 }
 
@@ -58,4 +89,6 @@ public protocol ReportRepository: Sendable {
   func reportRoom(roomId: String, reason: String) async throws(ReportError)
   func reportPerson(userId: String, reason: String) async throws(ReportError)
   func inviter(roomId: String) async -> ReportedPerson?
+  func remainingSteps(of target: ReportTarget) async -> [ReportFollowUp]
+  func keepRemaining(_ steps: [ReportFollowUp], of target: ReportTarget) async
 }

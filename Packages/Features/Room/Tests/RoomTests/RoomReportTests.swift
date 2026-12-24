@@ -70,7 +70,7 @@ struct RoomReportTests {
     let repository = FakeRoomDetailsRepository()
     var left = 0
     let viewModel = await loaded(reports, repository: repository) { left += 1 }
-    let flow = viewModel.roomReport()
+    let flow = await viewModel.roomReport()
     #expect(flow?.choices.first?.isOn == true)
     await flow?.submit()
     #expect(reports.reports == ["room !r:example.org "])
@@ -84,7 +84,7 @@ struct RoomReportTests {
     reports.error = .requestFailed
     let repository = FakeRoomDetailsRepository()
     let viewModel = await loaded(reports, repository: repository)
-    let flow = viewModel.roomReport()
+    let flow = await viewModel.roomReport()
     await flow?.submit()
     #expect(repository.leftRooms.isEmpty)
     #expect(flow?.errorMessage != nil)
@@ -96,7 +96,7 @@ struct RoomReportTests {
     let repository = FakeRoomDetailsRepository()
     repository.leaveResult = .failure(.requestFailed)
     let viewModel = await loaded(reports, repository: repository)
-    let flow = viewModel.roomReport()
+    let flow = await viewModel.roomReport()
     await flow?.submit()
     #expect(flow?.isSent == true)
     #expect(flow?.isDone == false)
@@ -105,5 +105,33 @@ struct RoomReportTests {
     #expect(flow?.isDone == true)
     #expect(reports.reports.count == 1)
     #expect(viewModel.errorMessage == nil)
+  }
+
+  @Test func reopeningAfterAFailedLeaveSendsNoSecondReport() async {
+    let reports = FakeReportRepository()
+    let repository = FakeRoomDetailsRepository()
+    repository.leaveResult = .failure(.requestFailed)
+    let first = await loaded(reports, repository: repository)
+    await first.roomReport()?.submit()
+    repository.leaveResult = .success(())
+    let second = await loaded(reports, repository: repository)
+    let flow = await second.roomReport()
+    #expect(flow?.isSent == true)
+    await flow?.submit()
+    #expect(reports.reports.count == 1)
+    #expect(repository.leftRooms.last == "!r:example.org")
+    #expect(flow?.isDone == true)
+    #expect(await second.roomReport()?.isSent == false)
+  }
+
+  @Test func anotherAccountAndAnotherPersonStartAFreshReport() async {
+    let reports = FakeReportRepository()
+    let repository = FakeRoomDetailsRepository()
+    repository.leaveResult = .failure(.requestFailed)
+    let viewModel = await loaded(reports, repository: repository)
+    await viewModel.roomReport()?.submit()
+    #expect(viewModel.personReport(bob)?.isSent == false)
+    reports.account = "@other:example.org"
+    #expect(await viewModel.roomReport()?.isSent == false)
   }
 }

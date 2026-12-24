@@ -78,4 +78,37 @@ struct InviteReportTests {
     let viewModel = await opened(reports, repository: FakeRoomListRepository(), blocked: Blocked())
     #expect(viewModel.inviteReport?.title == nil)
   }
+
+  @Test func reopeningAfterAFailedDeclineSendsNoSecondReport() async {
+    let reports = spammer()
+    let repository = FakeRoomListRepository()
+    repository.declineFails = true
+    let viewModel = await opened(reports, repository: repository, blocked: Blocked())
+    await viewModel.inviteReport?.submit()
+    viewModel.inviteReport = nil
+    await viewModel.openReport(of: invite)
+    #expect(viewModel.inviteReport?.isSent == true)
+    repository.declineFails = false
+    await viewModel.inviteReport?.submit()
+    #expect(reports.reports.count == 1)
+    #expect(viewModel.inviteReport?.isDone == true)
+  }
+
+  @Test func anotherInvitationAndAnotherAccountStartAFreshReport() async {
+    let reports = spammer()
+    let repository = FakeRoomListRepository()
+    repository.declineFails = true
+    let viewModel = await opened(reports, repository: repository, blocked: Blocked())
+    await viewModel.inviteReport?.submit()
+    viewModel.inviteReport = nil
+    let other = RoomSummary(
+      id: "!o:example.org", name: "Other", lastMessageText: nil, lastMessageSender: nil,
+      lastActivity: nil, isInvite: true)
+    await viewModel.openReport(of: other)
+    #expect(viewModel.inviteReport?.isSent == false)
+    viewModel.inviteReport = nil
+    reports.account = "@other:example.org"
+    await viewModel.openReport(of: invite)
+    #expect(viewModel.inviteReport?.isSent == false)
+  }
 }

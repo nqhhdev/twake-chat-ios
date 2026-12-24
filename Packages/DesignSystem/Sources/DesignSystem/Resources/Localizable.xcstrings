@@ -1,6 +1,48 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The report was sent, but the person could not be blocked. You can also block them from their profile in a chat you share.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Le signalement a été envoyé, mais la personne n’a pas pu être bloquée. Vous pouvez aussi la bloquer depuis son profil dans une discussion commune." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã gửi báo cáo, nhưng chưa chặn được người này. Bạn cũng có thể chặn họ từ hồ sơ trong một cuộc trò chuyện chung." } }
+      }
+    },
+    "Report and leave": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler et quitter" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo và rời đi" } }
+      }
+    },
+    "Report and decline": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler et refuser" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo và từ chối" } }
+      }
+    },
+    "Stay in this chat": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Rester dans la discussion" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Ở lại cuộc trò chuyện" } }
+      }
+    },
+    "Keep the invitation": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Garder l’invitation" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Giữ lời mời" } }
+      }
+    },
+    "Don’t block": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ne pas bloquer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không chặn" } }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Fermer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đóng" } }
+      }
+    },
     "Report": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Signaler" } },
@@ -77,12 +119,6 @@
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Le signalement a été envoyé, mais l’invitation n’a pas pu être refusée." } },
         "vi": { "stringUnit": { "state": "translated", "value": "Đã gửi báo cáo, nhưng chưa từ chối được lời mời." } }
-      }
-    },
-    "The report was sent, but the person could not be blocked.": {
-      "localizations": {
-        "fr": { "stringUnit": { "state": "translated", "value": "Le signalement a été envoyé, mais la personne n’a pas pu être bloquée." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Đã gửi báo cáo, nhưng chưa chặn được người này." } }
       }
     },
     "Away": {

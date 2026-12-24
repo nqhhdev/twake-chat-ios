@@ -356,7 +356,6 @@ public final class ChatListViewModel {
     archive.map(ArchivedChatsViewModel.init(repository:))
   }
 
-  /// Joins the invited room (`accept`) or refuses it; the room list then shows the room joined, or drops it.
   public func refreshReportSupport() async {
     guard let reports else { return }
     canReportRooms = await reports.roomReportSupport() == .supported
@@ -365,6 +364,8 @@ public final class ChatListViewModel {
   public func openReport(of invite: RoomSummary) async {
     guard let reports, canReportRooms else { return }
     let inviter = await reports.inviter(roomId: invite.id)
+    let target = ReportTarget.invitation(roomId: invite.id, inviterId: inviter?.id)
+    let remaining = await reports.remainingSteps(of: target)
     guard inviteReport == nil else { return }
     let decline = ReportStep(.decline) { [weak self] in
       await self?.answerInvite(invite, accept: false) ?? false
@@ -375,19 +376,22 @@ public final class ChatListViewModel {
       choices = [ReportChoice(localized("Block \(inviter.name)"), isOn: false, step: block)]
     }
     inviteReport = ReportFlow(
-      title: localized("Report invitation"), steps: [decline], choices: choices
-    ) { [weak self] reason in
-      do throws(ReportError) {
-        try await reports.reportRoom(roomId: invite.id, reason: reason)
-        return .sent
-      } catch {
-        guard error == .unsupported else { return .failed }
-        self?.canReportRooms = false
-        return .unsupported
-      }
-    }
+      title: localized("Report invitation"), steps: [decline], choices: choices,
+      resuming: remaining.map(\.stepKind),
+      keep: { await reports.keepRemaining($0.map(\.followUp), of: target) },
+      send: { [weak self] reason in
+        do throws(ReportError) {
+          try await reports.reportRoom(roomId: invite.id, reason: reason)
+          return .sent
+        } catch {
+          guard error == .unsupported else { return .failed }
+          self?.canReportRooms = false
+          return .unsupported
+        }
+      })
   }
 
+  /// Joins the invited room (`accept`) or refuses it; the room list then shows the room joined, or drops it.
   @discardableResult
   public func answerInvite(_ room: RoomSummary, accept: Bool) async -> Bool {
     guard !answering.contains(room.id) else { return false }
@@ -679,5 +683,25 @@ public final class ChatListViewModel {
       return date.formatted(style.day().month(.abbreviated))
     }
     return date.formatted(style.day().month(.twoDigits).year(.twoDigits))
+  }
+}
+
+extension ReportFollowUp {
+  fileprivate var stepKind: ReportStepKind {
+    switch self {
+    case .leave: .leave
+    case .decline: .decline
+    case .block: .block
+    }
+  }
+}
+
+extension ReportStepKind {
+  fileprivate var followUp: ReportFollowUp {
+    switch self {
+    case .leave: .leave
+    case .decline: .decline
+    case .block: .block
+    }
   }
 }

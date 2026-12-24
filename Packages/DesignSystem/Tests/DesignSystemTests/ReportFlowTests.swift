@@ -9,6 +9,8 @@ struct ReportFlowTests {
     var calls: [String] = []
     var outcome = ReportOutcome.sent
     var failing: Set<String> = []
+    var kept: [ReportStepKind] = []
+    let confirmation = ReportConfirmation()
 
     func step(_ kind: ReportStepKind) -> ReportStep {
       ReportStep(kind) {
@@ -17,11 +19,16 @@ struct ReportFlowTests {
       }
     }
 
-    func flow(steps: [ReportStep] = [], choices: [ReportChoice] = []) -> ReportFlow {
-      ReportFlow(title: "Report", steps: steps, choices: choices) { reason in
-        self.calls.append("report \(reason)")
-        return self.outcome
-      }
+    func flow(
+      steps: [ReportStep] = [], choices: [ReportChoice] = [], resuming: [ReportStepKind] = []
+    ) -> ReportFlow {
+      ReportFlow(
+        title: "Report", steps: steps, choices: choices, resuming: resuming,
+        confirmation: confirmation, keep: { self.kept = $0 },
+        send: { reason in
+          self.calls.append("report \(reason)")
+          return self.outcome
+        })
     }
   }
 
@@ -93,5 +100,46 @@ struct ReportFlowTests {
     await flow.submit()
     #expect(log.calls == ["report "])
     #expect(flow.isUnsupported)
+  }
+
+  @Test func aResumedFlowOffersOnlyWhatIsLeft() async {
+    let log = Log()
+    let flow = log.flow(
+      steps: [log.step(.decline)],
+      choices: [ReportChoice("Block", isOn: false, step: log.step(.block))], resuming: [.block])
+    #expect(flow.isSent)
+    #expect(flow.choices.first?.isOn == true)
+    await flow.submit()
+    #expect(log.calls == ["block"])
+    #expect(log.kept.isEmpty)
+  }
+
+  @Test func keepsTheStepsLeftUntilGivenUp() async {
+    let log = Log()
+    log.failing = ["decline"]
+    let flow = log.flow(steps: [log.step(.decline)])
+    await flow.submit()
+    #expect(log.kept == [.decline])
+    #expect(flow.giveUpTitle != nil)
+    await flow.giveUp()
+    #expect(log.kept.isEmpty)
+  }
+
+  @Test func theButtonSaysWhatHappens() {
+    let log = Log()
+    let room = log.flow(choices: [ReportChoice("Leave", isOn: true, step: log.step(.leave))])
+    let invitation = log.flow(steps: [log.step(.decline)])
+    #expect(room.actionTitle == "Report and leave")
+    #expect(invitation.actionTitle == "Report and decline")
+    room.choices[0].isOn = false
+    #expect(room.actionTitle == "Report")
+  }
+
+  @Test func onlyALeftChatLeavesAConfirmationBehind() async {
+    let log = Log()
+    await log.flow().submit()
+    #expect(!log.confirmation.isPending)
+    await log.flow(choices: [ReportChoice("Leave", isOn: true, step: log.step(.leave))]).submit()
+    #expect(log.confirmation.isPending)
   }
 }

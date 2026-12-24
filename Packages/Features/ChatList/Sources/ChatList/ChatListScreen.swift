@@ -136,6 +136,7 @@ public struct ChatListScreen: View {
         if !viewModel.invites.isEmpty { await viewModel.refreshReportSupport() }
       }
       .sheet(item: Bindable(viewModel).inviteReport) { ReportSheet(flow: $0) }
+      .reportConfirmationBanner()
       .sheet(item: $newSpace) { model in NewSpaceScreen(viewModel: model) }
       .sheet(item: $folderEditor) { model in FolderEditorScreen(viewModel: model) }
       .confirmationDialog(

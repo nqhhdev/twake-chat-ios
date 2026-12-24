@@ -81,8 +81,10 @@ struct AppComposition: Sendable {
       contactMatches: contactMatches)
     let linkPreviews = LinkPreviewProxy(authentication: repository)
     let spaces = SpacesProxy(authentication: repository)
-    Task { [weak linkPreviews, weak spaces] in
+    let reports = ReportProxy(authentication: repository)
+    Task { [weak linkPreviews, weak spaces, weak reports] in
       for await _ in signOuts.stream {
+        await reports?.forget()
         await linkPreviews?.forget()
         await spaces?.forget()
       }
@@ -109,7 +111,7 @@ struct AppComposition: Sendable {
         authentication: repository,
         capabilities: capabilities,
         index: messageIndex,
-        reports: ReportProxy(authentication: repository),
+        reports: reports,
         isActive: {
           let active = {
             MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
