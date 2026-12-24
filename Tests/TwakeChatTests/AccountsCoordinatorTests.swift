@@ -659,8 +659,7 @@ struct AccountsCoordinatorTests {
     lifecycle.isSyncNeeded = { callRuns }
     let ring = ring(account: nil)
     #expect(await reporter.reportIncoming(ring) == .ringing)
-    var watches = calls.watches.makeAsyncIterator()
-    #expect(await watches.next() == "$ring")
+    await waitUntil { await calls.watched == ["$ring"] }
     #expect(await log.snapshot().isEmpty)
 
     await background.expire()
@@ -685,12 +684,11 @@ struct AccountsCoordinatorTests {
     accounts.startAddingAccount()
     let slot = try #require(accounts.addingSlot)
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
-    var watches = calls.watches.makeAsyncIterator()
     #expect(await reporter.reportIncoming(ring(account: "@bob:b")) == .ringing)
-    #expect(await watches.next() == "$ring")
+    await waitUntil { await calls.watched == ["$ring"] }
     await accounts.switchTo(userId: "@alice:a")
     await accounts.switchTo(userId: "@bob:b")
-    #expect(await watches.next() == "$ring")
+    await waitUntil { await calls.watched == ["$ring", "$ring"] }
   }
 
   @Test func tappingARingingNotificationAnswersIt() async throws {
@@ -1050,18 +1048,13 @@ private final class RecordingAssertions: BackgroundAssertions {
 
 private actor RecordingRoomCalls: RoomCallRepository {
   var declined: [(String, String)] = []
-  nonisolated let watches: AsyncStream<String>
-  private let watched: AsyncStream<String>.Continuation
+  var watched: [String] = []
   private var kept: [AsyncStream<IncomingRingSignal>.Continuation] = []
-
-  init() {
-    (watches, watched) = AsyncStream<String>.makeStream()
-  }
 
   func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
     let (signals, continuation) = AsyncStream<IncomingRingSignal>.makeStream()
     kept.append(continuation)
-    watched.yield(ringEventId)
+    watched.append(ringEventId)
     return IncomingRingWatch(signals: signals) { continuation.finish() }
   }
 

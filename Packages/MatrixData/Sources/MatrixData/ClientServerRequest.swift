@@ -36,6 +36,27 @@ enum ClientServerRequest {
     return request
   }
 
+  static func maker(client: Client) -> HomeserverChannelHost.MakeRequest {
+    let session = try? client.session()
+    return maker(homeserver: session?.homeserverUrl, accessToken: session?.accessToken)
+  }
+
+  static func maker(homeserver: String?, accessToken: String?)
+    -> HomeserverChannelHost.MakeRequest
+  {
+    { path, method, body in
+      guard let homeserver, let accessToken, let base = URL(string: homeserver),
+        var request = make(
+          homeserver: base, accessToken: accessToken, path: path, method: method)
+      else { return nil }
+      if let body {
+        request.httpBody = body
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      }
+      return request
+    }
+  }
+
   /// A Matrix id as one path segment.
   static func encode(_ id: String) -> String {
     id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? id

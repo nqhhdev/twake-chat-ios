@@ -147,9 +147,15 @@ public enum RoomDetailsError: Error, Sendable, Equatable {
   case notSignedIn
   case roomNotFound
   case requestFailed
+  case unsupportedRoomVersion
 }
 
 extension RoomDetailsRepository {
+  public func spaceAccess(roomId: String) async -> RoomSpaceAccess { RoomSpaceAccess() }
+  public func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError) {
+    throw .requestFailed
+  }
+
   /// No changes reported: a repository without live updates.
   public func changes(roomId: String) async -> AsyncStream<Void> { AsyncStream { $0.finish() } }
 }
@@ -194,6 +200,8 @@ public protocol RoomDetailsRepository: Sendable {
     async throws(RoomDetailsError)
   /// Changes who can join.
   func setJoinRule(_ rule: RoomDetails.JoinRule, roomId: String) async throws(RoomDetailsError)
+  func spaceAccess(roomId: String) async -> RoomSpaceAccess
+  func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError)
   /// Turns end-to-end encryption on; it cannot be turned off.
   func enableEncryption(roomId: String) async throws(RoomDetailsError)
   /// Uploads a picture and makes it the room's avatar.

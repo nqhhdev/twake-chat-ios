@@ -1,6 +1,48 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Your server cannot create channels that space members can join. No channel was created.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Votre serveur ne peut pas créer de canaux que les membres de l’espace peuvent rejoindre. Aucun canal n’a été créé." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Máy chủ của bạn không thể tạo kênh mà thành viên không gian có thể tham gia. Chưa có kênh nào được tạo." } }
+      }
+    },
+    "%@ did not accept the channel, so it was removed.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ n’a pas accepté le canal, il a donc été supprimé." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ không chấp nhận kênh nên kênh đã bị xóa." } }
+      }
+    },
+    "%@ did not accept the channel. It could not be removed: leave it from your chats.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ n’a pas accepté le canal. Il n’a pas pu être supprimé : quittez-le depuis vos discussions." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ không chấp nhận kênh. Không thể xóa kênh: hãy rời kênh từ danh sách trò chuyện." } }
+      }
+    },
+    "%@ was created but not added to %@. Create it again with the same name to add it.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%1$@ a été créé mais pas ajouté à %2$@. Créez-le à nouveau avec le même nom pour l’ajouter." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%1$@ đã được tạo nhưng chưa được thêm vào %2$@. Hãy tạo lại với cùng tên để thêm kênh." } }
+      }
+    },
+    "The server did not answer. Check your chats before you create the channel again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Le serveur n’a pas répondu. Vérifiez vos discussions avant de recréer le canal." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Máy chủ không phản hồi. Hãy kiểm tra danh sách trò chuyện trước khi tạo lại kênh." } }
+      }
+    },
+    "Members of %@ can join. Anyone can become a member of %@.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les membres de %1$@ peuvent le rejoindre. Tout le monde peut devenir membre de %2$@." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên của %1$@ có thể tham gia. Bất kỳ ai cũng có thể trở thành thành viên của %2$@." } }
+      }
+    },
+    "Members of %@ can join.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les membres de %@ peuvent le rejoindre." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên của %@ có thể tham gia." } }
+      }
+    },
     "Cancel request to join": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Annuler la demande" } },
@@ -1683,22 +1725,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đã đánh dấu chưa đọc"
-          }
-        }
-      }
-    },
-    "Members of %@ can find it in the space.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les membres de %@ peuvent le trouver dans l’espace."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thành viên của %@ có thể tìm thấy nó trong không gian."
           }
         }
       }
