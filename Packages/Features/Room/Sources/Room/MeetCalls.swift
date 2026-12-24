@@ -12,6 +12,7 @@ public final class MeetCallViewModel {
   /// Shown when a call could not be started.
   public var errorMessage: String?
   private(set) var pendingJoin: URL?
+  @ObservationIgnored private var userId = ""
 
   @ObservationIgnored private let repository: any MeetCallRepository
   @ObservationIgnored private let system: (any CallSystemReporting)?
@@ -32,6 +33,7 @@ public final class MeetCallViewModel {
   }
 
   public func load() async {
+    userId = await repository.accountUserId() ?? ""
     baseURL = await repository.meetBaseURL()
   }
 
@@ -80,7 +82,8 @@ public final class MeetCallViewModel {
     guard !isJoining else { return }
     isJoining = true
     defer { isJoining = false }
-    let call = ActiveCall(session: MeetCallSession(url: link), title: title(), meetBase: base)
+    let call = ActiveCall(
+      session: MeetCallSession(url: link, userId: userId), title: title(), meetBase: base)
     await center.start(call, roomId: roomId, system: system)
   }
 

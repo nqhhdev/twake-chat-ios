@@ -153,15 +153,22 @@ struct ServerCapabilitiesProxyTests {
 
   private static let wellKnownPath = "example.org/.well-known/matrix/client"
 
-  @Test(arguments: [
-    (
-      #"{"type":"livekit","livekit_base_url":"https://meet.example.org","livekit_service_url":"https://rtc.example.org"}"#,
-      "https://rtc.example.org", "https://meet.example.org"
-    ),
-    (#"{"type":"livekit","livekit_base_url":"https://meet.example.org/"}"#, nil, "https://meet.example.org"),
-    (#"{"type":"livekit","livekit_service_url":"https://rtc.example.org"}"#, "https://rtc.example.org", nil),
-    ("", nil, nil),
-  ] as [(String, String?, String?)])
+  @Test(
+    arguments: [
+      (
+        #"{"type":"livekit","livekit_base_url":"https://meet.example.org","livekit_service_url":"https://rtc.example.org"}"#,
+        "https://rtc.example.org", "https://meet.example.org"
+      ),
+      (
+        #"{"type":"livekit","livekit_base_url":"https://meet.example.org/"}"#, nil,
+        "https://meet.example.org"
+      ),
+      (
+        #"{"type":"livekit","livekit_service_url":"https://rtc.example.org"}"#,
+        "https://rtc.example.org", nil
+      ),
+      ("", nil, nil),
+    ] as [(String, String?, String?)])
   func eachKindOfServerGetsItsOwnCallBackend(focus: String, service: String?, meet: String?)
     async
   {
@@ -191,6 +198,22 @@ struct ServerCapabilitiesProxyTests {
       )
     ]
     #expect(await proxy.current().callFoci.map(\.absoluteString) == ["https://meet.example.org"])
+  }
+
+  @Test(arguments: [
+    (
+      #""app.twake.chat":{"meet":{"base_url":"https://web.example.org/"}}"#,
+      "https://web.example.org"
+    ),
+    (
+      #""app.twake.chat":{"meet":{"base_url":"https://web.example.org"}},"org.matrix.msc4143.rtc_foci":[{"type":"livekit","livekit_base_url":"https://meet.example.org"}]"#,
+      "https://meet.example.org"
+    ),
+  ])
+  func theWebClientsMeetKeyIsTheFallback(document: String, meet: String) async {
+    Stub.responses = [Self.wellKnownPath: (200, "{\(document)}")]
+    let capabilities = await makeProxy(Accounts()).current()
+    #expect(MeetCallProxy.meetBase(of: capabilities)?.absoluteString == meet)
   }
 
   @Test func aFailedRefreshKeepsTheLastAnswer() async {

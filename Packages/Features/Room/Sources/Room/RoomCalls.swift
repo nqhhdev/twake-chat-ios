@@ -114,7 +114,7 @@ public struct CallOverlay: View {
   @ViewBuilder
   private func page(of call: ActiveCall) -> some View {
     if let base = call.meetBase {
-      MeetWebView(call: call, base: base, center: center)
+      MeetPageView(call: call, base: base, center: center, isMinimized: center.isMinimized)
     } else {
       ElementCallWebView(call: call) { message in
         let callId = call.id

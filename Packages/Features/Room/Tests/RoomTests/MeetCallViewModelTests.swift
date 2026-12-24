@@ -19,6 +19,8 @@ struct MeetCallViewModelTests {
 
     func meetBaseURL() async -> URL? { base }
 
+    func accountUserId() async -> String? { "@me:example.org" }
+
     func startCall(inRoom roomId: String, base: URL, text: String) async throws(MeetCallError)
       -> URL
     {
@@ -101,6 +103,7 @@ struct MeetCallViewModelTests {
     #expect(center.call?.url == link)
     #expect(center.call?.meetBase == base)
     #expect(center.call?.title == "Team")
+    #expect(center.call?.session.userId == "@me:example.org")
     center.minimize()
     let first = center.call?.id
     await calls.join(link) { outside.append($0) }

@@ -69,13 +69,57 @@ struct AccountsCoordinatorTests {
     return (accounts, slot)
   }
 
+  private final class Removed {
+    var identifiers: [UUID] = []
+  }
+
   private func coordinator(
-    _ roots: Roots, legacyUserId: String? = "@alice:a", callCenter: CallCenter = CallCenter()
+    _ roots: Roots, legacyUserId: String? = "@alice:a", callCenter: CallCenter = CallCenter(),
+    removed: Removed = Removed()
   ) -> AccountsCoordinator {
     AccountsCoordinator(
       registry: registry, legacyUserId: legacyUserId, badges: badges,
       inbox: inbox, callCenter: callCenter,
+      removeWebData: { removed.identifiers.append($0) },
       makeRoot: roots.make)
+  }
+
+  private final class SilentSession: CallWidgetSession {
+    let url = URL(string: "https://call.example.org/room")!
+    let userId = "@alice:a"
+    func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
+    func receiveFromWidget(_ message: String) async {}
+    func end() async {}
+  }
+
+  @Test(arguments: [nil, URL(string: "https://meet.example.org")])
+  func signingOutTheOnlyAccountEndsItsCallAndRemovesItsWebData(meetBase: URL?) async throws {
+    defer { cleanUp() }
+    let center = CallCenter()
+    let removed = Removed()
+    let accounts = coordinator(Roots(inbox: inbox), callCenter: center, removed: removed)
+    await center.start(
+      ActiveCall(session: SilentSession(), title: "Team", meetBase: meetBase),
+      roomId: "!room:a", system: nil)
+    await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
+    #expect(center.call == nil)
+    try await waitUntil { !removed.identifiers.isEmpty }
+    #expect(removed.identifiers == [MeetWebData.identifier(userId: "@alice:a")])
+  }
+
+  private func waitUntil(_ condition: () -> Bool) async throws {
+    for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  @Test func droppingADuplicateSignInKeepsTheAccountsWebData() async throws {
+    defer { cleanUp() }
+    let removed = Removed()
+    let accounts = coordinator(Roots(inbox: inbox), removed: removed)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: slot)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(removed.identifiers.isEmpty)
   }
 
   @Test func theSignedInSingleAccountOpensInItsOwnSlot() {

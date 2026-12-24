@@ -87,12 +87,15 @@ public enum MeetLink {
   }
 
   public static func navigation(
-    to url: URL, base: URL, isLinkTap: Bool, opensNewWindow: Bool
+    to url: URL, from page: URL?, base: URL, isLinkTap: Bool, opensNewWindow: Bool
   ) -> Navigation {
     let isWeb = ["https", "http", "about", "blob", "data"].contains(url.scheme?.lowercased())
     if !isWeb { return .openOutside }
-    if opensNewWindow { return isSameOrigin(url, base: base) ? .loadInPlace : .openOutside }
-    if isLinkTap, !isSameOrigin(url, base: base) { return .openOutside }
+    let isOnMeet = page.map { isSameOrigin($0, base: base) } ?? true
+    if opensNewWindow {
+      return isOnMeet && !isSameOrigin(url, base: base) ? .openOutside : .loadInPlace
+    }
+    if isOnMeet, isLinkTap, !isSameOrigin(url, base: base) { return .openOutside }
     return .load
   }
 

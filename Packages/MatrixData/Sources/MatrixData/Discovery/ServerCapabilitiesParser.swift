@@ -18,7 +18,8 @@ enum ServerCapabilitiesParser {
         invitationsEnabled: chat["enable_invitations"] as? Bool ?? false,
         sideService: baseURL(chat["side_service"]) ?? baseURL(chat["assistants"]),
         webURL: nonEmpty(chat["web_url"]).flatMap(URL.init(string:)),
-        driveEnabled: chat["enable_twake_drive"] as? Bool ?? false),
+        driveEnabled: chat["enable_twake_drive"] as? Bool ?? false,
+        meetURL: baseURL(chat["meet"])),
       unstableFeatures: unstableFeatures(versions),
       build: build,
       authenticationIssuer: wellKnown.flatMap(HomeserverDiscovery.authenticationIssuer))

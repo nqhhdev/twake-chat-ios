@@ -138,7 +138,8 @@ Decided without the owner, on the owner's request that calls work on every serve
 **How the backend is found.** Both reads use the `.well-known/matrix/client` of the account's own server name; no host
 is built into the app. A `livekit` focus with `livekit_service_url` is the token service of Element Call (as
 `twake-on-matrix` D15). `livekit_base_url` alone is the Meet base URL, and the service URL is no longer taken as one
-(as `twake-on-matrix` D3 and D15): on `linagora.com`, which names both, Meet links are on `meet.linagora.com`. A
+(as `twake-on-matrix` D3 and D15): on `linagora.com`, which names both, Meet links are on `meet.linagora.com`.
+Without a `livekit_base_url`, `app.twake.chat.meet.base_url` is the Meet base URL, as `twake-space-chat` reads it. A
 server with neither shows no call button. A read that fails (no answer, a status other than 200 or 404, a body that
 is not a JSON object) is not kept: the next one asks again.
 
@@ -146,14 +147,17 @@ is not a JSON object) is not kept: the next one asks again.
 call card of a Meet link on the account's Meet server open it in the call window (minimize, CallKit, history), not in
 Safari. It also applies to such a card on a server that has Element Call.
 - Camera and microphone are granted only to the origin of the account's Meet base URL.
-- A link the user taps to another origin, and a new window to another origin, open in Safari. Redirects stay in the
-  window, so that Meet can send the user to its sign-in page and back.
-- The web view keeps no cookies or storage after the call, so one account's Meet session is never reused by another.
-  The user signs in to Meet again where Meet asks for it.
+- While the window shows Meet, a link the user taps to another origin, and a new window to another origin, open in
+  Safari. Redirects stay in the window, and so do the links and new windows of the pages Meet redirected to, so that
+  signing in can return to the call.
+- Each account has its own persistent web data store, named from its user id, so the Meet session is kept between
+  calls and never shared between accounts. It is deleted when the account signs out. Signing out ends the call.
+- A page that fails to load or is refused (status 400 or more) shows an error with Retry and "Open in Safari". "Open in
+  Safari" is also offered while the window is away from Meet. It opens the link and ends the call in the app.
 - The call ends on Leave, on CallKit's end, when the page closes itself, or when it moves to another page of Meet.
 - A system mute mutes the web view's microphone.
 
-**Consequences.** The user no longer has Safari's Meet session. An "open Meet calls in the browser" setting is not
+**Consequences.** The user signs in to Meet once in the app, apart from Safari. An "open Meet calls in the browser" setting is not
 built. Not read, as neither client reads it: MSC4143's `/rtc/transports` endpoint.
 
 ## When to revisit
