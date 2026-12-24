@@ -79,6 +79,48 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Sự cố của tin nhắn này đã thay đổi nên chưa gửi gì. Hãy kiểm tra lại." } }
       }
     },
+    "Even optimised, this may be larger than the server allows (%@).": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Même optimisé, cela pourrait dépasser ce que le serveur autorise (%@)." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Kể cả sau khi tối ưu, có thể vẫn lớn hơn mức máy chủ cho phép (%@)." } }
+      }
+    },
+    "Media quality": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Qualité des médias" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chất lượng nội dung" } }
+      }
+    },
+    "Optimised": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Optimisée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã tối ưu" } }
+      }
+    },
+    "Estimated size: %@": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Taille estimée : %@" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Dung lượng ước tính: %@" } }
+      }
+    },
+    "This is larger than the server allows (%@).": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "C’est plus grand que ce que le serveur autorise (%@)." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Lớn hơn mức máy chủ cho phép (%@)." } }
+      }
+    },
+    "Send it optimised": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Envoyer en version optimisée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Gửi bản đã tối ưu" } }
+      }
+    },
+    "Compressing…": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Compression…" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang nén…" } }
+      }
+    },
     "Open in Safari": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Ouvrir dans Safari" } },

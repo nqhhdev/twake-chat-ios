@@ -75,6 +75,26 @@ struct StorageSettingsScreen: View {
           )
         )
       }
+      if let retention = viewModel.mediaRetention {
+        Section {
+          Picker(
+            localized("Keep media"),
+            selection: Binding(
+              get: { retention },
+              set: { new in Task { await viewModel.setMediaRetention(new) } })
+          ) {
+            Text(localized("7 days")).tag(MediaRetention.week)
+            Text(localized("30 days")).tag(MediaRetention.month)
+            Text(localized("90 days")).tag(MediaRetention.quarter)
+            Text(localized("Forever")).tag(MediaRetention.forever)
+          }
+        } footer: {
+          Text(
+            localized(
+              "Media not opened for this long is removed from this device, and the cache is kept under 1 GB. Files above 100 MB are not kept on this device. Removed media is downloaded again when you open it, unless the server has deleted it."
+            ))
+        }
+      }
       if let message = viewModel.errorMessage {
         Section { Text(message).foregroundStyle(SysColors.error) }
       }
@@ -88,7 +108,8 @@ struct StorageSettingsScreen: View {
       async let size: Void = viewModel.loadCacheSize()
       async let addresses: Void = viewModel.loadLinkedAddresses()
       async let visibility: Void = viewModel.loadContactsVisibility()
-      _ = await (size, addresses, visibility)
+      async let retention: Void = viewModel.loadMediaRetention()
+      _ = await (size, addresses, visibility, retention)
     }
     .confirmationDialog(
       localized("Clear the cache?"), isPresented: $isConfirming, titleVisibility: .visible

@@ -87,6 +87,8 @@ extension RoomViewModel {
   }
 
   func send(drivePlan plan: DrivePickPlan) async {
+    beginSend()
+    defer { endSend() }
     errorMessage = nil
     switch plan {
     case .nothingToSend:
@@ -122,6 +124,7 @@ extension RoomViewModel {
     let limit = await media.maxUploadSize()
     var files: [(DriveDocument, URL)] = []
     var failed = false
+    var reply = documents.isEmpty ? nil : takeReply()
     uploadCount += 1
     for document in documents {
       do {
@@ -131,26 +134,32 @@ extension RoomViewModel {
       }
     }
     uploadCount -= 1
+    var isCancelled = false
     var refused: [MediaPreparer.Refusal] = []
     for (document, file) in files {
       let loaded = AttachmentLoader.Loaded(
         kind: Self.driveKind(document), fileURL: file, mimeType: document.mimeType,
         size: document.size)
-      if gifsOff, Self.isGif(mimeType: loaded.mimeType) {
+      if isCancelled {
+      } else if gifsOff, Self.isGif(mimeType: loaded.mimeType) {
         errorMessage = Self.gifsOffRefusal
       } else {
         do {
           let ready = try await prepared(loaded)
-          await upload(
+          let isSent = await upload(
             attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
-            size: ready.size)
+            size: ready.size, replyTo: Self.eventId(of: reply))
+          if isSent { reply = nil }
           AttachmentLoader.remove(ready)
+        } catch is CancellationError {
+          isCancelled = true
         } catch {
           refused.append(MediaPreparer.refusal(for: error))
         }
       }
       AttachmentLoader.remove(loaded)
     }
+    if let reply, composerMode == .new { composerMode = reply }
     return (failed, refused)
   }
 

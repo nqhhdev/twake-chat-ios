@@ -87,6 +87,14 @@ public final class RoomViewModel {
   public internal(set) var uploadCount = 0
   public internal(set) var uploadProgress: Double?
   @ObservationIgnored var currentUpload: UUID?
+  public internal(set) var compressionProgress: Double?
+  @ObservationIgnored var preparations: [UUID: Task<MediaPreparer.Prepared, any Error>] = [:]
+  @ObservationIgnored var compressions: [UUID: Double] = [:]
+  @ObservationIgnored var shownCompression: UUID?
+  @ObservationIgnored var sendsInFlight = 0
+  @ObservationIgnored var sendWaiters: [CheckedContinuation<Void, Never>] = []
+  @ObservationIgnored var isOpeningTimeline = false
+  @ObservationIgnored var openWaiters: [CheckedContinuation<Void, Never>] = []
   /// The room's pinned messages, oldest pin first, and the one the banner shows.
   public internal(set) var pinned: [TimelineMessage] = []
   public internal(set) var pinnedIndex = 0
@@ -373,7 +381,9 @@ public final class RoomViewModel {
       state = .loading
     }
     let items: AsyncStream<[TimelineItem]>
+    isOpeningTimeline = true
     do {
+      defer { timelineOpened() }
       items = try await openTimeline()
     } catch {
       if thisStart == startCount { state = .failed(localized("Could not open this chat.")) }
@@ -442,7 +452,14 @@ public final class RoomViewModel {
     if thisStart == startCount {
       await markReadOnClose()
       // An edit in progress is not a draft; a new message or a reply is kept for the next visit.
-      if case .edit = composerMode {} else { await repository.saveDraft(draft) }
+      let isEditing = if case .edit = composerMode { true } else { false }
+      let left = draft
+      if !isEditing { await repository.saveDraft(left) }
+      await sendsToFinish()
+      guard thisStart == startCount else { return }
+      if !isEditing, draft != left, (await repository.loadDraft() ?? "").isEmpty {
+        await repository.saveDraft(draft)
+      }
       await repository.close()
     }
   }

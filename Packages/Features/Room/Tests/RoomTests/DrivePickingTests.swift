@@ -59,8 +59,11 @@ final class FakeDrive: TwakeDriveRepository, @unchecked Sendable {
     return picker
   }
 
+  var beforeDownload: (@Sendable () async -> Void)?
+
   func download(_ document: DriveDocument, maxBytes: Int?) async throws(DriveError) -> URL {
     record("download \(document.id)")
+    await beforeDownload?()
     if let error = downloadError { throw error }
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -98,6 +101,31 @@ struct DrivePickingTests {
       id: id, name: "\(id).pdf", size: 1, mimeType: mimeType,
       sharingLink: sharing.flatMap(URL.init(string:)),
       downloadLink: download.flatMap(URL.init(string:)))
+  }
+
+  @Test func theReplyIsTakenWhenTheDriveFilesAreConfirmed() async {
+    let drive = FakeDrive()
+    let (room, timeline) = room(drive)
+    func message(_ eventId: String) -> TimelineMessage {
+      TimelineMessage(
+        eventId: eventId, senderId: "@bob", senderName: "Bob", isOwn: false, date: .now,
+        body: .text("File?"))
+    }
+    room.reply(to: message("$a"))
+    let later = message("$b")
+    drive.beforeDownload = { await MainActor.run { room.reply(to: later) } }
+    await room.finishDrivePick(
+      .picked([document("a", download: "https://d.example.org/a")]))
+
+    let replies = timeline.calls.compactMap { call -> String? in
+      if case .attachment(let attachment) = call { attachment.replyTo } else { nil }
+    }
+    #expect(replies == ["$a"])
+    guard case .reply(let eventId, _) = room.composerMode else {
+      Issue.record("the later reply is gone")
+      return
+    }
+    #expect(eventId == "$b")
   }
 
   @Test func theEntryShowsOnlyWhenTheServerOffersDrive() async {

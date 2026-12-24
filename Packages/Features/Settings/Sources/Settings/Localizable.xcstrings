@@ -3220,6 +3220,118 @@
           }
         }
       }
+    },
+    "7 days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 jours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 ngày"
+          }
+        }
+      }
+    },
+    "30 days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 jours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 ngày"
+          }
+        }
+      }
+    },
+    "90 days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 jours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 ngày"
+          }
+        }
+      }
+    },
+    "Forever": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mãi mãi"
+          }
+        }
+      }
+    },
+    "Keep media": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserver les médias"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu giữ nội dung đa phương tiện"
+          }
+        }
+      }
+    },
+    "Could not change how long media is kept. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de modifier la durée de conservation des médias. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể thay đổi thời gian lưu giữ nội dung đa phương tiện. Vui lòng thử lại."
+          }
+        }
+      }
+    },
+    "Media not opened for this long is removed from this device, and the cache is kept under 1 GB. Files above 100 MB are not kept on this device. Removed media is downloaded again when you open it, unless the server has deleted it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les médias non ouverts depuis cette durée sont supprimés de cet appareil, et le cache reste inférieur à 1 Go. Les fichiers de plus de 100 Mo ne sont pas conservés sur cet appareil. Les médias supprimés sont téléchargés à nouveau lorsque vous les ouvrez, sauf si le serveur les a supprimés."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nội dung đa phương tiện không được mở trong khoảng thời gian này sẽ bị xóa khỏi thiết bị, và bộ nhớ đệm được giữ dưới 1 GB. Tệp lớn hơn 100 MB không được lưu trên thiết bị này. Nội dung đã xóa sẽ được tải lại khi bạn mở, trừ khi máy chủ đã xóa nó."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

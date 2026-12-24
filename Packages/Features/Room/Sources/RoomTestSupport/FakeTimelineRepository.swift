@@ -271,6 +271,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   public func pinnedMessages() async -> [TimelineMessage] { pinned }
 
   private var _draft: String?
+  private var _savedDrafts: [String] = []
 
   /// The draft the fake keeps.
   public var draft: String? {
@@ -279,7 +280,12 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
 
   public func loadDraft() async -> String? { draft }
-  public func saveDraft(_ text: String) async { draft = text.isEmpty ? nil : text }
+  public var savedDrafts: [String] { lock.withLock { _savedDrafts } }
+
+  public func saveDraft(_ text: String) async {
+    lock.withLock { _savedDrafts.append(text) }
+    draft = text.isEmpty ? nil : text
+  }
 
   public func forward(eventId: String, to roomId: String) async throws(TimelineError) {
     record(.forward(eventId, roomId))
