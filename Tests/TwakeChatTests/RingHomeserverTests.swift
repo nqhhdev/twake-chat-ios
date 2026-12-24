@@ -118,7 +118,10 @@ struct RingHomeserverTests {
     _ = try #require(try await repository.restoreSession())
     let client = try #require(await repository.clientProxy)
     _ = try await client.startSync()
-    await server.waitUntil { $0.filter { $0.contains("/sync") }.count > 2 }
+    await server.waitUntil { _ in
+      server.bodies(ofPathEndingWith: "/sync").filter { $0["conn_id"] as? String == "room-list" }
+        .count > 1
+    }
     return (repository, client)
   }
 

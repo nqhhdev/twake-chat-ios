@@ -137,11 +137,12 @@ final class AccountsCoordinator {
   func followIncoming(_ ring: CallRing) async {
     if let userId = ring.accountUserId, userId != activeUserId { return }
     let watched = root
-    let finished = background.begin("Watch ring")
+    let hold = RingSyncHold(watched.lifecycle)
+    let finished = background.begin("Watch ring") { await hold.release() }
     await watched.push.startSession?()
-    await watched.lifecycle.holdSync()
+    await hold.take()
     await follow(ring, on: watched)
-    await watched.lifecycle.releaseSync()
+    await hold.release()
     finished()
   }
 
@@ -412,5 +413,28 @@ struct AccountSwitcherMenu: View {
       }
       .accessibilityLabel("Accounts")
     }
+  }
+}
+
+@MainActor
+private final class RingSyncHold {
+  private let lifecycle: AppLifecycle
+  private var isTaken = false
+  private var isReleased = false
+
+  init(_ lifecycle: AppLifecycle) {
+    self.lifecycle = lifecycle
+  }
+
+  func take() async {
+    guard !isReleased else { return }
+    isTaken = true
+    await lifecycle.holdSync()
+  }
+
+  func release() async {
+    guard !isReleased else { return }
+    isReleased = true
+    if isTaken { await lifecycle.releaseSync() }
   }
 }

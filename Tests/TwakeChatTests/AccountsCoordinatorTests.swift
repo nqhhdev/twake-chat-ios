@@ -599,6 +599,40 @@ struct AccountsCoordinatorTests {
     #expect(background.begun == ["Decline call"])
   }
 
+  @Test(arguments: [(true, false, ["retired"]), (false, false, []), (true, true, [])])
+  func theRingSyncHoldIsReleasedWhenTheBackgroundTimeExpires(
+    inBackground: Bool, callRuns: Bool, paused: [String]
+  ) async throws {
+    defer { cleanUp() }
+    let background = RecordingAssertions()
+    let calls = RecordingRoomCalls()
+    let log = EventLog()
+    let roots = Roots(inbox: inbox)
+    roots.roomCalls = calls
+    roots.sync = RecordingSync(log: log)
+    let reporter = CallKitReporter(provider: FakeCallProvider())
+    let accounts = coordinator(roots, callSystem: reporter, background: background)
+    let lifecycle = accounts.root.lifecycle
+    lifecycle.isInBackground = { inBackground }
+    lifecycle.isSyncNeeded = { callRuns }
+    let ring = ring(account: nil)
+    #expect(await reporter.reportIncoming(ring) == .ringing)
+    var watches = calls.watches.makeAsyncIterator()
+    #expect(await watches.next() == "$ring")
+    #expect(await log.snapshot().isEmpty)
+
+    await background.expire()
+    #expect(await log.snapshot() == paused)
+
+    await log.reset()
+    reporter.endIncoming(eventId: ring.eventId, as: .remoteEnded)
+    try await waitUntil { background.open.isEmpty }
+    #expect(await log.snapshot().isEmpty)
+    await lifecycle.holdSync()
+    await lifecycle.releaseSync()
+    #expect(await log.snapshot() == (inBackground && !callRuns ? ["retired"] : []))
+  }
+
   @Test func aRingStillRingingIsWatchedAgainAfterSwitchingBack() async throws {
     defer { cleanUp() }
     let calls = RecordingRoomCalls()
@@ -805,8 +839,20 @@ private final class MemoryCallHistory: CallHistoryStoring, @unchecked Sendable {
 private final class RecordingAssertions: BackgroundAssertions {
   private(set) var begun: [String] = []
   private(set) var open: [String] = []
+  private var expirations: [@MainActor @Sendable () async -> Void] = []
 
   nonisolated init() {}
+
+  func begin(
+    _ name: String, expired: @escaping @MainActor @Sendable () async -> Void
+  ) -> @MainActor @Sendable () -> Void {
+    expirations.append(expired)
+    return begin(name)
+  }
+
+  func expire() async {
+    for expired in expirations { await expired() }
+  }
 
   func begin(_ name: String) -> @MainActor @Sendable () -> Void {
     begun.append(name)

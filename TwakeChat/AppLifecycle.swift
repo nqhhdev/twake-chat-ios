@@ -139,15 +139,31 @@ struct SystemBackgroundAssertions: BackgroundAssertions {
     let assertion = BackgroundAssertion(name)
     return { assertion.end() }
   }
+
+  @MainActor func begin(
+    _ name: String, expired: @escaping @MainActor @Sendable () async -> Void
+  ) -> @MainActor @Sendable () -> Void {
+    let assertion = BackgroundAssertion(name, expired: expired)
+    return { assertion.end() }
+  }
 }
 
 @MainActor
 private final class BackgroundAssertion {
   private var task = UIBackgroundTaskIdentifier.invalid
 
-  init(_ name: String) {
+  init(_ name: String, expired: (@MainActor @Sendable () async -> Void)? = nil) {
     task = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
-      MainActor.assumeIsolated { self?.end() }
+      MainActor.assumeIsolated {
+        guard let expired else {
+          self?.end()
+          return
+        }
+        Task { @MainActor in
+          await expired()
+          self?.end()
+        }
+      }
     }
   }
 

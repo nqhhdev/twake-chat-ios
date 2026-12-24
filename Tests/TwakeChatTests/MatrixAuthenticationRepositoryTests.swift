@@ -482,6 +482,8 @@ final class FakeHomeserver: @unchecked Sendable {
   private var recorded: [String] = []
   private var recordedBodies: [(request: String, body: String)] = []
   private var stopped = false
+  private var held: [(client: Int32, pos: String?)] = []
+  private var refusedSync = false
 
   var requests: [String] { lock.withLock { recorded } }
 
@@ -527,11 +529,50 @@ final class FakeHomeserver: @unchecked Sendable {
   }
 
   func stop() {
-    lock.withLock { stopped = true }
+    let waiting = lock.withLock {
+      stopped = true
+      defer { held = [] }
+      return held
+    }
+    for waiter in waiting { close(waiter.client) }
   }
 
   func answer(pathEndingWith suffix: String, with body: String) {
-    lock.withLock { responses[suffix] = (status: "200 OK", body: body) }
+    let position = Self.position(of: body)
+    let released = lock.withLock {
+      responses[suffix] = (status: "200 OK", body: body)
+      guard suffix == "/sync" else { return [(client: Int32, pos: String?)]() }
+      let released = held.filter { $0.pos != position }
+      held.removeAll { $0.pos != position }
+      return released
+    }
+    for waiter in released { send(Self.response("200 OK", body), to: waiter.client) }
+  }
+
+  private static func position(of body: String) -> String? {
+    let object = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]
+    return object?["pos"] as? String
+  }
+
+  private func hold(_ client: Int32, askingAfter target: String) -> Bool {
+    guard let url = URLComponents(string: target), url.path.hasSuffix("/sync") else { return false }
+    let pos = url.queryItems?.first { $0.name == "pos" }?.value
+    return lock.withLock {
+      guard !stopped else { return false }
+      if let current = responses["/sync"] {
+        guard let pos, Self.position(of: current.body) == pos else { return false }
+      } else if !refusedSync {
+        refusedSync = true
+        return false
+      }
+      held.append((client, pos))
+      return true
+    }
+  }
+
+  private func send(_ response: String, to client: Int32) {
+    _ = Data(response.utf8).withUnsafeBytes { write(client, $0.baseAddress, response.utf8.count) }
+    close(client)
   }
 
   private var isStopped: Bool { lock.withLock { stopped } }
@@ -550,12 +591,14 @@ final class FakeHomeserver: @unchecked Sendable {
   }
 
   private func serve(_ client: Int32) {
-    defer { close(client) }
     var buffer = Data()
     var chunk = [UInt8](repeating: 0, count: 65_536)
     while true {
       let count = read(client, &chunk, chunk.count)
-      guard count > 0 else { return }
+      guard count > 0 else {
+        close(client)
+        return
+      }
       buffer.append(contentsOf: chunk[0..<count])
       guard let headerEnd = buffer.range(of: Data("\r\n\r\n".utf8)) else { continue }
       let head = String(decoding: buffer[..<headerEnd.lowerBound], as: UTF8.self)
@@ -568,8 +611,12 @@ final class FakeHomeserver: @unchecked Sendable {
       let body = String(
         decoding: buffer[headerEnd.upperBound..<(headerEnd.upperBound + contentLength)],
         as: UTF8.self)
-      let response = Data(respond(to: head, body: body).utf8)
-      _ = response.withUnsafeBytes { write(client, $0.baseAddress, response.count) }
+      let response = respond(to: head, body: body)
+      let target = head.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst()
+        .first
+      if !hold(client, askingAfter: target.map(String.init) ?? "") {
+        send(response, to: client)
+      }
       return
     }
   }
@@ -606,8 +653,11 @@ final class FakeHomeserver: @unchecked Sendable {
       status = "404 Not Found"
       body = #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#
     }
-    return
-      "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n"
+    return Self.response(status, body)
+  }
+
+  private static func response(_ status: String, _ body: String) -> String {
+    "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n"
       + "Connection: close\r\n\r\n\(body)"
   }
 }
