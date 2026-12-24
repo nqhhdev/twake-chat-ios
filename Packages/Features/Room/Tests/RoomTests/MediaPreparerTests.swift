@@ -79,9 +79,7 @@ struct MediaPreparerTests {
 
   @Test(arguments: [true, false])
   func aHeicBecomesAJpegWithItsOrientationAndColour(located: Bool) async throws {
-    let data = try TestMedia.picture(
-      .heic, width: 64, height: 32, located: located, orientation: 6,
-      colorSpace: CGColorSpace.displayP3)
+    let data = try (located ? HeicFixture.located : .plain).data()
     let original = try TestMedia.file(data, named: "IMG_1.heic")
 
     let ready = try await prepare(original, kind: image)
@@ -97,7 +95,7 @@ struct MediaPreparerTests {
   }
 
   @Test func aLargeHeicKeepsItsFullSize() async throws {
-    let data = try TestMedia.picture(.heic, width: 8064, height: 6048, located: true)
+    let data = try HeicFixture.large.data()
     let ready = try await prepare(TestMedia.file(data, named: "big.heic"), kind: image)
     #expect(ready.kind == .image(width: 8064, height: 6048))
     try expectNoPlace(ready.fileURL)
@@ -211,8 +209,7 @@ struct LocationLeakTests {
   }
 
   @Test func aPickedHeicPhotoIsSentAsAJpegWithoutItsPlace() async throws {
-    let source = try TestMedia.file(
-      TestMedia.picture(.heic, located: true), named: "IMG_2.heic")
+    let source = try TestMedia.file(HeicFixture.located.data(), named: "IMG_2.heic")
     let repository = FakeTimelineRepository()
     let room = room(repository)
     var sentType: String?

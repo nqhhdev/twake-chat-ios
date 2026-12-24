@@ -156,14 +156,14 @@ enum TestMedia {
     var buffer: CVPixelBuffer?
     CVPixelBufferCreate(nil, 64, 32, kCVPixelFormatType_32ARGB, nil, &buffer)
     guard let buffer else { throw CocoaError(.fileWriteUnknown) }
-    while !video.isReadyForMoreMediaData { await Task.yield() }
+    try await waitUntilReady(video, of: writer)
     pixels.append(buffer, withPresentationTime: .zero)
     video.markAsFinished()
     if let metadata {
       let group = AVTimedMetadataGroup(
         items: [item(.quickTimeMetadataLocationISO6709)],
         timeRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)))
-      while !metadata.assetWriterInput.isReadyForMoreMediaData { await Task.yield() }
+      try await waitUntilReady(metadata.assetWriterInput, of: writer)
       metadata.append(group)
       metadata.assetWriterInput.markAsFinished()
     }
@@ -172,6 +172,17 @@ enum TestMedia {
     guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     if located, type == .mp4 { try addAndroidPlace(to: url) }
     return url
+  }
+
+  private static func waitUntilReady(_ input: AVAssetWriterInput, of writer: AVAssetWriter)
+    async throws
+  {
+    while !input.isReadyForMoreMediaData {
+      guard writer.status == .writing else {
+        throw writer.error ?? CocoaError(.fileWriteUnknown)
+      }
+      try await Task.sleep(for: .milliseconds(1))
+    }
   }
 
   private static func addAndroidPlace(to url: URL) throws {
