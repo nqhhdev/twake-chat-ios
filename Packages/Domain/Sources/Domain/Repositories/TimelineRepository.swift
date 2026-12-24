@@ -65,6 +65,8 @@ public protocol TimelineRepository: Sendable {
   /// send queue (it does after a network failure), the queue starts again, which also sends what waits behind it.
   func retrySend(transactionId: String) async
 
+  func resolve(transactionId: String, action: SendResolution) async throws(TimelineError)
+
   /// Retries decrypting events in this timeline that were previously un-decryptable. An empty `sessionIds` retries
   /// every such event, as the SDK and Element X do when the app becomes active and after keys are imported.
   func retryDecryption(sessionIds: [String]) async
@@ -196,6 +198,9 @@ public struct IdentityWarning: Sendable, Equatable, Identifiable {
 
 extension TimelineRepository {
   public func allowDecryptionRetry() async {}
+  public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {
+    throw .requestFailed
+  }
 
   public func identityWarnings() async -> AsyncStream<[IdentityWarning]> {
     AsyncStream { $0.finish() }

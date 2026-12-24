@@ -170,6 +170,9 @@ public final class RoomViewModel {
   /// The message a long press lifted into the actions layer; while it is set, taps on pictures do nothing, so the
   /// finger lifting after the long press does not also open the picture.
   var focus: MessageFocus?
+  var sendFailureId: String?
+  var sendFailureError: String?
+  @ObservationIgnored var verifiesAfterSendFailure = false
   /// A message to scroll to once the timeline first shows (the room was opened from a link to it).
   @ObservationIgnored public var pendingEventId: String?
   @ObservationIgnored var pendingShare: IncomingShare?
@@ -269,7 +272,7 @@ public final class RoomViewModel {
   /// the thread. It has no thread of its own and no room search.
   func makeThread(root eventId: String) -> RoomViewModel? {
     guard let threadTimeline else { return nil }
-    return RoomViewModel(
+    let thread = RoomViewModel(
       roomId: roomId, roomName: roomName, roomAvatar: roomAvatar,
       repository: threadTimeline(eventId), media: media, details: detailsRepository, onLeft: onLeft,
       forwardTargets: forwardTargets, invitePeople: invitePeople, contentTimeline: nil,
@@ -277,6 +280,8 @@ public final class RoomViewModel {
       linkPreviews: linkPreviews, checkSession: nil, display: display, blocking: blocking,
       saved: saved, threadTimeline: nil, threadRootId: eventId, threadPrefs: threadPrefs,
       gifs: gifs, drive: drive, knockRequests: nil)
+    thread.onFixSession = onFixSession
+    return thread
   }
 
   /// The details page of this room, or `nil` when the app gave no details repository.
