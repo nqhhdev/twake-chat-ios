@@ -17,6 +17,7 @@ struct ComposerView: View {
   @State private var linkAddress = ""
   /// How far the mic is dragged to the leading side; past `cancelDistance` the recording is dropped.
   @State private var dragOffset: CGFloat = 0
+  @GestureState private var isHolding = false
   @State private var isScheduling = false
   private static let cancelDistance: CGFloat = 100
 
@@ -91,6 +92,10 @@ struct ComposerView: View {
       .padding(.vertical, 8)
     }
     .background(SysColors.background)
+    .onChange(of: isHolding) { _, holding in
+      if !holding { holdDidEnd() }
+    }
+    .onDisappear { recorder.holdChanged(false) }
     .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.canSend)
     .animation(.spring(response: 0.3, dampingFraction: 0.8), value: recorder.isRecording)
     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.composerMode)
@@ -228,6 +233,7 @@ struct ComposerView: View {
       .animation(.easeOut(duration: 0.1), value: recorder.level)
       .gesture(
         DragGesture(minimumDistance: 0)
+          .updating($isHolding) { _, holding, _ in holding = true }
           .onChanged { value in
             if !recorder.isRecording, dragOffset == 0, value.translation == .zero {
               startRecording()
@@ -251,7 +257,15 @@ struct ComposerView: View {
       .transition(.scale(scale: 0.4).combined(with: .opacity))
   }
 
+  private func holdDidEnd() {
+    Task {
+      recorder.holdChanged(false)
+      withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { dragOffset = 0 }
+    }
+  }
+
   private func startRecording() {
+    recorder.holdChanged(true)
     Task {
       let started = await recorder.start(
         in: viewModel.outgoingDirectory, audio: callCenter.audio)
