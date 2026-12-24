@@ -107,14 +107,14 @@ public final class RoomViewModel {
   public internal(set) var driveAvailable = false
   public internal(set) var isOpeningDrive = false
   public internal(set) var stickerPacks: [StickerPack] = []
-  var presenceDots: [String: Presence.Dot] = [:]
+  let presenceDots = PerKeyState<Presence.Dot>()
   public internal(set) var emotes: [Emote] = []
-  public internal(set) var translations: [String: MessageTranslation] = [:]
-  public internal(set) var transcriptions: [String: MessageTranscription] = [:]
+  let translations = PerKeyState<MessageTranslation>()
+  let transcriptions = PerKeyState<MessageTranscription>()
   @ObservationIgnored var transcriber: any VoiceTranscribing = SpeechTranscriber()
   public internal(set) var canSchedule = false
   public internal(set) var scheduled: [ScheduledMessage] = []
-  var emoteImages: [String: UIImage] = [:]
+  let emoteImages = PerKeyState<UIImage>()
   @ObservationIgnored var emoteLoads: Set<String> = []
   @ObservationIgnored var presenceFetchedAt: [String: ContinuousClock.Instant] = [:]
 
@@ -414,6 +414,7 @@ public final class RoomViewModel {
       if keepsShownRows, list.isEmpty { continue }
       keepsShownRows = false
       forgetGonePictures(in: list)
+      forgetRedactedEntries(in: list)
       state = .loaded(list)
       noteStart(in: list)
       restoreScroll(in: list)
@@ -453,6 +454,14 @@ public final class RoomViewModel {
     guard case .loaded(let shown) = state else { return }
     for source in Self.pictureSources(of: shown).subtracting(Self.pictureSources(of: list)) {
       images.remove(source: source)
+    }
+  }
+
+  private func forgetRedactedEntries(in list: [TimelineItem]) {
+    for case .message(let message) in list.lazy.map(\.kind) where message.body == .redacted {
+      guard let id = message.eventId else { continue }
+      translations.remove(id)
+      transcriptions.remove(id)
     }
   }
 
