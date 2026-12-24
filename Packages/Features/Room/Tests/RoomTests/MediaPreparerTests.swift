@@ -205,6 +205,43 @@ struct MediaPreparerTests {
     #expect(try await samples(ready.fileURL) == samples(original))
   }
 
+  @Test func aSlowedVideoKeepsItsPictureAndDurationOrIsRefused() async throws {
+    let source = try await TestMedia.video(.mov, marked: true)
+    let original = try await TestMedia.slowed(source, by: 2)
+    do {
+      let ready = try await prepare(original, kind: video)
+      #expect(try await MediaPreparer.isComplete(ready.fileURL, sounds: 1, duration: 2))
+      try expectNoPlace(ready.fileURL)
+    } catch CleaningError.unsupported {
+      #expect(leftovers().count <= 1)
+    }
+  }
+
+  @Test func anExportWithoutTracksIsNotAccepted() async throws {
+    let empty = try TestMedia.folder().appending(path: "empty.mov")
+    try AVMutableMovie().writeHeader(
+      to: empty, fileType: .mov, options: .addMovieHeaderToDestination)
+    let accepted = try? await MediaPreparer.isComplete(empty, sounds: 0, duration: 0)
+    #expect(accepted != true)
+  }
+
+  @Test func aVideoNamedLikeTheTemporaryInputIsSent() async throws {
+    let source = try await TestMedia.video(.mov, marked: true)
+    let original = try TestMedia.file(Data(contentsOf: source), named: "source.mov")
+    let ready = try await prepare(original, kind: video)
+    #expect(ready.fileURL.lastPathComponent == "source.mov")
+    try expectNoPlace(ready.fileURL)
+  }
+
+  @Test func aCompositionCarriesNoPlace() async throws {
+    let original = try await TestMedia.video(.mov, marked: true)
+    let output = try TestMedia.folder().appending(path: "rebuilt.mov")
+    try await MediaPreparer.passthrough(
+      MediaPreparer.composition(of: original), to: output, as: .mov)
+    #expect(try await MediaPreparer.isComplete(output, sounds: 1, duration: 1))
+    try expectNoPlace(output)
+  }
+
   @Test(arguments: ["broken.jpg", "clip.mkv"])
   func whatCannotBeCleanedThrowsAndLeavesNothing(name: String) async throws {
     let original = try TestMedia.file(Data([0xFF, 0xD8, 0xFF, 0xE1, 0xFF, 0xFF, 1]), named: name)

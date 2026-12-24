@@ -219,6 +219,18 @@ enum TestMedia {
     return url
   }
 
+  static func slowed(_ source: URL, by factor: Int32) async throws -> URL {
+    let url = try folder().appending(path: "slow.mov")
+    try FileManager.default.copyItem(at: source, to: url)
+    let movie = AVMutableMovie(url: url)
+    let duration = try await movie.load(.duration)
+    movie.scale(
+      CMTimeRange(start: .zero, duration: duration),
+      toDuration: CMTimeMultiply(duration, multiplier: factor))
+    try movie.writeHeader(to: url, fileType: .mov, options: .addMovieHeaderToDestination)
+    return url
+  }
+
   private static func silence() throws -> CMSampleBuffer {
     var stream = AudioStreamBasicDescription(
       mSampleRate: 44100, mFormatID: kAudioFormatLinearPCM,

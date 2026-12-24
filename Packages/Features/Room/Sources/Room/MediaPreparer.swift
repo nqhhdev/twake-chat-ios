@@ -143,38 +143,89 @@ enum MediaPreparer {
   private static func video(
     _ file: URL, type: UTType, in folder: URL, kind: OutgoingAttachment.Kind, mimeType: String?
   ) async throws -> Prepared {
-    let input = folder.appending(path: "source.\(type.preferredFilenameExtension ?? "mov")")
+    let staging = folder.appending(path: "source")
+    try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: staging) }
+    let input = staging.appending(path: "source.\(type.preferredFilenameExtension ?? "mov")")
     try FileManager.default.copyItem(at: file, to: input)
-    defer { try? FileManager.default.removeItem(at: input) }
     let output = folder.appending(path: name(file, as: type))
-    do {
-      let movie = AVMutableMovie(url: input)
-      var hasPicture = false
-      for track in try await movie.load(.tracks) {
-        if track.mediaType == .video || track.mediaType == .audio {
-          hasPicture = hasPicture || track.mediaType == .video
-          track.metadata = []
-        } else {
-          movie.removeTrack(track)
-        }
-      }
-      guard hasPicture,
-        let session = AVAssetExportSession(
-          asset: movie, presetName: AVAssetExportPresetPassthrough)
-      else { throw CleaningError.unsupported }
-      movie.metadata = []
-      session.metadata = []
-      try await session.export(to: output, as: AVFileType(type.identifier))
-    } catch {
-      try Task.checkCancellation()
-      throw isOutOfSpace(error as NSError) ? error : CleaningError.unsupported
-    }
+    try await exportPicturesAndSound(of: input, to: output, as: AVFileType(type.identifier))
     let visual: OutgoingAttachment.Kind =
       if case .video = kind { kind } else { .video(width: nil, height: nil, duration: nil) }
     return Prepared(
       kind: visual, fileURL: output,
       mimeType: mimeType == nil || visual != kind ? type.preferredMIMEType : mimeType,
       size: fileSize(output), isCopy: true)
+  }
+
+  private static func exportPicturesAndSound(
+    of input: URL, to output: URL, as type: AVFileType
+  ) async throws {
+    let movie = AVMutableMovie(url: input)
+    var pictures = 0
+    var sounds = 0
+    var duration = 0.0
+    do {
+      for track in try await movie.load(.tracks) {
+        guard track.mediaType == .video || track.mediaType == .audio else {
+          movie.removeTrack(track)
+          continue
+        }
+        if track.mediaType == .video { pictures += 1 } else { sounds += 1 }
+        duration = max(duration, try await track.load(.timeRange).end.seconds)
+        track.metadata = []
+      }
+    } catch {
+      try Task.checkCancellation()
+      throw CleaningError.unsupported
+    }
+    guard pictures > 0 else { throw CleaningError.unsupported }
+    movie.metadata = []
+    for rebuilds in [false, true] {
+      do {
+        let asset = rebuilds ? try await composition(of: input) : movie
+        try await passthrough(asset, to: output, as: type)
+        if try await isComplete(output, sounds: sounds, duration: duration) { return }
+      } catch {
+        try Task.checkCancellation()
+        if isOutOfSpace(error as NSError) { throw error }
+      }
+      try? FileManager.default.removeItem(at: output)
+    }
+    throw CleaningError.unsupported
+  }
+
+  static func composition(of input: URL) async throws -> AVAsset {
+    let asset = AVURLAsset(url: input)
+    let composition = AVMutableComposition()
+    for track in try await asset.load(.tracks)
+    where track.mediaType == .video || track.mediaType == .audio {
+      guard
+        let copy = composition.addMutableTrack(
+          withMediaType: track.mediaType, preferredTrackID: kCMPersistentTrackID_Invalid)
+      else { throw CleaningError.unsupported }
+      let (range, transform) = try await track.load(.timeRange, .preferredTransform)
+      try copy.insertTimeRange(range, of: track, at: range.start)
+      copy.preferredTransform = transform
+    }
+    return composition
+  }
+
+  static func passthrough(_ asset: AVAsset, to output: URL, as type: AVFileType) async throws {
+    guard
+      let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough)
+    else { throw CleaningError.unsupported }
+    session.metadata = []
+    try await session.export(to: output, as: type)
+  }
+
+  static func isComplete(_ file: URL, sounds: Int, duration: Double) async throws -> Bool {
+    let asset = AVURLAsset(url: file)
+    let pictures = try await asset.loadTracks(withMediaType: .video)
+    let audio = try await asset.loadTracks(withMediaType: .audio)
+    let length = try await asset.load(.duration).seconds
+    return !pictures.isEmpty && audio.count == sounds
+      && abs(length - duration) <= max(0.5, duration * 0.02)
   }
 
   @MediaWork
