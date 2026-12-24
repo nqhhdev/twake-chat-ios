@@ -180,6 +180,7 @@ extension RoomViewModel {
   public func block(_ message: TimelineMessage) async {
     do {
       try await repository.ignore(userId: message.senderId)
+      images.removeAll()
       showToast(localized("Blocked \(message.senderName)"))
       if message.senderId == directUserId {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {

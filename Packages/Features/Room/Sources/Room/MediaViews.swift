@@ -302,16 +302,24 @@ struct RemoteImage: View {
   /// Loads the whole file first (kept on the device for a picture just sent), scaled down to `size`, and falls back
   /// to the thumbnail.
   var prefersOriginal = false
+  var images = DecodedImageCache.shared
 
   @State private var image: UIImage?
   @State private var failed = false
   @State private var placeholder: UIImage?
   @Environment(\.displayScale) private var scale
 
+  private struct Request: Hashable {
+    let source: String
+    let pixels: Int
+  }
+
   var body: some View {
+    let request = Request(
+      source: media.source, pixels: ImageDecoding.maxPixelSize(fitting: size, scale: scale))
     ZStack {
-      if let image {
-        Image(uiImage: image).resizable().scaledToFill()
+      if let shown = images.image(source: request.source, pixels: request.pixels) ?? image {
+        Image(uiImage: shown).resizable().scaledToFill()
           .transition(.opacity)
       } else {
         if let placeholder {
@@ -327,38 +335,33 @@ struct RemoteImage: View {
         }
       }
     }
-    .task(id: media.source) {
-      let pixels = CGSize(width: size.width * scale, height: size.height * scale)
-      let maxPixel = ImageDecoding.maxPixelSize(fitting: size, scale: scale)
-      let hash = media.blurhash
-      if image == nil, let hash {
-        let drawn = await Task.detached(priority: .userInitiated) {
-          BlurHashImage.image(from: hash)
-        }.value
-        if image == nil { placeholder = drawn }
-      }
-      if prefersOriginal, let data = try? await repository.content(media) {
-        let decoded = await Task.detached(priority: .userInitiated) {
-          ImageDecoding.thumbnail(data: data, maxPixelSize: maxPixel)
-        }.value
-        if let decoded {
-          withAnimation(.easeIn(duration: 0.25)) { image = decoded }
-          failed = false
-          return
-        }
-      }
-      do {
-        let data = try await repository.thumbnail(
-          media, width: Int(pixels.width), height: Int(pixels.height))
-        let decoded = await Task.detached(priority: .userInitiated) {
-          ImageDecoding.thumbnail(data: data, maxPixelSize: maxPixel)
-        }.value
-        withAnimation(.easeIn(duration: 0.25)) { image = decoded }
-        failed = decoded == nil
-      } catch {
-        failed = true
-      }
+    .task(id: request) { await load(request) }
+  }
+
+  private func load(_ request: Request) async {
+    if let cached = images.image(source: request.source, pixels: request.pixels) {
+      image = cached
+      failed = false
+      return
     }
+    let hash = media.blurhash
+    if image == nil, let hash {
+      let drawn = await Task.detached(priority: .userInitiated) {
+        BlurHashImage.image(from: hash)
+      }.value
+      if image == nil { placeholder = drawn }
+    }
+    let thumbnail = ThumbnailImage(
+      media: media, width: Int(size.width * scale), height: Int(size.height * scale),
+      maxPixelSize: request.pixels, prefersOriginal: prefersOriginal)
+    let loaded = await images.load(source: request.source, pixels: request.pixels) {
+      [repository] in await thumbnail.load(from: repository)
+    }
+    guard !Task.isCancelled else { return }
+    if let loaded {
+      withAnimation(.easeIn(duration: 0.25)) { image = loaded }
+    }
+    failed = loaded == nil
   }
 }
 

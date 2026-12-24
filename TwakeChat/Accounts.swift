@@ -1,4 +1,5 @@
 import AppShared
+import DesignSystem
 import Domain
 import Foundation
 import MatrixData
@@ -47,6 +48,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
   @ObservationIgnored private let isAccountListLost: Bool
   @ObservationIgnored private let messageTexts: MessageTextCache
+  @ObservationIgnored private let images: DecodedImageCache
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
@@ -56,11 +58,12 @@ final class AccountsCoordinator {
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
     storedWebData: @escaping @MainActor () async -> [UUID] = { await MeetWebData.stored() },
     removeWebData: @escaping @MainActor (UUID) async -> Void = { await MeetWebData.remove($0) },
-    messageTexts: MessageTextCache = .shared,
+    messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
     makeRoot: @escaping MakeRoot
   ) {
     self.removeWebData = removeWebData
     self.messageTexts = messageTexts
+    self.images = images
     let isAccountListLost = registry.isUnreadable
     self.isAccountListLost = isAccountListLost
     let list = registry.migrate(legacyUserId: legacyUserId)
@@ -234,6 +237,7 @@ final class AccountsCoordinator {
       reloadList()
       if slot == rootSlot {
         messageTexts.open()
+        images.open()
         root.shareSuggestions.accountUserId = activeUserId
       }
       guard slot == addingSlot, let added = adding else { return }
@@ -250,6 +254,7 @@ final class AccountsCoordinator {
     case .signedOut(let userId):
       if slot == rootSlot {
         messageTexts.close()
+        images.close()
         await callCenter.end()
       }
       registry.update { _ = $0.remove(slot: slot) }
@@ -292,6 +297,8 @@ final class AccountsCoordinator {
     await old.retire()
     messageTexts.removeAll()
     messageTexts.open()
+    images.removeAll()
+    images.open()
   }
 }
 

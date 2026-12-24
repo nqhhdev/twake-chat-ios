@@ -101,6 +101,7 @@ public actor MediaProxy: MediaRepository {
     await beginThumbnail()
     defer { endThumbnail() }
     if let cached = thumbnails.object(forKey: key) { return cached as Data }
+    guard !Task.isCancelled else { throw .downloadFailed }
     do {
       let data: Data
       if let thumbnailSource = media.thumbnailSource {
@@ -116,6 +117,7 @@ public actor MediaProxy: MediaRepository {
     } catch {
       guard media.mimeType?.hasPrefix("image/") == true else { throw .downloadFailed }
       let original = try await content(media)
+      guard !Task.isCancelled else { throw .downloadFailed }
       let limit = max(width, height)
       let data = await Task.detached(priority: .userInitiated) {
         MediaProxy.downsampledThumbnail(original, maxPixelSize: limit)
