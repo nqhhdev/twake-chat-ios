@@ -30,14 +30,12 @@ struct MessageIndexStorageTests {
   }
 
   private func makeIndex(
-    at url: URL, rowLimit: Int = MessageIndex.rowLimit, byteLimit: Int = MessageIndex.byteLimit,
-    leftRooms: IndexLeftRooms = IndexLeftRooms(),
+    at url: URL, leftRooms: IndexLeftRooms = IndexLeftRooms(),
     knownRooms: @escaping @Sendable () async -> Set<String>? = { nil }
   ) -> MessageIndex {
     MessageIndex(
       location: { MessageIndex.Location(userId: "@me:example.org", url: url) },
-      roomState: { leftRooms.state(of: $0) }, knownRooms: knownRooms,
-      rowLimit: rowLimit, byteLimit: byteLimit)
+      roomState: { leftRooms.state(of: $0) }, knownRooms: knownRooms)
   }
 
   private func files(of url: URL) -> [URL] {
@@ -293,26 +291,30 @@ struct MessageIndexStorageTests {
     #expect(await index.search("hello", roomId: nil).map(\.senderName) == ["Robert"])
   }
 
-  @Test func theOldestRowsArePrunedPastTheRowLimit() async throws {
+  @Test func noMessageIsDroppedForAgeOrSize() async throws {
     let url = try database()
-    let index = makeIndex(at: url, rowLimit: 100)
-    await index.record([entry("$s", secret, at: -1)])
-    await index.record(await padding(MessageIndex.maintenanceInterval))
-    #expect(sql(["SELECT count(*) FROM message"], at: url) == ["100"])
-    #expect(await index.search(secret, roomId: nil).isEmpty)
-    #expect(!holds(secret, in: url))
-    let newest = await index.search("padding", roomId: nil).first
-    #expect(newest?.eventId == "$p\(MessageIndex.maintenanceInterval - 1)")
+    let first = makeIndex(at: url)
+    await first.record([entry("$s", secret, at: -1)])
+    await first.record(await padding(50_000))
+    await first.close()
+    let index = makeIndex(at: url)
+    #expect(await index.search(secret, roomId: nil).map(\.eventId) == ["$s"])
+    #expect(sql(["SELECT count(*) FROM message"], at: url) == ["50001"])
   }
 
-  @Test func theOldestRowsArePrunedPastTheByteLimit() async throws {
+  @Test func anIndexFromThePreviousBuildIsKeptWithoutARebuild() async throws {
     let url = try database()
-    let index = makeIndex(at: url, byteLimit: 300_000)
-    await index.record(await padding(3000))
-    await index.close()
-    #expect(await index.search("padding", roomId: nil).count == MessageIndex.searchLimit)
-    let left = Int(sql(["SELECT count(*) FROM message"], at: url).first ?? "") ?? 0
-    #expect(left > 0 && left < 3000)
+    let first = makeIndex(at: url)
+    await first.record([entry("$k", "kept words")])
+    await first.close()
+    sql(["CREATE INDEX message_ts ON message(ts)"], at: url)
+    let snapshot = ["SELECT group_concat(id || ':' || hex(block)) FROM message_fts_data"]
+    let before = sql(snapshot, at: url)
+    let index = makeIndex(at: url)
+    #expect(await index.search("kept", roomId: nil).map(\.eventId) == ["$k"])
+    #expect(sql(snapshot, at: url) == before)
+    #expect(await index.record([entry("$n", "newer words")]))
+    #expect(await index.search("words", roomId: nil).count == 2)
   }
 
   @Test func anIndexFromAnInstalledBuildIsKeptAndScrubbed() async throws {
