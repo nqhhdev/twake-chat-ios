@@ -23,8 +23,25 @@ enum CallEvents {
     return "\(sender) started a call"
   }
 
-  /// The call mark of a text message, from its original JSON (`EventTimelineItemDebugInfo.originalJson`); `nil` for
-  /// any other message. The keys are looked for in the text first, so most messages skip the parse.
+  static func mayMark(_ body: String) -> Bool {
+    hasMeetLink(body) || isShortWithClockTime(body)
+  }
+
+  private static func hasMeetLink(_ body: String) -> Bool {
+    guard body.contains("://") else { return false }
+    return body.split(whereSeparator: \.isWhitespace).contains { word in
+      guard word.lowercased().hasPrefix("https://"), let url = URL(string: String(word)) else {
+        return false
+      }
+      return MeetLink.isSlug(url.lastPathComponent)
+    }
+  }
+
+  private static func isShortWithClockTime(_ body: String) -> Bool {
+    body.utf8.count <= 96 && !body.contains(where: \.isNewline)
+      && body.contains(/\d{1,2}\s?[:.h]\s?\d{2}/)
+  }
+
   static func mark(inOriginalJSON json: String?) -> TimelineMessage.Call? {
     guard let json, json.contains(linkKey) || json.contains(threadKey),
       let event = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
