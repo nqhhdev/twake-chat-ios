@@ -228,6 +228,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     proxy = nil
     expirations.continuation.finish()
     guard let closing else { return }
+    await closing.stopSync()
     guard await closing.hasPendingWork() else { return await closing.close() }
     let store = storeDirectory
     let limit = retireLimit

@@ -103,6 +103,10 @@ struct RetiredSendTests {
     #expect(await repository.clientProxy == nil)
     #expect(retiring.client != nil)
     #expect(messagesSent(server) == 0)
+    do {
+      let held = try #require(retiring.client)
+      await #expect(throws: (any Error).self) { _ = try await held.startSync() }
+    }
     await retiring.client?.enableSendQueues()
     await server.waitUntil { requests in
       requests.contains { $0.contains("/send/m.room.message/") }
@@ -123,6 +127,44 @@ struct RetiredSendTests {
 
     #expect(retiring.client != nil)
     await waitUntil(within: .seconds(60)) { retiring.client == nil }
+  }
+
+  @Test
+  func aClosedClientSendsNothingMore() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let repository = repository()
+    _ = try await signIn(repository)
+    let client = try #require(await repository.clientProxy)
+    #expect(client.isSendQueueEnabled(roomId: Self.roomId) == true)
+
+    await repository.close()
+
+    #expect(client.isSendQueueEnabled(roomId: Self.roomId) == false)
+  }
+
+  @Test
+  func anUnsentMessageStaysInTheStoreAndALaterClientSendsIt() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let first = repository(limit: .seconds(1))
+    let retiring = try await signIn(first)
+    try await queueMessage(in: first, of: retiring)
+    await first.close()
+    await waitUntil(within: .seconds(60)) { retiring.client == nil }
+    #expect(messagesSent(server) == 0)
+
+    let second = repository()
+    _ = try #require(try await second.restoreSession())
+
+    await server.waitUntil { requests in
+      requests.contains { $0.contains("/send/m.room.message/") }
+    }
+    #expect(await second.clientProxy?.isSendQueueEnabled(roomId: Self.roomId) != false)
+    await second.close()
+    await RetiringClients.end(at: storeDirectory)
   }
 
   @Test
