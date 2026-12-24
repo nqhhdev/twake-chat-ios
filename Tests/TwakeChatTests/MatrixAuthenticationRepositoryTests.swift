@@ -485,7 +485,7 @@ struct MatrixAuthenticationRepositoryTests {
     let applied = AppliedPolicies()
     let repository = MatrixAuthenticationRepository(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app",
-      preferences: preferences,
+      preferences: try #require(UserDefaults(suiteName: suite)),
       applyMediaPolicy: { _, policy in applied.append(policy.lastAccessExpiry) },
       restoreClient: { stored in try await factory.restore(stored) })
 
