@@ -99,7 +99,8 @@ record_vitals() {
     iostat -n 0 -c 2 -w 1
     ps -A -o state= -o comm= | sed "s/^/state /"
     ls /System/Volumes/VM | grep -c swapfile | sed "s/^/swapfiles /"
-    dd if=/dev/zero of="$1" bs=4k count=1 oflag=fsync 2>&1' sh "$scratch.disk" || cat "$scratch")"
+    dd if=/dev/zero of="$1" bs=4k count=1 conv=fsync 2>&1
+    :' sh "$scratch.disk" || cat "$scratch")"
   report="$(awk -v before="$counters" '
     function had(i) { return (i in old) && old[i] != "-" }
     function added(i, scale, unit) {
