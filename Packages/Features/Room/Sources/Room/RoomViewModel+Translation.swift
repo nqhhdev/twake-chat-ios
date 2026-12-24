@@ -29,9 +29,18 @@ extension RoomViewModel {
   }
 
   func translate(_ message: TimelineMessage) {
-    guard canTranslate(message), let id = message.eventId else { return }
-    translationSources[id] = Self.translationSource(of: message)
+    let present = presentVersion(of: message)
+    guard canTranslate(present), let id = present.eventId else { return }
+    translationSources[id] = Self.translationSource(of: present)
     translations[id] = .translating
+  }
+
+  private func presentVersion(of message: TimelineMessage) -> TimelineMessage {
+    guard case .loaded(let items) = state, let id = message.eventId else { return message }
+    for case .message(let present) in items.lazy.map(\.kind) where present.eventId == id {
+      return present
+    }
+    return message
   }
 
   func finishTranslation(of eventId: String, text: String?, source: String? = nil) {
