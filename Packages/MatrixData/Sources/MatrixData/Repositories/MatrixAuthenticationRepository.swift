@@ -44,6 +44,9 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private(set) var sendQueueEnableCount = 0
   private let background: (any BackgroundAssertions)?
   private let retireLimit: Duration
+  let retentionSettings: MediaRetentionSettings
+  let applyMediaPolicy: MediaPolicyApplier
+  var appliesMediaRetention: Bool { lockHolderName == "app" }
 
   public init(
     storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String = "app",
@@ -53,14 +56,16 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in },
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
     outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
-    background: (any BackgroundAssertions)? = nil, retireLimit: Duration = .seconds(30)
+    background: (any BackgroundAssertions)? = nil, retireLimit: Duration = .seconds(30),
+    preferences: UserDefaults = .standard
   ) {
     self.init(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
       initialDeviceName: initialDeviceName, discovery: discovery,
       signsOutWithoutStore: signsOutWithoutStore, onSessionChange: onSessionChange,
       temporaryFiles: temporaryFiles, outgoingDirectory: outgoingDirectory,
-      background: background, retireLimit: retireLimit, restoreClient: nil)
+      background: background, retireLimit: retireLimit, preferences: preferences,
+      restoreClient: nil)
   }
 
   init(
@@ -72,6 +77,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
     outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
     background: (any BackgroundAssertions)? = nil, retireLimit: Duration = .seconds(30),
+    preferences: UserDefaults = .standard,
+    applyMediaPolicy: @escaping MediaPolicyApplier = MatrixAuthenticationRepository.applyToClient,
     restoreClient: (@Sendable (StoredSession) async throws -> ClientProxy)?
   ) {
     self.onSessionChange = onSessionChange
@@ -85,6 +92,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.outgoingDirectory = outgoingDirectory
     self.background = background
     self.retireLimit = retireLimit
+    retentionSettings = MediaRetentionSettings(defaults: preferences)
+    self.applyMediaPolicy = applyMediaPolicy
     self.restoreClient =
       restoreClient
       ?? { stored in
@@ -122,7 +131,9 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
         homeserver: homeserver, username: username, password: password,
         initialDeviceName: initialDeviceName, storeDirectory: storeDirectory,
         sessionStore: sessionStore, lockHolderName: lockHolderName)
-      return try finishSignIn(proxy: proxy, session: session)
+      let signedIn = try finishSignIn(proxy: proxy, session: session)
+      await applyStoredMediaRetention(to: proxy)
+      return signedIn
     } catch {
       throw UserSessionMapper.authenticationError(from: error)
     }
@@ -156,7 +167,10 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       pendingSSO = nil
       let issuer = await discovery.authenticationIssuer(
         homeserver: try UserSessionMapper.userSession(from: session).homeserverURL)
-      return try finishSignIn(proxy: proxy, session: session, authenticationIssuer: issuer)
+      let signedIn = try finishSignIn(
+        proxy: proxy, session: session, authenticationIssuer: issuer)
+      await applyStoredMediaRetention(to: proxy)
+      return signedIn
     } catch {
       throw UserSessionMapper.authenticationError(from: error)
     }
@@ -214,6 +228,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
         OutgoingFiles.open(outgoingDirectory)
         sendQueueEnableCount += 1
         await client.enableSendQueues()
+        await applyStoredMediaRetention(to: client)
       }
       return UserSessionMapper.userSession(from: stored)
     } catch {
@@ -273,6 +288,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     OutgoingFiles.close(outgoingDirectory)
     if let signedOutUserId {
       try? temporaryFiles.removeAll(for: signedOutUserId)
+      retentionSettings.forget(signedOutUserId)
     }
     do {
       try sessionStore.delete()

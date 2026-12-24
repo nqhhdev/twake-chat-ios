@@ -13,6 +13,7 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   private var pendingResetSession: String?
   private let capabilities: (any ServerCapabilitiesRepository)?
   private let contactMatches: ContactMatchCache?
+  private let authentication: MatrixAuthenticationRepository
 
   public init(
     authentication: MatrixAuthenticationRepository, recoveryVault: (any RecoveryVault)? = nil,
@@ -20,6 +21,7 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
     contactMatches: ContactMatchCache? = nil
   ) {
     clientProxy = { await authentication.clientProxy }
+    self.authentication = authentication
     self.recoveryVault = recoveryVault
     self.capabilities = capabilities
     self.contactMatches = contactMatches
@@ -396,6 +398,14 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
       DebugLog.failure("clearCaches", error)
       throw .requestFailed
     }
+  }
+
+  public func mediaRetention() async -> MediaRetention? {
+    await authentication.mediaRetention()
+  }
+
+  public func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError) {
+    try await authentication.setMediaRetention(retention)
   }
 
   public func statusMessage() async -> String? {
