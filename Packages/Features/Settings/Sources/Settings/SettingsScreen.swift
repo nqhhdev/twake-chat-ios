@@ -61,7 +61,7 @@ public struct SettingsScreen: View {
       }
       .listRowBackground(
         Rectangle().fill(
-          selection.wrappedValue == page ? SysColors.secondaryContainer : SysColors.onPrimary))
+          selection.wrappedValue == page ? SysColors.secondaryContainer : SurfaceColors.listRow))
     } else {
       NavigationLink(value: page) {
         SettingsRow(title: title, icon: icon, detail: detail)
