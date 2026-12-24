@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 @testable import Room
 
 struct VideoAttachmentTests {
+  private let account = OutgoingFiles.directory(for: "video-\(UUID().uuidString)")
+
   @Test func aMovieIsKeptAsAFile() {
     #expect(AttachmentLoader.keepsVideoAsFile([.mpeg4Movie]))
     #expect(AttachmentLoader.keepsVideoAsFile([.quickTimeMovie]))
@@ -29,6 +31,7 @@ struct VideoAttachmentTests {
     let reads = LoadReads()
     let loaded = await AttachmentLoader.load(
       types: [.quickTimeMovie, .jpeg],
+      in: account,
       movieFile: { url },
       imageFile: {
         reads.data()
@@ -36,13 +39,15 @@ struct VideoAttachmentTests {
       })
     let video = try #require(loaded)
     #expect(reads.dataCount == 0)
-    #expect(video.fileURL == url)
+    #expect(video.fileURL.path.hasPrefix(account.path))
+    #expect(!FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
     #expect(video.size == 256 * 1024 * 1024)
     guard case .video = video.kind else {
       Issue.record("A picked video stays a video")
       return
     }
-    let values = try url.resourceValues(forKeys: [.fileSizeKey, .totalFileAllocatedSizeKey])
+    let values = try video.fileURL.resourceValues(
+      forKeys: [.fileSizeKey, .totalFileAllocatedSizeKey])
     #expect(values.fileSize == 256 * 1024 * 1024)
     #expect((values.totalFileAllocatedSize ?? 0) < 1024 * 1024)
   }
@@ -51,6 +56,7 @@ struct VideoAttachmentTests {
     let reads = LoadReads()
     let loaded = await AttachmentLoader.load(
       types: [.mpeg4Movie],
+      in: account,
       movieFile: { nil },
       imageFile: {
         reads.data()
@@ -62,12 +68,13 @@ struct VideoAttachmentTests {
 
   @Test func aPickedPictureStaysAFileUnderItsOwnName() async throws {
     let reads = LoadReads()
-    let folder = OutgoingFiles.directory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let folder = try OutgoingFiles.newFolder(
+      in: OutgoingFiles.directory(for: AttachmentLoader.stagingName))
     let file = folder.appending(path: "IMG_0001.jpeg")
     try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: file)
     let loaded = await AttachmentLoader.load(
       types: [.jpeg, .mpeg4Movie],
+      in: account,
       movieFile: {
         reads.movie()
         return nil
@@ -76,8 +83,8 @@ struct VideoAttachmentTests {
     let picture = try #require(loaded)
     defer { AttachmentLoader.remove(picture) }
     #expect(reads.movieCount == 0)
-    #expect(
-      picture.fileURL.deletingLastPathComponent().lastPathComponent == folder.lastPathComponent)
+    #expect(picture.fileURL.path.hasPrefix(account.path))
+    #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
     #expect(picture.fileURL.lastPathComponent != "IMG_0001.jpeg")
     #expect(picture.size == 4)
     #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))

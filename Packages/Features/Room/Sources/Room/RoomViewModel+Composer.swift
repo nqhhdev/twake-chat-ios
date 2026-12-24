@@ -82,6 +82,8 @@ extension RoomViewModel {
     }
   }
 
+  var outgoingDirectory: URL { media.outgoingDirectory }
+
   private func upload(_ upload: UUID, didReach fraction: Double) {
     guard currentUpload == upload else { return }
     uploadProgress = max(uploadProgress ?? 0, fraction)

@@ -35,6 +35,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private var isSigningIn = false
   private let onSessionChange: @Sendable (SessionChange) -> Void
   private let temporaryFiles: TemporaryFiles
+  public nonisolated let outgoingDirectory: URL
 
   public init(
     storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String = "app",
@@ -42,7 +43,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     discovery: HomeserverDiscovery = HomeserverDiscovery(),
     signsOutWithoutStore: Bool = false,
     onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in },
-    temporaryFiles: TemporaryFiles = TemporaryFiles()
+    temporaryFiles: TemporaryFiles = TemporaryFiles(),
+    outgoingDirectory: URL = OutgoingFiles.directory(for: "default")
   ) {
     self.onSessionChange = onSessionChange
     self.signsOutWithoutStore = signsOutWithoutStore
@@ -52,6 +54,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.lockHolderName = lockHolderName
     self.initialDeviceName = initialDeviceName
     self.temporaryFiles = temporaryFiles
+    self.outgoingDirectory = outgoingDirectory
   }
 
   public var clientProxy: ClientProxy? { proxy }
@@ -192,6 +195,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     } catch {
       localError = error
     }
+    try? FileManager.default.removeItem(at: outgoingDirectory)
     if let signedOutUserId {
       try? temporaryFiles.removeAll(for: signedOutUserId)
     }

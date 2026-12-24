@@ -1,4 +1,3 @@
-import AppShared
 import Domain
 import Foundation
 import MatrixRustSDK
@@ -70,14 +69,21 @@ extension TimelineProxy {
       return .url(
         try await client.uploadMedia(mimeType: mimeType, data: data, progressWatcher: watcher))
     }
-    let sealedURL = try TemporaryFiles().file(
-      slot: TemporaryFiles.outgoingSlot, name: "sealed-\(UUID().uuidString)")
+    return try await withSealedCopy(of: file) { sealed, data in
+      let url = try await client.uploadMedia(
+        mimeType: "application/octet-stream", data: data, progressWatcher: watcher)
+      return .file(sealed.file(url: url))
+    }
+  }
+
+  static func withSealedCopy<T>(
+    of file: URL, _ use: (AttachmentCrypto.EncryptedFile, Data) async throws -> T
+  ) async throws -> T {
+    let sealedURL = file.deletingLastPathComponent().appending(
+      path: "sealed-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: sealedURL) }
     let sealed = try AttachmentCrypto.encrypt(file: file, to: sealedURL)
-    let url = try await client.uploadMedia(
-      mimeType: "application/octet-stream",
-      data: try Data(contentsOf: sealedURL, options: .mappedIfSafe), progressWatcher: watcher)
-    return .file(sealed.file(url: url))
+    return try await use(sealed, try Data(contentsOf: sealedURL, options: .mappedIfSafe))
   }
 }
 

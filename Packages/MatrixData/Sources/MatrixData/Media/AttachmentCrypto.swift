@@ -1,5 +1,6 @@
 import CommonCrypto
 import CryptoKit
+import Domain
 import Foundation
 
 enum AttachmentCrypto {
@@ -47,7 +48,8 @@ enum AttachmentCrypto {
   }
 
   static func encrypt(
-    file source: URL, to destination: URL, key: Data, iv: Data, chunkSize: Int = chunkSize
+    file source: URL, to destination: URL, key: Data, iv: Data, chunkSize: Int = chunkSize,
+    didSealChunk: () throws -> Void = {}
   ) throws -> EncryptedFile {
     guard chunkSize > 0 else { throw Failure.cipher }
     let cryptor = try makeCryptor(key: key, iv: iv)
@@ -57,7 +59,10 @@ enum AttachmentCrypto {
     let length = try input.seekToEnd()
     try input.seek(toOffset: 0)
     let path = destination.path(percentEncoded: false)
-    guard FileManager.default.createFile(atPath: path, contents: nil) else {
+    guard
+      FileManager.default.createFile(
+        atPath: path, contents: nil, attributes: OutgoingFiles.protection)
+    else {
       throw Failure.incomplete
     }
     var isComplete = false
@@ -78,6 +83,7 @@ enum AttachmentCrypto {
         try output.write(contentsOf: sealed)
         hash.update(data: sealed)
         written += UInt64(sealed.count)
+        try didSealChunk()
       }
     }
     guard written == length else { throw Failure.incomplete }

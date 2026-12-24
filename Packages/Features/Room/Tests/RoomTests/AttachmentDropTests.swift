@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 
 @MainActor
 struct AttachmentDropTests {
+  private static let account = OutgoingFiles.directory(for: "drop-\(UUID().uuidString)")
+
   @Test func aPictureFromPhotosIsTakenAsThePictureItHolds() {
     #expect(AttachmentDrop.fileType(offered: [.heic, .jpeg], isNamed: true) == .heic)
   }
@@ -51,7 +53,7 @@ struct AttachmentDropTests {
     try Data("hello".utf8).write(to: source)
     defer { try? FileManager.default.removeItem(at: source) }
 
-    let loaded = try #require(AttachmentDrop.stage(source, named: "notes.pdf"))
+    let loaded = try #require(AttachmentDrop.stage(source, named: "notes.pdf", in: Self.account))
     defer { AttachmentLoader.remove(loaded) }
 
     #expect(loaded.fileURL.lastPathComponent == "notes.pdf")
@@ -63,7 +65,7 @@ struct AttachmentDropTests {
 
   @Test func aFileThatCannotBeReadIsSkipped() {
     let missing = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    #expect(AttachmentDrop.stage(missing, named: "gone.png") == nil)
+    #expect(AttachmentDrop.stage(missing, named: "gone.png", in: Self.account) == nil)
   }
 
   @Test func theDroppedFilesArriveTogetherInTheOrderTheyWereDropped() throws {
@@ -107,6 +109,6 @@ struct AttachmentDropTests {
       path: "\(UUID().uuidString)-\(name)")
     guard (try? Data("x".utf8).write(to: source)) != nil else { return nil }
     defer { try? FileManager.default.removeItem(at: source) }
-    return AttachmentDrop.stage(source, named: name)
+    return AttachmentDrop.stage(source, named: name, in: Self.account)
   }
 }

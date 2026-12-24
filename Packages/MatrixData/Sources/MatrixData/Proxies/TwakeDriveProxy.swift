@@ -29,6 +29,7 @@ public actor TwakeDriveProxy: TwakeDriveRepository {
   private let downloader: Downloader
   private let now: @Sendable () -> Date
   private var account: AccountState?
+  private let outgoingDirectory: URL
 
   public init(
     authentication: MatrixAuthenticationRepository,
@@ -50,14 +51,16 @@ public actor TwakeDriveProxy: TwakeDriveRepository {
         else { return nil }
         return file
       },
-      now: { Date() })
+      now: { Date() }, outgoingDirectory: authentication.outgoingDirectory)
   }
 
   init(
     userId: @escaping @Sendable () async -> String?, capabilities: any ServerCapabilitiesRepository,
     tokens: any DriveTokenStore, transport: @escaping Transport, downloader: @escaping Downloader,
-    now: @escaping @Sendable () -> Date
+    now: @escaping @Sendable () -> Date,
+    outgoingDirectory: URL = OutgoingFiles.directory(for: "default")
   ) {
+    self.outgoingDirectory = outgoingDirectory
     self.userId = userId
     self.capabilities = capabilities
     self.tokens = tokens
@@ -136,12 +139,12 @@ public actor TwakeDriveProxy: TwakeDriveRepository {
       (try? FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.size]
         as? Int) ?? 0
     if let maxBytes, size > maxBytes { throw .tooLarge }
-    let folder = OutgoingFiles.directory.appending(path: "drive_picks")
-      .appending(path: UUID().uuidString)
-    let target = folder.appending(path: Self.safeName(document.name))
+    let target: URL
     do {
-      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      target = try OutgoingFiles.newFolder(in: outgoingDirectory)
+        .appending(path: Self.safeName(document.name))
       try FileManager.default.moveItem(at: file, to: target)
+      OutgoingFiles.protect(target)
     } catch {
       throw .downloadFailed
     }

@@ -229,7 +229,7 @@ struct ComposerView: View {
         DragGesture(minimumDistance: 0)
           .onChanged { value in
             if !recorder.isRecording, dragOffset == 0, value.translation == .zero {
-              Task { await recorder.start() }
+              Task { await recorder.start(in: viewModel.outgoingDirectory) }
             }
             dragOffset = min(0, value.translation.width)
           }

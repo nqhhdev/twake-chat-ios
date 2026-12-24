@@ -50,10 +50,53 @@ struct AttachmentCryptoTests {
     #expect(try AttachmentCrypto.ctr(bytes, key: first.key, iv: first.iv) == plain)
   }
 
-  @Test func filesWaitingToBeSentAreTheOnesSignOutRemoves() {
+  @Test func theLaunchSweepRemovesEveryAccountsLeftoverFiles() {
     #expect(
-      OutgoingFiles.directory.standardizedFileURL.path
-        == TemporaryFiles().directory(for: TemporaryFiles.outgoingSlot).standardizedFileURL.path)
+      OutgoingFiles.directory.standardizedFileURL.path.hasPrefix(
+        TemporaryFiles().root.standardizedFileURL.path))
+  }
+
+  @Test(arguments: [1, -1])
+  func aSourceThatChangesSizeWhileBeingEncryptedIsRefused(change: Int) throws {
+    let folder = try scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = folder.appending(path: "plain")
+    let destination = folder.appending(path: "sealed")
+    try Data(count: 4096).write(to: source)
+    var isChanged = false
+    #expect(throws: AttachmentCrypto.Failure.incomplete) {
+      try AttachmentCrypto.encrypt(
+        file: source, to: destination, key: key, iv: iv, chunkSize: 1024
+      ) {
+        guard !isChanged else { return }
+        isChanged = true
+        let handle = try FileHandle(forWritingTo: source)
+        try handle.truncate(atOffset: UInt64(4096 + change * 1024))
+        try handle.close()
+      }
+    }
+    #expect(!FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)))
+  }
+
+  @Test(arguments: [true, false])
+  func theSealedCopyIsDeletedWhetherTheUploadSucceedsOrNot(succeeds: Bool) async throws {
+    let folder = try scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = folder.appending(path: "plain")
+    try Data("Hello".utf8).write(to: source)
+    let upload = {
+      try await TimelineProxy.withSealedCopy(of: source) { _, data in
+        #expect(data.count == 5)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
+        if !succeeds { throw CancellationError() }
+      }
+    }
+    if succeeds {
+      try await upload()
+    } else {
+      await #expect(throws: CancellationError.self) { try await upload() }
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["plain"])
   }
 
   @Test func anUnreadableSourceLeavesNoEncryptedFile() throws {

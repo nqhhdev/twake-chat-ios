@@ -41,6 +41,7 @@ struct UnavailableTimeline: TimelineRepository {
 }
 
 struct UnavailableMedia: MediaRepository {
+  var outgoingDirectory: URL { OutgoingFiles.directory(for: "unavailable") }
   func thumbnail(_ media: MediaReference, width: Int, height: Int) async throws(MediaError) -> Data
   {
     throw .notSignedIn

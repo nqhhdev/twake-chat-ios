@@ -107,7 +107,7 @@ enum AttachmentMetadata {
     ]
     guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     else { return nil }
-    return writeThumbnail(image)
+    return writeThumbnail(image, beside: url)
   }
 
   /// A thumbnail of a video's first frame, as it plays (its track transform applied).
@@ -116,13 +116,12 @@ enum AttachmentMetadata {
     generator.appliesPreferredTrackTransform = true
     generator.maximumSize = CGSize(width: thumbnailMaxSide, height: thumbnailMaxSide)
     guard let frame = try? await generator.image(at: .zero).image else { return nil }
-    return writeThumbnail(frame)
+    return writeThumbnail(frame, beside: url)
   }
 
-  private static func writeThumbnail(_ image: CGImage) -> Thumbnail? {
-    try? FileManager.default.createDirectory(
-      at: OutgoingFiles.directory, withIntermediateDirectories: true)
-    let url = OutgoingFiles.directory.appending(path: "thumbnail-\(UUID().uuidString).jpg")
+  private static func writeThumbnail(_ image: CGImage, beside source: URL) -> Thumbnail? {
+    let url = source.deletingLastPathComponent().appending(
+      path: "thumbnail-\(UUID().uuidString).jpg")
     guard
       let destination = CGImageDestinationCreateWithURL(
         url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
@@ -130,6 +129,7 @@ enum AttachmentMetadata {
     let properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.8]
     CGImageDestinationAddImage(destination, image, properties as CFDictionary)
     guard CGImageDestinationFinalize(destination) else { return nil }
+    OutgoingFiles.protect(url)
     return Thumbnail(
       url: url, width: UInt64(image.width), height: UInt64(image.height),
       size: size(of: url, given: nil))

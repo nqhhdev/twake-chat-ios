@@ -81,15 +81,25 @@ struct AlbumSendTests {
   }
 
   @Test(arguments: [true, false])
-  func theCopiesAreDeletedWhetherTheSendSucceedsOrNot(succeeds: Bool) async throws {
+  func theCopiesInTheAccountsFolderAreDeletedWhetherTheSendSucceedsOrNot(succeeds: Bool)
+    async throws
+  {
     let repository = FakeTimelineRepository()
-    let room = RoomViewModel(
-      roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
+    let media = FakeMediaRepository()
+    let room = RoomViewModel(roomId: "!r", roomName: "Team", repository: repository, media: media)
     if !succeeds { repository.actionResult = .failure(.uploadFailed) }
-    let items = [try file("a.png"), try file("b.png")]
-    await room.send(batch: items, caption: "")
-    for item in items {
-      #expect(!FileManager.default.fileExists(atPath: item.fileURL.path(percentEncoded: false)))
+    let source = try file("a.png")
+    defer { AttachmentLoader.remove(source) }
+    let items = try (0..<2).map { _ in
+      try #require(
+        AttachmentLoader.load(document: source.fileURL, in: room.outgoingDirectory))
     }
+    for item in items {
+      #expect(item.fileURL.path.hasPrefix(media.outgoingDirectory.path))
+    }
+    await room.send(batch: items, caption: "")
+    let left = try FileManager.default.contentsOfDirectory(
+      atPath: media.outgoingDirectory.path(percentEncoded: false))
+    #expect(left.isEmpty)
   }
 }

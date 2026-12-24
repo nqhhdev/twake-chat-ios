@@ -17,17 +17,6 @@ struct TemporaryFilesTests {
     #expect(!FileManager.default.fileExists(atPath: alice.path(percentEncoded: false)))
   }
 
-  @Test func removingAnAccountAlsoRemovesTheFilesWaitingToBeSent() throws {
-    let root = FileManager.default.temporaryDirectory.appending(
-      path: "TemporaryFilesTests-\(UUID().uuidString)", directoryHint: .isDirectory)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let files = TemporaryFiles(root: root)
-    let picked = try files.file(slot: TemporaryFiles.outgoingSlot, name: "a.bin")
-    try Data("a".utf8).write(to: picked)
-    try files.removeAll(for: "@alice:a")
-    #expect(!FileManager.default.fileExists(atPath: picked.path(percentEncoded: false)))
-  }
-
   @Test func sweepDropsUnknownAndOldSlots() throws {
     let root = FileManager.default.temporaryDirectory.appending(
       path: "TemporaryFilesTests-\(UUID().uuidString)", directoryHint: .isDirectory)

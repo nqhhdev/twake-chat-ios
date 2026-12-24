@@ -15,23 +15,29 @@ public actor GifProxy: GifRepository {
   private let session: URLSession
   private let requestToken: @Sendable () async -> OpenIDToken?
   private let retryDelay: Duration
+  private let outgoingDirectory: URL
   private var token: (value: OpenIDToken, expiresAt: Date)?
   private var placeholder: String?
 
   public init(baseURL: URL, authentication: MatrixAuthenticationRepository) {
-    self.init(baseURL: baseURL, session: .shared, retryDelay: .seconds(2)) {
+    self.init(
+      baseURL: baseURL, session: .shared, retryDelay: .seconds(2),
+      outgoingDirectory: authentication.outgoingDirectory
+    ) {
       await Self.openIDToken(client: await authentication.clientProxy)
     }
   }
 
   init(
     baseURL: URL, session: URLSession, retryDelay: Duration,
+    outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
     requestToken: @escaping @Sendable () async -> OpenIDToken?
   ) {
     let text = baseURL.absoluteString
     self.baseURL = text.hasSuffix("/") ? URL(string: String(text.dropLast())) ?? baseURL : baseURL
     self.session = session
     self.retryDelay = retryDelay
+    self.outgoingDirectory = outgoingDirectory
     self.requestToken = requestToken
   }
 
@@ -66,12 +72,10 @@ public actor GifProxy: GifRepository {
     let name =
       (title.isEmpty ? "GIF" : title).replacingOccurrences(of: "/", with: "-") + "."
       + GifPageMapper.fileExtension(for: mimeType)
-    let directory = OutgoingFiles.directory
-      .appending(path: "gif-\(UUID().uuidString)", directoryHint: .isDirectory)
-    let fileURL = directory.appending(path: name)
+    let fileURL: URL
     do {
-      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-      try data.write(to: fileURL)
+      fileURL = try OutgoingFiles.newFolder(in: outgoingDirectory).appending(path: name)
+      try data.write(to: fileURL, options: .completeFileProtectionUntilFirstUserAuthentication)
     } catch {
       throw .downloadFailed
     }

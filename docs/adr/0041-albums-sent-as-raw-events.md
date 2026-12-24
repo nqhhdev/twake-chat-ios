@@ -34,8 +34,8 @@ status: draft
 carries its own attachment encryption, tested against `openssl`. It encrypts file to file in 1 MiB chunks, so the
 clear and encrypted bytes are never both held whole in memory. `Client.uploadMedia` takes only `Data`, so the upload
 reads the encrypted file memory-mapped and the SDK still copies each file into memory once it uploads it. Files
-waiting to be sent live in the temporary `twake-chat/outgoing` folder, removed after the send, at sign-out of any
-account and at launch. **Alternatives rejected.** `sendGallery`: no other client reads it. Editing each picture after
+waiting to be sent, clear and encrypted, live in the temporary `twake-chat/outgoing/<account slot>` folder, removed
+after the send and at that account's sign-out; leftovers are removed at launch. **Alternatives rejected.** `sendGallery`: no other client reads it. Editing each picture after
 sending to add the key: an edit does not change how clients group the original.
 
 ## When to revisit

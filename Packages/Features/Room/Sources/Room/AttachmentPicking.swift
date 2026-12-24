@@ -30,30 +30,29 @@ enum AttachmentLoader {
     return types.contains { $0.conforms(to: .movie) || $0.conforms(to: .video) }
   }
 
-  static func load(_ item: PhotosPickerItem) async -> Loaded? {
+  static func load(_ item: PhotosPickerItem, in account: URL) async -> Loaded? {
     await load(
-      types: item.supportedContentTypes,
+      types: item.supportedContentTypes, in: account,
       movieFile: { (try? await item.loadTransferable(type: PickedMovie.self))?.url },
       imageFile: { (try? await item.loadTransferable(type: PickedPicture.self))?.url })
   }
 
   static func load(
     types: [UTType],
+    in account: URL,
     movieFile: @Sendable () async -> URL?,
     imageFile: @Sendable () async -> URL?
   ) async -> Loaded? {
     if keepsVideoAsFile(types) {
-      guard let url = await movieFile() else { return nil }
+      guard let file = await movieFile(),
+        let url = adopt(file, named: file.lastPathComponent, in: account)
+      else { return nil }
       return video(at: url)
     }
     guard let file = await imageFile() else { return nil }
     let type = AttachmentType.of(contentsOf: file, offered: types)
-    let url = file.deletingLastPathComponent().appending(
-      path: "\(UUID().uuidString).\(type.preferredFilenameExtension ?? "jpg")")
-    guard (try? FileManager.default.moveItem(at: file, to: url)) != nil else {
-      try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
-      return nil
-    }
+    let name = "\(UUID().uuidString).\(type.preferredFilenameExtension ?? "jpg")"
+    guard let url = adopt(file, named: name, in: account) else { return nil }
     let pixels = ImageDecoding.shownSize(of: url)
     return Loaded(
       kind: .image(width: pixels?.width, height: pixels?.height), fileURL: url,
@@ -62,11 +61,13 @@ enum AttachmentLoader {
   }
 
   /// A document the Files app gave, opened with its security scope and copied under its own name.
-  static func load(document url: URL) -> Loaded? {
+  static func load(document url: URL, in account: URL) -> Loaded? {
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-    let copy = temporaryFile(named: url.lastPathComponent)
-    guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { return nil }
+    guard let copy = temporaryFile(named: url.lastPathComponent, in: account),
+      (try? FileManager.default.copyItem(at: url, to: copy)) != nil
+    else { return nil }
+    OutgoingFiles.protect(copy)
     let type = AttachmentType.of(file: url)
     let size = (try? copy.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
     return Loaded(
@@ -75,10 +76,10 @@ enum AttachmentLoader {
   }
 
   /// A picture from the clipboard, written to a temporary JPEG file like a picked one.
-  static func load(image: UIImage) -> Loaded? {
-    guard let data = image.jpegData(compressionQuality: 0.9) else { return nil }
-    let url = temporaryFile(named: "\(UUID().uuidString).jpg")
-    guard (try? data.write(to: url)) != nil else { return nil }
+  static func load(image: UIImage, in account: URL) -> Loaded? {
+    guard let data = image.jpegData(compressionQuality: 0.9),
+      let url = write(data, named: "\(UUID().uuidString).jpg", in: account)
+    else { return nil }
     return Loaded(
       kind: .image(
         width: Int(image.size.width * image.scale), height: Int(image.size.height * image.scale)),
@@ -86,15 +87,16 @@ enum AttachmentLoader {
   }
 
   /// A picture or a video the camera took, written to a temporary file like a picked one.
-  static func load(camera info: [UIImagePickerController.InfoKey: Any]) -> Loaded? {
+  static func load(camera info: [UIImagePickerController.InfoKey: Any], in account: URL)
+    -> Loaded?
+  {
     if let movie = info[.mediaURL] as? URL {
-      return load(document: movie)
+      return load(document: movie, in: account)
     }
     guard let image = (info[.editedImage] ?? info[.originalImage]) as? UIImage,
-      let data = image.jpegData(compressionQuality: 0.85)
+      let data = image.jpegData(compressionQuality: 0.85),
+      let url = write(data, named: "\(UUID().uuidString).jpg", in: account)
     else { return nil }
-    let url = temporaryFile(named: "\(UUID().uuidString).jpg")
-    guard (try? data.write(to: url)) != nil else { return nil }
     return Loaded(
       kind: .image(
         width: Int(image.size.width * image.scale), height: Int(image.size.height * image.scale)),
@@ -106,11 +108,33 @@ enum AttachmentLoader {
     try? FileManager.default.removeItem(at: loaded.fileURL.deletingLastPathComponent())
   }
 
-  private static func temporaryFile(named name: String) -> URL {
-    let folder = OutgoingFiles.directory.appending(path: UUID().uuidString)
-    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    return folder.appending(path: name.isEmpty ? "file" : name)
+  private static func temporaryFile(named name: String, in account: URL) -> URL? {
+    (try? OutgoingFiles.newFolder(in: account))?.appending(path: name.isEmpty ? "file" : name)
   }
+
+  private static func write(_ data: Data, named name: String, in account: URL) -> URL? {
+    guard let url = temporaryFile(named: name, in: account),
+      (try? data.write(to: url, options: .completeFileProtectionUntilFirstUserAuthentication))
+        != nil
+    else { return nil }
+    return url
+  }
+
+  private static func adopt(_ file: URL, named name: String, in account: URL) -> URL? {
+    defer {
+      let parent = file.deletingLastPathComponent()
+      if parent.deletingLastPathComponent().lastPathComponent == stagingName {
+        try? FileManager.default.removeItem(at: parent)
+      }
+    }
+    guard let url = temporaryFile(named: name, in: account),
+      (try? FileManager.default.moveItem(at: file, to: url)) != nil
+    else { return nil }
+    OutgoingFiles.protect(url)
+    return url
+  }
+
+  static let stagingName = "staging"
 }
 
 private struct PickedMovie: Transferable {
@@ -138,8 +162,8 @@ private struct PickedPicture: Transferable {
 }
 
 private func copyIn(_ file: URL) throws -> URL {
-  let folder = OutgoingFiles.directory.appending(path: UUID().uuidString)
-  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let folder = try OutgoingFiles.newFolder(
+    in: OutgoingFiles.directory(for: AttachmentLoader.stagingName))
   let copy = folder.appending(path: file.lastPathComponent)
   try FileManager.default.copyItem(at: file, to: copy)
   return copy
@@ -221,7 +245,9 @@ struct AttachmentButton: View {
       if UIPasteboard.general.hasImages {
         Button(localized("Paste Picture"), systemImage: "doc.on.clipboard") {
           let loaded = viewModel.sendable(
-            UIPasteboard.general.images?.compactMap(AttachmentLoader.load(image:)) ?? [])
+            UIPasteboard.general.images?.compactMap {
+              AttachmentLoader.load(image: $0, in: viewModel.outgoingDirectory)
+            } ?? [])
           if !loaded.isEmpty { preview = PickedBatch(items: loaded) }
         }
         .accessibilityIdentifier(A11yIdentifiers.room.pastePicture)
@@ -245,7 +271,9 @@ struct AttachmentButton: View {
       Task {
         var loaded: [AttachmentLoader.Loaded] = []
         for item in items {
-          if let one = await AttachmentLoader.load(item) { loaded.append(one) }
+          if let one = await AttachmentLoader.load(item, in: viewModel.outgoingDirectory) {
+            loaded.append(one)
+          }
         }
         loaded = viewModel.sendable(loaded)
         if !loaded.isEmpty { preview = PickedBatch(items: loaded) }
@@ -257,7 +285,10 @@ struct AttachmentButton: View {
     ) {
       result in
       guard case .success(let urls) = result else { return }
-      let loaded = viewModel.sendable(urls.compactMap(AttachmentLoader.load(document:)))
+      let loaded = viewModel.sendable(
+        urls.compactMap {
+          AttachmentLoader.load(document: $0, in: viewModel.outgoingDirectory)
+        })
       if !loaded.isEmpty { preview = PickedBatch(items: loaded) }
     }
     .sheet(item: $preview) { batch in
@@ -284,7 +315,7 @@ struct AttachmentButton: View {
       }
     }
     .fullScreenCover(isPresented: $isCameraShown) {
-      CameraPicker { loaded in
+      CameraPicker(folder: viewModel.outgoingDirectory) { loaded in
         isCameraShown = false
         if let loaded { preview = PickedBatch(items: [loaded]) }
       }
@@ -295,6 +326,7 @@ struct AttachmentButton: View {
 
 /// The system camera, for a picture or a video; it hands back the taken file, or `nil` when cancelled.
 struct CameraPicker: UIViewControllerRepresentable {
+  let folder: URL
   let onFinish: (AttachmentLoader.Loaded?) -> Void
 
   static var isAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
@@ -311,18 +343,22 @@ struct CameraPicker: UIViewControllerRepresentable {
 
   func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
 
-  func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
+  func makeCoordinator() -> Coordinator { Coordinator(folder: folder, onFinish: onFinish) }
 
   final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate
   {
+    let folder: URL
     let onFinish: (AttachmentLoader.Loaded?) -> Void
-    init(onFinish: @escaping (AttachmentLoader.Loaded?) -> Void) { self.onFinish = onFinish }
+    init(folder: URL, onFinish: @escaping (AttachmentLoader.Loaded?) -> Void) {
+      self.folder = folder
+      self.onFinish = onFinish
+    }
 
     func imagePickerController(
       _ picker: UIImagePickerController,
       didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
     ) {
-      onFinish(AttachmentLoader.load(camera: info))
+      onFinish(AttachmentLoader.load(camera: info, in: folder))
     }
 
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onFinish(nil) }
