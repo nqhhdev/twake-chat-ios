@@ -62,3 +62,22 @@ struct CallRingTests {
     #expect(named.eventId == "$ring")
   }
 }
+
+struct CallRingSystemRingTests {
+  private let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+  private var ring: CallRing {
+    CallRing(
+      roomId: "!a", eventId: "$ring", roomName: "Team", isVoice: false,
+      expiresAt: now.addingTimeInterval(30))
+  }
+
+  @Test(arguments: [false, nil] as [Bool?])
+  func aRingWithoutCallSupportOnlyAlerts(available: Bool?) {
+    #expect(!ring.ringsSystem(callsAvailable: available, at: now))
+  }
+
+  @Test func aLiveRingWithCallSupportRingsTheSystem() {
+    #expect(ring.ringsSystem(callsAvailable: true, at: now))
+  }
+}

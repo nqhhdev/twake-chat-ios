@@ -67,7 +67,11 @@ struct RoomCallViewModelTests {
       events.append("started \(title)")
     }
     func reportConnected(_ id: UUID) { events.append("connected") }
-    func reportEnded(_ id: UUID) async { events.append("ended") }
+    var onReportEnded: (() -> Void)?
+    func reportEnded(_ id: UUID) async {
+      events.append("ended")
+      onReportEnded?()
+    }
     func endIncoming(roomId: String) { events.append("endIncoming \(roomId)") }
     func reportMicrophoneMuted(_ muted: Bool) { events.append(muted ? "muted" : "unmuted") }
     func applyOutputRoute(_ route: CallOutputRoute) {
@@ -142,7 +146,7 @@ struct RoomCallViewModelTests {
     #expect(system.events == ["started Room", "ended"])
   }
 
-  @Test(.timeLimit(.minutes(1))) func endingFromTheSystemClosesTheCall() async {
+  @Test func endingFromTheSystemClosesTheCall() async {
     let calls = FakeCalls()
     let system = FakeSystem()
     let viewModel = RoomCallViewModel(
@@ -153,11 +157,11 @@ struct RoomCallViewModelTests {
       Issue.record("No call was opened")
       return
     }
-    system.onEndedBySystem?(id)
-    for _ in 0..<200 {
-      if calls.session.ended, system.events.last == "ended" { break }
-      try? await Task.sleep(for: .milliseconds(10))
+    await withCheckedContinuation { continuation in
+      system.onReportEnded = { continuation.resume() }
+      system.onEndedBySystem?(id)
     }
+    #expect(calls.session.ended)
     #expect(viewModel.activeCall == nil)
     #expect(system.events == ["started Room", "ended"])
   }

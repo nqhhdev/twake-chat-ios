@@ -39,14 +39,14 @@ public struct RoomScreen: View {
       initialValue: meetCalls.map {
         MeetCallViewModel(
           roomId: viewModel.roomId, repository: $0,
-          system: callSystem ?? CallKitReporter.shared, center: callCenter,
+          system: callSystem ?? callCenter.callSystem, center: callCenter,
           title: { viewModel.roomName })
       })
     _roomCall = State(
       initialValue: roomCalls.map {
         RoomCallViewModel(
           roomId: viewModel.roomId, repository: $0,
-          system: callSystem ?? CallKitReporter.shared, center: callCenter)
+          system: callSystem ?? callCenter.callSystem, center: callCenter)
       })
   }
 

@@ -64,6 +64,10 @@ public struct CallRing: Sendable, Equatable {
     remainingLifetime(at: now) != nil
   }
 
+  public func ringsSystem(callsAvailable: Bool?, at date: Date = Date()) -> Bool {
+    callsAvailable == true && isRinging(at: date)
+  }
+
   public func with(accountUserId: String?) -> CallRing {
     CallRing(
       roomId: roomId, eventId: eventId, roomName: roomName, isVoice: isVoice,

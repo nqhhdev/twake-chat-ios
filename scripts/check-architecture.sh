@@ -7,6 +7,8 @@
 #     The Features index (Packages/Features/Package.swift, TWAK-65) may depend on feature packages only.
 #   Rule 4 (ADR 0005): Domain, AppShared and DesignSystem sources import only the system modules ADR 0005 allows.
 #   Rule 5 (ADR 0003): a Package.swift that declares the Matrix SDK pins it with exact:.
+#   Rule 6 (ADR 0005): the call objects are injected: no .shared of a type named *Call*, and no static shared
+#     instance in the Room feature inside a type named *Call*, holding one, or in a Call*.swift file.
 # Scans *.swift and Package.swift files; skips build output, nested worktrees (.claude, worktrees), and the test fixtures under scripts/tests.
 # Usage: scripts/check-architecture.sh [ROOT]    ROOT defaults to the repository root
 set -euo pipefail
@@ -143,6 +145,25 @@ sdk_requirements_of() {
     }' "$1" "$1"
 }
 
+# Prints the lines of a Swift file that reach or declare a shared call object.
+call_singletons_of() {
+  local room=0 callfile=0
+  case "$1" in
+    Packages/Features/Room/Sources/Room/Call*) room=1 callfile=1 ;;
+    Packages/Features/Room/Sources/*) room=1 ;;
+  esac
+  awk -v room="$room" -v callfile="$callfile" '
+    match($0, /^[ \t]*(@[A-Za-z]+[ \t]+)*((public|package|internal|private|fileprivate|final|nonisolated)[ \t]+)*(class|struct|actor|enum|extension)[ \t]+[A-Za-z_][A-Za-z0-9_.]*/) {
+      type = substr($0, RSTART, RLENGTH)
+      sub(/^.*[ \t]/, "", type)
+    }
+    /(^|[^A-Za-z0-9_])[A-Za-z0-9_]*Call[A-Z][A-Za-z0-9_]*\.shared([^A-Za-z0-9_]|$)/ { print NR; next }
+    room && /static[ \t]+(let|var)[ \t]+shared([^A-Za-z0-9_]|$)/ {
+      if (callfile || type ~ /Call([A-Z]|s|$)/ || $0 ~ /Call[A-Z]/) print NR
+    }
+  ' "$1"
+}
+
 # Joins a manifest's folder and a relative path and removes "." and ".." parts.
 normalize_path() {
   awk -v p="$1/$2" 'BEGIN {
@@ -206,6 +227,11 @@ for file in ${swift_files[@]+"${swift_files[@]}"}; do
                   }' "$file"; } | sort -u -t: -k1,1n)
   fi
 
+  # Rule 6: call singletons.
+  while read -r line; do
+    report 6 0005 "$file:$line" "call objects are injected from the composition root, not reached through .shared"
+  done < <(call_singletons_of "$file")
+
   [ "$(basename "$file")" = Package.swift ] || continue
 
   # Rule 1: the SDK package declared outside MatrixData.
@@ -253,4 +279,4 @@ if [ "$violations" -gt 0 ]; then
   echo "Architecture check failed: $violations violation(s)." >&2
   exit 1
 fi
-echo "Architecture check passed: ${#swift_files[@]} Swift file(s), rules 1-5."
+echo "Architecture check passed: ${#swift_files[@]} Swift file(s), rules 1-6."

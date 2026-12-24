@@ -59,7 +59,8 @@ public final class RoomViewModel {
     try? await Task.sleep(for: delay)
   }
   @ObservationIgnored private var markReadTask: Task<Void, Never>?
-  @ObservationIgnored private var rowsWaiters: [CheckedContinuation<Void, Never>] = []
+  @ObservationIgnored private var rowsWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
+  @ObservationIgnored var rowsClock: any Clock<Duration> = ContinuousClock()
   public var draft = ""
   /// The people picked from the @ suggestions, by the name the draft shows; sending turns each into a mention.
   public internal(set) var mentions: [RoomMember] = []
@@ -481,20 +482,23 @@ public final class RoomViewModel {
     resumeRowWaiters()
   }
 
-  func waitForRows(after generation: Int) async {
-    await withCheckedContinuation { continuation in
-      if rowsGeneration != generation {
-        continuation.resume()
-      } else {
-        rowsWaiters.append(continuation)
-      }
+  func waitForRows(after generation: Int, upTo limit: Duration) async {
+    guard rowsGeneration == generation else { return }
+    let (published, continuation) = AsyncStream<Void>.makeStream()
+    let id = UUID()
+    rowsWaiters[id] = continuation
+    defer { rowsWaiters[id] = nil }
+    try? await withTimeout(limit, clock: rowsClock) {
+      for await _ in published { return }
     }
   }
 
   private func resumeRowWaiters() {
-    let waiters = rowsWaiters
-    rowsWaiters = []
-    for waiter in waiters { waiter.resume() }
+    for waiter in rowsWaiters.values {
+      waiter.yield()
+      waiter.finish()
+    }
+    rowsWaiters = [:]
   }
 
   func scheduleMarkRead() {

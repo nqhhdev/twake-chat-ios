@@ -21,7 +21,7 @@ adr_of() {
   case "$1" in
     1) echo 0006 ;;
     2) echo 0002 ;;
-    3 | 4) echo 0005 ;;
+    3 | 4 | 6) echo 0005 ;;
     5) echo 0003 ;;
   esac
 }
@@ -78,6 +78,17 @@ clean_case() {  # clean_case <case>: the tree already written with put must pass
   expect "$1" "exits 0" test "$status" -eq 0
   expect "$1" "reports no violation" test -z "$rule_lines"
 }
+
+rule_case room-declares-shared 6 Packages/Features/Room/Sources/Room/CallCenter.swift \
+  '  public static let shared = CallCenter()'
+rule_case call-type-declares-shared 6 Packages/Features/Room/Sources/Room/MeetCalls.swift \
+  $'public final class MeetCallViewModel {\n  static let shared = Self()\n}'
+rule_case shared-holds-a-call-object 6 Packages/Features/Room/Sources/Room/Players.swift \
+  '  static let shared = RoomCallViewModel()'
+put other-shared-is-fine Packages/Features/Room/Sources/Room/Players.swift \
+  $'final class PlaybackSpeedSetting {\n  static let shared = PlaybackSpeedSetting()\n}'
+clean_case other-shared-is-fine
+rule_case app-reaches-shared 6 TwakeChat/Accounts.swift '    CallKitReporter.shared.onAnswer = nil'
 
 sdk_url="https://github.com/matrix-org/matrix-rust-components-swift"
 
