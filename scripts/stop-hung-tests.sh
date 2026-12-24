@@ -9,7 +9,7 @@
 # last finished test known by then, and the job log also the main thread of the first sample of a stall that has one (its
 # heaviest path, the 40 innermost lines). A sample still running after SAMPLE_LIMIT seconds is killed and its file says so. If
 # nothing stopped it by LIMIT, samples the running test processes and interrupts the caller's xcodebuild, which then
-# still writes its result bundle. Every interval it also adds one line about memory, swap and disk0 to
+# still writes its result bundle. Every interval it also adds one line about CPU, memory, swap and disk0 to
 # OUT_DIR/vitals.txt, and prints that file to the job log when it ends. Start it in the background beside xcodebuild and kill it when xcodebuild ends.
 # Usage: scripts/stop-hung-tests.sh LIMIT OUT_DIR TEST_OUTPUT
 set -u
@@ -90,7 +90,8 @@ record_vitals() {
   local report largest
   report="$(bounded sh -c 'vm_stat
     sysctl vm.loadavg vm.swapusage kern.memorystatus_vm_pressure_level hw.memsize hw.ncpu
-    iostat -d -I disk0' | awk -v before="$counters" '
+    iostat -d -I disk0
+    iostat -n 0 -c 2 -w 1' | awk -v before="$counters" '
     function mb(i) { return (i in now) ? sprintf("%.0fMB", (now[i] - old[i]) * (i > 5 ? 1 : page / 1048576)) : "?" }
     BEGIN { split(before, old) }
     /page size of/ { page = $8 }
@@ -102,6 +103,7 @@ record_vitals() {
     /^Swapouts:/ { now[4] = $2 + 0 }
     /^Decompressions:/ { now[5] = $2 + 0 }
     /^ *[0-9.]+ +[0-9]+ +[0-9.]+ *$/ { now[6] = $3; now[7] = $2 }
+    /^ *[0-9]+ +[0-9]+ +[0-9]+ +[0-9.]+ +[0-9.]+ +[0-9.]+ *$/ { cpu = "user " $1 "% system " $2 "% idle " $3 "%" }
     /^vm.loadavg:/ { load = $3 }
     /^vm.swapusage:/ { swap = $7 }
     /pressure_level:/ { pressure = $2 }
@@ -109,8 +111,8 @@ record_vitals() {
     /^hw.ncpu:/ { cores = $2 }
     END {
       printf "RAM %.0fMB, %d cores\n", ram, cores
-      printf "load %s, pressure %s, free %.0fMB, compressor %.0fMB, swap used %s; added: pagein %s, pageout %s,", \
-        load, pressure, free * page / 1048576, packed * page / 1048576, swap, mb(1), mb(2)
+      printf "load %s, CPU %s, pressure %s, free %.0fMB, compressor %.0fMB, swap used %s; added: pagein %s, pageout %s,", \
+        load, cpu ? cpu : "?", pressure, free * page / 1048576, packed * page / 1048576, swap, mb(1), mb(2)
       printf " swapin %s, swapout %s, decompressed %s, disk %s in %s transfers\n", \
         mb(3), mb(4), mb(5), mb(6), (7 in now) ? now[7] - old[7] : "?"
       for (i = 1; i <= 7; i++) printf "%d ", (i in now) ? now[i] : old[i]

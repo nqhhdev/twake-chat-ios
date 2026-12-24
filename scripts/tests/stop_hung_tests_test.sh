@@ -36,7 +36,11 @@ echo "Pages free: 640."
 echo "Pageins: \$((n * 64))."
 STUB
 printf '#!/bin/sh\necho "hw.memsize: 7516192768"\necho "hw.ncpu: 3"\n' >"$work/bin/sysctl"
-printf '#!/bin/sh\nprintf " KB/t xfrs MB\\n 16.00 500 8.00\\n"\n' >"$work/bin/iostat"
+cat >"$work/bin/iostat" <<'STUB'
+#!/bin/sh
+[ "$2" != 0 ] || { printf ' us sy id 1m 5m 15m\n 7 3 90 1.00 1.00 1.00\n 10 9 81 1.00 1.00 1.00\n'; exit; }
+printf ' KB/t xfrs MB\n 16.00 500 8.00\n'
+STUB
 chmod +x "$work"/bin/*
 export PATH="$work/bin:$PATH"
 echo started >"$work/output"
@@ -78,6 +82,7 @@ grep -qx 'RAM 7168MB, 3 cores' "$work/busy/vitals.txt" || fail "the hardware is 
 grep -q 'free 10MB.*pagein 1MB.*disk 8MB in 500 transfers; resident: all ' "$work/busy/vitals.txt" ||
   fail "the first line counts from boot"
 grep -q 'pagein 1MB.*disk 0MB in 0 transfers' <(sed -n 3p "$work/busy/vitals.txt") || fail "later lines count what was added"
+grep -q 'CPU user 10% system 9% idle 81%,' "$work/busy/vitals.txt" || fail "the CPU split of the last second is recorded"
 grep -q 'swapin ?' "$work/busy/vitals.txt" || fail "a missing figure is marked"
 grep -q 'disk 8MB' "$work/busy.log" || fail "a green run prints the record to the job log"
 rm "$work/busy-host"
