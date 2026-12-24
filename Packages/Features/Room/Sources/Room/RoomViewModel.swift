@@ -162,6 +162,7 @@ public final class RoomViewModel {
   public internal(set) var blockedUserId: String?
   /// The user may post in this room; in a Broadcast only moderators do, and the composer gives way to a note.
   public private(set) var canSendMessages = true
+  var unsentVoice: VoiceRecorder.Recording?
 
   /// The other person of this direct chat, when it has one.
   @ObservationIgnored var directUserId: String?
@@ -389,6 +390,11 @@ public final class RoomViewModel {
       return
     }
     await retryDecryption()
+    guard thisStart == startCount else { return }
+    let changes = await repository.roomChanges()
+    guard thisStart == startCount else { return }
+    let pinUpdates = await repository.pinnedUpdates()
+    guard thisStart == startCount else { return }
     let typing = Task { [repository] in
       for await names in await repository.typingMembers() {
         await MainActor.run { withTypingAnimation { self.typingNames = names } }
@@ -405,14 +411,13 @@ public final class RoomViewModel {
       }
     }
     defer { identities.cancel() }
-    let roomState = Task { [weak self, repository] in
-      let changes = await repository.roomChanges()
+    let roomState = Task { [weak self] in
       await self?.loadRoomState()
       for await _ in changes { await self?.loadRoomState() }
     }
     defer { roomState.cancel() }
-    let pins = Task { [weak self, repository] in
-      for await list in await repository.pinnedUpdates() { self?.show(pinned: list) }
+    let pins = Task { [weak self] in
+      for await list in pinUpdates { self?.show(pinned: list) }
     }
     defer { pins.cancel() }
     // The draft left in this room, here or on another device, comes back in the composer.

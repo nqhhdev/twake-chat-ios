@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -21,6 +22,16 @@ struct RoomLiveStateTests {
       for continuation in waiting { continuation.resume() }
       waiting = []
     }
+  }
+
+  private final class Capture: VoiceCapture {
+    let url: URL
+    let currentTime: TimeInterval = 5
+    init(url: URL) { self.url = url }
+    func record() -> Bool { true }
+    func stop() {}
+    func updateMeters() {}
+    func averagePower(forChannel channelNumber: Int) -> Float { 0 }
   }
 
   private let timeline = FakeTimelineRepository()
@@ -132,6 +143,70 @@ struct RoomLiveStateTests {
     await close(task)
 
     #expect(details.detailsCalls == 2)
+  }
+
+  private func recordingVoice() async -> VoiceRecorder {
+    let recorder = VoiceRecorder(requestPermission: { true }, makeCapture: Capture.init)
+    recorder.holdChanged(true)
+    _ = await recorder.start(
+      in: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
+      audio: AudioSessionCoordinator(session: FakeAudioSession(category: .ambient)))
+    return recorder
+  }
+
+  @Test func losingTheRightToSendKeepsTheVoiceNoteBeingRecorded() async {
+    details.detailsResult = .success(room())
+    let (viewModel, task) = await open()
+    while viewModel.memberCount == nil { await Task.yield() }
+    let recorder = await recordingVoice()
+
+    details.detailsResult = .success(room(canSendMessages: false))
+    timeline.changeRoom()
+    while viewModel.canSendMessages { await Task.yield() }
+    viewModel.composerWentAway(recorder)
+
+    #expect(!recorder.isRecording)
+    #expect(viewModel.unsentVoice?.duration == 5)
+    await viewModel.sendUnsentVoice()
+    #expect(viewModel.unsentVoice != nil)
+    viewModel.discardUnsentVoice()
+    #expect(viewModel.unsentVoice == nil)
+    await close(task)
+  }
+
+  @Test func leavingTheChatDiscardsTheRecording() async {
+    let (viewModel, task) = await open()
+    let recorder = await recordingVoice()
+
+    viewModel.composerWentAway(recorder)
+
+    #expect(!recorder.isRecording)
+    #expect(viewModel.unsentVoice == nil)
+    await close(task)
+  }
+
+  @Test func aStartOvertakenWhileOpeningLeavesTheNewSubscriptions() async {
+    let gate = Gate()
+    timeline.beforeOpen = { await gate.pass() }
+    details.detailsResult = .success(room())
+    let viewModel = RoomViewModel(
+      roomId: "!r:example.org", roomName: "Team", repository: timeline,
+      media: FakeMediaRepository(), details: details)
+    let stale = Task { await viewModel.start() }
+    while timeline.beforeOpen != nil { await Task.yield() }
+    let current = Task { await viewModel.start() }
+    while viewModel.memberCount == nil { await Task.yield() }
+
+    await gate.open()
+    await stale.value
+
+    #expect(timeline.isFollowingRoom)
+    #expect(timeline.isFollowingPins)
+    details.detailsResult = .success(room(canSendMessages: false))
+    timeline.changeRoom()
+    while viewModel.canSendMessages { await Task.yield() }
+    current.cancel()
+    await current.value
   }
 
   @Test func closingTheChatEndsBothSubscriptions() async {

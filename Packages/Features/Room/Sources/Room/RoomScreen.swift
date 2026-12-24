@@ -91,6 +91,12 @@ public struct RoomScreen: View {
             .padding(.horizontal, RoomMetrics.barInset)
             .padding(.vertical, 4)
         }
+        if viewModel.unsentVoice != nil && viewModel.isComposerReplaced {
+          Label(localized("Voice message not sent"), systemImage: "mic")
+            .textStyle(TextStyles.bodySmall)
+            .foregroundStyle(SysColors.textSecondary)
+            .padding(.vertical, 4)
+        }
         if viewModel.isSelectingMessages {
           MessageSelectionBar(viewModel: viewModel) { messages in
             forwarding = ForwardItem(messages: messages)

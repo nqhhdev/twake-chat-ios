@@ -202,7 +202,20 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     lock.withLock { _calls.append(call) }
   }
 
+  private var _beforeOpen: (@Sendable () async -> Void)?
+
+  public var beforeOpen: (@Sendable () async -> Void)? {
+    get { lock.withLock { _beforeOpen } }
+    set { lock.withLock { _beforeOpen = newValue } }
+  }
+
   public func open() async throws(TimelineError) -> AsyncStream<[TimelineItem]> {
+    let hold = lock.withLock {
+      let hold = _beforeOpen
+      _beforeOpen = nil
+      return hold
+    }
+    await hold?()
     let queued: Result<Void, TimelineError>? = lock.withLock {
       guard !_openResults.isEmpty else { return nil }
       return _openResults.removeFirst()

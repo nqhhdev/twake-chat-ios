@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Delete voice message": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimer le message vocal" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xóa tin nhắn thoại" } }
+      }
+    },
+    "Send voice message": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Envoyer le message vocal" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Gửi tin nhắn thoại" } }
+      }
+    },
+    "Voice message not sent": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Message vocal non envoyé" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn thoại chưa được gửi" } }
+      }
+    },
     "Even optimised, this may be larger than the server allows (%@).": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Même optimisé, cela pourrait dépasser ce que le serveur autorise (%@)." } },
