@@ -140,8 +140,9 @@ struct SpaceChannelRequestTests {
     ])
     try await access.allow(spaceId: "!space", roomId: "!room")
     let sent = Server.state.withLock { $0.bodies }.first { $0.key.hasPrefix("PUT") }
+    let data = try #require(sent?.value)
     let content = try #require(
-      try JSONSerialization.jsonObject(with: try #require(sent?.value)) as? [String: Any])
+      try JSONSerialization.jsonObject(with: data) as? [String: Any])
     #expect(content["join_rule"] as? String == "knock_restricted")
     let allow = try #require(content["allow"] as? [[String: String]])
     #expect(allow.compactMap { $0["room_id"] } == ["!a", "!space"])
