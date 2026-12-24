@@ -212,14 +212,6 @@ final class ForwardViewModel {
 }
 
 extension RoomViewModel {
-  nonisolated static func canForward(_ message: TimelineMessage) -> Bool {
-    guard message.eventId != nil else { return false }
-    return switch message.body {
-    case .redacted, .unableToDecrypt: false
-    default: true
-    }
-  }
-
   func isDeleted(eventId: String) -> Bool {
     guard case .loaded(let items) = state else { return false }
     return items.contains { item in

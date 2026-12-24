@@ -32,18 +32,35 @@ struct MessageActionsOverlay: View {
   @State private var appeared = false
   @State private var isPickingReaction = false
   @State private var isSelectingText = false
+  @State private var pager = MessageActionPager()
+  @State private var menuContentHeight: CGFloat = 0
+  @State private var hasChangedPage = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @AccessibilityFocusState private var focusedAction: MessageActionKind?
+  @ScaledMetric(relativeTo: .body) private var menuWidth: CGFloat = 240
 
   private static let tapbackHeight: CGFloat = 52
   private static let rowHeight: CGFloat = 44
   private static let gap: CGFloat = 8
 
-  private var message: TimelineMessage { focus.message }
+  private var message: TimelineMessage { viewModel.presentMessage(focus.message) }
+  private var media: [TimelineMessage] {
+    viewModel.presentMedia(of: focus.message, album: focus.album)
+  }
+  private var pages: [[MessageActionKind]] {
+    MessageActionPages.make(viewModel.actionContext(for: message, media: media))
+  }
+  private var shownActions: [MessageActionKind] {
+    let pages = pages
+    return pages.isEmpty ? [] : pages[pager.shown(of: pages.count)]
+  }
   private var side: HorizontalAlignment { message.isOwn ? .trailing : .leading }
 
   var body: some View {
     GeometryReader { proxy in
       let origin = proxy.frame(in: .global).origin
       let layout = layout(in: proxy.size.height, originY: origin.y)
+      let album = viewModel.presentAlbum(focus.album)
       ZStack(alignment: .topLeading) {
         Rectangle()
           .fill(.ultraThinMaterial)
@@ -63,8 +80,9 @@ struct MessageActionsOverlay: View {
           // A tall message (an album, a long text) shrinks from its top corner to fit, as iMessage does, rather than
           // being cut; the row keeps its own height so nothing stretches.
           MessageRow(
-            message: message, position: focus.position, isRead: focus.isRead,
-            bubbleWidth: bubbleWidth, viewModel: viewModel, album: focus.album, isPreview: true
+            message: album?.messages.first ?? message, position: focus.position,
+            isRead: focus.isRead, bubbleWidth: bubbleWidth, viewModel: viewModel, album: album,
+            isPreview: true
           )
           .frame(width: focus.frame.width, height: focus.frame.height, alignment: .top)
           // The lifted copy is only a picture of the message: links and media in it do not respond.
@@ -73,10 +91,13 @@ struct MessageActionsOverlay: View {
           .frame(width: focus.frame.width, height: layout.previewHeight, alignment: .top)
           .scaleEffect(appeared ? 1.03 : 1, anchor: message.isOwn ? .trailing : .leading)
           .shadow(color: .black.opacity(appeared ? 0.18 : 0), radius: 12, y: 4)
-          actionMenu(height: layout.menuHeight, scrolls: layout.scrollsMenu)
-            .padding(.leading, message.isOwn ? 0 : 40)
-            .scaleEffect(appeared ? 1 : 0.6, anchor: message.isOwn ? .topTrailing : .topLeading)
-            .opacity(appeared ? 1 : 0)
+          actionMenu(
+            height: layout.menuHeight,
+            width: min(menuWidth, focus.frame.width - (message.isOwn ? 0 : 40))
+          )
+          .padding(.leading, message.isOwn ? 0 : 40)
+          .scaleEffect(appeared ? 1 : 0.6, anchor: message.isOwn ? .topTrailing : .topLeading)
+          .opacity(appeared ? 1 : 0)
         }
         .frame(width: focus.frame.width, alignment: message.isOwn ? .trailing : .leading)
         .offset(x: focus.frame.minX - origin.x, y: layout.top)
@@ -95,6 +116,13 @@ struct MessageActionsOverlay: View {
     .onAppear {
       withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { appeared = true }
     }
+    .background {
+      Button(localized("Close")) { goBack() }
+        .keyboardShortcut(.cancelAction)
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+    .accessibilityAction(.escape) { goBack() }
     .accessibilityAddTraits(.isModal)
   }
 
@@ -104,151 +132,6 @@ struct MessageActionsOverlay: View {
     MessageBody.selectableText(of: message.body, formatted: message.formatted)
   }
 
-  private var actions: [Action] {
-    var list: [Action] = []
-    if let failure = message.explainedFailure {
-      list.append(
-        .init(title: viewModel.sendFailureReason(failure), icon: "exclamationmark.circle") {
-          viewModel.showSendFailure(message)
-        })
-    }
-    if message.eventId != nil {
-      list.append(
-        .init(title: localized("Reply"), icon: "arrowshape.turn.up.left") {
-          viewModel.reply(to: message)
-        })
-    }
-    if message.eventId != nil, viewModel.canOpenThreads {
-      list.append(
-        .init(title: localized("Reply in Thread"), icon: "bubble.left.and.text.bubble.right") {
-          viewModel.openThread(on: message)
-        })
-    }
-    if let text = RoomViewModel.text(of: message.body) {
-      list.append(
-        .init(title: localized("Copy"), icon: "doc.on.doc") { UIPasteboard.general.string = text })
-    }
-    if selectableText != nil {
-      list.append(
-        .init(title: localized("Select Text"), icon: "selection.pin.in.out", keepsLayerOpen: true) {
-          isSelectingText = true
-        })
-    }
-    if message.eventId != nil {
-      let forwardable = (focus.album?.messages ?? [message]).filter(RoomViewModel.canForward)
-      if !forwardable.isEmpty {
-        list.append(
-          .init(title: localized("Forward"), icon: "arrowshape.turn.up.right") {
-            onForward(forwardable)
-          })
-      }
-      if message.media != nil,
-        !RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff)
-      {
-        list.append(
-          .init(title: localized("Share"), icon: "square.and.arrow.up") {
-            Task { await viewModel.share(focus.album?.messages ?? [message]) }
-          })
-      }
-      let media = focus.album?.messages ?? [message]
-      if RoomViewModel.canSaveToPhotos(media),
-        !media.contains(where: { RoomViewModel.isHiddenGif($0, gifsOff: viewModel.gifsOff) })
-      {
-        list.append(
-          .init(title: localized("Save to Photos"), icon: "square.and.arrow.down") {
-            Task { await viewModel.saveToPhotos(media) }
-          })
-      }
-      list.append(
-        .init(title: localized("Copy Link"), icon: "link") { viewModel.copyLink(to: message) })
-      if viewModel.canSave {
-        let saved = viewModel.isSaved(message)
-        list.append(
-          .init(
-            title: saved ? localized("Unsave") : localized("Save"),
-            icon: saved ? "bookmark.slash" : "bookmark"
-          ) {
-            Task { await viewModel.toggleSaved(message) }
-          })
-      }
-      list.append(
-        .init(title: localized("Select"), icon: "checkmark.circle") {
-          viewModel.startSelecting(message)
-        })
-      if viewModel.canPin {
-        let pinned = viewModel.isPinned(message)
-        list.append(
-          .init(
-            title: pinned ? localized("Unpin") : localized("Pin"),
-            icon: pinned ? "pin.slash" : "pin"
-          ) {
-            Task { await viewModel.togglePin(message) }
-          })
-      }
-    }
-    if viewModel.canTranscribe(message) {
-      list.append(
-        .init(title: localized("Transcribe"), icon: "text.quote") {
-          Task { await viewModel.transcribe(message) }
-        })
-    } else if case .transcribed = viewModel.transcription(of: message) {
-      list.append(
-        .init(title: localized("Hide Transcription"), icon: "text.badge.minus") {
-          viewModel.hideTranscription(of: message)
-        })
-    }
-    if viewModel.canTranslate(message) {
-      list.append(
-        .init(title: localized("Translate"), icon: "translate") { viewModel.translate(message) })
-    } else if case .translated = viewModel.translation(of: message) {
-      list.append(
-        .init(title: localized("Show Original"), icon: "arrow.uturn.backward") {
-          viewModel.showOriginal(message)
-        })
-    }
-    if message.isOwn, case .text = message.body {
-      list.append(.init(title: localized("Edit"), icon: "pencil") { viewModel.edit(message) })
-    }
-    if message.isOwn, message.eventId != nil {
-      list.append(
-        .init(title: localized("Seen by"), icon: "eye") { viewModel.showReaders(of: message) })
-    }
-    if message.isEdited, message.eventId != nil {
-      list.append(
-        .init(title: localized("Edit History"), icon: "clock.arrow.circlepath") {
-          viewModel.historyMessage = message
-        })
-    }
-    if message.eventId != nil {
-      list.append(
-        .init(title: localized("Message Info"), icon: "info.circle") {
-          viewModel.infoMessage = message
-        })
-    }
-    if viewModel.canEndPoll(message) {
-      list.append(
-        .init(title: localized("End Poll"), icon: "checkmark.circle") {
-          Task { await viewModel.endPoll(message) }
-        })
-    }
-    if viewModel.canDelete(message) {
-      list.append(
-        .init(title: localized("Delete"), icon: "trash", isDestructive: true) {
-          Task { await viewModel.delete(message) }
-        })
-    }
-    if !message.isOwn, message.eventId != nil {
-      list.append(
-        .init(title: localized("Report"), icon: "exclamationmark.bubble") { onReport(message) })
-      list.append(
-        .init(title: localized("Block"), icon: "hand.raised", isDestructive: true) {
-          onBlock(message)
-        })
-    }
-    return list
-  }
-
-  /// Where the layer's parts go on a screen `height` tall.
   struct Layout {
     let previewScale: CGFloat
     let previewHeight: CGFloat
@@ -257,28 +140,27 @@ struct MessageActionsOverlay: View {
     let top: CGFloat
   }
 
-  /// The menu takes at most about half the screen and scrolls past that; the bubble shrinks to what is left; the stack
-  /// starts where the tapback bar sits above the bubble, moved just enough to stay on screen, as iMessage moves a
-  /// bubble near an edge.
   private func layout(in height: CGFloat, originY: CGFloat) -> Layout {
-    Self.layout(
+    let estimate = CGFloat(shownActions.count) * Self.rowHeight
+    return Self.layout(
       rowTop: focus.frame.minY - originY, rowHeight: focus.frame.height, screenHeight: height,
-      actionCount: actions.count)
+      menuContentHeight: menuContentHeight > 0 ? menuContentHeight : estimate)
   }
 
-  /// The layout of a row at `rowTop` (in the layer's space) and `rowHeight` tall, with `actionCount` actions.
   static func layout(
-    rowTop: CGFloat, rowHeight: CGFloat, screenHeight height: CGFloat, actionCount: Int
+    rowTop: CGFloat, rowHeight: CGFloat, screenHeight height: CGFloat, menuContentHeight: CGFloat
   ) -> Layout {
-    let fullMenu = CGFloat(actionCount) * Self.rowHeight
-    let menu = min(fullMenu, max(Self.rowHeight * 3, height * 0.45))
+    let smallestPreview = min(rowHeight, max(rowHeight * 0.3, 80))
+    let available = height - tapbackHeight - 4 * gap - smallestPreview
+    let menu = min(menuContentHeight, max(Self.rowHeight * 3, available))
     let room = height - tapbackHeight - menu - 4 * gap
     let scale = min(1, max(0.3, room / max(rowHeight, 1)))
     let preview = rowHeight * scale
     let total = tapbackHeight + preview + menu + 2 * gap
     let natural = rowTop - tapbackHeight - gap
     return Layout(
-      previewScale: scale, previewHeight: preview, menuHeight: menu, scrollsMenu: menu < fullMenu,
+      previewScale: scale, previewHeight: preview, menuHeight: menu,
+      scrollsMenu: menu < menuContentHeight,
       top: max(gap, min(natural, height - total - gap)))
   }
 
@@ -323,62 +205,190 @@ struct MessageActionsOverlay: View {
     .disabled(message.eventId == nil)
   }
 
-  /// The actions; when they do not all fit, the list scrolls inside its card.
-  @ViewBuilder private func actionMenu(height: CGFloat, scrolls: Bool) -> some View {
-    if scrolls {
-      ScrollView { actionRows }
-        .scrollIndicators(.visible)
-        .frame(width: 240, height: height)
-        .background(.regularMaterial, in: .rect(cornerRadius: 14))
-        .clipShape(.rect(cornerRadius: 14))
-        .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
-    } else {
-      actionRows
-        .frame(width: 240)
-        .background(.regularMaterial, in: .rect(cornerRadius: 14))
-        .clipShape(.rect(cornerRadius: 14))
-        .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+  private func actionMenu(height: CGFloat, width: CGFloat) -> some View {
+    let pages = pages
+    let page = pager.shown(of: pages.count)
+    return ZStack(alignment: .top) {
+      ScrollView {
+        actionRows(pages: pages, page: page)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            menuContentHeight = $0
+          }
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .id(page)
+      .transition(reduceMotion ? .opacity : .push(from: .trailing))
     }
+    .frame(width: width, height: height)
+    .background(.regularMaterial, in: .rect(cornerRadius: 14))
+    .clipShape(.rect(cornerRadius: 14))
+    .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
   }
 
-  private var actionRows: some View {
-    VStack(spacing: 0) {
-      ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
-        if index > 0 { Divider().padding(.leading, 16) }
-        Button {
-          if !action.keepsLayerOpen { close() }
-          action.perform()
-        } label: {
-          HStack {
-            Text(action.title)
-              .lineLimit(2)
-              .minimumScaleFactor(0.7)
-            Spacer(minLength: 16)
-            Image(systemName: action.icon)
+  private func actionRows(pages: [[MessageActionKind]], page: Int) -> some View {
+    let kinds = pages.isEmpty ? [] : pages[page]
+    return VStack(spacing: 0) {
+      ForEach(kinds, id: \.self) { kind in
+        if kind == .more { Divider().padding(.leading, 16) }
+        actionRow(kind, page: page, count: pages.count)
+          .onAppear {
+            if hasChangedPage, kind == kinds.first { focusedAction = kind }
           }
-          .textStyle(TextStyles.bodyLarge)
-          .foregroundStyle(action.isDestructive ? SysColors.error : SysColors.onSurface)
-          .padding(.horizontal, 16)
-          .frame(height: Self.rowHeight)
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(MenuRowButtonStyle())
-        .accessibilityIdentifier(A11yIdentifiers.room.action(action.title))
       }
     }
   }
 
-  private func close() {
-    withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { viewModel.focus = nil }
+  private func actionRow(_ kind: MessageActionKind, page: Int, count: Int) -> some View {
+    Button {
+      if !kind.keepsLayerOpen { close() }
+      perform(kind)
+    } label: {
+      HStack(spacing: 12) {
+        Image(systemName: icon(kind))
+          .frame(minWidth: 24)
+        Text(title(kind))
+          .multilineTextAlignment(.leading)
+          .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
+      }
+      .textStyle(TextStyles.bodyLarge)
+      .foregroundStyle(kind.isDestructive ? SysColors.error : SysColors.onSurface)
+      .padding(.horizontal, 16)
+      .padding(.vertical, 8)
+      .frame(minHeight: Self.rowHeight)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(MenuRowButtonStyle())
+    .accessibilityLabel(
+      kind == .more ? localized("More actions, page \(page + 1) of \(count)") : title(kind)
+    )
+    .accessibilityIdentifier(A11yIdentifiers.room.action(kind.rawValue))
+    .accessibilityFocused($focusedAction, equals: kind)
   }
 
-  struct Action {
-    let title: String
-    let icon: String
-    var isDestructive = false
-    /// The action shows a sheet over the layer, which closes the layer itself when it goes.
-    var keepsLayerOpen = false
-    let perform: @MainActor () -> Void
+  private func title(_ kind: MessageActionKind) -> String {
+    switch kind {
+    case .sendFailure: message.explainedFailure.map { viewModel.sendFailureReason($0) } ?? ""
+    case .reply: localized("Reply")
+    case .forward: localized("Forward")
+    case .copy: localized("Copy")
+    case .info: localized("Message Info")
+    case .save: localized("Save")
+    case .unsave: localized("Unsave")
+    case .pin: localized("Pin")
+    case .unpin: localized("Unpin")
+    case .translate: localized("Translate")
+    case .showOriginal: localized("Show Original")
+    case .edit: localized("Edit")
+    case .replyInThread: localized("Reply in Thread")
+    case .selectText: localized("Select Text")
+    case .select: localized("Select")
+    case .copyLink: localized("Copy Link")
+    case .seenBy: localized("Seen by")
+    case .editHistory: localized("Edit History")
+    case .transcribe: localized("Transcribe")
+    case .hideTranscription: localized("Hide Transcription")
+    case .share: localized("Share")
+    case .saveToPhotos: localized("Save to Photos")
+    case .endPoll: localized("End Poll")
+    case .report: localized("Report")
+    case .block: localized("Block")
+    case .delete: localized("Delete")
+    case .more: localized("More…")
+    }
+  }
+
+  private func icon(_ kind: MessageActionKind) -> String {
+    switch kind {
+    case .sendFailure: "exclamationmark.circle"
+    case .reply: "arrowshape.turn.up.left"
+    case .forward: "arrowshape.turn.up.right"
+    case .copy: "doc.on.doc"
+    case .info: "info.circle"
+    case .save: "bookmark"
+    case .unsave: "bookmark.slash"
+    case .pin: "pin"
+    case .unpin: "pin.slash"
+    case .translate: "translate"
+    case .showOriginal: "arrow.uturn.backward"
+    case .edit: "pencil"
+    case .replyInThread: "bubble.left.and.text.bubble.right"
+    case .selectText: "selection.pin.in.out"
+    case .select: "checkmark.circle"
+    case .copyLink: "link"
+    case .seenBy: "eye"
+    case .editHistory: "clock.arrow.circlepath"
+    case .transcribe: "text.quote"
+    case .hideTranscription: "text.badge.minus"
+    case .share: "square.and.arrow.up"
+    case .saveToPhotos: "square.and.arrow.down"
+    case .endPoll: "checkmark.circle"
+    case .report: "exclamationmark.bubble"
+    case .block: "hand.raised"
+    case .delete: "trash"
+    case .more: "ellipsis.circle"
+    }
+  }
+
+  private func perform(_ kind: MessageActionKind) {
+    let message = message
+    let media = media
+    switch kind {
+    case .sendFailure: viewModel.showSendFailure(message)
+    case .reply: viewModel.reply(to: message)
+    case .forward: onForward(RoomViewModel.forwardable(media))
+    case .copy: UIPasteboard.general.string = RoomViewModel.text(of: message.body)
+    case .info: viewModel.infoMessage = message
+    case .save, .unsave: Task { await viewModel.toggleSaved(message) }
+    case .pin, .unpin: Task { await viewModel.togglePin(message) }
+    case .translate: viewModel.translate(message)
+    case .showOriginal: viewModel.showOriginal(message)
+    case .edit: viewModel.edit(message)
+    case .replyInThread: viewModel.openThread(on: message)
+    case .selectText: isSelectingText = true
+    case .select: viewModel.startSelecting(message)
+    case .copyLink: viewModel.copyLink(to: message)
+    case .seenBy: viewModel.showReaders(of: message)
+    case .editHistory: viewModel.historyMessage = message
+    case .transcribe: Task { await viewModel.transcribe(message) }
+    case .hideTranscription: viewModel.hideTranscription(of: message)
+    case .share: Task { await viewModel.share(viewModel.shareable(media)) }
+    case .saveToPhotos: Task { await viewModel.saveToPhotos(viewModel.shareable(media)) }
+    case .endPoll: Task { await viewModel.endPoll(message) }
+    case .report: onReport(message)
+    case .block: onBlock(message)
+    case .delete: Task { await viewModel.delete(message) }
+    case .more: showNextPage()
+    }
+  }
+
+  private func showNextPage() {
+    let count = pages.count
+    withAnimation(pageAnimation) { pager.advance(count: count) }
+    announcePage(of: count)
+  }
+
+  private func goBack() {
+    var earlier = pager
+    guard earlier.back(count: pages.count) else { return close() }
+    withAnimation(pageAnimation) { pager = earlier }
+    announcePage(of: pages.count)
+  }
+
+  private var pageAnimation: Animation {
+    reduceMotion ? .easeInOut(duration: 0.2) : .snappy
+  }
+
+  private func announcePage(of count: Int) {
+    hasChangedPage = true
+    let page = pager.shown(of: count)
+    AccessibilityNotification.PageScrolled(localized("Page \(page + 1) of \(count)")).post()
+  }
+
+  private func close() {
+    withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { viewModel.focus = nil }
   }
 }
 

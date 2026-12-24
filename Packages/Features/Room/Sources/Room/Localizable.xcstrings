@@ -47,10 +47,58 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Thay đổi" } }
       }
     },
+    "More actions, page %lld of %lld": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus d’actions, page %lld sur %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm thao tác, trang %lld trên %lld"
+          }
+        }
+      }
+    },
+    "More…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm…"
+          }
+        }
+      }
+    },
     "Only people you invite can join from now on. People already in this chat stay.": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Désormais, seules les personnes que vous invitez peuvent rejoindre. Les personnes déjà présentes restent." } },
         "vi": { "stringUnit": { "state": "translated", "value": "Từ giờ chỉ những người bạn mời mới có thể tham gia. Những người đã ở trong cuộc trò chuyện vẫn ở lại." } }
+      }
+    },
+    "Page %lld of %lld": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %lld sur %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang %lld trên %lld"
+          }
+        }
       }
     },
     "This chat is too old to let space members join.": {
