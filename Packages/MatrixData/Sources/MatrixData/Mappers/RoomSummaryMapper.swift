@@ -57,10 +57,9 @@ enum RoomSummaryMapper {
         lastMessageSender: senderName(sender, profile), lastActivity: date(timestamp),
         lastMessageKind: message?.kind, isLastMessageOwn: true,
         lastMessageSendState: sendState(state))
-    case .remoteInvite(let timestamp, _, _):
+    case .remoteInvite:
       return RoomSummary(
-        id: id, name: name, lastMessageText: nil, lastMessageSender: nil,
-        lastActivity: date(timestamp))
+        id: id, name: name, lastMessageText: nil, lastMessageSender: nil, lastActivity: nil)
     }
   }
 

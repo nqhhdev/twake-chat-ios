@@ -11,7 +11,7 @@ let package = Package(
   dependencies: [
     .package(path: "../Domain"),
     .package(path: "../AppShared"),
-    .package(url: "https://github.com/matrix-org/matrix-rust-components-swift", exact: "26.11.23"),
+    .package(url: "https://github.com/matrix-org/matrix-rust-components-swift", exact: "26.12.21"),
   ],
   targets: [
     .target(
