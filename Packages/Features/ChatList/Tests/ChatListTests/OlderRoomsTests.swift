@@ -16,6 +16,10 @@ private final class ManualClock: Clock, @unchecked Sendable {
   private let fired: AsyncStream<Void>
   private let fire: AsyncStream<Void>.Continuation
 
+  private let lock = NSLock()
+  private var count = 0
+  var sleeps: Int { lock.withLock { count } }
+
   init() { (fired, fire) = AsyncStream<Void>.makeStream() }
 
   var now: Instant { Instant(offset: .zero) }
@@ -24,9 +28,16 @@ private final class ManualClock: Clock, @unchecked Sendable {
   func timeOut() { fire.yield() }
 
   func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+    lock.withLock { count += 1 }
     for await _ in fired { return }
     throw CancellationError()
   }
+}
+
+private func elapsed() -> ManualClock {
+  let clock = ManualClock()
+  clock.timeOut()
+  return clock
 }
 
 private func room(_ index: Int, name: String? = nil, unread: Int = 0) -> RoomSummary {
@@ -38,15 +49,22 @@ private func room(_ index: Int, name: String? = nil, unread: Int = 0) -> RoomSum
 
 @MainActor
 struct OlderRoomsTests {
-  private let all = (0..<1000).map { room($0, name: $0 == 900 ? "Old Harbour" : nil) }
+  private let all = (0..<1000).map { index in
+    index == 901
+      ? RoomSummary(
+        id: "!901:example.org", name: "Old Team", lastMessageText: nil, lastMessageSender: nil,
+        lastActivity: nil, isSpace: true)
+      : room(index, name: index == 900 ? "Old Harbour" : nil)
+  }
 
   private func started(
-    loaded: Int = RoomListPage.size, search: (any RoomSearchRepository)? = nil
+    loaded: Int = RoomListPage.size, search: (any RoomSearchRepository)? = nil,
+    spaces: (any SpacesRepository)? = nil
   ) async -> (ChatListViewModel, FakeRoomListRepository, Task<Void, Never>) {
     let repository = FakeRoomListRepository()
     repository.known = all
     let viewModel = ChatListViewModel(
-      repository: repository, messageSearch: search, logOut: { true })
+      repository: repository, spaces: spaces, messageSearch: search, logOut: { true })
     let task = Task { await viewModel.start() }
     while !repository.isStarted { await Task.yield() }
     repository.send(Array(all.prefix(loaded)))
@@ -62,7 +80,7 @@ struct OlderRoomsTests {
   @Test func nameSearchFindsARoomBeyondTheLoadedPage() async {
     let (viewModel, repository, task) = await started()
     viewModel.query = "harbour"
-    let search = Task { await viewModel.searchOlderRooms() }
+    let search = Task { await viewModel.searchOlderRooms(clock: elapsed()) }
     while viewModel.visibleRooms.isEmpty { await Task.yield() }
     #expect(viewModel.visibleRooms.map(\.id) == [all[900].id])
     #expect(viewModel.allJoinedRooms.count == RoomListPage.size)
@@ -75,7 +93,7 @@ struct OlderRoomsTests {
   @Test func resultsOfAnOlderQueryNeverShow() async {
     let (viewModel, repository, task) = await started()
     viewModel.query = "harbour"
-    let search = Task { await viewModel.searchOlderRooms() }
+    let search = Task { await viewModel.searchOlderRooms(clock: elapsed()) }
     while viewModel.visibleRooms.isEmpty { await Task.yield() }
     viewModel.query = "Room 95"
     repository.publish([all[900]], forQuery: "harbour")
@@ -87,8 +105,9 @@ struct OlderRoomsTests {
   @Test func anAccountWithFewRoomsAsksForNothingMore() async {
     let (viewModel, repository, task) = await started(loaded: 10)
     viewModel.query = "harbour"
-    await viewModel.searchOlderRooms()
+    await viewModel.searchOlderRooms(clock: elapsed())
     viewModel.selectFolder(Folder(name: "Work"))
+    await viewModel.folderPaging?.value
     #expect(repository.nameQueries.isEmpty)
     #expect(repository.loadMoreCount == 0)
     await stop(repository, task)
@@ -98,10 +117,16 @@ struct OlderRoomsTests {
     let (viewModel, repository, task) = await started()
     viewModel.folderState = FolderState(saved: [Folder(name: "Work")])
     viewModel.selectFolder(Folder(name: "Work"))
-    while repository.loadMoreCount < 1 { await Task.yield() }
+    await viewModel.folderPaging?.value
+    #expect(repository.loadMoreCount == 1)
     repository.send(Array(all.prefix(400)))
-    while repository.loadMoreCount < 2 { await Task.yield() }
-    repository.send(Array(all.prefix(400)))
+    while viewModel.loadedRooms.count != 400 { await Task.yield() }
+    await viewModel.folderPaging?.value
+    #expect(repository.loadMoreCount == 2)
+    let renamed = Array(all.prefix(399)) + [room(399, name: "Renamed")]
+    repository.send(renamed)
+    while viewModel.loadedRooms.last?.name != "Renamed" { await Task.yield() }
+    await viewModel.folderPaging?.value
     #expect(repository.loadMoreCount == 2)
     await stop(repository, task)
   }
@@ -134,24 +159,71 @@ struct OlderRoomsTests {
     await stop(repository, task)
   }
 
-  @Test func aSpaceListsAndOpensItsOldRooms() async {
-    let (viewModel, repository, task) = await started()
-    let space = RoomSummary(
-      id: "!space:example.org", name: "Team", lastMessageText: nil, lastMessageSender: nil,
-      lastActivity: nil, isSpace: true)
-    var opened: RoomSummary?
-    let spaces = SpaceViewModel(
-      space: space, repository: OldRoomSpaces(), picture: { _ in nil }, onOpen: { opened = $0 })
-    await spaces.load()
-    guard let child = spaces.children?.first else {
-      Issue.record("no child")
+  @Test func anOldSpaceIsFoundByNameAndListsItsOldRooms() async {
+    let (viewModel, repository, task) = await started(spaces: OldRoomSpaces())
+    viewModel.query = "old team"
+    let search = Task { await viewModel.searchOlderRooms(clock: elapsed()) }
+    while viewModel.visibleRooms.isEmpty { await Task.yield() }
+    guard let found = viewModel.visibleRooms.first,
+      let space = viewModel.makeSpace(found, onOpen: { _ in })
+    else {
+      Issue.record("no space")
       return
     }
-    await spaces.open(child)
-    #expect(opened?.id == all[900].id)
-    #expect(opened?.name == "Old Harbour")
-    #expect(!viewModel.loadedRooms.contains { $0.id == all[900].id })
+    await space.load()
+    #expect(space.children?.map(\.name) == ["Old Harbour"])
+    search.cancel()
     await stop(repository, task)
+  }
+
+  @Test func typingWaitsForAPauseBeforeAskingTheList() async {
+    let (viewModel, repository, task) = await started()
+    let clock = ManualClock()
+    viewModel.query = "harbour"
+    let typedOver = Task { await viewModel.searchOlderRooms(clock: clock) }
+    while clock.sleeps == 0 { await Task.yield() }
+    #expect(repository.nameQueries.isEmpty)
+    typedOver.cancel()
+    await typedOver.value
+    #expect(repository.nameQueries.isEmpty)
+    let pause = ManualClock()
+    let paused = Task { await viewModel.searchOlderRooms(clock: pause) }
+    while pause.sleeps == 0 { await Task.yield() }
+    pause.timeOut()
+    while viewModel.visibleRooms.isEmpty { await Task.yield() }
+    #expect(repository.nameQueries == ["harbour"])
+    paused.cancel()
+    await stop(repository, task)
+  }
+
+  @Test func messageResultsOfOldRoomsKeepTheirNamesWhileTypingOn() async {
+    let (viewModel, repository, task) = await started(search: OldRoomMessages())
+    viewModel.query = "hel"
+    await viewModel.searchMessages(clock: elapsed())
+    let result = viewModel.messageResults.first
+    #expect(result.flatMap(viewModel.room(of:))?.name == "Old Harbour")
+    viewModel.query = "hell"
+    #expect(result.flatMap(viewModel.room(of:))?.name == "Old Harbour")
+    await stop(repository, task)
+  }
+}
+
+private struct OldRoomMessages: RoomSearchRepository {
+  func search(_ term: String, roomId: String, from nextBatch: String?)
+    async throws(RoomSearchError) -> RoomSearchPage
+  {
+    RoomSearchPage(results: [], nextBatch: nil)
+  }
+
+  func searchEverywhere(_ term: String, from nextBatch: String?)
+    async throws(RoomSearchError) -> RoomSearchPage
+  {
+    RoomSearchPage(
+      results: [
+        RoomSearchResult(
+          eventId: "$1", senderId: "@a:example.org", senderName: "A",
+          date: Date(timeIntervalSince1970: 1), text: "hello", roomId: "!900:example.org")
+      ], nextBatch: nil)
   }
 }
 

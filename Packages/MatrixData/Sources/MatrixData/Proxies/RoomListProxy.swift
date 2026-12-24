@@ -243,7 +243,14 @@ public actor RoomListProxy: RoomListRepository {
   }
 
   static func nameFilter(_ query: String) -> RoomListEntriesDynamicFilterKind {
-    .all(filters: [.nonLeft, .normalizedMatchRoomName(pattern: query)])
+    switch NamePatterns(query) {
+    case .any(let variants):
+      .all(filters: [
+        .nonLeft, .any(filters: variants.map { .normalizedMatchRoomName(pattern: $0) }),
+      ])
+    case .all(let segments):
+      .all(filters: [.nonLeft] + segments.map { .normalizedMatchRoomName(pattern: $0) })
+    }
   }
 
   public func summary(roomId: String) async -> RoomSummary? {

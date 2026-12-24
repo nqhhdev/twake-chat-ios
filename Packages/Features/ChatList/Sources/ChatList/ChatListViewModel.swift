@@ -31,7 +31,6 @@ public final class ChatListViewModel {
       guard query != oldValue else { return }
       if searchTerm != oldValue.trimmingCharacters(in: .whitespacesAndNewlines) {
         searchedRooms = []
-        resolvedRooms = [:]
       }
       rebuildSections(refreshFolds: false)
     }
@@ -205,14 +204,20 @@ public final class ChatListViewModel {
   @ObservationIgnored private var resolvedRooms: [String: RoomSummary] = [:]
   @ObservationIgnored private var stateListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
   @ObservationIgnored private var pagedRoomCount = 0
+  @ObservationIgnored private(set) var folderPaging: Task<Void, Never>?
+
+  private static let olderRoomsDebounce = Duration.milliseconds(300)
 
   private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   private var mayHaveOlderRooms: Bool { loadedRooms.count >= RoomListPage.size }
 
-  public func searchOlderRooms() async {
+  public func searchOlderRooms(clock: some Clock<Duration> = ContinuousClock()) async {
     let term = searchTerm
     guard !term.isEmpty, mayHaveOlderRooms else { return }
+    guard (try? await clock.sleep(for: Self.olderRoomsDebounce)) != nil, term == searchTerm else {
+      return
+    }
     for await found in await repository.rooms(named: term) {
       guard !Task.isCancelled, term == searchTerm else { return }
       searchedRooms = found
@@ -224,27 +229,28 @@ public final class ChatListViewModel {
       return
     }
     pagedRoomCount = loadedRooms.count
-    Task { await loadMore() }
+    folderPaging = Task { await loadMore() }
   }
 
   /// Searches the server's messages for the search text, after a short pause in typing (the caller's task is
   /// cancelled by the next keystroke). Encrypted messages are not on the server's index.
-  public func searchMessages() async {
+  public func searchMessages(clock: some Clock<Duration> = ContinuousClock()) async {
     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard term.count >= 2 else {
       messageResults = []
+      resolvedRooms = [:]
       peopleResults = []
       return
     }
     guard let messageSearch else {
-      try? await Task.sleep(for: .milliseconds(400))
+      try? await clock.sleep(for: .milliseconds(400))
       guard !Task.isCancelled else { return }
       let persons = await searchPeople(term)
       guard !Task.isCancelled else { return }
       withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { peopleResults = persons }
       return
     }
-    try? await Task.sleep(for: .milliseconds(400))
+    try? await clock.sleep(for: .milliseconds(400))
     guard !Task.isCancelled else { return }
     isSearchingMessages = true
     defer { isSearchingMessages = false }

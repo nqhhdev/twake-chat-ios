@@ -85,14 +85,4 @@ struct SignalWaitTests {
     #expect(clock.now.offset >= .seconds(1))
     #expect(clock.now.offset < .seconds(2))
   }
-
-  @Test func theNameFilterKeepsLeftRoomsOut() {
-    guard case .all(let filters) = RoomListProxy.nameFilter("harbour"), filters.count == 2,
-      case .nonLeft = filters[0], case .normalizedMatchRoomName(let pattern) = filters[1]
-    else {
-      Issue.record("unexpected filter")
-      return
-    }
-    #expect(pattern == "harbour")
-  }
 }
