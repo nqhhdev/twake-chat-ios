@@ -79,12 +79,13 @@ extension RoomViewModel {
       let boundary = readBoundary(of: position, in: items)
       next.isBeyondLoaded = boundary == nil && !reachedStart && items.contains(where: isUnread)
       if let boundary {
-        next.firstEventId = items[boundary...].first(where: isUnread)?.eventId
+        let first = items[boundary...].first(where: isUnread)
+        next.firstEventId = first.flatMap { Self.eventId(of: $0) }
       }
     }
     if let first = next.firstEventId {
       next.isBeyondLoaded = false
-      let start = items.firstIndex { $0.eventId == first }
+      let start = items.firstIndex { Self.eventId(of: $0) == first }
       next.count = start.map { items[$0...].count(where: isUnread) } ?? 0
     }
     if next != unread { unread = next }
