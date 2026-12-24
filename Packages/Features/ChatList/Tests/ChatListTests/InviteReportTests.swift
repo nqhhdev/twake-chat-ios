@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Testing
 
 @testable import ChatList
@@ -110,5 +111,50 @@ struct InviteReportTests {
     reports.account = "@other:example.org"
     await viewModel.openReport(of: invite)
     #expect(viewModel.inviteReport?.isSent == false)
+  }
+
+  private func failedDecline(
+    _ reports: FakeReportRepository, repository: FakeRoomListRepository
+  ) async -> ChatListViewModel {
+    repository.declineFails = true
+    let viewModel = await opened(reports, repository: repository, blocked: Blocked())
+    await viewModel.inviteReport?.submit()
+    viewModel.inviteReport = nil
+    repository.declineFails = false
+    return viewModel
+  }
+
+  private func reopenedIsSent(_ viewModel: ChatListViewModel) async -> Bool? {
+    await viewModel.openReport(of: invite)
+    return viewModel.inviteReport?.isSent
+  }
+
+  @Test(arguments: [true, false])
+  func answeringTheInvitationDropsTheKeptDecline(accept: Bool) async {
+    let viewModel = await failedDecline(spammer(), repository: FakeRoomListRepository())
+    await viewModel.answerInvite(invite, accept: accept)
+    #expect(await reopenedIsSent(viewModel) == false)
+  }
+
+  @Test(arguments: [RoomStay.gone, .joined])
+  func anInvitationAnsweredOrWithdrawnElsewhereDropsTheKeptDecline(stay: RoomStay) async {
+    let reports = spammer()
+    let repository = FakeRoomListRepository()
+    let viewModel = await failedDecline(reports, repository: repository)
+    let following = Task { await viewModel.start() }
+    await waitUntil { repository.isStarted }
+    repository.stays = [invite.id: stay]
+    repository.send([])
+    await waitUntil { await reports.keptTargets().isEmpty }
+    repository.finish()
+    await following.value
+    #expect(await reopenedIsSent(viewModel) == false)
+  }
+
+  @Test func aListThatCannotTellKeepsTheKeptDecline() async {
+    let repository = FakeRoomListRepository()
+    let viewModel = await failedDecline(spammer(), repository: repository)
+    await viewModel.dropGoneReports()
+    #expect(await reopenedIsSent(viewModel) == true)
   }
 }

@@ -104,6 +104,9 @@ public final class ReportFlow: Identifiable {
         return localized("Report and leave")
       }
       if steps.contains(where: { $0.kind == .decline }) {
+        if choices.contains(where: { $0.isOn && $0.step.kind == .block }) {
+          return localized("Report, decline and block")
+        }
         return localized("Report and decline")
       }
       return localized("Report")

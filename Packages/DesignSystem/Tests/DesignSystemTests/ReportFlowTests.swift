@@ -131,6 +131,10 @@ struct ReportFlowTests {
     let invitation = log.flow(steps: [log.step(.decline)])
     #expect(room.actionTitle == "Report and leave")
     #expect(invitation.actionTitle == "Report and decline")
+    let blocking = log.flow(
+      steps: [log.step(.decline)],
+      choices: [ReportChoice("Block", isOn: true, step: log.step(.block))])
+    #expect(blocking.actionTitle == "Report, decline and block")
     room.choices[0].isOn = false
     #expect(room.actionTitle == "Report")
   }

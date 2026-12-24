@@ -68,6 +68,14 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
   }
 
   private var _declineFails = false
+  private var _stays: [String: RoomStay] = [:]
+
+  public var stays: [String: RoomStay] {
+    get { lock.withLock { _stays } }
+    set { lock.withLock { _stays = newValue } }
+  }
+
+  public func stay(roomId: String) async -> RoomStay? { stays[roomId] }
 
   public var declineFails: Bool {
     get { lock.withLock { _declineFails } }

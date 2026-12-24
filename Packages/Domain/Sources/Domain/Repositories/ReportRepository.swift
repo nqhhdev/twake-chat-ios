@@ -33,7 +33,7 @@ public struct ReportedPerson: Sendable, Equatable {
 
 public enum ReportTarget: Sendable, Equatable, Hashable {
   case room(String)
-  case invitation(roomId: String, inviterId: String?)
+  case invitation(String)
   case person(String)
 }
 
@@ -74,12 +74,24 @@ public struct ReportMemory: Sendable {
   }
 
   public mutating func keep(_ steps: [ReportFollowUp], of target: ReportTarget, account: String) {
-    unfinished[TargetKey(target: target, account: account)] = steps.isEmpty ? nil : steps
+    unfinished[TargetKey(target: target, account: account)] =
+      steps.isEmpty || steps == [.block] ? nil : steps
+  }
+
+  public func keptTargets(account: String) -> [ReportTarget] {
+    unfinished.keys.filter { $0.account == account }.map(\.target)
   }
 
   public mutating func forget() {
     answers = [:]
     unfinished = [:]
+  }
+}
+
+extension ReportRepository {
+  public func dropKeptSteps(roomId: String) async {
+    await keepRemaining([], of: .room(roomId))
+    await keepRemaining([], of: .invitation(roomId))
   }
 }
 
@@ -91,4 +103,5 @@ public protocol ReportRepository: Sendable {
   func inviter(roomId: String) async -> ReportedPerson?
   func remainingSteps(of target: ReportTarget) async -> [ReportFollowUp]
   func keepRemaining(_ steps: [ReportFollowUp], of target: ReportTarget) async
+  func keptTargets() async -> [ReportTarget]
 }

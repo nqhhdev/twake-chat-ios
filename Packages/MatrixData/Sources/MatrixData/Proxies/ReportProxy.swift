@@ -75,6 +75,11 @@ public actor ReportProxy: ReportRepository {
     memory.keep(steps, of: target, account: account)
   }
 
+  public func keptTargets() async -> [ReportTarget] {
+    guard let account = await server.account() else { return [] }
+    return memory.keptTargets(account: account)
+  }
+
   private func remember(_ error: ReportError, _ kind: ReportTargetKind, account: String) {
     if error == .unsupported { memory.remember(.unsupported, kind, account: account) }
   }

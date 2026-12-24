@@ -42,4 +42,12 @@ struct ReportRepositoryTests {
     #expect(memory.support(.room, account: "@a:example.org") == .unknown)
     #expect(memory.remaining(of: .room("!a"), account: "@a:example.org").isEmpty)
   }
+
+  @Test func aLoneBlockIsNotKept() {
+    var memory = ReportMemory()
+    memory.keep([.decline, .block], of: .invitation("!a"), account: "@a:example.org")
+    #expect(memory.keptTargets(account: "@a:example.org") == [.invitation("!a")])
+    memory.keep([.block], of: .invitation("!a"), account: "@a:example.org")
+    #expect(memory.keptTargets(account: "@a:example.org").isEmpty)
+  }
 }

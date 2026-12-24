@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Report, decline and block": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler, refuser et bloquer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo, từ chối và chặn" } }
+      }
+    },
     "The report was sent, but the person could not be blocked. You can also block them from their profile in a chat you share.": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Le signalement a été envoyé, mais la personne n’a pas pu être bloquée. Vous pouvez aussi la bloquer depuis son profil dans une discussion commune." } },

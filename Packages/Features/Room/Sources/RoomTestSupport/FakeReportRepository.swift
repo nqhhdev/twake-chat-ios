@@ -39,6 +39,10 @@ public final class FakeReportRepository: ReportRepository, @unchecked Sendable {
     lock.withLock { memory.remaining(of: target, account: _account) }
   }
 
+  public func keptTargets() async -> [ReportTarget] {
+    lock.withLock { memory.keptTargets(account: _account) }
+  }
+
   public func keepRemaining(_ steps: [ReportFollowUp], of target: ReportTarget) async {
     lock.withLock { memory.keep(steps, of: target, account: _account) }
   }

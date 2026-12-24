@@ -418,6 +418,7 @@ public final class RoomDetailsViewModel {
     errorMessage = nil
     do {
       try await repository.leave(roomId: roomId)
+      await repository.reports?.dropKeptSteps(roomId: roomId)
       onLeft()
       return true
     } catch {

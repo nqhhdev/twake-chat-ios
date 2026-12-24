@@ -134,4 +134,16 @@ struct RoomReportTests {
     reports.account = "@other:example.org"
     #expect(await viewModel.roomReport()?.isSent == false)
   }
+
+  @Test func leavingByLeaveChatDropsTheKeptLeave() async {
+    let reports = FakeReportRepository()
+    let repository = FakeRoomDetailsRepository()
+    repository.leaveResult = .failure(.requestFailed)
+    let viewModel = await loaded(reports, repository: repository)
+    await viewModel.roomReport()?.submit()
+    repository.leaveResult = .success(())
+    await viewModel.leave()
+    let rejoined = await loaded(reports, repository: repository)
+    #expect(await rejoined.roomReport()?.isSent == false)
+  }
 }

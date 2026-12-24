@@ -364,7 +364,7 @@ public final class ChatListViewModel {
   public func openReport(of invite: RoomSummary) async {
     guard let reports, canReportRooms else { return }
     let inviter = await reports.inviter(roomId: invite.id)
-    let target = ReportTarget.invitation(roomId: invite.id, inviterId: inviter?.id)
+    let target = ReportTarget.invitation(invite.id)
     let remaining = await reports.remainingSteps(of: target)
     guard inviteReport == nil else { return }
     let decline = ReportStep(.decline) { [weak self] in
@@ -410,7 +410,24 @@ public final class ChatListViewModel {
         ? localized("Could not join the room.") : localized("Could not decline the invitation.")
       return false
     }
+    await reports?.dropKeptSteps(roomId: room.id)
     return true
+  }
+
+  func dropGoneReports() async {
+    guard let reports else { return }
+    for target in await reports.keptTargets() {
+      let roomId: String
+      let kept: RoomStay
+      switch target {
+      case .room(let id): (roomId, kept) = (id, .joined)
+      case .invitation(let id): (roomId, kept) = (id, .invited)
+      case .person: continue
+      }
+      if let now = await repository.stay(roomId: roomId), now != kept {
+        await reports.keepRemaining([], of: target)
+      }
+    }
   }
 
   /// Loads a room's picture as data, for the avatar.
@@ -435,6 +452,7 @@ public final class ChatListViewModel {
     }
     for await list in rooms where thisStart == startCount {
       state = list.isEmpty ? .empty : .loaded(list)
+      await dropGoneReports()
     }
     if thisStart == startCount { await repository.stop() }
   }
@@ -565,8 +583,9 @@ public final class ChatListViewModel {
   /// Leaves a room.
   public func leave(_ room: RoomSummary) async {
     await act(localized("Could not leave the chat.")) {
-      [repository] () async throws(RoomListError) in
+      [repository, reports] () async throws(RoomListError) in
       try await repository.leave(roomId: room.id)
+      await reports?.dropKeptSteps(roomId: room.id)
     }
   }
 
