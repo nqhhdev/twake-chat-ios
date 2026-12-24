@@ -2,12 +2,14 @@ import AppShared
 import Authentication
 import AuthenticationTestSupport
 import ChatList
+import DesignSystem
 import Domain
 import Foundation
 import MatrixData
 import RoomTestSupport
 import Settings
 import Testing
+import UIKit
 import UserNotifications
 
 @testable import Room
@@ -80,7 +82,7 @@ struct AccountsCoordinatorTests {
     _ roots: Roots, legacyUserId: String? = "@alice:a", callCenter: CallCenter = CallCenter(),
     removed: Removed = Removed(), callSystem: CallKitReporter? = nil,
     clock: any Clock<Duration> = TestClock(), stored: [UUID] = [],
-    messageTexts: MessageTextCache? = nil,
+    messageTexts: MessageTextCache? = nil, images: DecodedImageCache? = nil,
     background: any BackgroundAssertions = RecordingAssertions()
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
@@ -90,7 +92,7 @@ struct AccountsCoordinatorTests {
       callSystem: callSystem ?? CallKitReporter(provider: FakeCallProvider()), clock: clock,
       temporaryFiles: temporaryFiles, storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
-      messageTexts: messageTexts ?? MessageTextCache(),
+      messageTexts: messageTexts ?? MessageTextCache(), images: images ?? DecodedImageCache(),
       background: background,
       makeRoot: roots.make)
   }
@@ -116,6 +118,8 @@ struct AccountsCoordinatorTests {
   func everySessionEndForgetsTheMessageTexts(wayOut: WayOut) async throws {
     defer { cleanUp() }
     let texts = MessageTextCache()
+    let images = DecodedImageCache()
+    let picture = UIImage()
     let repository = FakeAuthenticationRepository()
     repository.restoreResult =
       wayOut == .failedRestore
@@ -130,6 +134,7 @@ struct AccountsCoordinatorTests {
       callCenter: CallCenter(), callSystem: CallKitReporter(provider: FakeCallProvider()),
       temporaryFiles: TemporaryFiles(root: root.appending(path: "Temporary")),
       storedWebData: { [] }, removeWebData: { _ in }, messageTexts: texts,
+      images: images,
       makeRoot: { _, _ in
         RootCoordinator(
           repository: repository, roomList: SilentRoomList(), defaultHomeserver: nil)
@@ -141,6 +146,8 @@ struct AccountsCoordinatorTests {
     await coordinator.start()
     _ = texts.text(for: "a decrypted secret")
     #expect(texts.cachedText(for: "a decrypted secret") != nil)
+    images.store(picture, source: "a decrypted picture", pixels: 96)
+    #expect(images.image(source: "a decrypted picture", pixels: 96) != nil)
 
     switch wayOut {
     case .settingsLogOut, .chatListLogOut:
@@ -164,10 +171,15 @@ struct AccountsCoordinatorTests {
     #expect(texts.cachedText(for: "a decrypted secret") == nil)
     _ = texts.text(for: "a row still on screen")
     #expect(texts.cachedText(for: "a row still on screen") == nil)
+    #expect(images.image(source: "a decrypted picture", pixels: 96) == nil)
+    images.store(picture, source: "a load still running", pixels: 96)
+    #expect(images.image(source: "a load still running", pixels: 96) == nil)
 
     await accounts.sessionChanged(.signedIn(userId: "@alice:a"), in: .legacy)
     _ = texts.text(for: "the next session")
     #expect(texts.cachedText(for: "the next session") != nil)
+    images.store(picture, source: "the next session", pixels: 96)
+    #expect(images.image(source: "the next session", pixels: 96) != nil)
   }
 
   private struct OneRoomList: RoomListRepository {
@@ -262,16 +274,19 @@ struct AccountsCoordinatorTests {
   @Test func switchingAccountForgetsTheMessageTexts() async throws {
     defer { cleanUp() }
     let texts = MessageTextCache()
-    let accounts = coordinator(Roots(inbox: inbox), messageTexts: texts)
+    let images = DecodedImageCache()
+    let accounts = coordinator(Roots(inbox: inbox), messageTexts: texts, images: images)
     accounts.startAddingAccount()
     let slot = try #require(accounts.addingSlot)
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
     _ = texts.text(for: "bob's secret")
+    images.store(UIImage(), source: "bob's picture", pixels: 96)
 
     await accounts.switchTo(userId: "@alice:a")
 
     #expect(accounts.rootSlot == .legacy)
     #expect(texts.cachedText(for: "bob's secret") == nil)
+    #expect(images.image(source: "bob's picture", pixels: 96) == nil)
     _ = texts.text(for: "alice's text")
     #expect(texts.cachedText(for: "alice's text") != nil)
   }

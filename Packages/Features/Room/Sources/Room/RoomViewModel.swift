@@ -1,3 +1,4 @@
+import DesignSystem
 import Domain
 import Foundation
 import Observation
@@ -183,6 +184,7 @@ public final class RoomViewModel {
   @ObservationIgnored let repository: any TimelineRepository
   /// Loads the pictures and files of messages.
   @ObservationIgnored public let media: any MediaRepository
+  @ObservationIgnored var images = DecodedImageCache.shared
   @ObservationIgnored let detailsRepository: (any RoomDetailsRepository)?
   @ObservationIgnored private let onLeft: @MainActor () -> Void
   /// The rooms a message can be forwarded to: the chat list's, given by the app (ADR 0005).
@@ -293,9 +295,10 @@ public final class RoomViewModel {
       RoomDetailsViewModel(
         roomId: roomId, repository: $0, onLeft: onLeft, invitePeople: invitePeople,
         media: media, contentTimeline: contentTimeline, openDirectChat: openDirectChat,
-        block: { [repository] userId in
+        block: { [repository, images] userId in
           do {
             try await repository.ignore(userId: userId)
+            images.removeAll()
             return true
           } catch {
             return false
@@ -410,6 +413,7 @@ public final class RoomViewModel {
     for await list in items where thisStart == startCount {
       if keepsShownRows, list.isEmpty { continue }
       keepsShownRows = false
+      forgetGonePictures(in: list)
       state = .loaded(list)
       noteStart(in: list)
       restoreScroll(in: list)
@@ -443,6 +447,20 @@ public final class RoomViewModel {
       }
     }
     throw lastError
+  }
+
+  private func forgetGonePictures(in list: [TimelineItem]) {
+    guard case .loaded(let shown) = state else { return }
+    for source in Self.pictureSources(of: shown).subtracting(Self.pictureSources(of: list)) {
+      images.remove(source: source)
+    }
+  }
+
+  private static func pictureSources(of items: [TimelineItem]) -> Set<String> {
+    Set(
+      items.lazy.compactMap { item in
+        if case .message(let message) = item.kind { message.media?.source } else { nil }
+      })
   }
 
   /// Loads a picture (an avatar) as data; `nil` when it fails.
