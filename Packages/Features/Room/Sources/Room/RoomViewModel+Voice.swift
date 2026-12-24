@@ -19,6 +19,7 @@ extension RoomViewModel {
   }
 
   public func leaveChat() {
+    mediaGate.hideRevealed()
     discardUnsentVoice()
     openedThread?.discardUnsentVoice()
   }

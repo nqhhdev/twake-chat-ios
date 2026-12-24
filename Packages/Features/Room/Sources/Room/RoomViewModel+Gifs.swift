@@ -27,6 +27,10 @@ extension RoomViewModel {
     gifsAvailable = isReachable && !gifsOff
   }
 
+  func mediaAccess(to message: TimelineMessage) -> MessageMediaAccess {
+    mediaGate.access(of: message, gifsOff: gifsOff)
+  }
+
   var hiddenGifReason: HiddenGifReason {
     if gifsRuleKnown { return .off }
     return gifsRuleUnanswered ? .unchecked : .checking

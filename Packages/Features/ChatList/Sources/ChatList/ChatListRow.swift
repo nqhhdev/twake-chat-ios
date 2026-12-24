@@ -153,7 +153,7 @@ struct RoomAvatar: View {
   var size: CGFloat = 56
 
   var body: some View {
-    let reference = room.avatar
+    let reference = viewModel.avatar(of: room)
     TwakeAvatar(
       name: room.name, size: size, pictureID: reference?.source,
       load: reference.map { reference in

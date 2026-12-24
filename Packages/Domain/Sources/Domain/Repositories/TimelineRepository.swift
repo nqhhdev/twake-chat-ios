@@ -123,6 +123,8 @@ public protocol TimelineRepository: Sendable {
 
   func rememberedGifRule() async -> Bool?
 
+  func hasPrivateJoinRule() async -> Bool
+
   func stickerPacks() async -> [StickerPack]
 
   func emotes() async -> [Emote]
@@ -253,6 +255,7 @@ extension TimelineRepository {
     throw .requestFailed
   }
   public func rememberedGifRule() async -> Bool? { nil }
+  public func hasPrivateJoinRule() async -> Bool { false }
   public func gifRuleChanges() async -> AsyncStream<Void> {
     AsyncStream { $0.finish() }
   }

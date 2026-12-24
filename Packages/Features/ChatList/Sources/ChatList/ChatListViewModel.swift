@@ -445,6 +445,25 @@ public final class ChatListViewModel {
   }
 
   /// Loads a room's picture as data, for the avatar.
+  public var mediaPreviews: (any MediaPreviewRepository)? {
+    didSet {
+      showsInviteAvatars =
+        mediaPreviews.map { $0.lastKnown()?.showsInviteAvatars ?? false } ?? true
+    }
+  }
+  public private(set) var showsInviteAvatars = true
+
+  func avatar(of room: RoomSummary) -> MediaReference? {
+    room.isInvite && !showsInviteAvatars ? nil : room.avatar
+  }
+
+  private func followMediaPreviews() async {
+    guard let mediaPreviews else { return }
+    for await config in await mediaPreviews.changes() {
+      showsInviteAvatars = config.showsInviteAvatars
+    }
+  }
+
   public func picture(_ reference: MediaReference) async -> Data? {
     try? await media?.thumbnail(reference, width: 112, height: 112)
   }
@@ -464,6 +483,10 @@ public final class ChatListViewModel {
       if thisStart == startCount { state = .failed(localized("Could not load your rooms.")) }
       return
     }
+    let previews = Task { [weak self] in
+      await self?.followMediaPreviews()
+    }
+    defer { previews.cancel() }
     for await list in rooms where thisStart == startCount {
       state = list.isEmpty ? .empty : .loaded(list)
       await dropGoneReports()

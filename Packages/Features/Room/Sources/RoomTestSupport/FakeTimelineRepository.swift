@@ -57,6 +57,14 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public func rememberedGifRule() async -> Bool? { rememberedGifs }
 
+  public var privateJoinRule: Bool {
+    get { lock.withLock { _privateJoinRule } }
+    set { lock.withLock { _privateJoinRule = newValue } }
+  }
+  private var _privateJoinRule = false
+
+  public func hasPrivateJoinRule() async -> Bool { privateJoinRule }
+
   public var rememberedGifs: Bool? {
     get { lock.withLock { _rememberedGifs } }
     set { lock.withLock { _rememberedGifs = newValue } }

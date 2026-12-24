@@ -48,6 +48,7 @@ public final class RoomDetailsViewModel {
   @ObservationIgnored let media: (any MediaRepository)?
   /// Makes a timeline of one kind of message of this room, for the Media, Files and Links tabs; `nil` hides them.
   @ObservationIgnored private let contentTimeline: ContentTimeline?
+  @ObservationIgnored var mediaGate = MediaGate()
   /// Opens the direct chat with a user, found or created by the app (ADR 0005); returns whether it worked. `nil`
   /// hides Message on a member's profile.
   @ObservationIgnored let openDirectChat: (@MainActor (String) async -> Bool)?
@@ -90,7 +91,10 @@ public final class RoomDetailsViewModel {
   /// The tab listing one kind of message of this room.
   public func content(_ kind: RoomContentKind) -> RoomContentViewModel? {
     guard let contentTimeline, let media else { return nil }
-    return RoomContentViewModel(kind: kind, repository: contentTimeline(kind), media: media)
+    let content = RoomContentViewModel(
+      kind: kind, repository: contentTimeline(kind), media: media)
+    content.mediaGate = mediaGate
+    return content
   }
 
   /// Loads a picture as data, for an avatar.
