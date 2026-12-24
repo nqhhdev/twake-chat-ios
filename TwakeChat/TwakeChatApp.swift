@@ -31,7 +31,8 @@ struct TwakeChatApp: App {
         legacyUserId: try? composition.sessionStore(.legacy).load()?.userId,
         badges: composition.badges, calls: composition.calls,
         callCenter: CallCenter(
-          system: AppComposition.callSystem, history: CallHistoryFileStore.standard),
+          audio: AppComposition.audioSession, system: AppComposition.callSystem,
+          history: CallHistoryFileStore.standard),
         callSystem: AppComposition.callSystem,
         makeRoot: composition.root(for:onSessionChange:)))
   }

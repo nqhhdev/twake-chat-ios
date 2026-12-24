@@ -4625,6 +4625,38 @@
         }
       }
     },
+    "Voice messages are paused during a call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages vocaux sont en pause pendant un appel"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tin nhắn thoại tạm dừng trong khi gọi"
+          }
+        }
+      }
+    },
+    "You can't record a voice message during a call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous ne pouvez pas enregistrer de message vocal pendant un appel"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn không thể ghi tin nhắn thoại trong khi gọi"
+          }
+        }
+      }
+    },
     "You verified these people before, but their identity has changed. Check with them in another way before you send.": {
       "localizations": {
         "fr": {

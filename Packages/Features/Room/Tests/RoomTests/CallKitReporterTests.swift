@@ -76,14 +76,18 @@ struct CallKitReporterTests {
   private final class Harness {
     let provider = FakeCallProvider()
     let clock = TestClock()
+    let session = FakeAudioSession()
+    let audio: AudioSessionCoordinator
     let reporter: CallKitReporter
     let center: CallCenter
     var ended: [(String, CallAnswerEnd)] = []
 
     init(attached: Bool = true) {
-      let reporter = CallKitReporter(provider: provider, clock: clock)
+      let audio = AudioSessionCoordinator(session: session)
+      self.audio = audio
+      let reporter = CallKitReporter(provider: provider, audio: audio, clock: clock)
       self.reporter = reporter
-      let center = CallCenter(system: reporter)
+      let center = CallCenter(audio: audio, system: reporter)
       self.center = center
       guard attached else { return }
       reporter.onAnswer = { center.pendingJoinRoomId = $0.roomId }
@@ -365,10 +369,109 @@ struct CallKitReporterTests {
     _ = await harness.provider.first { $0 == .muted(id, true) }
     harness.reporter.providerMuted(true)
     harness.reporter.providerStarted(video: false)
+    #expect(harness.session.mode == .voiceChat)
     for route in [CallOutputRoute.speaker, .earpiece, .bluetooth] {
       harness.reporter.applyOutputRoute(route)
     }
+    harness.provider.activateAudio()
     #expect(muted == [true])
-    #expect(!routes.isEmpty)
+    #expect(routes == [.bluetooth])
+  }
+
+  @Test func answeringOnlyConfiguresTheSessionAndCallKitActivatesIt() async throws {
+    let harness = Harness()
+    let id = try await harness.ring()
+
+    harness.provider.answer(id)
+
+    #expect(harness.session.category == .playAndRecord)
+    #expect(harness.session.activations.isEmpty)
+    #expect(!harness.audio.isCallAudioActive)
+    harness.provider.activateAudio()
+    #expect(harness.audio.isCallAudioActive)
+    harness.provider.deactivateAudio()
+    #expect(!harness.audio.isCallAudioActive)
+    #expect(harness.session.activations.isEmpty)
+  }
+
+  @Test func anOutgoingCallNeverActivatesTheSessionAndReleasesItAtTheEnd() async throws {
+    let harness = Harness()
+    let room = await harness.room(calls: Calls())
+    await room.open(title: "Team")
+    harness.provider.events?.providerStarted(video: true)
+    harness.provider.activateAudio()
+    #expect(harness.session.activations.isEmpty)
+    #expect(room.activeCall?.postedToWidget.count == 1)
+
+    await harness.center.end()
+
+    #expect(harness.session.activations == [false])
+    #expect(!harness.audio.isInCall)
+  }
+
+  @Test func aCallAnsweredAndHungUpBeforeItsJoinReleasesTheSession() async throws {
+    let harness = Harness()
+    let id = try await harness.ring()
+    harness.provider.answer(id)
+
+    harness.provider.end(id)
+
+    #expect(harness.session.activations == [false])
+    #expect(!harness.audio.isInCall)
+  }
+
+  @Test func theChosenRouteIsAppliedAgainWhenTheAudioStarts() {
+    let harness = Harness()
+    harness.reporter.applyOutputRoute(.bluetooth)
+
+    harness.provider.activateAudio()
+
+    #expect(harness.session.usedRoutes == [.bluetooth, .bluetooth])
+  }
+
+  @Test func anAnswerHungUpAtOnceKeepsTheOutgoingCallThatIsStillOpening() async throws {
+    let harness = Harness()
+    let outgoing = Calls()
+    let gate = Gate()
+    await outgoing.holdFirstOpen(gate)
+    let current = await harness.room("!a", calls: outgoing)
+    let opening = Task { await current.open(title: "A") }
+    await gate.reached()
+    let id = try await harness.ring("!b")
+    harness.provider.answer(id)
+    harness.provider.end(id)
+    await gate.open()
+    await opening.value
+    #expect(harness.center.roomId == "!a")
+    #expect(!outgoing.session.ended)
+    #expect(harness.provider.startedIds.count == 1)
+  }
+
+  @Test func anAnswerJoinedAndEndedStillDropsTheOlderOutgoingCall() async throws {
+    let harness = Harness()
+    let outgoing = Calls()
+    let gate = Gate()
+    await outgoing.holdFirstOpen(gate)
+    let current = await harness.room("!a", calls: outgoing)
+    let opening = Task { await current.open(title: "A") }
+    await gate.reached()
+    let id = try await harness.ring("!b")
+    harness.provider.answer(id)
+    let incoming = await harness.room("!b", calls: Calls())
+    await incoming.joinIfAnswered(title: "B")
+    await harness.center.end()
+    await gate.open()
+    await opening.value
+    #expect(harness.center.call == nil)
+    #expect(outgoing.session.ended)
+  }
+
+  @Test func aLateStartActionWithoutACallClaimsNothing() {
+    let harness = Harness()
+
+    harness.provider.events?.providerStarted(video: true)
+
+    #expect(!harness.audio.isInCall)
+    #expect(harness.session.categoryChanges == 0)
   }
 }

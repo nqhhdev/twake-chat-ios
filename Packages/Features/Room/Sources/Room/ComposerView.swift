@@ -7,6 +7,7 @@ import SwiftUI
 /// engine on each send, as in Telegram and iMessage.
 struct ComposerView: View {
   @Bindable var viewModel: RoomViewModel
+  @Environment(CallCenter.self) private var callCenter
   @FocusState private var isFocused: Bool
   @State private var recorder = VoiceRecorder()
   @State private var selection: TextSelection?
@@ -229,7 +230,7 @@ struct ComposerView: View {
         DragGesture(minimumDistance: 0)
           .onChanged { value in
             if !recorder.isRecording, dragOffset == 0, value.translation == .zero {
-              Task { await recorder.start(in: viewModel.outgoingDirectory) }
+              startRecording()
             }
             dragOffset = min(0, value.translation.width)
           }
@@ -245,8 +246,19 @@ struct ComposerView: View {
             }
           }
       )
+      .opacity(callCenter.call == nil ? 1 : 0.4)
       .accessibilityLabel(localized("Hold to record a voice message"))
       .transition(.scale(scale: 0.4).combined(with: .opacity))
+  }
+
+  private func startRecording() {
+    Task {
+      let started = await recorder.start(
+        in: viewModel.outgoingDirectory, audio: callCenter.audio)
+      if !started {
+        viewModel.showToast(localized("You can't record a voice message during a call"))
+      }
+    }
   }
 
   /// While recording: a pulsing red dot, the time, and "Slide to cancel", which fades as the mic slides left.
