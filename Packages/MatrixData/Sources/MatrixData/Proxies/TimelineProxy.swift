@@ -440,6 +440,46 @@ public actor TimelineProxy: TimelineRepository {
     return names
   }
 
+  public func readPosition() async -> ReadPosition? {
+    guard content == nil, let opened, let userId = try? opened.client.userId else { return nil }
+    let receipt = await ownReceipt(in: opened.room, userId: userId)
+    let eventId: String
+    let isAllRead: Bool
+    if threadRoot != nil {
+      guard let receipt else { return nil }
+      eventId = receipt.eventId
+      isAllRead = await opened.timeline.latestEventId() == eventId
+    } else {
+      guard let info = try? await opened.room.roomInfo() else { return nil }
+      isAllRead = info.numUnreadMessages == 0
+      let place =
+        isAllRead
+        ? await opened.timeline.latestEventId() : opened.timeline.fullyReadEventId()
+      guard let place else { return nil }
+      eventId = place
+    }
+    return ReadPosition(
+      eventId: eventId,
+      readAt: receipt?.receipt.timestamp.map { Date(timeIntervalSince1970: Double($0) / 1000) },
+      isOffline: await opened.client.isOffline(), isAllRead: isAllRead)
+  }
+
+  private func ownReceipt(in room: Room, userId: String) async -> UserReceipt? {
+    let threads: [ReceiptThread] =
+      threadRoot.map { [.thread(threadRootEventId: $0)] } ?? [.main, .unthreaded]
+    var latest: UserReceipt?
+    for thread in threads {
+      for type in [ReceiptType.read, .readPrivate] {
+        let found = try? await room.loadUserReceipt(
+          receiptType: type, thread: thread, userId: userId)
+        if let found, (found.receipt.timestamp ?? 0) >= (latest?.receipt.timestamp ?? 0) {
+          latest = found
+        }
+      }
+    }
+    return latest
+  }
+
   public func markAsRead() async {
     guard let opened else { return }
     await TimelineRead.acknowledge(OpenedRead(room: opened.room, timeline: opened.timeline))

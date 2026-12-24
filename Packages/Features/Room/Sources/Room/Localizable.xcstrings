@@ -65,6 +65,90 @@
     "%lld messages could not be forwarded.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message could not be forwarded."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages could not be forwarded."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message n’a pas pu être transféré."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages n’ont pas pu être transférés."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Không thể chuyển tiếp %lld tin nhắn."}}}}}}},
     "%lld GIFs not forwarded to %@: GIFs are off there.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%1$lld GIF not forwarded to %2$@: GIFs are off there."}}, "other": {"stringUnit": {"state": "translated", "value": "%1$lld GIFs not forwarded to %2$@: GIFs are off there."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%1$lld GIF non transféré à %2$@ : les GIF y sont désactivés."}}, "other": {"stringUnit": {"state": "translated", "value": "%1$lld GIF non transférés à %2$@ : les GIF y sont désactivés."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%1$lld GIF không được chuyển tiếp tới %2$@: GIF đang tắt ở đó."}}}}}}},
     "%lld GIFs not forwarded to %@: its settings could not be checked. Please try again.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%1$lld GIF not forwarded to %2$@: its settings could not be checked. Please try again."}}, "other": {"stringUnit": {"state": "translated", "value": "%1$lld GIFs not forwarded to %2$@: its settings could not be checked. Please try again."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%1$lld GIF non transféré à %2$@ : impossible de vérifier ses paramètres. Veuillez réessayer."}}, "other": {"stringUnit": {"state": "translated", "value": "%1$lld GIF non transférés à %2$@ : impossible de vérifier ses paramètres. Veuillez réessayer."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%1$lld GIF không được chuyển tiếp tới %2$@: không kiểm tra được cài đặt. Vui lòng thử lại."}}}}}}},
+    "%lld new messages": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new message"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new messages"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nouveau message"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nouveaux messages"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tin nhắn mới"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "99+ new messages": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus de 99 nouveaux messages"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "99+ tin nhắn mới"
+          }
+        }
+      }
+    },
+    "New messages": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveaux messages"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tin nhắn mới"
+          }
+        }
+      }
+    },
     "Voice message not sent. It is deleted when you close the chat.": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Message vocal non envoyé. Il sera supprimé à la fermeture de la discussion." } },

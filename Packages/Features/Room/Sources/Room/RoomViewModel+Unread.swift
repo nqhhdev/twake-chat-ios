@@ -1,0 +1,192 @@
+import Domain
+import Foundation
+
+public struct UnreadState: Equatable, Sendable {
+  public internal(set) var position: ReadPosition?
+  public internal(set) var openedAt = Date.distantPast
+  public internal(set) var firstEventId: String?
+  public internal(set) var isBeyondLoaded = false
+  public internal(set) var count = 0
+}
+
+extension RoomViewModel {
+  static let unreadDividerId = "new-messages-divider"
+  static let maxPagesToFirstUnread = 3
+  static let shownUnreadLimit = 99
+
+  func prepareUnread() async {
+    guard capturesReadPosition else { return }
+    let position = await repository.readPosition()
+    capturesReadPosition = false
+    if isLeft {
+      isLeft = false
+      didRestoreScroll = false
+      restoreTarget = nil
+    }
+    sentReceipts = false
+    unread = UnreadState(position: position, openedAt: now())
+    let isRestoring =
+      if case .message = scrollMemory?.position(ofRoom: roomId) { true } else { false }
+    let isBehind = position?.isAllRead == false
+    guard pendingEventId == nil, !didRestoreScroll, isRestoring || isBehind else { return }
+    if case .loaded = state {
+      isTimelineShown = false
+      state = .loading
+    }
+    guard !isRestoring, position?.isOffline == false else { return }
+    isHoldingForUnread = true
+    unreadDeadline = Task { [weak self] in
+      guard let self else { return }
+      await waitForUnreadLimit(unreadHoldLimit)
+      guard !Task.isCancelled else { return }
+      releaseUnreadHold()
+    }
+  }
+
+  func receive(_ list: [TimelineItem]) {
+    noteStart(in: list)
+    guard isHoldingForUnread else { return show(list) }
+    heldItems = list
+    rowsGeneration += 1
+    resumeRowWaiters()
+    if let position = unread.position, readBoundary(of: position, in: list) != nil {
+      releaseUnreadHold()
+    } else if !list.isEmpty, unreadPaging == nil {
+      unreadPaging = Task { [weak self] in await self?.pageToUnread() }
+    }
+  }
+
+  func releaseUnreadHold() {
+    guard isHoldingForUnread else { return }
+    let held = heldItems
+    stopUnreadHold()
+    if let held { show(held) }
+    didRestoreScroll = true
+  }
+
+  func stopUnreadHold() {
+    isHoldingForUnread = false
+    heldItems = nil
+    unreadDeadline?.cancel()
+    unreadDeadline = nil
+    unreadPaging?.cancel()
+    unreadPaging = nil
+  }
+
+  private func pageToUnread() async {
+    var pages = 0
+    while pages < Self.maxPagesToFirstUnread, isHoldingForUnread, !reachedStart, !Task.isCancelled {
+      let generation = rowsGeneration
+      if !isLoadingOlder {
+        guard await loadOlder() else { break }
+        pages += 1
+      }
+      await waitForRows(after: generation, upTo: .milliseconds(500))
+    }
+    guard !Task.isCancelled else { return }
+    releaseUnreadHold()
+  }
+
+  func updateUnread(in items: [TimelineItem]) {
+    guard let position = unread.position else { return }
+    var next = unread
+    if next.firstEventId == nil {
+      let boundary = readBoundary(of: position, in: items)
+      if let boundary {
+        let first = items[boundary...].first { wasUnread($0, at: next.openedAt) }
+        next.firstEventId = first.flatMap { Self.eventId(of: $0) }
+      }
+      next.isBeyondLoaded =
+        boundary == nil && !reachedStart && !position.isAllRead && position.readAt != nil
+        && items.contains { wasUnread($0, at: next.openedAt) }
+    }
+    if let first = next.firstEventId {
+      next.isBeyondLoaded = false
+      let start = items.firstIndex { Self.eventId(of: $0) == first }
+      next.count = start.map { items[$0...].count(where: isUnread) } ?? 0
+    }
+    if next != unread { unread = next }
+  }
+
+  private func readBoundary(of position: ReadPosition, in items: [TimelineItem]) -> Int? {
+    if let index = items.lastIndex(where: { Self.eventId(of: $0) == position.eventId }) {
+      return index + 1
+    }
+    if threadRootId == nil, !sentReceipts, !position.isAllRead,
+      let marker = items.firstIndex(where: { $0.kind == .readMarker })
+    {
+      return marker + 1
+    }
+    guard let readAt = position.readAt else { return nil }
+    let reachesPast =
+      threadRootId == nil || reachedStart
+      || items.contains { Self.date(of: $0).map { $0 > readAt } ?? false }
+    guard reachesPast else { return nil }
+    return items.lastIndex { Self.date(of: $0).map { $0 <= readAt } ?? false }.map { $0 + 1 }
+  }
+
+  private static func date(of item: TimelineItem) -> Date? {
+    if case .message(let message) = item.kind { message.date } else { nil }
+  }
+
+  private func wasUnread(_ item: TimelineItem, at openedAt: Date) -> Bool {
+    isUnread(item) && Self.date(of: item).map { $0 <= openedAt } ?? false
+  }
+
+  private static func eventId(of item: TimelineItem) -> String? {
+    if case .message(let message) = item.kind { message.eventId } else { item.eventId }
+  }
+
+  private func isUnread(_ item: TimelineItem) -> Bool {
+    guard case .message(let message) = item.kind else { return false }
+    return message.eventId != nil && !message.isOwn && message.body != .redacted
+      && message.senderId != blockedUserId
+  }
+
+  func dividingUnread(_ items: [TimelineItem]) -> [TimelineItem] {
+    var divided = items.filter { $0.kind != .readMarker }
+    if let first = unread.firstEventId,
+      let index = divided.firstIndex(where: { Self.eventId(of: $0) == first })
+    {
+      divided.insert(TimelineItem(id: Self.unreadDividerId, kind: .readMarker), at: index)
+    }
+    return divided
+  }
+
+  var unreadPillTitle: String {
+    if unread.isBeyondLoaded { return localized("New messages") }
+    return unread.count > Self.shownUnreadLimit
+      ? localized("99+ new messages") : localized("\(unread.count) new messages")
+  }
+
+  func showsUnreadPill(isDividerAbove: Bool) -> Bool {
+    unread.isBeyondLoaded || (unread.count > 0 && isDividerAbove)
+  }
+
+  func readerMoved() {
+    unreadVisit += 1
+  }
+
+  func showFirstUnread() async {
+    guard !isFindingUnread else { return }
+    isFindingUnread = true
+    defer { isFindingUnread = false }
+    let visit = unreadVisit
+    var pages = 0
+    while unread.isBeyondLoaded, !reachedStart, pages < Self.maxPagesToFind {
+      let generation = rowsGeneration
+      if !isLoadingOlder {
+        guard await loadOlder() else { break }
+        pages += 1
+      }
+      await waitForRows(after: generation, upTo: .seconds(1))
+      guard visit == unreadVisit else { return }
+    }
+    guard visit == unreadVisit else { return }
+    if rows.contains(where: { $0.id == Self.unreadDividerId }) {
+      unreadTarget = Self.unreadDividerId
+    } else {
+      showToast(localized("Could not find that message"))
+    }
+  }
+}

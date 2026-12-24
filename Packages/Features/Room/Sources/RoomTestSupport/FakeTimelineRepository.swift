@@ -263,6 +263,15 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     lock.withLock { _calls.append(call) }
   }
 
+  private var _position: ReadPosition?
+
+  public var position: ReadPosition? {
+    get { lock.withLock { _position } }
+    set { lock.withLock { _position = newValue } }
+  }
+
+  public func readPosition() async -> ReadPosition? { position }
+
   private var _beforeOpen: (@Sendable () async -> Void)?
 
   public var beforeOpen: (@Sendable () async -> Void)? {
