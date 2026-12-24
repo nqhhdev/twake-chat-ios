@@ -58,9 +58,14 @@ struct RootDeviceUnlockTests {
   }
 
   private actor KeptKey: DeviceRecoveryRepository, RecoveryVault {
-    func isDeviceVerified() async -> Bool { false }
+    private var verified = false
+
+    func isDeviceVerified() async -> Bool { verified }
     func recoveryStatus() async -> RecoveryStatus { .enabled }
-    func recover(recoveryKey: String, fixingBackup: Bool) async -> Bool { true }
+    func recover(recoveryKey: String, fixingBackup: Bool) async -> Bool {
+      verified = true
+      return true
+    }
     func setUpRecovery() async -> String? { nil }
     func fetchRecoveryKey() async throws(RecoveryVaultError) -> String? { "EsTc kept" }
     func saveRecoveryKey(_ recoveryKey: String) async -> RecoveryVaultSaveResult { .saved }
