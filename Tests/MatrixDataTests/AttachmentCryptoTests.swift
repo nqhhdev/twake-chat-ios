@@ -1,3 +1,6 @@
+import AppShared
+import CryptoKit
+import Domain
 import Foundation
 import Testing
 
@@ -12,12 +15,75 @@ struct AttachmentCryptoTests {
     #expect(sealed.data.base64EncodedString() == "LQcXvUjYdSzujaKZ+f9M2IbULp0=")
   }
 
-  @Test func decryptingWithTheSameKeyGivesTheFileBack() throws {
+  @Test(arguments: [0, 1, 1023, 1024, 1025, 5 * 1024 + 7, 10 * 1024 * 1024 + 13])
+  func encryptingFromFileToFileGivesTheSameBytesAndHash(size: Int) throws {
+    let folder = try scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let plain = Data((0..<size).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 8) })
+    let source = folder.appending(path: "plain")
+    let destination = folder.appending(path: "sealed")
+    try plain.write(to: source)
+    let whole = try AttachmentCrypto.encrypt(plain, key: key, iv: iv)
+    let sealed = try AttachmentCrypto.encrypt(
+      file: source, to: destination, key: key, iv: iv, chunkSize: 1024)
+    #expect(try Data(contentsOf: destination) == whole.data)
+    #expect(sealed.sha256 == Data(SHA256.hash(data: whole.data)))
+    let chunked = sealed.file(url: "mxc://example.org/abc")
+    let inMemory = whole.file(url: "mxc://example.org/abc")
+    #expect(chunked["hashes"] as? [String: String] == inMemory["hashes"] as? [String: String])
+    #expect(chunked["iv"] as? String == inMemory["iv"] as? String)
+  }
+
+  @Test func everyFileGetsItsOwnKeyAndIvAndDecrypts() throws {
+    let folder = try scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
     let plain = Data((0..<5000).map { UInt8($0 % 251) })
-    let sealed = try AttachmentCrypto.encrypt(plain)
-    #expect(sealed.data != plain)
-    #expect(sealed.iv.suffix(8) == Data(count: 8))
-    #expect(try AttachmentCrypto.ctr(sealed.data, key: sealed.key, iv: sealed.iv) == plain)
+    let source = folder.appending(path: "plain")
+    try plain.write(to: source)
+    let first = try AttachmentCrypto.encrypt(file: source, to: folder.appending(path: "one"))
+    let second = try AttachmentCrypto.encrypt(file: source, to: folder.appending(path: "two"))
+    #expect(first.key != second.key)
+    #expect(first.iv != second.iv)
+    #expect(first.iv.suffix(8) == Data(count: 8))
+    let bytes = try Data(contentsOf: folder.appending(path: "one"))
+    #expect(bytes != plain)
+    #expect(try AttachmentCrypto.ctr(bytes, key: first.key, iv: first.iv) == plain)
+  }
+
+  @Test func filesWaitingToBeSentAreTheOnesSignOutRemoves() {
+    #expect(
+      OutgoingFiles.directory.standardizedFileURL.path
+        == TemporaryFiles().directory(for: TemporaryFiles.outgoingSlot).standardizedFileURL.path)
+  }
+
+  @Test func anUnreadableSourceLeavesNoEncryptedFile() throws {
+    let folder = try scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let destination = folder.appending(path: "sealed")
+    #expect(throws: (any Error).self) {
+      try AttachmentCrypto.encrypt(file: folder.appending(path: "missing"), to: destination)
+    }
+    #expect(!FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)))
+  }
+
+  @Test func aCancelledEncryptionLeavesNoEncryptedFile() async throws {
+    let folder = try scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = folder.appending(path: "plain")
+    let destination = folder.appending(path: "sealed")
+    try Data(count: 4096).write(to: source)
+    let task = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      _ = try AttachmentCrypto.encrypt(file: source, to: destination)
+    }
+    await #expect(throws: CancellationError.self) { try await task.value }
+    #expect(!FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)))
+  }
+
+  private func scratch() throws -> URL {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "crypto-\(UUID())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
   }
 
   @Test func theFileObjectFollowsTheMatrixAttachmentFormat() throws {

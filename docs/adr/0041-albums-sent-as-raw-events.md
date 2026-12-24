@@ -29,11 +29,16 @@ status: draft
 - A single picture, voice message or file keeps the SDK's send, with its local echo and progress.
 
 ## Consequences
-**Good.** Albums from iOS group on Flutter and the web. **Costly.** An album has no local echo or per-file progress:
-the composer shows "Sending…" until each event is sent, and a failed file is reported, not left to retry. The app
-carries its own attachment encryption, tested against `openssl`. **Alternatives rejected.** `sendGallery`: no other
-client reads it. Editing each picture after sending to add the key: an edit does not change how clients group the
-original.
+**Good.** Albums from iOS group on Flutter and the web. **Costly.** An album has no local echo: the composer shows
+"Sending…" with the upload progress of the current file, and a failed file is reported, not left to retry. The app
+carries its own attachment encryption, tested against `openssl`. It encrypts file to file in 1 MiB chunks, so the
+clear and encrypted bytes are never both held whole in memory. `Client.uploadMedia` takes only `Data`, so the upload
+reads the encrypted file memory-mapped and the SDK still copies each file into memory once it uploads it. Files
+waiting to be sent live in the temporary `twake-chat/outgoing` folder, removed after the send, at sign-out of any
+account and at launch. **Alternatives rejected.** `sendGallery`: no other client reads it. Editing each picture after
+sending to add the key: an edit does not change how clients group the original.
 
 ## When to revisit
-The SDK accepts extra content keys on an upload, or Flutter and the web read MSC4274 galleries.
+The SDK accepts extra content keys on an upload, or Flutter and the web read MSC4274 galleries. The pinned SDK
+([ADR 0043](0043-pin-matrix-rust-components-swift-26-11-23.md)) now has `UploadParameters.extraContentJson`, so moving
+albums to the SDK's send, with its queue and local echo, is open to be decided.

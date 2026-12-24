@@ -1,4 +1,5 @@
 import AVFoundation
+import Domain
 import Foundation
 import Observation
 
@@ -35,7 +36,7 @@ final class VoiceRecorder {
     do {
       try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
       try session.setActive(true)
-      let folder = FileManager.default.temporaryDirectory.appending(
+      let folder = OutgoingFiles.directory.appending(
         path: "voice/\(UUID().uuidString)")
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       let recorder = try AVAudioRecorder(

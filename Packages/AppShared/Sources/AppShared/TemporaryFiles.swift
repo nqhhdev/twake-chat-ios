@@ -2,6 +2,7 @@ import Foundation
 
 public struct TemporaryFiles: Sendable {
   public static let maxAge: TimeInterval = 60 * 60 * 24
+  public static let outgoingSlot = "outgoing"
 
   public let root: URL
 
@@ -23,6 +24,11 @@ public struct TemporaryFiles: Sendable {
   }
 
   public func removeAll(for slot: String) throws {
+    try remove(slot: Self.outgoingSlot)
+    try remove(slot: slot)
+  }
+
+  private func remove(slot: String) throws {
     let directory = directory(for: slot)
     if FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) {
       try FileManager.default.removeItem(at: directory)

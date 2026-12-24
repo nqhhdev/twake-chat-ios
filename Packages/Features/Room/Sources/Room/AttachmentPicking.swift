@@ -34,36 +34,31 @@ enum AttachmentLoader {
     await load(
       types: item.supportedContentTypes,
       movieFile: { (try? await item.loadTransferable(type: PickedMovie.self))?.url },
-      imageData: { try? await item.loadTransferable(type: Data.self) })
+      imageFile: { (try? await item.loadTransferable(type: PickedPicture.self))?.url })
   }
 
   static func load(
     types: [UTType],
     movieFile: @Sendable () async -> URL?,
-    imageData: @Sendable () async -> Data?
+    imageFile: @Sendable () async -> URL?
   ) async -> Loaded? {
     if keepsVideoAsFile(types) {
       guard let url = await movieFile() else { return nil }
       return video(at: url)
     }
-    guard let data = await imageData() else { return nil }
-    let type = AttachmentType.of(data: data, offered: types)
-    let isVideo = type.conforms(to: .movie)
-    let url = temporaryFile(
-      named: "\(UUID().uuidString).\(type.preferredFilenameExtension ?? (isVideo ? "mov" : "jpg"))")
-    guard (try? data.write(to: url)) != nil else { return nil }
-    if isVideo {
-      return Loaded(
-        kind: .video(width: nil, height: nil, duration: nil), fileURL: url,
-        mimeType: type.preferredMIMEType,
-        size: data.count)
+    guard let file = await imageFile() else { return nil }
+    let type = AttachmentType.of(contentsOf: file, offered: types)
+    let url = file.deletingLastPathComponent().appending(
+      path: "\(UUID().uuidString).\(type.preferredFilenameExtension ?? "jpg")")
+    guard (try? FileManager.default.moveItem(at: file, to: url)) != nil else {
+      try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+      return nil
     }
-    let image = UIImage(data: data)
+    let pixels = ImageDecoding.shownSize(of: url)
     return Loaded(
-      kind: .image(
-        width: image.map { Int($0.size.width * $0.scale) },
-        height: image.map { Int($0.size.height * $0.scale) }),
-      fileURL: url, mimeType: type.preferredMIMEType ?? "image/jpeg", size: data.count)
+      kind: .image(width: pixels?.width, height: pixels?.height), fileURL: url,
+      mimeType: type.preferredMIMEType ?? "image/jpeg",
+      size: (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize)
   }
 
   /// A document the Files app gave, opened with its security scope and copied under its own name.
@@ -112,14 +107,12 @@ enum AttachmentLoader {
   }
 
   private static func temporaryFile(named name: String) -> URL {
-    let folder = FileManager.default.temporaryDirectory.appending(
-      path: "outgoing/\(UUID().uuidString)")
+    let folder = OutgoingFiles.directory.appending(path: UUID().uuidString)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     return folder.appending(path: name.isEmpty ? "file" : name)
   }
 }
 
-/// The type of a picked file, from which its MIME type, extension and kind of message follow.
 private struct PickedMovie: Transferable {
   let url: URL
 
@@ -127,29 +120,42 @@ private struct PickedMovie: Transferable {
     FileRepresentation(contentType: .movie) { movie in
       SentTransferredFile(movie.url)
     } importing: { received in
-      let folder = FileManager.default.temporaryDirectory.appending(
-        path: "outgoing/\(UUID().uuidString)")
-      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      let dest = folder.appending(path: received.file.lastPathComponent)
-      if FileManager.default.fileExists(atPath: dest.path) {
-        try FileManager.default.removeItem(at: dest)
-      }
-      try FileManager.default.copyItem(at: received.file, to: dest)
-      return Self(url: dest)
+      Self(url: try copyIn(received.file))
     }
   }
 }
 
+private struct PickedPicture: Transferable {
+  let url: URL
+
+  static var transferRepresentation: some TransferRepresentation {
+    FileRepresentation(contentType: .image) { picture in
+      SentTransferredFile(picture.url)
+    } importing: { received in
+      Self(url: try copyIn(received.file))
+    }
+  }
+}
+
+private func copyIn(_ file: URL) throws -> URL {
+  let folder = OutgoingFiles.directory.appending(path: UUID().uuidString)
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let copy = folder.appending(path: file.lastPathComponent)
+  try FileManager.default.copyItem(at: file, to: copy)
+  return copy
+}
+
+/// The type of a picked file, from which its MIME type, extension and kind of message follow.
 enum AttachmentType {
-  /// What picked bytes are: the first listed type that is a picture or a video, else the first listed type, else
+  /// What a picked file is: the first listed type that is a picture or a video, else the first listed type, else
   /// JPEG; for a picture, the format its bytes hold wins (the picker may list a type it did not hand over). A video's
   /// bytes are not read: ImageIO may take a video's container for a HEIF picture.
-  static func of(data: Data, offered: [UTType]) -> UTType {
+  static func of(contentsOf url: URL, offered: [UTType]) -> UTType {
     let listed =
       offered.first { $0.conforms(to: .image) || $0.conforms(to: .movie) } ?? offered.first
       ?? .jpeg
     guard !listed.conforms(to: .movie),
-      let source = CGImageSourceCreateWithData(data as CFData, nil),
+      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
       let identifier = CGImageSourceGetType(source) as String?,
       let type = UTType(identifier)
     else { return listed }
@@ -577,7 +583,8 @@ extension AttachmentLoader.Loaded {
   func previewImage() async -> UIImage? {
     switch kind {
     case .image:
-      return UIImage(contentsOfFile: fileURL.path(percentEncoded: false))
+      return ImageDecoding.thumbnail(
+        contentsOf: fileURL, maxPixelSize: ImageDecoding.viewerNeighborMaxPixelSize)
     case .video:
       return await AttachmentLoader.videoPreview(at: fileURL)
     default:

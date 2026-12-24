@@ -38,7 +38,9 @@ struct ChatPreviewViewModelTests {
 
     func send(text: String) async throws(TimelineError) {}
     func send(emote text: String) async throws(TimelineError) {}
-    func sendAttachment(_ attachment: OutgoingAttachment) async throws(TimelineError) {}
+    func sendAttachment(
+      _ attachment: OutgoingAttachment, progress: @escaping UploadProgress
+    ) async throws(TimelineError) {}
     func createPoll(_ draft: PollDraft) async throws(TimelineError) {}
     func vote(_ answerIds: [String], in pollEventId: String) async throws(TimelineError) {}
     func endPoll(_ pollEventId: String) async throws(TimelineError) {}

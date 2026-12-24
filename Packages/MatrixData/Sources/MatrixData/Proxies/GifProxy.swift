@@ -66,7 +66,7 @@ public actor GifProxy: GifRepository {
     let name =
       (title.isEmpty ? "GIF" : title).replacingOccurrences(of: "/", with: "-") + "."
       + GifPageMapper.fileExtension(for: mimeType)
-    let directory = FileManager.default.temporaryDirectory
+    let directory = OutgoingFiles.directory
       .appending(path: "gif-\(UUID().uuidString)", directoryHint: .isDirectory)
     let fileURL = directory.appending(path: name)
     do {

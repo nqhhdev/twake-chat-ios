@@ -6,7 +6,9 @@ struct UnavailableTimeline: TimelineRepository {
   func loadOlder() async throws(TimelineError) -> Bool { throw .unavailable }
   func send(text: String) async throws(TimelineError) { throw .unavailable }
   func send(emote text: String) async throws(TimelineError) { throw .unavailable }
-  func sendAttachment(_ attachment: OutgoingAttachment) async throws(TimelineError) {
+  func sendAttachment(
+    _ attachment: OutgoingAttachment, progress: @escaping UploadProgress
+  ) async throws(TimelineError) {
     throw .unavailable
   }
   func setTyping(_ isTyping: Bool) async {}

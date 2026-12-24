@@ -136,7 +136,7 @@ public actor TwakeDriveProxy: TwakeDriveRepository {
       (try? FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.size]
         as? Int) ?? 0
     if let maxBytes, size > maxBytes { throw .tooLarge }
-    let folder = FileManager.default.temporaryDirectory.appending(path: "drive_picks")
+    let folder = OutgoingFiles.directory.appending(path: "drive_picks")
       .appending(path: UUID().uuidString)
     let target = folder.appending(path: Self.safeName(document.name))
     do {

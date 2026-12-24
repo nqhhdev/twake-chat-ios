@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreVideo
+import Domain
 import Foundation
 import Testing
 import UniformTypeIdentifiers
@@ -29,9 +30,9 @@ struct VideoAttachmentTests {
     let loaded = await AttachmentLoader.load(
       types: [.quickTimeMovie, .jpeg],
       movieFile: { url },
-      imageData: {
+      imageFile: {
         reads.data()
-        return Data([0])
+        return nil
       })
     let video = try #require(loaded)
     #expect(reads.dataCount == 0)
@@ -51,26 +52,35 @@ struct VideoAttachmentTests {
     let loaded = await AttachmentLoader.load(
       types: [.mpeg4Movie],
       movieFile: { nil },
-      imageData: {
+      imageFile: {
         reads.data()
-        return Data([1, 2, 3, 4])
+        return nil
       })
     #expect(loaded == nil)
     #expect(reads.dataCount == 0)
   }
 
-  @Test func aPictureIsStillLoadedAsData() async throws {
+  @Test func aPickedPictureStaysAFileUnderItsOwnName() async throws {
     let reads = LoadReads()
+    let folder = OutgoingFiles.directory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = folder.appending(path: "IMG_0001.jpeg")
+    try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: file)
     let loaded = await AttachmentLoader.load(
       types: [.jpeg, .mpeg4Movie],
       movieFile: {
         reads.movie()
         return nil
       },
-      imageData: { Data([0xFF, 0xD8, 0xFF, 0xD9]) })
+      imageFile: { file })
     let picture = try #require(loaded)
     defer { AttachmentLoader.remove(picture) }
     #expect(reads.movieCount == 0)
+    #expect(
+      picture.fileURL.deletingLastPathComponent().lastPathComponent == folder.lastPathComponent)
+    #expect(picture.fileURL.lastPathComponent != "IMG_0001.jpeg")
+    #expect(picture.size == 4)
+    #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
     guard case .image = picture.kind else {
       Issue.record("A picture listed first stays a picture")
       return

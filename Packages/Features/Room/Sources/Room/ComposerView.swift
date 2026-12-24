@@ -63,7 +63,7 @@ struct ComposerView: View {
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
       if viewModel.uploadCount > 0 {
-        ProgressView(localized("Sending…"))
+        sendingIndicator
           .textStyle(TextStyles.bodySmall)
           .padding(.vertical, 4)
           .transition(.opacity)
@@ -162,6 +162,15 @@ struct ComposerView: View {
     else { return }
     isFocused = true
     selection = TextSelection(insertionPoint: caret.lowerBound)
+  }
+
+  @ViewBuilder private var sendingIndicator: some View {
+    if let progress = viewModel.uploadProgress {
+      ProgressView(value: progress) { Text(localized("Sending…")) }
+        .padding(.horizontal, RoomMetrics.gutter)
+    } else {
+      ProgressView(localized("Sending…"))
+    }
   }
 
   private var field: some View {

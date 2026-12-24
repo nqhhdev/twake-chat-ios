@@ -1,15 +1,18 @@
+import AppShared
 import Domain
 import Foundation
 import MatrixRustSDK
 
 extension TimelineProxy {
-  func sendAlbumItem(_ attachment: OutgoingAttachment, batchId: String)
-    async throws(TimelineError)
-  {
+  func sendAlbumItem(
+    _ attachment: OutgoingAttachment, batchId: String, progress: @escaping UploadProgress
+  ) async throws(TimelineError) {
     let opened = try openedState()
     let client = opened.client.client
     let url = attachment.fileURL
-    guard let data = try? Data(contentsOf: url) else { throw .uploadFailed }
+    guard FileManager.default.isReadableFile(atPath: url.path(percentEncoded: false)) else {
+      throw .uploadFailed
+    }
     let isEncrypted = (try? await opened.room.latestEncryptionState()) != .notEncrypted
     let mimeType = Self.mimeType(for: attachment)
     var isVideo = false
@@ -30,12 +33,13 @@ extension TimelineProxy {
     defer { if let thumbnail { try? FileManager.default.removeItem(at: thumbnail.url) } }
     do {
       let media = try await Self.upload(
-        data, mimeType: mimeType, encrypted: isEncrypted, client: client)
+        url, mimeType: mimeType, encrypted: isEncrypted, client: client, progress: progress)
       var thumbnailMedia: AlbumItemContent.Media?
       var thumbnailInfo: [String: Any]?
-      if let thumbnail, let thumbnailData = try? Data(contentsOf: thumbnail.url) {
+      if let thumbnail {
         thumbnailMedia = try await Self.upload(
-          thumbnailData, mimeType: "image/jpeg", encrypted: isEncrypted, client: client)
+          thumbnail.url, mimeType: "image/jpeg", encrypted: isEncrypted, client: client,
+          progress: nil)
         thumbnailInfo = [
           "mimetype": "image/jpeg", "size": thumbnail.size, "w": thumbnail.width,
           "h": thumbnail.height,
@@ -58,15 +62,34 @@ extension TimelineProxy {
   }
 
   private static func upload(
-    _ data: Data, mimeType: String, encrypted: Bool, client: Client
+    _ file: URL, mimeType: String, encrypted: Bool, client: Client, progress: UploadProgress?
   ) async throws -> AlbumItemContent.Media {
+    let watcher = progress.map(UploadProgressWatcher.init)
     guard encrypted else {
+      let data = try Data(contentsOf: file, options: .mappedIfSafe)
       return .url(
-        try await client.uploadMedia(mimeType: mimeType, data: data, progressWatcher: nil))
+        try await client.uploadMedia(mimeType: mimeType, data: data, progressWatcher: watcher))
     }
-    let sealed = try AttachmentCrypto.encrypt(data)
+    let sealedURL = try TemporaryFiles().file(
+      slot: TemporaryFiles.outgoingSlot, name: "sealed-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: sealedURL) }
+    let sealed = try AttachmentCrypto.encrypt(file: file, to: sealedURL)
     let url = try await client.uploadMedia(
-      mimeType: "application/octet-stream", data: sealed.data, progressWatcher: nil)
+      mimeType: "application/octet-stream",
+      data: try Data(contentsOf: sealedURL, options: .mappedIfSafe), progressWatcher: watcher)
     return .file(sealed.file(url: url))
+  }
+}
+
+private final class UploadProgressWatcher: ProgressWatcher {
+  private let report: UploadProgress
+
+  init(report: @escaping UploadProgress) {
+    self.report = report
+  }
+
+  func transmissionProgress(progress: TransmissionProgress) {
+    guard progress.total > 0 else { return }
+    report(min(1, Double(progress.current) / Double(progress.total)))
   }
 }

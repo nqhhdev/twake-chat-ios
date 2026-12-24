@@ -1,4 +1,5 @@
 import DesignSystem
+import Domain
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -56,7 +57,7 @@ enum AttachmentDrop {
   }
 
   static func stage(_ url: URL, named name: String) -> AttachmentLoader.Loaded? {
-    let folder = FileManager.default.temporaryDirectory.appending(
+    let folder = OutgoingFiles.directory.appending(
       path: "dropped/\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: folder) }
     guard

@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreGraphics
+import Domain
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -119,8 +120,9 @@ enum AttachmentMetadata {
   }
 
   private static func writeThumbnail(_ image: CGImage) -> Thumbnail? {
-    let url = FileManager.default.temporaryDirectory.appending(
-      path: "thumbnail-\(UUID().uuidString).jpg")
+    try? FileManager.default.createDirectory(
+      at: OutgoingFiles.directory, withIntermediateDirectories: true)
+    let url = OutgoingFiles.directory.appending(path: "thumbnail-\(UUID().uuidString).jpg")
     guard
       let destination = CGImageDestinationCreateWithURL(
         url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
