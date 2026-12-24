@@ -60,9 +60,15 @@ struct MessageRow: View {
         }
         Group {
           if message.isEmojiOnly, message.reply == nil {
-            bigEmoji
+            VStack(alignment: .trailing, spacing: 2) {
+              bigEmoji
+              bubblelessFailure
+            }
           } else if case .sticker = message.body, let media = message.media, message.reply == nil {
-            StickerMessage(message: message, media: media, repository: viewModel.media)
+            VStack(alignment: .trailing, spacing: 2) {
+              StickerMessage(message: message, media: media, repository: viewModel.media)
+              bubblelessFailure
+            }
           } else {
             bubble
           }
@@ -73,6 +79,7 @@ struct MessageRow: View {
           isEnabled: !isPreview
         )
         .accessibilityAction(named: localized("Message actions")) { showActions() }
+        .modifier(SendFailureHost(message: message, viewModel: viewModel, isPreview: isPreview))
       }
       .offset(x: swipe)
       .background(alignment: .trailing) { replyHint }
@@ -166,6 +173,13 @@ struct MessageRow: View {
     }
   }
 
+  @ViewBuilder private var bubblelessFailure: some View {
+    if let failure = message.explainedFailure, !isPreview {
+      SendFailureButton(message: message, failure: failure, viewModel: viewModel)
+        .textStyle(TextStyles.labelSmall)
+    }
+  }
+
   private var contentWidth: CGFloat {
     RoomMetrics.contentWidth(bubbleWidth: bubbleWidth, isOwn: message.isOwn)
   }
@@ -253,14 +267,8 @@ struct MessageRow: View {
         // A deleted message has no text left to call edited.
         if message.isEdited, message.body != .redacted { Text(localized("edited")) }
         Text(message.date, format: .dateTime.hour().minute())
-        if message.isOwn, message.sendState == .failed(isRecoverable: false), !isPreview {
-          Button {
-            Task { await viewModel.retry(message) }
-          } label: {
-            Label(localized("Not sent, tap to retry"), systemImage: "arrow.clockwise")
-              .foregroundStyle(SysColors.error)
-          }
-          .buttonStyle(.plain)
+        if let failure = message.explainedFailure, !isPreview {
+          SendFailureButton(message: message, failure: failure, viewModel: viewModel)
         } else if message.isOwn, message.sendState.isRecoverable, !isPreview {
           Label(localized("Waiting for network"), systemImage: "clock")
             .accessibilityLabel(localized("Waiting for network"))

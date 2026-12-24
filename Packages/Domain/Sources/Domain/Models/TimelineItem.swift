@@ -157,6 +157,7 @@ public struct TimelineMessage: Sendable, Equatable {
   public let reactions: [Reaction]
   public let reply: Reply?
   public let sendState: SendState
+  public let sendFailure: SendFailure?
   /// The picture, video, voice message, file or sticker of the message; `nil` for text.
   public let media: MediaReference?
   /// A text of only emojis, which the room shows large and without a bubble, as iMessage and Telegram do.
@@ -199,8 +200,9 @@ public struct TimelineMessage: Sendable, Equatable {
     replyToEventId: String? = nil, formatted: AttributedString? = nil,
     uploadProgress: Double? = nil, poll: Poll? = nil, thread: ThreadPreview? = nil,
     threadRootId: String? = nil, batchId: String? = nil, transactionId: String? = nil,
-    call: Call? = nil, voice: Voice? = nil
+    call: Call? = nil, voice: Voice? = nil, sendFailure: SendFailure? = nil
   ) {
+    self.sendFailure = sendFailure
     self.call = call
     self.voice = voice
     self.transactionId = transactionId
