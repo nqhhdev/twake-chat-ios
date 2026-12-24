@@ -315,7 +315,8 @@ struct ChatListViewModelTests {
     #expect(viewModel.lowPriorityRooms.map(\.id) == [low.id])
     await viewModel.setLowPriority(false, room: low)
     viewModel.selection = [team.id, low.id]
-    await viewModel.leaveSelection()
+    await viewModel.askToLeaveSelection()
+    if let request = viewModel.leaveRequest { await viewModel.confirmLeave(request) }
     #expect(
       repository.decisions == [
         "normal !low:example.org", "leave !low:example.org", "leave !team:example.org",
