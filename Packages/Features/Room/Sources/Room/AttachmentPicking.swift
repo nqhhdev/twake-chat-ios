@@ -668,7 +668,7 @@ struct TypingIndicator: View {
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 8)
-      .background(SysColors.onPrimary, in: TwakeBubbleShape(isOwn: false))
+      .background(SurfaceColors.incomingBubble, in: TwakeBubbleShape(isOwn: false))
       .shadow(color: .black.opacity(0.08), radius: 1)
       Text(text)
         .textStyle(TextStyles.bodySmall)
