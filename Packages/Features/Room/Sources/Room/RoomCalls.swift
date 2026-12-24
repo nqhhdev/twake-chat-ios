@@ -128,9 +128,7 @@ public struct CallOverlay: View {
       Button {
         center.minimize()
       } label: {
-        Image(systemName: "chevron.down")
-          .font(.body.weight(.semibold))
-          .foregroundStyle(.white)
+        CallControlGlyph(name: "chevron.down")
           .frame(width: 44, height: 44)
       }
       .accessibilityLabel(localized("Minimize call"))
@@ -140,9 +138,7 @@ public struct CallOverlay: View {
       Button {
         Task { await center.end() }
       } label: {
-        Image(systemName: "phone.down.fill")
-          .font(.body.weight(.semibold))
-          .foregroundStyle(.white)
+        CallControlGlyph(name: "phone.down.fill")
           .frame(width: 44, height: 44)
           .background(Circle().fill(.red))
       }
@@ -150,6 +146,17 @@ public struct CallOverlay: View {
     }
     .padding(.horizontal, 8)
     .safeAreaPadding(.top)
+  }
+}
+
+struct CallControlGlyph: View {
+  let name: String
+
+  var body: some View {
+    Image(systemName: name)
+      .font(.body.weight(.semibold))
+      .foregroundStyle(.white)
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 }
 
