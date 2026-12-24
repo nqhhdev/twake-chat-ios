@@ -53,4 +53,12 @@ struct StickerTests {
         == CGSize(width: 80, height: 160))
     #expect(StickerMessage.size(of: MediaReference(source: "")) == CGSize(width: 160, height: 160))
   }
+
+  @Test func aChatThatIsNotEncryptedYetSaysWhy() async {
+    let repository = FakeTimelineRepository()
+    repository.actionResult = .failure(.notEncrypted)
+    let room = viewModel(repository)
+    await room.send(sticker: sticker)
+    #expect(room.errorMessage == "This chat is not encrypted yet, so nothing was sent.")
+  }
 }

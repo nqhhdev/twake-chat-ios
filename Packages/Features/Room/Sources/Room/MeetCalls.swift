@@ -48,6 +48,9 @@ public final class MeetCallViewModel {
     } catch MeetCallError.notJoined {
       // The user left the room meanwhile: there is no call to start.
       return nil
+    } catch MeetCallError.notEncrypted {
+      errorMessage = localized("This chat is not encrypted yet, so nothing was sent.")
+      return nil
     } catch {
       errorMessage = localized("Failed to start the call")
       return nil

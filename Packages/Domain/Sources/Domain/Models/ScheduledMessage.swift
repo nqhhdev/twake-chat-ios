@@ -20,4 +20,5 @@ public enum ScheduleError: Error, Sendable, Equatable {
   case delayTooLong(maxDelay: TimeInterval?)
   case tooMany
   case failed
+  case notEncrypted
 }

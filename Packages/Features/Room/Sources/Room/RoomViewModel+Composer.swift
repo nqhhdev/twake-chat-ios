@@ -139,6 +139,14 @@ extension RoomViewModel {
     uploadProgress = max(uploadProgress ?? 0, fraction)
   }
 
+  static var notEncryptedRefusal: String {
+    localized("This chat is not encrypted yet, so nothing was sent.")
+  }
+
+  static func sendFailure(_ error: TimelineError, else message: String) -> String {
+    error == .notEncrypted ? notEncryptedRefusal : message
+  }
+
   /// Why an attachment was not sent, as the composer shows it.
   static func attachmentFailureMessage(_ error: TimelineError) -> String {
     switch error {
@@ -147,6 +155,7 @@ extension RoomViewModel {
     case .network: localized("Could not reach the server. Check your connection and try again.")
     case .forbidden: localized("You are not allowed to send files in this chat.")
     case .uploadFailed: localized("Could not upload the file. Please try again.")
+    case .notEncrypted: notEncryptedRefusal
     case .notSignedIn, .roomNotFound, .unavailable, .requestFailed:
       localized("Could not send the attachment. Please try again.")
     }
@@ -321,7 +330,8 @@ extension RoomViewModel {
       draft = typed
       mentions = picked
       composerMode = mode
-      errorMessage = localized("Could not send your message. Please try again.")
+      errorMessage = Self.sendFailure(
+        error, else: localized("Could not send your message. Please try again."))
     }
   }
 

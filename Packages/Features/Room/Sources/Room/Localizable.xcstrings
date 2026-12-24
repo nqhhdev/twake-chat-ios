@@ -1459,6 +1459,22 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Gọi đi" } }
       }
     },
+    "This chat is not encrypted yet, so nothing was sent.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette discussion n’est pas encore chiffrée, rien n’a été envoyé."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc trò chuyện này chưa được mã hóa nên chưa gửi gì."
+          }
+        }
+      }
+    },
     "Voice": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Vocal" } },

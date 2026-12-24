@@ -12,7 +12,8 @@ extension RoomViewModel {
     do {
       try await repository.send(sticker: sticker)
     } catch {
-      errorMessage = localized("Could not send the sticker. Please try again.")
+      errorMessage = Self.sendFailure(
+        error, else: localized("Could not send the sticker. Please try again."))
     }
   }
 }

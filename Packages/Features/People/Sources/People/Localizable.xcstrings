@@ -1425,6 +1425,22 @@
         }
       }
     },
+    "This chat is not encrypted yet, so nothing was sent.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette discussion n’est pas encore chiffrée, rien n’a été envoyé."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc trò chuyện này chưa được mã hóa nên chưa gửi gì."
+          }
+        }
+      }
+    },
     "To find people by their e-mail or phone number and invite them, the app asks the identity server %@. It only sends a scrambled form (a hash) of the addresses, never the addresses themselves, and nothing is sent before you accept its terms.": {
       "localizations": {
         "fr": {

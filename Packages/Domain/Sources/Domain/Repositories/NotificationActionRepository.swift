@@ -4,6 +4,7 @@ public enum NotificationActionError: Error, Sendable, Equatable {
   case notSignedIn
   case roomNotFound
   case requestFailed
+  case notEncrypted
 }
 
 public protocol NotificationActionRepository: Sendable {

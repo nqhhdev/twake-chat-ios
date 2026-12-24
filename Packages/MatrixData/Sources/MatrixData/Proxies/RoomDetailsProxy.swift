@@ -8,6 +8,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   static let chunkSize: UInt32 = 500
 
   private let clientProxy: @Sendable () async -> ClientProxy?
+  private let mustEncrypt: MustEncryptRooms
   private let presenceStore: PresenceStore
   private let capabilities: (any ServerCapabilitiesRepository)?
   private let mutualRooms = MutualRoomsLookup()
@@ -21,6 +22,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   ) {
     let clientProxy: @Sendable () async -> ClientProxy? = { await authentication.clientProxy }
     self.clientProxy = clientProxy
+    mustEncrypt = authentication.mustEncryptRooms
     self.capabilities = capabilities
     self.index = index
     presenceStore = PresenceStore(
@@ -163,6 +165,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     let info = try? await room.roomInfo()
     do {
       try await room.leave()
+      mustEncrypt.remove(roomId)
     } catch {
       throw .requestFailed
     }

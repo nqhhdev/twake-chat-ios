@@ -273,6 +273,9 @@ public final class RoomCallViewModel {
     } catch RoomCallError.notAllowed {
       failAnswer(answer)
       errorMessage = localized("You may not join a call in this chat.")
+    } catch RoomCallError.notEncrypted {
+      failAnswer(answer)
+      errorMessage = localized("This chat is not encrypted yet, so nothing was sent.")
     } catch RoomCallError.notJoined {
       failAnswer(answer)
       errorMessage = localized("You are no longer in this chat.")

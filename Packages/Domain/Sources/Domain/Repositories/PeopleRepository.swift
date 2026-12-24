@@ -17,6 +17,7 @@ public struct Person: Sendable, Equatable, Identifiable, Hashable {
 public enum PeopleError: Error, Sendable, Equatable {
   case notSignedIn
   case requestFailed
+  case notEncrypted
 }
 
 /// Finds people and starts chats with them, as the Flutter new chat and new group pages do. Implemented in MatrixData;
