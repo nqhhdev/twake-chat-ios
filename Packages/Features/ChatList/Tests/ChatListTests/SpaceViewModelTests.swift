@@ -184,16 +184,6 @@ struct SpaceViewModelTests {
     #expect(marked.ids == ["!a"])
     #expect(!viewModel.isMarkingRead)
   }
-}
-
-@MainActor
-private final class OpenedRooms {
-  var ids: [String] = []
-}
-
-@MainActor
-private final class MarkedRooms {
-  var ids: [String] = []
 
   @Test func theNewChannelMessageSaysWhoCanJoin() async {
     let spaces = Spaces()
@@ -222,4 +212,14 @@ private final class MarkedRooms {
     #expect(viewModel.errorMessage != nil)
     #expect(viewModel.errorMessage != "Could not create the channel.")
   }
+}
+
+@MainActor
+private final class OpenedRooms {
+  var ids: [String] = []
+}
+
+@MainActor
+private final class MarkedRooms {
+  var ids: [String] = []
 }
