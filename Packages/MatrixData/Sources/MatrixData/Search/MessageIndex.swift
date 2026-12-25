@@ -1,3 +1,4 @@
+import AppShared
 import Domain
 import Foundation
 import SQLite3
@@ -423,13 +424,11 @@ public actor MessageIndex {
   }
 
   private static func protect(_ url: URL) {
-    for var file in files(of: url) + [RemovalNotes(beside: url).url] {
+    for file in files(of: url) + [RemovalNotes(beside: url).url] {
       try? FileManager.default.setAttributes(
         [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
         ofItemAtPath: file.path(percentEncoded: false))
-      var values = URLResourceValues()
-      values.isExcludedFromBackup = true
-      try? file.setResourceValues(values)
+      BackupExclusion.exclude(file)
     }
   }
 

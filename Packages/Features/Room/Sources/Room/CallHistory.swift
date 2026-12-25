@@ -169,16 +169,22 @@ enum CallHistoryRowText {
 public final class CallHistoryFileStore: CallHistoryStoring, @unchecked Sendable {
   public let fileURL: URL
   private let lock = NSLock()
+  private let afterWrite: @Sendable (URL) -> Void
 
-  public init(fileURL: URL) {
+  public init(fileURL: URL, afterWrite: @escaping @Sendable (URL) -> Void = { _ in }) {
     self.fileURL = fileURL
+    self.afterWrite = afterWrite
+    afterWrite(fileURL)
   }
 
-  public static var standard: CallHistoryFileStore {
+  public static func standard(
+    afterWrite: @escaping @Sendable (URL) -> Void
+  ) -> CallHistoryFileStore {
     let root =
       FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
       ?? FileManager.default.temporaryDirectory
-    return CallHistoryFileStore(fileURL: root.appending(path: "call-history.json"))
+    return CallHistoryFileStore(
+      fileURL: root.appending(path: "call-history.json"), afterWrite: afterWrite)
   }
 
   public func records() -> [CallHistoryRecord] {
@@ -195,6 +201,7 @@ public final class CallHistoryFileStore: CallHistoryStoring, @unchecked Sendable
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     guard let data = try? JSONEncoder().encode(next) else { return }
     try? data.write(to: fileURL, options: .atomic)
+    afterWrite(fileURL)
   }
 
   private func loaded() -> [CallHistoryRecord] {

@@ -113,7 +113,7 @@ public final class ClientProxy: Sendable {
     let client = try await makeClient(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
       lockHolderName: lockHolderName, signingIn: false,
-      storedIsNative: session.slidingSyncVersion != .none)
+      storedIsNative: session.slidingSyncVersion != .none, deviceId: session.deviceId)
     try await client.restoreSession(session: session)
     return ClientProxy(
       client: client, watchesSendQueue: !["nse", "decline"].contains(lockHolderName))
@@ -332,64 +332,68 @@ public final class ClientProxy: Sendable {
 
   private static func makeClient(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
-    lockHolderName: String, signingIn: Bool, storedIsNative: Bool = true
+    lockHolderName: String, signingIn: Bool, storedIsNative: Bool = true, deviceId: String? = nil
   ) async throws -> Client {
     switch ClientBuildFlagsFactory.route(lockHolderName: lockHolderName, signingIn: signingIn) {
     case .signInBuild:
       return try await build(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName, mode: .signIn, storedIsNative: storedIsNative)
+        lockHolderName: lockHolderName, mode: .signIn, storedIsNative: storedIsNative,
+        deviceId: deviceId)
     case .appRestoreBuild:
       return try await build(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName, mode: .restore(.app), storedIsNative: storedIsNative)
+        lockHolderName: lockHolderName, mode: .restore(.app), storedIsNative: storedIsNative,
+        deviceId: deviceId)
     case .boundedRestoreBuild:
       return try await build(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName, mode: .restore(.decline), storedIsNative: storedIsNative)
+        lockHolderName: lockHolderName, mode: .restore(.decline), storedIsNative: storedIsNative,
+        deviceId: deviceId)
     case .notificationConstrainedBuild:
       return try await buildNotification(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName, storedIsNative: storedIsNative)
+        lockHolderName: lockHolderName, storedIsNative: storedIsNative, deviceId: deviceId)
     }
   }
 
   private static func build(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
     lockHolderName: String, mode: ClientSessionMode,
-    storedIsNative: Bool = true
+    storedIsNative: Bool = true, deviceId: String?
   ) async throws -> Client {
     let flags = ClientBuildFlagsFactory.flags(mode: mode, storedIsNative: storedIsNative)
     return try await finish(
       try rooted(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName),
+        lockHolderName: lockHolderName, deviceId: deviceId),
       flags: flags)
   }
 
   private static func buildNotification(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
-    lockHolderName: String, storedIsNative: Bool
+    lockHolderName: String, storedIsNative: Bool, deviceId: String?
   ) async throws -> Client {
     let flags = ClientBuildFlagsFactory.flags(
       mode: .restore(.notificationExtension), storedIsNative: storedIsNative)
     return try await finish(
       try rooted(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName),
+        lockHolderName: lockHolderName, deviceId: deviceId),
       flags: flags)
   }
 
   private static func rooted(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
-    lockHolderName: String
+    lockHolderName: String, deviceId: String?
   ) throws -> ClientBuilder {
     let dataDirectory = storeDirectory.appending(path: "data", directoryHint: .isDirectory)
     let cacheDirectory = storeDirectory.appending(path: "cache", directoryHint: .isDirectory)
     for directory in [dataDirectory, cacheDirectory] {
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
-    let delegate = KeychainClientSessionDelegate(sessionStore: sessionStore)
+    BackupExclusion.exclude(storeDirectory)
+    let delegate = KeychainClientSessionDelegate(sessionStore: sessionStore, deviceId: deviceId)
     return
       builder
       .sessionPaths(
@@ -688,13 +692,17 @@ private actor SyncServiceHolder {
 /// and the next restore uses the last saved tokens.
 final class KeychainClientSessionDelegate: ClientSessionDelegate {
   private let sessionStore: KeychainSessionStore
+  private let deviceId: String?
 
-  init(sessionStore: KeychainSessionStore) {
+  init(sessionStore: KeychainSessionStore, deviceId: String? = nil) {
     self.sessionStore = sessionStore
+    self.deviceId = deviceId
   }
 
   func retrieveSessionFromKeychain(userId: String) throws -> Session {
-    guard let stored = try sessionStore.load(), stored.userId == userId else {
+    guard let stored = try sessionStore.load(), stored.userId == userId,
+      deviceId.map({ $0 == stored.deviceId }) ?? true
+    else {
       throw ClientError.Generic(msg: "No saved session for this user", details: nil)
     }
     return UserSessionMapper.sdkSession(from: stored)
