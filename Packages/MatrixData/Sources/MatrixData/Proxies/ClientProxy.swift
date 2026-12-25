@@ -314,6 +314,8 @@ public final class ClientProxy: Sendable {
 
   static let logoutAnswerLimit: Duration = .seconds(15)
 
+  private static let logoutAnswerSteps = 15
+
   struct Unanswered: Error {}
 
   private static func answer(
@@ -330,7 +332,7 @@ public final class ClientProxy: Sendable {
       }
     }
     let expiry = Task {
-      try await Task.sleep(for: limit)
+      for _ in 0..<logoutAnswerSteps { try await Task.sleep(for: limit / logoutAnswerSteps) }
       answers.continuation.yield(.failure(Unanswered()))
     }
     defer { expiry.cancel() }
