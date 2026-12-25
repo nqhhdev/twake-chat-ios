@@ -183,12 +183,22 @@ public enum RoomDetailsError: Error, Sendable, Equatable {
   case roomNotFound
   case requestFailed
   case unsupportedRoomVersion
+  case addressTaken
 }
 
 extension RoomDetailsRepository {
   public var reports: (any ReportRepository)? { nil }
 
   public func spaceAccess(roomId: String) async -> RoomSpaceAccess { RoomSpaceAccess() }
+  public func publication(roomId: String) async throws(RoomDetailsError) -> RoomPublication? {
+    nil
+  }
+  public func setListed(_ listed: Bool, roomId: String) async throws(RoomDetailsError) {
+    throw .requestFailed
+  }
+  public func setAddress(_ localPart: String?, roomId: String) async throws(RoomDetailsError) {
+    throw .requestFailed
+  }
   public func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError) {
     throw .requestFailed
   }
@@ -248,6 +258,9 @@ public protocol RoomDetailsRepository: LeaveCheckRepository {
   func setHistoryVisibility(_ visibility: RoomDetails.HistoryVisibility, roomId: String)
     async throws(RoomDetailsError)
   func spaceAccess(roomId: String) async -> RoomSpaceAccess
+  func publication(roomId: String) async throws(RoomDetailsError) -> RoomPublication?
+  func setListed(_ listed: Bool, roomId: String) async throws(RoomDetailsError)
+  func setAddress(_ localPart: String?, roomId: String) async throws(RoomDetailsError)
   func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError)
   /// Turns end-to-end encryption on; it cannot be turned off.
   func enableEncryption(roomId: String) async throws(RoomDetailsError)
