@@ -251,24 +251,47 @@ extension RoomViewModel {
     return String(query)
   }
 
-  /// The members whose name or Matrix id contains the mention query, at most six. Someone who may notify the room
-  /// is also offered « Notify everyone » (`@room`).
-  public var mentionSuggestions: [RoomMember] {
+  func updateMentionSuggestions() {
+    let suggestions = currentMentionSuggestions()
+    if suggestions != mentionSuggestions { mentionSuggestions = suggestions }
+  }
+
+  private func currentMentionSuggestions() -> [RoomMember] {
     guard let query = mentionQuery?.lowercased() else { return [] }
-    let found = members.filter { member in
-      query.isEmpty || member.name.lowercased().contains(query)
-        || member.id.lowercased().contains(query)
-    }
-    guard canNotifyRoom else { return Array(found.prefix(6)) }
+    let found = memberDirectory.suggestions(query, limit: 6)
+    guard canNotifyRoom else { return found }
     if RoomMember.offersEveryoneFirst(for: query) { return [.everyone] + found.prefix(5) }
-    return query.isEmpty ? Array(found.prefix(5)) + [.everyone] : Array(found.prefix(6))
+    return query.isEmpty ? Array(found.prefix(5)) + [.everyone] : found
   }
 
   /// Loads the members for the @ suggestions, once, when the user starts a mention.
   public func loadMembersIfNeeded() async {
     guard mentionQuery != nil, !didLoadMembers, let detailsRepository else { return }
     didLoadMembers = true
-    members = (try? await detailsRepository.members(roomId: roomId)) ?? []
+    let load = memberLoads.start()
+    let loaded = (try? await detailsRepository.members(roomId: roomId)) ?? []
+    if memberLoads.accepts(load) { members = loaded }
+  }
+
+  public func followMemberChanges(settle: Duration = .milliseconds(300)) async {
+    guard let detailsRepository else { return }
+    let changes = await detailsRepository.changes(roomId: roomId)
+    if didLoadMembers { await reloadLiveMembers() }
+    let reload = Debounce(settle: settle)
+    for await change in changes where change == .members {
+      guard didLoadMembers || !members.isEmpty else { continue }
+      reload { [weak self] in await self?.reloadLiveMembers() }
+    }
+    await reload.finish()
+  }
+
+  private func reloadLiveMembers() async {
+    guard let detailsRepository else { return }
+    let load = memberLoads.start()
+    guard let loaded = try? await detailsRepository.membersNoSync(roomId: roomId),
+      memberLoads.accepts(load)
+    else { return }
+    members = loaded
   }
 
   /// Replaces the "@query" at the end of the draft with "@Name " and remembers the person.

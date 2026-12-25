@@ -1,6 +1,7 @@
 import Domain
 import Foundation
 import MatrixRustSDK
+import Synchronization
 
 /// `RoomDetailsRepository` on the SDK room (ADR 0006): room info, members and leaving. Nothing here logs.
 public actor RoomDetailsProxy: RoomDetailsRepository {
@@ -131,9 +132,19 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   }
 
   public func members(roomId: String) async throws(RoomDetailsError) -> [Domain.RoomMember] {
+    try await readMembers(roomId: roomId, sync: true)
+  }
+
+  public func membersNoSync(roomId: String) async throws(RoomDetailsError) -> [Domain.RoomMember] {
+    try await readMembers(roomId: roomId, sync: false)
+  }
+
+  private func readMembers(roomId: String, sync: Bool) async throws(RoomDetailsError)
+    -> [Domain.RoomMember]
+  {
     let room = try await room(roomId)
     do {
-      let iterator = try await room.members()
+      let iterator = sync ? try await room.members() : try await room.membersNoSync()
       var all: [MatrixRustSDK.RoomMember] = []
       while let chunk = iterator.nextChunk(chunkSize: Self.chunkSize) { all += chunk }
       let ownUserId = room.ownUserId()
@@ -529,13 +540,17 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
       avatar: info.flatMap(RoomSummaryMapper.avatar(of:)))
   }
 
-  /// The SDK reports a new room info for each change of the room's state, members included (twake-on-matrix #2233,
-  /// #1154: the member list stayed stale until the screen was reopened).
-  public func changes(roomId: String) async -> AsyncStream<Void> {
+  public func changes(roomId: String) async -> AsyncStream<RoomChange> {
     guard let room = try? await room(roomId) else { return AsyncStream { $0.finish() } }
-    let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-    let handle = room.subscribeToRoomInfoUpdates(listener: RoomInfoChanges { continuation.yield() })
-    continuation.onTermination = { _ in handle.cancel() }
+    let (stream, continuation) = AsyncStream<RoomChange>.makeStream()
+    let info = room.subscribeToRoomInfoUpdates(
+      listener: RoomInfoChanges { continuation.yield($0) })
+    let members = room.subscribeToMembersUpdates(
+      listener: MembersChanges { continuation.yield(.members) })
+    continuation.onTermination = { _ in
+      info.cancel()
+      members.cancel()
+    }
     return stream
   }
 
@@ -546,13 +561,43 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   }
 }
 
-/// Passes each room info the SDK reports on as a bare change.
+struct RoomMemberTally: Equatable, Sendable {
+  let joined: UInt64
+  let invited: UInt64
+  let levels: [String: Int64]
+
+  func changes(since previous: RoomMemberTally?) -> [RoomChange] {
+    guard let previous, previous != self else { return [.info] }
+    return [.members, .info]
+  }
+}
+
 private final class RoomInfoChanges: RoomInfoListener {
+  private let previous = Mutex<RoomMemberTally?>(nil)
+  private let onChange: @Sendable (RoomChange) -> Void
+
+  init(onChange: @escaping @Sendable (RoomChange) -> Void) {
+    self.onChange = onChange
+  }
+
+  func call(roomInfo: RoomInfo) {
+    let tally = RoomMemberTally(
+      joined: roomInfo.joinedMembersCount, invited: roomInfo.invitedMembersCount,
+      levels: roomInfo.powerLevels?.userPowerLevels() ?? [:])
+    let before = previous.withLock { previous in
+      defer { previous = tally }
+      return previous
+    }
+    tally.changes(since: before).forEach(onChange)
+  }
+}
+
+private final class MembersChanges: RoomMembersUpdatesListener {
   private let onChange: @Sendable () -> Void
 
   init(onChange: @escaping @Sendable () -> Void) {
     self.onChange = onChange
   }
 
-  func call(roomInfo: RoomInfo) { onChange() }
+  func onUpdate() { onChange() }
 }

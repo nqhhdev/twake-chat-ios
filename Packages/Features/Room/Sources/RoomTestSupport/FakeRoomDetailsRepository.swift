@@ -48,9 +48,9 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
   }
 
   /// Fed by tests to report a room change, as the SDK does on a sync.
-  public let roomChanges = AsyncStream<Void>.makeStream()
+  public let roomChanges = AsyncStream<RoomChange>.makeStream()
 
-  public func changes(roomId: String) async -> AsyncStream<Void> { roomChanges.stream }
+  public func changes(roomId: String) async -> AsyncStream<RoomChange> { roomChanges.stream }
 
   public var detailsResult: Result<RoomDetails, RoomDetailsError> {
     get { lock.withLock { _details } }
@@ -85,8 +85,32 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     return try detailsResult.get()
   }
 
+  private var _membersCalls = 0
+  private var _membersNoSyncCalls = 0
+  private var _beforeMembers: (@Sendable () async -> Void)?
+
+  public var membersCalls: Int { lock.withLock { _membersCalls } }
+  public var membersNoSyncCalls: Int { lock.withLock { _membersNoSyncCalls } }
+
+  public var beforeMembers: (@Sendable () async -> Void)? {
+    get { lock.withLock { _beforeMembers } }
+    set { lock.withLock { _beforeMembers = newValue } }
+  }
+
   public func members(roomId: String) async throws(RoomDetailsError) -> [RoomMember] {
-    members
+    let (read, gate) = lock.withLock {
+      _membersCalls += 1
+      return (_members, _beforeMembers)
+    }
+    await gate?()
+    return read
+  }
+
+  public func membersNoSync(roomId: String) async throws(RoomDetailsError) -> [RoomMember] {
+    lock.withLock {
+      _membersNoSyncCalls += 1
+      return _members
+    }
   }
 
   private var _mode: (NotificationMode, Bool) = (.allMessages, true)

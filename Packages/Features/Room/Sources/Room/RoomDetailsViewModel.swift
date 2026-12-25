@@ -27,13 +27,25 @@ public final class RoomDetailsViewModel {
   public private(set) var isChangingHistory = false
   public private(set) var historyError: String?
   public var historyToConfirm: RoomDetails.HistoryVisibility?
-  public private(set) var members: [RoomMember] = []
+  public private(set) var members: [RoomMember] = [] {
+    didSet {
+      guard members != oldValue else { return }
+      directory = MemberDirectory(members)
+      filterMembers()
+    }
+  }
+  public private(set) var filteredMembers: [RoomMember] = []
+  @ObservationIgnored private var directory = MemberDirectory([])
+  @ObservationIgnored private var memberLoads = LoadOrder()
+  @ObservationIgnored private var detailsLoads = LoadOrder()
   public private(set) var isLeaving = false
   public var leaveWarning: LeaveWarning?
   public private(set) var isCheckingLeave = false
   @ObservationIgnored private var leaveCheck = 0
   public private(set) var errorMessage: String?
-  public var memberQuery = ""
+  public var memberQuery = "" {
+    didSet { filterMembers() }
+  }
   public private(set) var roomReportSupport = ReportSupport.unknown
   public private(set) var personReportSupport = ReportSupport.unknown
   /// The room's notification mode, and whether it follows the account's default.
@@ -150,7 +162,7 @@ public final class RoomDetailsViewModel {
     errorMessage = nil
     do {
       try await change()
-      if let details = try? await repository.details(roomId: roomId) { state = .loaded(details) }
+      await reloadDetails()
     } catch {
       errorMessage = failure
     }
@@ -180,27 +192,67 @@ public final class RoomDetailsViewModel {
     return true
   }
 
-  /// Shows the room's changes while the screen is open: each one reloads the details and the members, once a short
-  /// burst of changes (a sync with several member events) has passed.
   public func followChanges(settle: Duration = .milliseconds(300)) async {
-    for await _ in await repository.changes(roomId: roomId) {
+    let (infoChanges, infoChanged) = AsyncStream<Void>.makeStream(
+      bufferingPolicy: .bufferingNewest(1))
+    async let info: Void = followInfo(infoChanges, settle: settle)
+    let memberReload = Debounce(settle: settle)
+    for await change in await repository.changes(roomId: roomId) {
+      switch change {
+      case .info:
+        infoChanged.yield()
+      case .members:
+        memberReload { [weak self] in await self?.reloadLiveMembers() }
+      }
+    }
+    infoChanged.finish()
+    await info
+    await memberReload.finish()
+  }
+
+  private func followInfo(_ changes: AsyncStream<Void>, settle: Duration) async {
+    for await _ in changes {
       try? await Task.sleep(for: settle)
       if Task.isCancelled { return }
       guard case .loaded = state else { continue }
-      if let details = try? await repository.details(roomId: roomId) { state = .loaded(details) }
-      members = (try? await repository.members(roomId: roomId)) ?? members
+      await reloadDetails()
       if !isChangingChannel { await loadChannel() }
     }
   }
 
+  private func reloadDetails() async {
+    let load = detailsLoads.start()
+    guard let details = try? await repository.details(roomId: roomId), detailsLoads.accepts(load)
+    else { return }
+    state = .loaded(details)
+  }
+
+  private func reloadLiveMembers() async {
+    guard case .loaded = state else { return }
+    let load = memberLoads.start()
+    guard let loaded = try? await repository.membersNoSync(roomId: roomId),
+      memberLoads.accepts(load)
+    else { return }
+    members = loaded
+  }
+
+  private func reloadMembers() async {
+    let load = memberLoads.start()
+    guard let loaded = try? await repository.members(roomId: roomId), memberLoads.accepts(load)
+    else { return }
+    members = loaded
+  }
+
   public func load() async {
+    let load = detailsLoads.start()
     do {
-      state = .loaded(try await repository.details(roomId: roomId))
+      let details = try await repository.details(roomId: roomId)
+      if detailsLoads.accepts(load) { state = .loaded(details) }
     } catch {
       state = .failed(localized("Could not load the chat details."))
       return
     }
-    members = (try? await repository.members(roomId: roomId)) ?? []
+    await reloadMembers()
     await loadChannel()
     if let current = try? await repository.notificationMode(roomId: roomId) {
       notificationMode = current.mode
@@ -229,13 +281,9 @@ public final class RoomDetailsViewModel {
     }
   }
 
-  /// The members whose name or Matrix id contains the search text.
-  public var filteredMembers: [RoomMember] {
+  private func filterMembers() {
     let query = memberQuery.trimmingCharacters(in: .whitespaces)
-    guard !query.isEmpty else { return members }
-    return members.filter {
-      TextMatch.contains($0.name, query: query) || TextMatch.contains($0.id, query: query)
-    }
+    filteredMembers = query.isEmpty ? members : directory.search(query)
   }
 
   /// The people banned from the room; `nil` until loaded.
@@ -368,7 +416,7 @@ public final class RoomDetailsViewModel {
       historyError = localized("Could not change who can read the history. Please try again.")
       return
     }
-    if let fresh = try? await repository.details(roomId: roomId) { state = .loaded(fresh) }
+    await reloadDetails()
   }
 
   private func reconcileHistory() {
@@ -399,8 +447,8 @@ public final class RoomDetailsViewModel {
       errorMessage = failure
       return false
     }
-    if let details = try? await repository.details(roomId: roomId) { state = .loaded(details) }
-    members = (try? await repository.members(roomId: roomId)) ?? members
+    await reloadDetails()
+    await reloadMembers()
     return true
   }
 
@@ -412,7 +460,7 @@ public final class RoomDetailsViewModel {
     errorMessage = nil
     do {
       try await repository.remove(userId: member.id, roomId: roomId)
-      members = (try? await repository.members(roomId: roomId)) ?? members
+      await reloadMembers()
       return true
     } catch {
       errorMessage = localized("Could not remove \(member.name). Please try again.")

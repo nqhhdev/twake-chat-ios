@@ -42,7 +42,7 @@ struct RoomDetailsViewModelTests {
     repository.members = [
       .init(id: "@alice:example.org", displayName: "Alice", membership: .joined)
     ]
-    repository.roomChanges.continuation.yield()
+    repository.roomChanges.continuation.yield(.members)
     repository.roomChanges.continuation.finish()
     await following.value
     #expect(viewModel.members.map(\.name) == ["Alice"])
