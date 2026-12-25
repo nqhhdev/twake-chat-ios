@@ -1,10 +1,13 @@
 import Domain
 import Foundation
+import Observation
+import SwiftUI
 import Testing
 import UIKit
 import WebKit
 
 @testable import Room
+@testable import TwakeChat
 
 @MainActor
 @Suite(.serialized)
@@ -15,6 +18,20 @@ struct CallWindowTests {
     func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
     func receiveFromWidget(_ message: String) async {}
     func end() async {}
+  }
+
+  @Observable
+  final class Prompts {
+    var shown = [false, false]
+  }
+
+  private struct Screen: View {
+    let center: CallCenter
+    let prompts: Prompts
+
+    var body: some View {
+      Color.clear.minimizesCall(center, when: prompts.shown)
+    }
   }
 
   private func wait(
@@ -96,6 +113,33 @@ struct CallWindowTests {
     #expect(center.windowHost.window != nil)
     await center.end()
     await wait { center.windowHost.window == nil }
+  }
+
+  @Test func aPromptThatAppearsDuringTheCallMinimizesIt() async throws {
+    let (app, anchor) = try appWindow()
+    defer { app.isHidden = true }
+    let center = CallCenter()
+    let prompts = Prompts()
+    app.rootViewController = UIHostingController(
+      rootView: Screen(center: center, prompts: prompts))
+    app.rootViewController?.view.addSubview(anchor)
+    await center.start(
+      ActiveCall(session: BlankSession(), title: "Room"), roomId: "!r", system: nil)
+    app.layoutIfNeeded()
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(!center.isMinimized)
+
+    prompts.shown = [true, false]
+    await wait { center.isMinimized }
+
+    center.restore()
+    prompts.shown = [false, false]
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(!center.isMinimized)
+
+    prompts.shown = [false, true]
+    await wait { center.isMinimized }
+    await center.end()
   }
 
   @Test func theCallCenterIsReleasedAfterItsCall() async throws {
