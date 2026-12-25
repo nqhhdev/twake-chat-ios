@@ -4,7 +4,7 @@ import Testing
 
 @testable import Settings
 
-private actor FixedCapabilities: ServerCapabilitiesRepository {
+private actor QuietHoursCapabilities: ServerCapabilitiesRepository {
   private let value: ServerCapabilities
 
   init(quietHours: Bool) {
@@ -16,7 +16,7 @@ private actor FixedCapabilities: ServerCapabilitiesRepository {
   func refresh() async -> ServerCapabilities { value }
 }
 
-private actor FakeSchedules: NotificationScheduleRepository {
+private actor FakeNotificationSchedules: NotificationScheduleRepository {
   private(set) var stored: NotificationSchedule?
   private(set) var reads = 0
   private var fails = false
@@ -46,10 +46,10 @@ private let office = NotificationSchedule(
 
 @MainActor
 private func makeViewModel(
-  _ repository: FakeSchedules, quietHours: Bool = true, zone: String = "Europe/Paris"
+  _ repository: FakeNotificationSchedules, quietHours: Bool = true, zone: String = "Europe/Paris"
 ) async -> NotificationScheduleViewModel {
   let viewModel = NotificationScheduleViewModel(
-    userId: "@a:x.org", capabilities: FixedCapabilities(quietHours: quietHours),
+    userId: "@a:x.org", capabilities: QuietHoursCapabilities(quietHours: quietHours),
     repository: repository, now: { Date(timeIntervalSince1970: 0) },
     timeZone: { TimeZone(identifier: zone)! })
   let running = Task { await viewModel.run(every: .seconds(3600)) }
@@ -62,7 +62,7 @@ private func makeViewModel(
 @MainActor
 struct NotificationScheduleViewModelTests {
   @Test func withoutTheModuleNothingIsRead() async {
-    let repository = FakeSchedules(office)
+    let repository = FakeNotificationSchedules(office)
     let viewModel = await makeViewModel(repository, quietHours: false)
     await viewModel.refresh()
     #expect(!viewModel.isAvailable)
@@ -70,7 +70,7 @@ struct NotificationScheduleViewModelTests {
   }
 
   @Test func firstEnableProposesWorkingHoursAndSavesTheDeviceZone() async {
-    let repository = FakeSchedules()
+    let repository = FakeNotificationSchedules()
     let viewModel = await makeViewModel(repository, zone: "Asia/Ho_Chi_Minh")
     #expect(!viewModel.canSave)
     viewModel.setEnabled(true)
@@ -83,7 +83,7 @@ struct NotificationScheduleViewModelTests {
   }
 
   @Test func saveIsOffWhenUnchangedOrWithoutADay() async {
-    let viewModel = await makeViewModel(FakeSchedules(office))
+    let viewModel = await makeViewModel(FakeNotificationSchedules(office))
     #expect(!viewModel.canSave)
     viewModel.toggle(day: 1)
     #expect(viewModel.canSave)
@@ -95,13 +95,13 @@ struct NotificationScheduleViewModelTests {
   }
 
   @Test func anotherZoneIsNamedAndCanBeSaved() async {
-    let viewModel = await makeViewModel(FakeSchedules(office), zone: "UTC")
+    let viewModel = await makeViewModel(FakeNotificationSchedules(office), zone: "UTC")
     #expect(viewModel.otherTimeZone == "Europe/Paris")
     #expect(viewModel.canSave)
   }
 
   @Test func aFailedSaveKeepsTheEdits() async {
-    let repository = FakeSchedules(office)
+    let repository = FakeNotificationSchedules(office)
     let viewModel = await makeViewModel(repository)
     await repository.failSaves()
     viewModel.setStart(600)
@@ -113,7 +113,7 @@ struct NotificationScheduleViewModelTests {
   }
 
   @Test func aRemoteChangeUpdatesAnUntouchedForm() async {
-    let repository = FakeSchedules(office)
+    let repository = FakeNotificationSchedules(office)
     let viewModel = await makeViewModel(repository)
     var other = office
     other.end = 1000
@@ -123,7 +123,7 @@ struct NotificationScheduleViewModelTests {
   }
 
   @Test func aRemoteChangeLeavesUnsavedEdits() async {
-    let repository = FakeSchedules(office)
+    let repository = FakeNotificationSchedules(office)
     let viewModel = await makeViewModel(repository)
     viewModel.setStart(600)
     var other = office
