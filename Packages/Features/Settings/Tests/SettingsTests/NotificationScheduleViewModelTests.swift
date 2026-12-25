@@ -1,0 +1,137 @@
+import Domain
+import Foundation
+import Testing
+
+@testable import Settings
+
+private actor FixedCapabilities: ServerCapabilitiesRepository {
+  private let value: ServerCapabilities
+
+  init(quietHours: Bool) {
+    value = ServerCapabilities(
+      twakeChat: ServerCapabilities.TwakeChat(quietHoursEnabled: quietHours))
+  }
+
+  func current() async -> ServerCapabilities { value }
+  func refresh() async -> ServerCapabilities { value }
+}
+
+private actor FakeSchedules: NotificationScheduleRepository {
+  private(set) var stored: NotificationSchedule?
+  private(set) var reads = 0
+  private var fails = false
+
+  init(_ stored: NotificationSchedule? = nil) {
+    self.stored = stored
+  }
+
+  func set(_ schedule: NotificationSchedule) { stored = schedule }
+  func failSaves() { fails = true }
+
+  func schedule(for userId: String) async -> NotificationSchedule? {
+    reads += 1
+    return stored
+  }
+
+  func save(_ schedule: NotificationSchedule, for userId: String)
+    async throws(NotificationScheduleError)
+  {
+    if fails { throw .requestFailed }
+    stored = schedule
+  }
+}
+
+private let office = NotificationSchedule(
+  enabled: true, timeZone: "Europe/Paris", days: [1, 2], start: 540, end: 1080)
+
+@MainActor
+private func makeViewModel(
+  _ repository: FakeSchedules, quietHours: Bool = true, zone: String = "Europe/Paris"
+) async -> NotificationScheduleViewModel {
+  let viewModel = NotificationScheduleViewModel(
+    userId: "@a:x.org", capabilities: FixedCapabilities(quietHours: quietHours),
+    repository: repository, now: { Date(timeIntervalSince1970: 0) },
+    timeZone: { TimeZone(identifier: zone)! })
+  let running = Task { await viewModel.run(every: .seconds(3600)) }
+  while quietHours, await repository.reads == 0 { await Task.yield() }
+  running.cancel()
+  await running.value
+  return viewModel
+}
+
+@MainActor
+struct NotificationScheduleViewModelTests {
+  @Test func withoutTheModuleNothingIsRead() async {
+    let repository = FakeSchedules(office)
+    let viewModel = await makeViewModel(repository, quietHours: false)
+    await viewModel.refresh()
+    #expect(!viewModel.isAvailable)
+    #expect(await repository.reads == 0)
+  }
+
+  @Test func firstEnableProposesWorkingHoursAndSavesTheDeviceZone() async {
+    let repository = FakeSchedules()
+    let viewModel = await makeViewModel(repository, zone: "Asia/Ho_Chi_Minh")
+    #expect(!viewModel.canSave)
+    viewModel.setEnabled(true)
+    #expect(viewModel.canSave)
+    await viewModel.save()
+    let expected = NotificationSchedule(
+      enabled: true, timeZone: "Asia/Ho_Chi_Minh", days: [1, 2, 3, 4, 5], start: 540, end: 1080)
+    #expect(await repository.stored == expected)
+    #expect(!viewModel.canSave)
+  }
+
+  @Test func saveIsOffWhenUnchangedOrWithoutADay() async {
+    let viewModel = await makeViewModel(FakeSchedules(office))
+    #expect(!viewModel.canSave)
+    viewModel.toggle(day: 1)
+    #expect(viewModel.canSave)
+    viewModel.toggle(day: 2)
+    #expect(!viewModel.canSave)
+    viewModel.toggle(day: 1)
+    viewModel.toggle(day: 2)
+    #expect(!viewModel.canSave)
+  }
+
+  @Test func anotherZoneIsNamedAndCanBeSaved() async {
+    let viewModel = await makeViewModel(FakeSchedules(office), zone: "UTC")
+    #expect(viewModel.otherTimeZone == "Europe/Paris")
+    #expect(viewModel.canSave)
+  }
+
+  @Test func aFailedSaveKeepsTheEdits() async {
+    let repository = FakeSchedules(office)
+    let viewModel = await makeViewModel(repository)
+    await repository.failSaves()
+    viewModel.setStart(600)
+    await viewModel.save()
+    #expect(viewModel.errorMessage != nil)
+    #expect(viewModel.draft.start == 600)
+    #expect(viewModel.saved == office)
+    #expect(viewModel.canSave)
+  }
+
+  @Test func aRemoteChangeUpdatesAnUntouchedForm() async {
+    let repository = FakeSchedules(office)
+    let viewModel = await makeViewModel(repository)
+    var other = office
+    other.end = 1000
+    await repository.set(other)
+    await viewModel.refresh()
+    #expect(viewModel.draft == other)
+  }
+
+  @Test func aRemoteChangeLeavesUnsavedEdits() async {
+    let repository = FakeSchedules(office)
+    let viewModel = await makeViewModel(repository)
+    viewModel.setStart(600)
+    var other = office
+    other.end = 1000
+    await repository.set(other)
+    await viewModel.refresh()
+    #expect(viewModel.draft.start == 600)
+    #expect(viewModel.draft.end == 1080)
+    #expect(viewModel.saved == other)
+  }
+}

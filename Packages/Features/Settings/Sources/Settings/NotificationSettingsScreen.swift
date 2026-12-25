@@ -21,11 +21,15 @@ struct NotificationSettingsScreen: View {
       }
       modePicker(localized("Direct Chats"), selection: viewModel.directMode, isDirect: true)
       modePicker(localized("Group chats"), selection: viewModel.groupMode, isDirect: false)
+      if let schedule = viewModel.notificationSchedule, schedule.isAvailable {
+        NotificationScheduleSection(viewModel: schedule)
+      }
       if let message = viewModel.errorMessage {
         Section { Text(message).foregroundStyle(SysColors.error) }
       }
     }
     .twakeTitle(localized("Notifications"))
+    .task(id: viewModel.userId) { await viewModel.notificationSchedule?.run() }
   }
 
   private func modePicker(_ title: String, selection: NotificationMode, isDirect: Bool) -> some View
