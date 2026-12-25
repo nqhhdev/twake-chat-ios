@@ -122,6 +122,23 @@ struct LockWindowTests {
     #expect(screen.window.rootViewController?.presentedViewController === screen.sheet)
   }
 
+  @Test func unlockingReturnsToTheFieldWhenAnotherWindowTookTheKeyMeanwhile() async throws {
+    let screen = try await unlockedScreenWithASheet()
+    defer { screen.tearDown() }
+    screen.lock.phaseChanged(to: .inactive)
+    let cover = try #require(screen.lock.windows.window(in: screen.scene))
+    let other = UIWindow(windowScene: screen.scene)
+    other.rootViewController = UIViewController()
+    other.makeKeyAndVisible()
+    defer { other.isHidden = true }
+    await waitUntil { cover.isKeyWindow }
+
+    screen.lock.phaseChanged(to: .active)
+
+    #expect(screen.window.isKeyWindow)
+    #expect(screen.field.isFirstResponder)
+  }
+
   @Test func theAppSwitcherCoverAlsoTakesTheKeyboard() async throws {
     let screen = try await unlockedScreenWithASheet()
     defer { screen.tearDown() }

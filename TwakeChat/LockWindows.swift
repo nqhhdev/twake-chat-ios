@@ -133,16 +133,15 @@ final class LockWindows: NSObject {
       silenced.window.value?.accessibilityElementsHidden = silenced.wasHidden
     }
     cover.silenced = []
-    let wasKey = cover.scene?.keyWindow === window
+    let keyWindow = cover.scene?.keyWindow
+    let mayTakeKey = keyWindow === window || LockCover.takesKey(from: keyWindow?.windowLevel)
+    let shownApp = cover.scene?.windows.first { !$0.isHidden && $0.windowLevel < LockCover.level }
     window.isHidden = true
     window.rootViewController = nil
     cover.window = nil
-    let shownApp = cover.scene?.windows.first { !$0.isHidden && $0.windowLevel < LockCover.level }
-    if wasKey, let previous = cover.keyWindow ?? shownApp {
+    if mayTakeKey, let previous = cover.responder?.window ?? cover.keyWindow ?? shownApp {
       previous.makeKey()
-      if let responder = cover.responder, responder.window === previous {
-        responder.becomeFirstResponder()
-      }
+      cover.responder?.becomeFirstResponder()
     }
     cover.keyWindow = nil
     cover.responder = nil
