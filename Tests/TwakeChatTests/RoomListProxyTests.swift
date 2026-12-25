@@ -31,6 +31,18 @@ struct RoomListProxyTests {
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
   }
 
+  private func homeserver(
+    logout: (status: String, body: String) = (status: "200 OK", body: "{}")
+  ) throws -> FakeHomeserver {
+    try FakeHomeserver(responses: [
+      "/logout": logout,
+      "/sync": (status: "200 OK", body: #"{"pos":"0","lists":{},"rooms":{},"extensions":{}}"#),
+      "/keys/upload": (status: "200 OK", body: #"{"one_time_key_counts":{}}"#),
+      "/keys/query": (status: "200 OK", body: #"{"device_keys":{}}"#),
+      "/keys/claim": (status: "200 OK", body: #"{"one_time_keys":{}}"#),
+    ])
+  }
+
   private func cleanUp() {
     try? sessionStore.delete()
     try? FileManager.default.removeItem(at: storeDirectory)
@@ -54,7 +66,7 @@ struct RoomListProxyTests {
   @Test
   func logoutWhileTheRoomListRunsStopsSyncAndSignsOut() async throws {
     defer { cleanUp() }
-    let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
+    let server = try homeserver()
     defer { server.stop() }
     try sessionStore.save(
       StoredSession(
@@ -64,13 +76,7 @@ struct RoomListProxyTests {
     _ = try #require(try await repository.restoreSession())
     let roomList = RoomListProxy(authentication: repository)
 
-    // The fake server answers sync with 404, so the room list may start or report `syncUnavailable`; either way the
-    // sync service was built on the client, which is what logout has to stop.
-    do {
-      _ = try await roomList.start()
-    } catch {
-      #expect(error == .syncUnavailable)
-    }
+    _ = try await roomList.start()
 
     try await repository.logout()
 
@@ -85,10 +91,14 @@ struct RoomListProxyTests {
     await #expect(throws: RoomListError.notSignedIn) { _ = try await roomList.start() }
   }
 
-  @Test
-  func logoutWaitsForALateSyncStopBeforeTheStoreIsRemoved() async throws {
+  @Test(arguments: [true, false])
+  func logoutWaitsForALateSyncStopBeforeTheStoreIsRemoved(serverAcceptsLogout: Bool) async throws {
     defer { cleanUp() }
-    let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
+    let server =
+      try serverAcceptsLogout
+      ? homeserver()
+      : homeserver(
+        logout: (status: "400 Bad Request", body: #"{"errcode":"M_UNKNOWN","error":"rejected"}"#))
     defer { server.stop() }
     try sessionStore.save(
       StoredSession(
@@ -97,22 +107,25 @@ struct RoomListProxyTests {
     let repository = repository()
     _ = try #require(try await repository.restoreSession())
     let roomList = RoomListProxy(authentication: repository)
-    do {
-      _ = try await roomList.start()
-    } catch {
-      #expect(error == .syncUnavailable)
-    }
+    _ = try await roomList.start()
     let storeAtStop = OSAllocatedUnfairLock<Bool?>(initialState: nil)
     let store = storeDirectory.path(percentEncoded: false)
 
-    try await repository.logout(
-      stopLimit: .milliseconds(50),
-      finalStopLimit: TestLimits.slowRunner,
-      delayingStop: {
-        await server.waitUntil { $0.contains { $0.hasSuffix("/logout") } }
-        let exists = FileManager.default.fileExists(atPath: store)
-        storeAtStop.withLock { $0 = exists }
-      })
+    var failure: AuthenticationError?
+    do {
+      try await repository.logout(
+        stopLimit: .milliseconds(50),
+        finalStopLimit: TestLimits.slowRunner,
+        delayingStop: {
+          await server.waitUntil { $0.contains { $0.hasSuffix("/logout") } }
+          let exists = FileManager.default.fileExists(atPath: store)
+          storeAtStop.withLock { $0 = exists }
+        })
+    } catch {
+      failure = error
+    }
+
+    #expect(failure == (serverAcceptsLogout ? nil : .unknown))
 
     #expect(storeAtStop.withLock { $0 } == true)
     #expect(!FileManager.default.fileExists(atPath: store))
@@ -126,10 +139,7 @@ struct RoomListProxyTests {
   @Test
   func stoppingTheRoomListKeepsSyncRunning() async throws {
     defer { cleanUp() }
-    let server = try FakeHomeserver(responses: [
-      "/logout": (status: "200 OK", body: "{}"),
-      "/sync": (status: "200 OK", body: #"{"pos":"0","lists":{},"rooms":{},"extensions":{}}"#),
-    ])
+    let server = try homeserver()
     defer { server.stop() }
     try sessionStore.save(
       StoredSession(
@@ -158,7 +168,7 @@ struct RoomListProxyTests {
   @Test
   func stopAndASecondStartFinishTheStream() async throws {
     defer { cleanUp() }
-    let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
+    let server = try homeserver()
     defer { server.stop() }
     try sessionStore.save(
       StoredSession(
@@ -182,7 +192,7 @@ struct RoomListProxyTests {
   @Test
   func stoppingRightAfterStartingManyTimesDoesNotCrash() async throws {
     defer { cleanUp() }
-    let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
+    let server = try homeserver()
     defer { server.stop() }
     try sessionStore.save(
       StoredSession(
