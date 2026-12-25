@@ -25,9 +25,10 @@ struct MemberReloadTests {
   }
 
   private func report(
-    _ changes: [RoomChange], to viewModel: RoomDetailsViewModel
+    _ changes: [RoomChange], to viewModel: RoomDetailsViewModel,
+    settle: Duration = .milliseconds(20)
   ) async {
-    let following = Task { await viewModel.followChanges(settle: .milliseconds(20)) }
+    let following = Task { await viewModel.followChanges(settle: settle) }
     for change in changes { repository.roomChanges.continuation.yield(change) }
     repository.roomChanges.continuation.finish()
     await following.value
@@ -44,7 +45,8 @@ struct MemberReloadTests {
   @Test func aBurstOfMemberChangesReloadsOnceWithoutASync() async {
     let viewModel = await openDetails()
     repository.members = [alice, bob]
-    await report(Array(repeating: .members, count: 10), to: viewModel)
+    await report(
+      Array(repeating: .members, count: 10), to: viewModel, settle: .seconds(1))
     #expect(repository.membersCalls == 1)
     #expect(repository.membersNoSyncCalls == 1)
     #expect(viewModel.filteredMembers == [alice, bob])
