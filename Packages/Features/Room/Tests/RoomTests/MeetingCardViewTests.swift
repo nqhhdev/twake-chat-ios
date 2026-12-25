@@ -66,11 +66,8 @@ struct MeetingCardViewTests {
   private func elements(in object: NSObject, seen: inout Set<ObjectIdentifier>) -> [String: Bool] {
     guard seen.insert(ObjectIdentifier(object)).inserted else { return [:] }
     var found: [String: Bool] = [:]
-    if object.responds(to: NSSelectorFromString("accessibilityIdentifier")),
-      let identifier = object.value(forKey: "accessibilityIdentifier") as? String,
-      identifier.hasPrefix("room.meeting")
-    {
-      found[identifier] = !object.accessibilityTraits.contains(.notEnabled)
+    if let label = object.accessibilityLabel, !label.isEmpty {
+      found[label] = !object.accessibilityTraits.contains(.notEnabled)
     }
     var children = (object.accessibilityElements as? [NSObject]) ?? []
     if children.isEmpty {
@@ -86,6 +83,9 @@ struct MeetingCardViewTests {
     return found
   }
 
+  private static let joinHost = "meet.example.org"
+  private static let calendarHost = "calendar.example.org"
+
   private func shownInRow(isPreview: Bool) async -> [String: Bool] {
     let meeting = MeetingCard(
       title: "Weekly sync", schedule: card.schedule,
@@ -100,12 +100,12 @@ struct MeetingCardViewTests {
     window.isHidden = false
     defer { window.isHidden = true }
     var found: [String: Bool] = [:]
-    await waitUntil {
+    for _ in 0..<500 {
       try? await Task.sleep(for: .milliseconds(20))
       window.layoutIfNeeded()
       var seen: Set<ObjectIdentifier> = []
       found = elements(in: window, seen: &seen)
-      return found.count == 3
+      if found[Self.joinHost] != nil, found[Self.calendarHost] != nil { break }
     }
     return found
   }
@@ -117,10 +117,10 @@ struct MeetingCardViewTests {
     let live = await shownInRow(isPreview: false)
     let preview = await shownInRow(isPreview: true)
 
-    #expect(live["room.meeting"] != nil)
-    #expect(live["room.meeting.join"] == true)
-    #expect(live["room.meeting.calendar"] == true)
-    #expect(preview["room.meeting.join"] == false)
-    #expect(preview["room.meeting.calendar"] == false)
+    #expect(live.keys.contains { $0.hasPrefix("Weekly sync, ") }, "\(live)")
+    #expect(live[Self.joinHost] == true, "\(live)")
+    #expect(live[Self.calendarHost] == true, "\(live)")
+    #expect(preview[Self.joinHost] == false, "\(preview)")
+    #expect(preview[Self.calendarHost] == false, "\(preview)")
   }
 }
