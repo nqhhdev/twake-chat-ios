@@ -7,6 +7,7 @@ public struct UnreadState: Equatable, Sendable {
   public internal(set) var firstEventId: String?
   public internal(set) var isBeyondLoaded = false
   public internal(set) var count = 0
+  var savedEventId: String?
 }
 
 extension RoomViewModel {
@@ -25,15 +26,21 @@ extension RoomViewModel {
     }
     sentReceipts = false
     unread = UnreadState(position: position, openedAt: now())
-    let isRestoring =
-      if case .message = scrollMemory?.position(ofRoom: roomId) { true } else { false }
+    if case .message(let eventId) = scrollMemory?.position(ofRoom: roomId) {
+      unread.savedEventId = eventId
+    }
+    let isRestoring = unread.savedEventId != nil
     let isBehind = position?.isAllRead == false
     guard pendingEventId == nil, !didRestoreScroll, isRestoring || isBehind else { return }
     if case .loaded = state {
       isTimelineShown = false
       state = .loading
     }
-    guard !isRestoring, position?.isOffline == false else { return }
+    if !isRestoring { holdForUnread() }
+  }
+
+  private func holdForUnread() {
+    guard unread.position?.isOffline == false else { return }
     isHoldingForUnread = true
     unreadDeadline = Task { [weak self] in
       guard let self else { return }
@@ -50,6 +57,7 @@ extension RoomViewModel {
       return
     }
     noteStart(in: list)
+    forgetUnloadedSavedPlace(in: list)
     guard isHoldingForUnread else { return show(list) }
     heldItems = list
     rowsGeneration += 1
@@ -59,6 +67,17 @@ extension RoomViewModel {
     } else if !list.isEmpty, unreadPaging == nil {
       unreadPaging = Task { [weak self] in await self?.pageToUnread() }
     }
+  }
+
+  private func forgetUnloadedSavedPlace(in list: [TimelineItem]) {
+    guard let saved = unread.savedEventId, !didRestoreScroll, pendingEventId == nil, !list.isEmpty
+    else { return }
+    let isLoaded = display().visible(list).contains { item in
+      if case .message(let message) = item.kind { message.eventId == saved } else { false }
+    }
+    guard !isLoaded else { return }
+    unread.savedEventId = nil
+    if unread.position?.isAllRead == false { holdForUnread() }
   }
 
   func releaseUnreadHold() {

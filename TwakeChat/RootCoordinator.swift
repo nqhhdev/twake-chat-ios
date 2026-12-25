@@ -242,7 +242,7 @@ final class RootCoordinator {
     return room
   }
 
-  @ObservationIgnored private let scrollMemory = TimelineScrollMemory()
+  @ObservationIgnored var scrollMemory = TimelineScrollMemory()
 
   private func doNotDisturb() -> ChatListViewModel.DoNotDisturb? {
     guard let accountSettings else { return nil }

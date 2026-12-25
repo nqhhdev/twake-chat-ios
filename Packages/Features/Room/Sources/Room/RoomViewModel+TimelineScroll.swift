@@ -246,14 +246,12 @@ extension RoomViewModel {
     guard !didRestoreScroll, !list.isEmpty else { return }
     didRestoreScroll = true
     guard pendingEventId == nil else { return }
-    switch scrollMemory?.position(ofRoom: roomId) {
-    case .message(let eventId): restoreTarget = rowId(containingEvent: eventId)
-    case .bottom, nil:
-      if unread.position?.isAllRead != true,
-        rows.contains(where: { $0.id == Self.unreadDividerId })
-      {
-        restoreTarget = Self.unreadDividerId
-      }
+    if let saved = unread.savedEventId, let row = rowId(containingEvent: saved) {
+      restoreTarget = row
+    } else if unread.position?.isAllRead != true,
+      rows.contains(where: { $0.id == Self.unreadDividerId })
+    {
+      restoreTarget = Self.unreadDividerId
     }
   }
 
