@@ -11,6 +11,7 @@ public actor RoomListProxy: RoomListRepository {
 
   let clientProxy: @Sendable () async -> ClientProxy?
   let mustEncrypt: MustEncryptRooms
+  private let sharing: ActivitySharingStore
   private let leaving: RoomLeaving
   let index: MessageIndex?
   private var subscription: Subscription?
@@ -19,6 +20,7 @@ public actor RoomListProxy: RoomListRepository {
   public init(authentication: MatrixAuthenticationRepository, index: MessageIndex? = nil) {
     clientProxy = { await authentication.clientProxy }
     mustEncrypt = authentication.mustEncryptRooms
+    sharing = authentication.activitySharing
     leaving = RoomLeaving(authentication: authentication)
     self.index = index
   }
@@ -145,7 +147,7 @@ public actor RoomListProxy: RoomListRepository {
       if unread {
         try await room.setUnreadFlag(newValue: true)
       } else {
-        try await room.markAsRead(receiptType: .read)
+        try await sharing.markRead(room)
         try await room.setUnreadFlag(newValue: false)
       }
     } catch {

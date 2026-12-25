@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Share read receipts and typing": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager les accusés de lecture et la saisie"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chia sẻ trạng thái đã đọc và đang nhập"
+          }
+        }
+      }
+    },
+    "When off, others do not see what you have read or that you are typing. You still see their read receipts and typing.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lorsque cette option est désactivée, les autres ne voient pas ce que vous avez lu ni que vous écrivez. Vous voyez toujours leurs accusés de lecture et leur saisie."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi tắt, người khác không thấy bạn đã đọc gì hoặc đang nhập. Bạn vẫn thấy trạng thái đã đọc và đang nhập của họ."
+          }
+        }
+      }
+    },
+    "Could not change the privacy setting. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de modifier le réglage de confidentialité. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể thay đổi cài đặt quyền riêng tư. Vui lòng thử lại."
+          }
+        }
+      }
+    },
     "Media": {
       "localizations": {
         "fr": {

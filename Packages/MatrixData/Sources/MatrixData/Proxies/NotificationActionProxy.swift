@@ -6,11 +6,13 @@ public actor NotificationActionProxy: NotificationActionRepository {
   private let signedInClients: @Sendable () async -> AsyncStream<ClientProxy>
   private let readiness: Duration
   private let mustEncrypt: MustEncryptRooms
+  private let sharing: ActivitySharingStore
 
   public init(authentication: MatrixAuthenticationRepository, readiness: Duration = .seconds(15)) {
     signedInClients = { await authentication.signedInClients() }
     self.readiness = readiness
     mustEncrypt = authentication.mustEncryptRooms
+    sharing = authentication.activitySharing
   }
 
   public func reply(text: String, roomId: String, threadId: String?, eventId: String)
@@ -26,14 +28,14 @@ public actor NotificationActionProxy: NotificationActionRepository {
     } catch {
       throw .requestFailed
     }
-    try? await room.markAsRead(receiptType: .read)
+    try? await sharing.markRead(room)
     try? await room.setUnreadFlag(newValue: false)
   }
 
   public func markAsRead(roomId: String) async throws(NotificationActionError) {
     let room = try await room(roomId)
     do {
-      try await room.markAsRead(receiptType: .read)
+      try await sharing.markRead(room)
       try await room.setUnreadFlag(newValue: false)
     } catch {
       throw .requestFailed

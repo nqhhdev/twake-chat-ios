@@ -469,6 +469,26 @@ public final class SettingsViewModel {
     }
   }
 
+  public var activitySharing: (any ActivitySharingRepository)?
+  public private(set) var sharesActivity: Bool?
+  public private(set) var activitySharingError: String?
+
+  public func loadActivitySharing() async {
+    sharesActivity = await activitySharing?.sharesActivity()
+  }
+
+  public func setSharesActivity(_ shares: Bool) async {
+    guard let activitySharing, let previous = sharesActivity else { return }
+    sharesActivity = shares
+    activitySharingError = nil
+    do throws(SettingsError) {
+      try await activitySharing.setSharesActivity(shares)
+    } catch {
+      sharesActivity = previous
+      activitySharingError = localized("Could not change the privacy setting. Please try again.")
+    }
+  }
+
   public private(set) var mediaRetention: MediaRetention?
 
   public func loadMediaRetention() async {

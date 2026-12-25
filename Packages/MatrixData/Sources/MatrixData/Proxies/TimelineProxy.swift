@@ -18,6 +18,7 @@ public actor TimelineProxy: TimelineRepository {
   let mustEncrypt: MustEncryptRooms
   let threadDrafts: ThreadDrafts
   let gifRules: GifRules
+  private let sharing: ActivitySharingStore
   private let sends: SendRegister
   let index: MessageIndex?
   var opened: Opened?
@@ -50,6 +51,7 @@ public actor TimelineProxy: TimelineRepository {
     threadDrafts = authentication.threadDrafts
     gifRules = authentication.gifRules
     sends = authentication.sends
+    sharing = authentication.activitySharing
   }
 
   public func open() async throws(TimelineError) -> AsyncStream<[Domain.TimelineItem]> {
@@ -408,7 +410,8 @@ public actor TimelineProxy: TimelineRepository {
   }
 
   public func setTyping(_ isTyping: Bool) async {
-    try? await opened?.room.typingNotice(isTyping: isTyping)
+    guard let room = opened?.room else { return }
+    await sharing.setTyping(isTyping, in: room)
   }
 
   public func typingMembers() async -> AsyncStream<[String]> {
@@ -472,7 +475,8 @@ public actor TimelineProxy: TimelineRepository {
 
   public func markAsRead() async {
     guard let opened else { return }
-    await TimelineRead.acknowledge(OpenedRead(room: opened.room, timeline: opened.timeline))
+    await TimelineRead.acknowledge(
+      OpenedRead(room: opened.room, timeline: opened.timeline), policy: await sharing.policy())
   }
 
   /// Stops following the timeline and releases the SDK room and timeline while the client is alive.
@@ -556,6 +560,7 @@ private struct OpenedRead: TimelineReadTarget, Sendable {
     let type: ReceiptType =
       switch receipt {
       case .read: .read
+      case .readPrivate: .readPrivate
       case .fullyRead: .fullyRead
       }
     try? await timeline.markAsRead(receiptType: type)
