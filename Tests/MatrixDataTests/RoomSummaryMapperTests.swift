@@ -165,4 +165,37 @@ struct RoomSummaryMapperTests {
     #expect(RoomSummaryMapper.withoutReplyFallback("At noon") == "At noon")
     #expect(RoomSummaryMapper.withoutReplyFallback("> only a quote") == "> only a quote")
   }
+
+  private let spoiled = "it is <span data-mx-spoiler>secret</span>"
+
+  @Test func theChatListRowKeepsASpoilerHidden() {
+    let row = RoomSummaryMapper.row(.text, "it is secret", html: spoiled)
+    #expect(row.text == "it is Spoiler")
+    #expect(RoomSummaryMapper.row(.text, "it is **plain**", html: nil).text == "it is **plain**")
+  }
+
+  @Test func theNotificationTextKeepsASpoilerHidden() {
+    #expect(
+      NotificationContentProxy.textBody("it is secret", html: spoiled) == "it is Spoiler")
+    #expect(
+      NotificationContentProxy.textBody("it is secret", html: spoiled, isEmote: true)
+        == "* it is Spoiler")
+  }
+
+  @Test func theReplyAndThreadLineKeepsASpoilerHidden() {
+    #expect(
+      TimelineItemMapper.line(.text("it is secret"), html: spoiled) == "it is Spoiler")
+    #expect(TimelineItemMapper.line(.file(name: "a.pdf"), html: nil) == "📁 a.pdf")
+  }
+
+  @Test func aSpoilerMadeOfEmojisIsNotShownLarge() {
+    var secret = AttributedString("😀")
+    #expect(
+      TimelineItemMapper.isEmojiOnly(
+        .text("😀"), formatted: secret, containsOnlyEmojis: { true }))
+    secret[SpoilerAttribute.self] = true
+    #expect(
+      !TimelineItemMapper.isEmojiOnly(
+        .text("😀"), formatted: secret, containsOnlyEmojis: { true }))
+  }
 }

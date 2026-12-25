@@ -114,13 +114,14 @@ enum RoomSummaryMapper {
   static func message(ofKind kind: MsgLikeKind) -> (kind: RoomSummary.MessageKind, text: String?)? {
     switch kind {
     case .message(let content):
+      let html = TimelineItemMapper.formattedHTML(content.msgType)
       return switch content.msgType {
-      case .text(let text): (.text, text.body)
-      case .emote(let emote): (.emote, emote.body)
-      case .notice(let notice): (.notice, notice.body)
-      case .image(let image): (.picture, image.caption?.nilIfEmpty)
-      case .gallery(let gallery): (.picture, gallery.body.nilIfEmpty)
-      case .video(let video): (.video, video.caption?.nilIfEmpty)
+      case .text(let text): row(.text, text.body, html: html)
+      case .emote(let emote): row(.emote, emote.body, html: html)
+      case .notice(let notice): row(.notice, notice.body, html: html)
+      case .image(let image): row(.picture, image.caption?.nilIfEmpty, html: html)
+      case .gallery(let gallery): row(.picture, gallery.body.nilIfEmpty, html: html)
+      case .video(let video): row(.video, video.caption?.nilIfEmpty, html: html)
       case .audio(let audio): (audio.voice == nil ? .audio : .voice, nil)
       case .file(let file): (.file, file.filename.nilIfEmpty)
       case .location: (.location, nil)
@@ -133,6 +134,12 @@ enum RoomSummaryMapper {
     case .liveLocation: return (.location, nil)
     case .other: return nil
     }
+  }
+
+  static func row(_ kind: RoomSummary.MessageKind, _ plain: String?, html: String?) -> (
+    kind: RoomSummary.MessageKind, text: String?
+  ) {
+    (kind, MatrixHTML.spoilerFreeText(of: html) ?? plain)
   }
 
   private static func senderName(_ sender: String, _ profile: ProfileDetails) -> String {

@@ -12,7 +12,7 @@ extension RoomViewModel {
     let text: String
     switch message.body {
     case .text(let plain), .notice(let plain), .emote(let plain):
-      text = message.formatted.map { String($0.characters) } ?? plain
+      text = message.formatted?.spoilerFreeText ?? plain
     default: return nil
     }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
