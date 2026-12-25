@@ -3,8 +3,7 @@ import Testing
 @testable import MatrixData
 
 enum TestLimits {
-  static let slowRunnerSeconds = 120
-  static let slowRunner = Duration.seconds(slowRunnerSeconds)
+  static let slowRunner = Duration.seconds(120)
 }
 
 extension ClientProxy {

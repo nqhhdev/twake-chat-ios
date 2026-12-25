@@ -3,17 +3,21 @@ import Domain
 import Foundation
 
 public struct AccountMissedCallCheck: MissedCallChecking {
-  public static let standardRequestTimeout: TimeInterval = 10
+  private static let requestTimeout: TimeInterval = 10
 
   private let locate: @Sendable (String) -> AccountCallDecliner.SessionLocation?
-  private let requestTimeout: TimeInterval
+  private let answer: @Sendable (URLRequest) async -> (Int, Data)?
 
-  public init(
+  public init(locate: @escaping @Sendable (String) -> AccountCallDecliner.SessionLocation?) {
+    self.init(locate: locate) { await ClientServerRequest.answer($0) }
+  }
+
+  init(
     locate: @escaping @Sendable (String) -> AccountCallDecliner.SessionLocation?,
-    requestTimeout: TimeInterval = AccountMissedCallCheck.standardRequestTimeout
+    answer: @escaping @Sendable (URLRequest) async -> (Int, Data)?
   ) {
     self.locate = locate
-    self.requestTimeout = requestTimeout
+    self.answer = answer
   }
 
   public func missedRingStart(roomId: String, eventId: String, accountSlot: String) async
@@ -24,12 +28,11 @@ public struct AccountMissedCallCheck: MissedCallChecking {
     }
     let room = "rooms/\(ClientServerRequest.encode(roomId))"
     let ring = ClientServerRequest.encode(eventId)
-    let timeout = requestTimeout
-    async let event = Self.json("\(room)/event/\(ring)", as: stored, timeout: timeout)
-    async let state = Self.json("\(room)/state", as: stored, timeout: timeout)
-    async let relations = Self.json(
-      "\(room)/relations/\(ring)/m.reference", version: "v1", as: stored, timeout: timeout)
-    async let rules = Self.json("pushrules/", as: stored, timeout: timeout)
+    async let event = json("\(room)/event/\(ring)", as: stored)
+    async let state = json("\(room)/state", as: stored)
+    async let relations = json(
+      "\(room)/relations/\(ring)/m.reference", version: "v1", as: stored)
+    async let rules = json("pushrules/", as: stored)
     guard let ringEvent = await event as? [String: Any],
       let sender = ringEvent["sender"] as? String, let sentAt = Self.sentAt(ringEvent),
       let members = await state as? [[String: Any]],
@@ -45,16 +48,16 @@ public struct AccountMissedCallCheck: MissedCallChecking {
     return isMissed ? sentAt : nil
   }
 
-  private static func json(
-    _ path: String, version: String = "v3", as stored: StoredSession, timeout: TimeInterval
+  private func json(
+    _ path: String, version: String = "v3", as stored: StoredSession
   ) async -> Any? {
     guard
       var request = ClientServerRequest.make(
         homeserver: stored.homeserverURL, accessToken: stored.accessToken, path: path,
         version: version)
     else { return nil }
-    request.timeoutInterval = timeout
-    guard let (status, data) = await ClientServerRequest.answer(request), status == 200 else {
+    request.timeoutInterval = Self.requestTimeout
+    guard let (status, data) = await answer(request), status == 200 else {
       return nil
     }
     return try? JSONSerialization.jsonObject(with: data)
