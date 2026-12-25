@@ -67,6 +67,10 @@ public final class RoomViewModel {
   public var draft = "" {
     didSet { updateMentionSuggestions() }
   }
+  public internal(set) var partCount = 1
+  @ObservationIgnored var sendingParts = 0
+  @ObservationIgnored var isPreparingText = false
+  @ObservationIgnored var heldDraft = ""
   /// The people picked from the @ suggestions, by the name the draft shows; sending turns each into a mention.
   public internal(set) var mentions: [RoomMember] = []
   /// The room's members, loaded the first time the user types "@".
@@ -302,9 +306,9 @@ public final class RoomViewModel {
     gifs: (any GifRepository)? = nil,
     drive: DriveAccess? = nil,
     knockRequests: (any KnockRequestsRepository)? = nil,
-    mediaPreviews: (any MediaPreviewRepository)? = nil
+    mediaPreviews: (any MediaPreviewRepository)? = nil, dataSaver: DataSaver? = nil
   ) {
-    mediaGate = MediaGate(repository: mediaPreviews)
+    mediaGate = MediaGate(repository: mediaPreviews, dataSaver: dataSaver)
     self.gifs = gifs
     self.drive = drive
     self.scrollMemory = scrollMemory
@@ -405,7 +409,9 @@ public final class RoomViewModel {
   }
 
   func loadLinkPreview(of url: URL) async {
-    guard shownPreview(of: url) == nil, let linkPreviews else { return }
+    guard shownPreview(of: url) == nil, mediaGate.network.downloadsMedia, let linkPreviews else {
+      return
+    }
     let preview = await linkPreviews.preview(of: url, inRoom: roomId)
     guard !Task.isCancelled else { return }
     let key = url.absoluteString
@@ -417,7 +423,7 @@ public final class RoomViewModel {
 
   func reservedCardHeight(of url: URL, width: CGFloat) -> CGFloat? {
     let key = url.absoluteString
-    guard previewsWithoutCard[key] != true,
+    guard previewsWithoutCard[key] != true, mediaGate.network.downloadsMedia,
       let height = linkPreviews?.cardHeight(of: url, inRoom: roomId, width: Double(width))
     else { return nil }
     reservedPreviews.insert(key)
@@ -468,6 +474,8 @@ public final class RoomViewModel {
       await mediaGate.follow(joinRuleOf: repository)
     }
     defer { previews.cancel() }
+    let network = Task { [mediaGate] in await mediaGate.followNetwork() }
+    defer { network.cancel() }
     isTimelineClosed = false
     stopUnreadHold()
     await prepareUnread()
@@ -512,7 +520,13 @@ public final class RoomViewModel {
     }
     defer { pins.cancel() }
     // The draft left in this room, here or on another device, comes back in the composer.
-    if draft.isEmpty, let saved = await repository.loadDraft() { draft = saved }
+    var restoring: Task<Void, Never>?
+    if SendTurns.isBusy(roomId) {
+      restoring = Task { [weak self] in await self?.restoreSavedDraft(afterSending: true) }
+    } else {
+      await restoreSavedDraft(afterSending: false)
+    }
+    defer { restoring?.cancel() }
     // What decorates the room loads beside the timeline, so the messages show without waiting for it (one of these
     // asks the server).
     let extras = Task { [weak self] in
@@ -552,7 +566,7 @@ public final class RoomViewModel {
       // An edit in progress is not a draft; a new message or a reply is kept for the next visit.
       let isEditing = if case .edit = composerMode { true } else { false }
       let left = draft
-      if !isEditing { await repository.saveDraft(left) }
+      if !isEditing, !left.isEmpty || sendingParts == 0 { await repository.saveDraft(left) }
       await sendsToFinish()
       guard thisStart == startCount else { return }
       if !isEditing, draft != left, (await repository.loadDraft() ?? "").isEmpty {

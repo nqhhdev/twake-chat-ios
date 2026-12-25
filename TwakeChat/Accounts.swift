@@ -67,6 +67,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private(set) var joinExpiry: Task<Void, Never>?
   @ObservationIgnored private(set) var answering: Task<Void, Never>?
   @ObservationIgnored private(set) var webDataSweep: Task<Void, Never>?
+  @ObservationIgnored private(set) var leftoverSweep: Task<Void, Never>?
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
   @ObservationIgnored private let isAccountListLost: Bool
   @ObservationIgnored private let messageTexts: MessageTextCache
@@ -87,6 +88,7 @@ final class AccountsCoordinator {
     removeWebData: @escaping @MainActor (UUID) async -> Void = { await MeetWebData.remove($0) },
     messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
     background: any BackgroundAssertions = SystemBackgroundAssertions(),
+    leftovers: LeftoverStoreSweep? = nil,
     makeRoot: @escaping MakeRoot
   ) {
     self.removeWebData = removeWebData
@@ -95,11 +97,16 @@ final class AccountsCoordinator {
     self.images = images
     let isAccountListLost = registry.isUnreadable
     self.isAccountListLost = isAccountListLost
+    let storedList = registry.load()
     let list = registry.migrate(legacyUserId: legacyUserId)
     let slot = list.active?.slot ?? list.slotForSignIn()
     let relay = SessionRelay()
     self.registry = registry
-    self.makeRoot = makeRoot
+    let claimingRoot: MakeRoot = { slot, onChange in
+      leftovers?.claim(slot)
+      return makeRoot(slot, onChange)
+    }
+    self.makeRoot = claimingRoot
     self.relay = relay
     self.badges = badges
     self.calls = calls
@@ -117,7 +124,7 @@ final class AccountsCoordinator {
       try? temporaryFiles.sweep(knownSlots: Set(list.accounts.map(\.userId)))
     }
     rootSlot = slot
-    root = makeRoot(slot, relay.forward(slot))
+    root = claimingRoot(slot, relay.forward(slot))
     relay.target = self
     keepSyncWhileCalling(root)
     callCenter.onCallEnded = { [weak self] in
@@ -142,6 +149,7 @@ final class AccountsCoordinator {
       Task { await self?.decline(ring) }
     }
     root.shareSuggestions.accountUserId = activeUserId
+    if storedList != nil { leftoverSweep = Task { await leftovers?.run() } }
     webDataSweep = Task { [weak self] in
       let stored = await storedWebData()
       await self?.removeOrphanedWebData(stored)
@@ -261,7 +269,8 @@ final class AccountsCoordinator {
       await switchTo(userId: userId)
     }
     if let answered, callSystem.pendingAnswer(roomId: ring.roomId) != answered { return }
-    callCenter.pendingJoinRoomId = ring.roomId
+    callCenter.requestAnswer(
+      roomId: ring.roomId, isVoice: ring.isKindKnown ? ring.isVoice : nil)
     if !ring.roomName.isEmpty { root.push.pendingRoomName = ring.roomName }
     root.push.pendingRoomId = ring.roomId
     joinExpiry?.cancel()

@@ -1,6 +1,94 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Download media automatically": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Télécharger les médias automatiquement"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tự động tải phương tiện"}}
+      }
+    },
+    "Wi-Fi only": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Wi-Fi uniquement"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chỉ Wi-Fi"}}
+      }
+    },
+    "Wi-Fi and cellular": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Wi-Fi et données mobiles"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Wi-Fi và dữ liệu di động"}}
+      }
+    },
+    "Pictures, videos, stickers and link previews follow this choice and are not downloaded automatically in Low Data Mode. Profile pictures and emotes always are. Tap a picture to download it.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les images, les vidéos, les autocollants et les aperçus de liens suivent ce choix et ne sont pas téléchargés automatiquement en mode Économie de données. Les photos de profil et les émoticônes le sont toujours. Touchez une image pour la télécharger."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ảnh, video, nhãn dán và bản xem trước liên kết tuân theo lựa chọn này và không được tự động tải xuống ở Chế độ dữ liệu thấp. Ảnh đại diện và biểu tượng cảm xúc luôn được tải xuống. Chạm vào ảnh để tải xuống."}}
+      }
+    },
+    "Unavailable": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indisponible"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không khả dụng"
+          }
+        }
+      }
+    },
+    "Share read receipts and typing": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager les accusés de lecture et la saisie"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chia sẻ trạng thái đã đọc và đang nhập"
+          }
+        }
+      }
+    },
+    "When off, others do not see what you have read or that you are typing. You still see their read receipts and typing.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lorsque cette option est désactivée, les autres ne voient pas ce que vous avez lu ni que vous écrivez. Vous voyez toujours leurs accusés de lecture et leur saisie."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi tắt, người khác không thấy bạn đã đọc gì hoặc đang nhập. Bạn vẫn thấy trạng thái đã đọc và đang nhập của họ."
+          }
+        }
+      }
+    },
+    "Could not change the privacy setting. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de modifier le réglage de confidentialité. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể thay đổi cài đặt quyền riêng tư. Vui lòng thử lại."
+          }
+        }
+      }
+    },
     "Media": {
       "localizations": {
         "fr": {
@@ -3697,6 +3785,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đồng bộ chưa dừng nên chưa xóa gì. Vui lòng thử lại."
+          }
+        }
+      }
+    },
+    "Notification schedule": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horaires de notification"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lịch thông báo"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Début"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bắt đầu"
+          }
+        }
+      }
+    },
+    "End": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fin"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kết thúc"
+          }
+        }
+      }
+    },
+    "Notifications arrive only during these hours, on all your devices.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications n’arrivent que pendant ces horaires, sur tous vos appareils."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ nhận thông báo trong khung giờ này, trên mọi thiết bị của bạn."
+          }
+        }
+      }
+    },
+    "These hours were saved for %@. Saving will use %@.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces horaires ont été enregistrés pour %1$@. L’enregistrement utilisera %2$@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khung giờ này được lưu theo %1$@. Khi lưu sẽ dùng %2$@."
+          }
+        }
+      }
+    },
+    "Could not save the schedule. Your changes are still here.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’enregistrer les horaires. Vos modifications sont conservées."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không lưu được lịch. Các thay đổi của bạn vẫn còn."
+          }
+        }
+      }
+    },
+    "This schedule was changed on another device. Saving will replace it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces horaires ont été modifiés sur un autre appareil. L’enregistrement les remplacera."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lịch này đã được thay đổi trên thiết bị khác. Khi lưu sẽ ghi đè lên."
           }
         }
       }

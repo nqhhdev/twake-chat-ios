@@ -1,6 +1,226 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Double-tap to download": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Touchez deux fois pour télécharger"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhấn đúp để tải xuống"}}
+      }
+    },
+    "Download": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Télécharger"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tải xuống"}}
+      }
+    },
+    "Picture not downloaded": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Image non téléchargée"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ảnh chưa được tải xuống"}}
+      }
+    },
+    "Video not downloaded": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vidéo non téléchargée"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Video chưa được tải xuống"}}
+      }
+    },
+    "Sticker not downloaded": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Autocollant non téléchargé"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhãn dán chưa được tải xuống"}}
+      }
+    },
+    "%lld pictures not downloaded": {
+      "localizations": {
+        "en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld picture not downloaded"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld pictures not downloaded"}}}}},
+        "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld image non téléchargée"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld images non téléchargées"}}}}},
+        "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld ảnh chưa được tải xuống"}}}}}
+      }
+    },
+    "Delete this message and send a smaller file.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimez ce message et envoyez un fichier plus petit." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy xoá tin nhắn này và gửi tệp nhỏ hơn." } }
+      }
+    },
+    "Too large to send": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Trop volumineux pour être envoyé" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Quá lớn, không gửi được" } }
+      }
+    },
+    "Delete this message and send its text in shorter parts.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimez ce message et envoyez son texte en plusieurs parties plus courtes." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy xoá tin nhắn này và gửi nội dung thành các phần ngắn hơn." } }
+      }
+    },
+    "Only part of your message was sent. The rest is still in the composer.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Seule une partie de votre message a été envoyée. Le reste est toujours dans la zone de saisie." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chỉ một phần tin nhắn đã được gửi. Phần còn lại vẫn ở ô soạn tin." } }
+      }
+    },
+    "Send as a .txt file": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Envoyer en fichier .txt" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Gửi thành tệp .txt" } }
+      }
+    },
+    "This command is too long. Shorten it.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette commande est trop longue. Raccourcissez-la." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Lệnh này quá dài. Hãy rút ngắn." } }
+      }
+    },
+    "This edit is too long. Shorten it or send it as a new message.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette modification est trop longue. Raccourcissez-la ou envoyez-la comme nouveau message." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bản sửa này quá dài. Hãy rút ngắn hoặc gửi thành tin nhắn mới." } }
+      }
+    },
+    "This message is too long to schedule. Shorten it or send it now.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce message est trop long pour être programmé. Raccourcissez-le ou envoyez-le maintenant." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn này quá dài để hẹn giờ gửi. Hãy rút ngắn hoặc gửi ngay." } }
+      }
+    },
+    "Too long to send": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Trop long pour être envoyé" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Quá dài, không gửi được" } }
+      }
+    },
+    "Will be sent as %lld messages": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "Will be sent as %lld message" } },
+              "other": { "stringUnit": { "state": "translated", "value": "Will be sent as %lld messages" } }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "Sera envoyé en %lld message" } },
+              "other": { "stringUnit": { "state": "translated", "value": "Sera envoyé en %lld messages" } }
+            }
+          }
+        },
+        "vi": {
+          "variations": {
+            "plural": {
+              "other": { "stringUnit": { "state": "translated", "value": "Sẽ được gửi thành %lld tin nhắn" } }
+            }
+          }
+        }
+      }
+    },
+    "Recently used": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Utilisés récemment" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Dùng gần đây" } }
+      }
+    },
+    "Search emojis": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Rechercher des émojis" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tìm biểu tượng cảm xúc" } }
+      }
+    },
+    "Smileys & People": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Smileys et personnes" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Mặt cười và con người" } }
+      }
+    },
+    "Animals & Nature": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Animaux et nature" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Động vật và thiên nhiên" } }
+      }
+    },
+    "Food & Drink": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Nourriture et boissons" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đồ ăn và thức uống" } }
+      }
+    },
+    "Travel & Places": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Voyages et lieux" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Du lịch và địa điểm" } }
+      }
+    },
+    "Activities": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Activités" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hoạt động" } }
+      }
+    },
+    "Objects": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Objets" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đồ vật" } }
+      }
+    },
+    "Symbols": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Symboles" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Ký hiệu" } }
+      }
+    },
+    "Flags": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Drapeaux" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cờ" } }
+      }
+    },
+    "Skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Couleur de peau" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da" } }
+      }
+    },
+    "No skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Couleur par défaut" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu mặc định" } }
+      }
+    },
+    "Light skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau claire" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da sáng" } }
+      }
+    },
+    "Medium-light skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau moyennement claire" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da sáng trung bình" } }
+      }
+    },
+    "Medium skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau légèrement mate" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da trung bình" } }
+      }
+    },
+    "Medium-dark skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau mate" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da tối trung bình" } }
+      }
+    },
+    "Dark skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau foncée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da tối" } }
+      }
+    },
     "Copy Picture": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Copier l’image" } },
@@ -4014,22 +4234,6 @@
         }
       }
     },
-    "Gestures": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gestes"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cử chỉ"
-          }
-        }
-      }
-    },
     "Go": {
       "localizations": {
         "fr": {
@@ -4074,22 +4278,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đi đến cuộc trò chuyện mới"
-          }
-        }
-      }
-    },
-    "Hearts": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cœurs"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trái tim"
           }
         }
       }
@@ -7058,22 +7246,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Trượt để hủy"
-          }
-        }
-      }
-    },
-    "Smileys": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smileys"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mặt cười"
           }
         }
       }

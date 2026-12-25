@@ -32,6 +32,12 @@ public final class SettingsViewModel {
   public var chatDisplay: ChatDisplaySettings {
     didSet { if chatDisplay != oldValue { chatDisplayStore?.save(chatDisplay) } }
   }
+  public var mediaAutoDownload: MediaAutoDownload? {
+    didSet {
+      if let mediaAutoDownload { dataSaver?.autoDownload = mediaAutoDownload }
+    }
+  }
+  @ObservationIgnored private let dataSaver: DataSaver?
   /// Face ID, Touch ID or the passcode when the app opens; `nil` hides it.
   @ObservationIgnored public let appLock: (any AppLockSettings)?
   /// Where the chat display settings are kept; `nil` hides the Chat page.
@@ -39,6 +45,7 @@ public final class SettingsViewModel {
 
   public var deleteAccount: DeleteAccountViewModel?
   public var help: HelpViewModel?
+  public var notificationSchedule: NotificationScheduleViewModel?
   public var usageAnalytics: UsageAnalyticsViewModel?
   public var appGrid: AppGridViewModel?
   @ObservationIgnored private let repository: any AccountSettingsRepository
@@ -49,10 +56,12 @@ public final class SettingsViewModel {
     media: (any MediaRepository)? = nil,
     verification: VerificationViewModel? = nil, devices: DevicesViewModel? = nil,
     chatDisplay: (any ChatDisplaySettingsStore)? = nil,
-    appLock: (any AppLockSettings)? = nil,
+    appLock: (any AppLockSettings)? = nil, dataSaver: DataSaver? = nil,
     logOut: @escaping @MainActor () async -> Bool
   ) {
     self.appLock = appLock
+    self.dataSaver = dataSaver
+    mediaAutoDownload = dataSaver?.autoDownload
     self.chatDisplayStore = chatDisplay
     self.chatDisplay = chatDisplay?.load() ?? ChatDisplaySettings()
     self.verification = verification
@@ -467,6 +476,47 @@ public final class SettingsViewModel {
       mediaPreviewConfig = mediaPreviews.lastKnown() ?? previous
       mediaPreviewError = localized("Could not change the media setting. Please try again.")
     }
+  }
+
+  public var activitySharing: (any ActivitySharingRepository)?
+  public private(set) var sharesActivity: Bool?
+  public private(set) var activitySharingError: String?
+  public private(set) var isLoadingActivitySharing = true
+  private var savedSharing: Bool?
+  private var sharingChoices = 0
+  private var sharingWrite: Task<Void, Never>?
+
+  public func loadActivitySharing() async {
+    await sharingWrite?.value
+    let choices = sharingChoices
+    let value = await activitySharing?.sharesActivity()
+    guard choices == sharingChoices else { return }
+    savedSharing = value
+    sharesActivity = value
+    isLoadingActivitySharing = false
+  }
+
+  public func setSharesActivity(_ shares: Bool) async {
+    guard let activitySharing, sharesActivity != nil else { return }
+    sharesActivity = shares
+    activitySharingError = nil
+    sharingChoices += 1
+    let choice = sharingChoices
+    let previous = sharingWrite
+    let write = Task {
+      await previous?.value
+      guard choice == sharingChoices else { return }
+      do throws(SettingsError) {
+        try await activitySharing.setSharesActivity(shares)
+        savedSharing = shares
+      } catch {
+        guard choice == sharingChoices else { return }
+        sharesActivity = savedSharing
+        activitySharingError = localized("Could not change the privacy setting. Please try again.")
+      }
+    }
+    sharingWrite = write
+    await write.value
   }
 
   public private(set) var mediaRetention: MediaRetention?

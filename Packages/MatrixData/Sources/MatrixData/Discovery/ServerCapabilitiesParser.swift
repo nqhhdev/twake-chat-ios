@@ -19,7 +19,8 @@ enum ServerCapabilitiesParser {
         sideService: baseURL(chat["side_service"]) ?? baseURL(chat["assistants"]),
         webURL: nonEmpty(chat["web_url"]).flatMap(URL.init(string:)),
         driveEnabled: chat["enable_twake_drive"] as? Bool ?? false,
-        meetURL: baseURL(chat["meet"])),
+        meetURL: baseURL(chat["meet"]),
+        quietHoursEnabled: isTrue(chat["quiet_hours"])),
       unstableFeatures: unstableFeatures(versions),
       build: build,
       authenticationIssuer: wellKnown.flatMap(HomeserverDiscovery.authenticationIssuer))
@@ -33,6 +34,13 @@ enum ServerCapabilitiesParser {
 
   private static func object(_ data: Data) -> [String: Any]? {
     try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+  }
+
+  private static func isTrue(_ value: Any?) -> Bool {
+    guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+      return false
+    }
+    return number.boolValue
   }
 
   private static func nonEmpty(_ value: Any?) -> String? {

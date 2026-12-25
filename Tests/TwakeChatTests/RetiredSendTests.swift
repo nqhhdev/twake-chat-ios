@@ -84,7 +84,8 @@ struct RetiredSendTests {
   private func queueMessage(
     in repository: MatrixAuthenticationRepository, of retiring: Retiring
   ) async throws {
-    let timeline = TimelineProxy(roomId: Self.roomId, authentication: repository)
+    let timeline = TimelineProxy(
+      roomId: Self.roomId, authentication: repository, openLimit: TestLimits.slowRunner)
     _ = try await timeline.open()
     await retiring.client?.enableSendQueues(false)
     try await timeline.send(text: "sent just before the switch")

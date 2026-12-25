@@ -14,5 +14,8 @@ public enum TextMatch {
       .replacingOccurrences(of: "đ", with: "d")
       .replacingOccurrences(of: "Đ", with: "d")
       .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: locale)
+      .replacingOccurrences(of: "œ", with: "oe")
+      .replacingOccurrences(of: "æ", with: "ae")
+      .replacingOccurrences(of: "’", with: "'")
   }
 }

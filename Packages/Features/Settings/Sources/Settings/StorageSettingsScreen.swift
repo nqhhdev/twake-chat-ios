@@ -76,6 +76,25 @@ struct StorageSettingsScreen: View {
           )
         )
       }
+      if let autoDownload = viewModel.mediaAutoDownload {
+        Section {
+          Picker(
+            localized("Download media automatically"),
+            selection: Binding(
+              get: { autoDownload },
+              set: { viewModel.mediaAutoDownload = $0 })
+          ) {
+            Text(localized("Wi-Fi only")).tag(MediaAutoDownload.wifiOnly)
+            Text(localized("Wi-Fi and cellular")).tag(MediaAutoDownload.wifiAndCellular)
+            Text(localized("Never")).tag(MediaAutoDownload.never)
+          }
+        } footer: {
+          Text(
+            localized(
+              "Pictures, videos, stickers and link previews follow this choice and are not downloaded automatically in Low Data Mode. Profile pictures and emotes always are. Tap a picture to download it."
+            ))
+        }
+      }
       if let retention = viewModel.mediaRetention {
         Section {
           Picker(

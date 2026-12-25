@@ -36,11 +36,21 @@ extension RoomViewModel {
 
   static func reactionBar(recents: [String]) -> [String] {
     var bar: [String] = []
-    for key in recents + quickReactions where !bar.contains(key) && !key.isEmpty {
+    for key in (recents + quickReactions).map(Emoji.canonicalKey)
+    where !bar.contains(key) && !key.isEmpty {
       bar.append(key)
       if bar.count == quickReactions.count { break }
     }
     return bar
+  }
+
+  func recentReactionKeys() async -> [String] {
+    var keys: [String] = []
+    for key in await repository.recentReactions().map(Emoji.canonicalKey)
+    where !keys.contains(key) {
+      keys.append(key)
+    }
+    return keys
   }
 
   func loadRecentReactions() async {
@@ -79,6 +89,7 @@ extension RoomViewModel {
     guard let eventId = message.eventId else { return }
     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
       composerMode = .new
+      restoreHeldDraft()
       selectedMessages = [eventId: message]
       isSelectingMessages = true
     }

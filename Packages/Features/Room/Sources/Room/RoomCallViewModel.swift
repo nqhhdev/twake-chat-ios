@@ -164,6 +164,17 @@ public final class ActiveCall: Identifiable {
   func markDeclined() { isDeclined = true }
 }
 
+struct CallRequest: Equatable {
+  let title: String
+  let joining: Bool
+  let isVoice: Bool?
+
+  func skipLobby(answeredBySystem: Bool) -> Bool? {
+    if joining && isVoice == nil { return false }
+    return answeredBySystem ? true : nil
+  }
+}
+
 @MainActor @Observable
 public final class RoomCallViewModel {
   public let roomId: String
@@ -182,8 +193,10 @@ public final class RoomCallViewModel {
   @ObservationIgnored private let answerRetry: Duration
   @ObservationIgnored private let system: (any CallSystemReporting)?
   @ObservationIgnored let center: CallCenter
-  @ObservationIgnored private var pendingReplace: (title: String, joining: Bool)?
-  @ObservationIgnored private var queuedJoinTitle: String?
+  @ObservationIgnored private var pendingReplace: CallRequest?
+  @ObservationIgnored private var queuedJoin: CallRequest?
+  @ObservationIgnored var colorScheme = CallColorScheme.dark
+  @ObservationIgnored var textSize = CallTextSize.large
 
   public init(
     roomId: String, repository: any RoomCallRepository,
@@ -257,8 +270,9 @@ public final class RoomCallViewModel {
     guard center.pendingJoinRoomId == roomId else { return }
     if !isAvailable { await load() }
     let isCallBack = center.isCallBack(roomId: roomId)
+    let isVoice = center.answeredKind(roomId: roomId)
     guard isAvailable, center.takePendingJoin(roomId: roomId) else { return }
-    await open(title: title, joining: !isCallBack)
+    await open(title: title, joining: !isCallBack, isVoice: isVoice)
   }
 
   func joinWhenAvailable(title: String) async {
@@ -307,7 +321,8 @@ public final class RoomCallViewModel {
     faceLoad = (ids, task)
   }
 
-  public func open(title: String, joining: Bool = false) async {
+  public func open(title: String, joining: Bool = false, isVoice: Bool? = nil) async {
+    let request = CallRequest(title: title, joining: joining, isVoice: isVoice)
     let answer = joining ? system?.pendingAnswer(roomId: roomId) : nil
     if activeCall != nil, answer == nil {
       center.restore()
@@ -315,19 +330,19 @@ public final class RoomCallViewModel {
     }
     guard isAvailable else { return }
     if isOpening {
-      if answer != nil { queuedJoinTitle = title }
+      if answer != nil { queuedJoin = request }
       return
     }
     if center.call != nil, answer == nil {
-      pendingReplace = (title, joining)
+      pendingReplace = request
       center.minimize()
       replaceCallPrompt = localized("End the current call?")
       return
     }
-    await openNow(title: title, joining: joining, answer: answer)
+    await openNow(request, answer: answer)
   }
 
-  func takeReplace() -> (title: String, joining: Bool)? {
+  func takeReplace() -> CallRequest? {
     guard let pendingReplace else { return nil }
     let pending = pendingReplace
     self.pendingReplace = nil
@@ -340,8 +355,8 @@ public final class RoomCallViewModel {
     await completeReplace(pending)
   }
 
-  func completeReplace(_ pending: (title: String, joining: Bool)) async {
-    await openNow(title: pending.title, joining: pending.joining, answer: nil)
+  func completeReplace(_ pending: CallRequest) async {
+    await openNow(pending, answer: nil)
   }
 
   func cancelReplace() {
@@ -349,28 +364,33 @@ public final class RoomCallViewModel {
     replaceCallPrompt = nil
   }
 
-  private func openNow(title: String, joining: Bool, answer: UUID?) async {
+  private func openNow(_ request: CallRequest, answer: UUID?) async {
     guard isAvailable, !isOpening else { return }
     isOpening = true
-    await attemptOpen(title: title, joining: joining, answer: answer)
+    await attemptOpen(request, answer: answer)
     isOpening = false
-    guard let queued = queuedJoinTitle else { return }
-    queuedJoinTitle = nil
+    guard let queued = queuedJoin else { return }
+    queuedJoin = nil
     if let next = system?.pendingAnswer(roomId: roomId) {
-      await openNow(title: queued, joining: true, answer: next)
+      await openNow(queued, answer: next)
     }
   }
 
-  private func attemptOpen(title: String, joining: Bool, answer: UUID?) async {
+  private func attemptOpen(_ request: CallRequest, answer: UUID?) async {
+    let joining = request.joining
     errorMessage = nil
     let latestAnswer = system?.latestAnswer
     do {
       let session = try await repository.open(
-        roomId: roomId, intent: joining || state.isActive ? .join : .start)
+        roomId: roomId, intent: joining || state.isActive ? .join : .start,
+        presentation: CallPresentation(
+          colorScheme: colorScheme, fontScale: textSize.fontScale,
+          skipLobby: request.skipLobby(answeredBySystem: answer != nil),
+          isVoice: request.isVoice == true))
       let repository = repository
       let roomId = roomId
       let call = ActiveCall(
-        session: session, title: title,
+        session: session, title: request.title,
         states: { await repository.callStates(roomId: roomId) })
       await center.start(
         call, roomId: roomId, system: system,

@@ -5,6 +5,7 @@ public enum SendFailure: Sendable, Equatable {
   case verifyThisDevice
   case sessionExpired
   case invalidMedia
+  case tooLong
   case server(String)
 }
 

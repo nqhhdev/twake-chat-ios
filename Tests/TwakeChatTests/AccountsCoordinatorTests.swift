@@ -10,9 +10,9 @@ import MatrixData
 import RoomTestSupport
 import Settings
 import Testing
-import os
 import UIKit
 import UserNotifications
+import os
 
 @testable import Room
 @testable import TwakeChat
@@ -145,7 +145,7 @@ struct AccountsCoordinatorTests {
     background: any BackgroundAssertions = RecordingAssertions(),
     calls: AccountCallAvailability? = nil, scrollPlaces: ScrollPlaceStore? = nil,
     callAvailability: (any CallAvailabilitySource)? = nil,
-    callDeclining: (any CallDeclining)? = nil
+    callDeclining: (any CallDeclining)? = nil, leftovers: LeftoverStoreSweep? = nil
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
@@ -156,8 +156,49 @@ struct AccountsCoordinatorTests {
       temporaryFiles: temporaryFiles, storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
       messageTexts: messageTexts ?? MessageTextCache(), images: images ?? DecodedImageCache(),
-      background: background,
+      background: background, leftovers: leftovers,
       makeRoot: roots.make)
+  }
+
+  private func leftoverStore(_ slot: AccountSlot) throws -> (LeftoverStoreSweep, URL) {
+    let group = try #require(
+      Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
+    let items = InMemoryKeychainItems()
+    let store = registry.storeDirectory(for: slot)
+    try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
+    let sweep = LeftoverStoreSweep(registry: registry) {
+      KeychainSessionStore(
+        service: "app.twake.ios.chat.tests.accounts", accessGroup: group,
+        account: $0.keychainAccount, items: items)
+    }
+    return (sweep, store)
+  }
+
+  @Test(arguments: [true, false])
+  func aLaunchRemovesALeftoverStoreOnlyWhenTheListWasRead(hasList: Bool) async throws {
+    defer { cleanUp() }
+    if hasList { try registry.save(AccountList()) }
+    let (leftovers, store) = try leftoverStore(.fresh())
+
+    let accounts = coordinator(Roots(inbox: inbox), leftovers: leftovers)
+    await accounts.leftoverSweep?.value
+
+    #expect(FileManager.default.fileExists(atPath: store.path(percentEncoded: false)) == !hasList)
+  }
+
+  @Test
+  func anAccountBeingAddedAtLaunchKeepsTheFirstSlot() async throws {
+    defer { cleanUp() }
+    let slot = AccountSlot.fresh()
+    try registry.save(AccountList(accounts: [AccountRecord(userId: "@bob:b", slot: slot)]))
+    let (leftovers, store) = try leftoverStore(.legacy)
+
+    let accounts = coordinator(Roots(inbox: inbox), legacyUserId: nil, leftovers: leftovers)
+    accounts.startAddingAccount()
+    await accounts.leftoverSweep?.value
+
+    #expect(accounts.addingSlot == .legacy)
+    #expect(FileManager.default.fileExists(atPath: store.path(percentEncoded: false)))
   }
 
   enum WayOut: CaseIterable {
@@ -670,6 +711,31 @@ struct AccountsCoordinatorTests {
     #expect(center.pendingJoinRoomId == "!call:a")
   }
 
+  @Test func answeringAVoiceRingKeepsItsKind() async throws {
+    defer { cleanUp() }
+    let center = CallCenter()
+    let (accounts, _) = try await twoAccounts(Roots(inbox: inbox), center: center)
+    await accounts.answer(
+      CallRing(
+        roomId: "!call:a", eventId: "$voice", roomName: "Team", isVoice: true,
+        expiresAt: Date().addingTimeInterval(CallRing.maximumRingTime),
+        accountUserId: "@bob:b"))
+    #expect(center.answeredKind(roomId: "!call:a") == true)
+  }
+
+  @Test func answeringARingOfUnknownKindDoesNotCallItVideo() async throws {
+    defer { cleanUp() }
+    let center = CallCenter()
+    let (accounts, _) = try await twoAccounts(Roots(inbox: inbox), center: center)
+    await accounts.answer(
+      CallRing(
+        roomId: "!call:a", eventId: "$unknown", roomName: "Team", isVoice: false,
+        expiresAt: Date().addingTimeInterval(CallRing.maximumRingTime),
+        accountUserId: "@bob:b", isKindKnown: false))
+    #expect(center.pendingJoinRoomId == "!call:a")
+    #expect(center.answeredKind(roomId: "!call:a") == nil)
+  }
+
   @Test func decliningRecordsTheRingOnTheInjectedCenter() async throws {
     defer { cleanUp() }
     let store = MemoryCallHistory()
@@ -1128,7 +1194,8 @@ private actor RecordingRoomCalls: RoomCallRepository {
     AsyncStream { $0.finish() }
   }
 
-  func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
+  func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+    async throws(RoomCallError)
     -> any CallWidgetSession
   {
     throw .failed
@@ -1213,7 +1280,9 @@ private final class Gate: @unchecked Sendable {
   private let opened = OSAllocatedUnfairLock(initialState: false)
 
   func wait(sourceLocation: SourceLocation = #_sourceLocation) async {
-    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) { opened.withLock { $0 } }
+    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) {
+      opened.withLock { $0 }
+    }
   }
 
   func open() {

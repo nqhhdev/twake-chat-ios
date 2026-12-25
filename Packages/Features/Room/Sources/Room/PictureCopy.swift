@@ -101,7 +101,7 @@ final class PictureCopier {
 extension RoomViewModel {
   func copyablePicture(_ messages: [TimelineMessage]) -> TimelineMessage? {
     guard messages.count == 1, let message = messages.first, case .image = message.body,
-      message.media != nil, mediaAccess(to: message) == .shown
+      message.media != nil, mediaAccess(to: message).isPermitted
     else { return nil }
     return message
   }

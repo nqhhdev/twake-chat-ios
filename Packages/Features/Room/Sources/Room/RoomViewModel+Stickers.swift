@@ -26,6 +26,7 @@ extension RoomViewModel {
     returnToLiveForSend()
     sendCount += 1
     do {
+      await SendTurns.pass(roomId)
       try await repository.send(sticker: sticker)
     } catch {
       errorMessage = Self.sendFailure(

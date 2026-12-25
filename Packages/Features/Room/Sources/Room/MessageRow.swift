@@ -73,8 +73,13 @@ struct MessageRow: View {
                 access: viewModel.mediaAccess(to: message),
                 show: {
                   guard viewModel.focus == nil else { return }
-                  viewModel.mediaGate.reveal([message])
-                })
+                  if viewModel.mediaAccess(to: message) == .needsDownload {
+                    viewModel.mediaGate.download([message])
+                  } else {
+                    viewModel.mediaGate.reveal([message])
+                  }
+                },
+                shown: { viewModel.mediaGate.keep(media.source) })
               bubblelessFailure
             }
           } else {

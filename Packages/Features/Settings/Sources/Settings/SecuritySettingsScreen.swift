@@ -45,6 +45,9 @@ struct SecurityScreen: View {
       if let appLock = viewModel.appLock {
         AppLockSection(lock: appLock)
       }
+      if viewModel.activitySharing != nil {
+        ActivitySharingSection(viewModel: viewModel)
+      }
       if viewModel.mediaPreviewConfig != nil {
         MediaPreviewSection(viewModel: viewModel)
       }
@@ -123,6 +126,7 @@ struct SecurityScreen: View {
       }
     }
     .task { await viewModel.followMediaPreviews() }
+    .task { await viewModel.loadActivitySharing() }
     .twakeTitle(localized("Privacy & Security"))
     .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.didResetIdentity)
     .confirmationDialog(
@@ -253,6 +257,38 @@ public struct RecoveryKeySheet: View {
     .padding(24)
     .presentationDetents([.medium, .large])
     .interactiveDismissDisabled()
+  }
+}
+
+private struct ActivitySharingSection: View {
+  let viewModel: SettingsViewModel
+
+  var body: some View {
+    Section {
+      if let shares = viewModel.sharesActivity {
+        Toggle(
+          localized("Share read receipts and typing"),
+          isOn: Binding(
+            get: { shares },
+            set: { new in Task { await viewModel.setSharesActivity(new) } }))
+      } else {
+        LabeledContent(localized("Share read receipts and typing")) {
+          if viewModel.isLoadingActivitySharing {
+            ProgressView()
+          } else {
+            Text(localized("Unavailable"))
+          }
+        }
+      }
+      if let message = viewModel.activitySharingError {
+        Text(message).foregroundStyle(SysColors.error)
+      }
+    } footer: {
+      Text(
+        localized(
+          "When off, others do not see what you have read or that you are typing. You still see their read receipts and typing."
+        ))
+    }
   }
 }
 

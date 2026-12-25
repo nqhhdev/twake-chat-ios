@@ -23,7 +23,7 @@ struct ChatListRow: View {
             .offset(x: 3, y: 3)
           }
         }
-        .task(id: room.directUserId) {
+        .task(id: PresenceRequest(userId: room.directUserId, isPaused: viewModel.pausesPresence)) {
           guard room.isDirect, room.directUserId != nil else { return }
           try? await Task.sleep(for: PresenceStore.visibleSettle)
           guard !Task.isCancelled else { return }
