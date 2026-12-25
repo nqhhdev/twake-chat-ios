@@ -340,13 +340,24 @@ enum RoomListEvent {
   case spaces
 }
 
+extension OrderedFeed where Payload == [String] {
+  static func typing(
+    roomId: String, excluding ownUserId: String?, names: MemberNames,
+    events: AsyncStream<RoomListEvent>.Continuation
+  ) -> OrderedFeed {
+    typing(excluding: ownUserId, names: names) {
+      events.yield(.typing(roomId: roomId, names: $0))
+    }
+  }
+}
+
 /// Who types in each joined room of the list, for its row (Flutter `chat_list_item_title.dart`, web `RoomList.tsx`).
 /// The room list's sliding sync carries typing for every room in the list. One subscription per joined room; a room
 /// that leaves the list is dropped. Names are the members' display names, or their ids.
 struct RoomListTyping {
   let client: ClientProxy
   let events: AsyncStream<RoomListEvent>.Continuation
-  private var handles: [String: TaskHandle] = [:]
+  private var followed: [String: (handle: TaskHandle, feed: OrderedFeed<[String]>)] = [:]
   /// The people typing in each room, other than the user.
   var names: [String: [String]] = [:]
 
@@ -357,28 +368,27 @@ struct RoomListTyping {
 
   /// Subscribes to typing in the joined rooms of `rooms` not followed yet, and stops following the others.
   mutating func follow(_ rooms: [RoomSummary]) {
-    let followed = Set(
+    let wanted = Set(
       rooms.filter { !$0.isSpace && !$0.isInvite && !$0.isArchived }.map(\.id))
-    for id in handles.keys where !followed.contains(id) {
-      handles.removeValue(forKey: id)?.cancel()
-      names[id] = nil
+    for id in followed.keys where !wanted.contains(id) {
+      unfollow(id)
     }
     let ownUserId = try? client.userId
-    for id in followed where handles[id] == nil {
+    for id in wanted where followed[id] == nil {
       guard let room = try? client.client.getRoom(roomId: id) else { continue }
-      let events = events
-      handles[id] = room.subscribeToTypingNotifications(
-        listener: TypingListener { userIds in
-          Task {
-            var result: [String] = []
-            for userId in userIds where userId != ownUserId {
-              let name = (try? await room.memberDisplayName(userId: userId)) ?? nil
-              result.append(name.flatMap { $0.isEmpty ? nil : $0 } ?? userId)
-            }
-            events.yield(.typing(roomId: id, names: result))
-          }
-        })
+      let feed = OrderedFeed.typing(
+        roomId: id, excluding: ownUserId, names: MemberNames(room: room, keeping: client),
+        events: events)
+      let handle = room.subscribeToTypingNotifications(listener: TypingListener { feed.send($0) })
+      followed[id] = (handle, feed)
     }
+  }
+
+  private mutating func unfollow(_ id: String) {
+    let room = followed.removeValue(forKey: id)
+    room?.handle.cancel()
+    room?.feed.stop()
+    names[id] = nil
   }
 
   /// `rooms` with who types in each.
@@ -391,8 +401,7 @@ struct RoomListTyping {
   }
 
   mutating func stopAll() {
-    for handle in handles.values { handle.cancel() }
-    handles = [:]
+    for id in followed.keys { unfollow(id) }
     names = [:]
   }
 }
