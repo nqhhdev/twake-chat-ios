@@ -17,6 +17,67 @@ struct PeopleSearchViewModelTests {
       mode: mode, repository: repository, debounce: .seconds(60), onOpen: opened)
   }
 
+  private func groupModel(_ repository: FakePeopleRepository) async -> PeopleSearchViewModel {
+    let viewModel = viewModel(repository, mode: .group)
+    await viewModel.loadPublicGroupOption()
+    viewModel.groupName = "Team"
+    await viewModel.tap(alice)
+    return viewModel
+  }
+
+  @Test func thePublicSwitchIsHiddenAndTheGroupPrivateWhenTheServerDoesNotOfferIt() async {
+    let repository = FakePeopleRepository()
+    let viewModel = await groupModel(repository)
+    viewModel.isPublicGroup = true
+
+    await viewModel.createGroup()
+
+    #expect(!viewModel.offersPublicGroup)
+    #expect(repository.createdPublicGroups.isEmpty)
+    #expect(repository.createdGroups.map(\.name) == ["Team"])
+  }
+
+  @Test func aPublicDraftCreatesAPublicGroup() async {
+    let repository = FakePeopleRepository()
+    repository.offersPublic = true
+    let viewModel = await groupModel(repository)
+    viewModel.isPublicGroup = true
+
+    await viewModel.createGroup()
+
+    #expect(repository.createdPublicGroups.map(\.name) == ["Team"])
+    #expect(repository.createdGroups.isEmpty)
+  }
+
+  @Test func turningTheSwitchOffAgainAfterAFailureCreatesAPrivateGroup() async {
+    let repository = FakePeopleRepository()
+    repository.offersPublic = true
+    let viewModel = await groupModel(repository)
+    viewModel.isPublicGroup = true
+    repository.fails = true
+    await viewModel.createGroup()
+    #expect(viewModel.isPublicGroup)
+
+    repository.fails = false
+    viewModel.isPublicGroup = false
+    await viewModel.createGroup()
+
+    #expect(repository.createdPublicGroups.isEmpty)
+    #expect(repository.createdGroups.count == 1)
+  }
+
+  @Test func theSwitchResetsWhenTheServerStopsOfferingPublicGroups() async {
+    let repository = FakePeopleRepository()
+    repository.offersPublic = true
+    let viewModel = await groupModel(repository)
+    viewModel.isPublicGroup = true
+
+    repository.offersPublic = false
+    await viewModel.loadPublicGroupOption()
+
+    #expect(!viewModel.isPublicGroup)
+  }
+
   @Test func searchingShowsThePeopleFound() async {
     let repository = FakePeopleRepository()
     repository.people = [alice, bob]

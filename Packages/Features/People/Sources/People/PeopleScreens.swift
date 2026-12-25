@@ -213,6 +213,18 @@ public struct NewChatScreen: View {
             .padding(.horizontal, 16)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
+        if viewModel.mode == .group, viewModel.offersPublicGroup {
+          VStack(alignment: .leading, spacing: 4) {
+            Toggle(localized("Public group"), isOn: $viewModel.isPublicGroup)
+              .textStyle(TextStyles.bodyLarge)
+              .disabled(viewModel.isCreating)
+            Text(localized("Anyone can find and join. Messages are not end-to-end encrypted."))
+              .textStyle(TextStyles.bodySmall)
+              .foregroundStyle(SysColors.textSecondary)
+          }
+          .padding(.horizontal, 16)
+          .padding(.top, 8)
+        }
         if viewModel.mode == .broadcast {
           BroadcastForm(viewModel: viewModel)
             .transition(.move(edge: .top).combined(with: .opacity))
@@ -221,6 +233,7 @@ public struct NewChatScreen: View {
       }
       .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.mode)
       .background(SysColors.background)
+      .task { await viewModel.loadPublicGroupOption() }
       .twakeTitle(localized("New chat"))
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {

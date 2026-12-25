@@ -286,6 +286,40 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     lock.withLock { _changes.append("join rule \(rule)") }
   }
 
+  private var _publication: RoomPublication?
+  private var _publicationReads = 0
+
+  public var currentPublication: RoomPublication? {
+    get { lock.withLock { _publication } }
+    set { lock.withLock { _publication = newValue } }
+  }
+  public var publicationReads: Int { lock.withLock { _publicationReads } }
+
+  public func publication(roomId: String) async -> RoomPublication? {
+    lock.withLock {
+      _publicationReads += 1
+      return _publication
+    }
+  }
+
+  public func setListed(_ listed: Bool, roomId: String) async throws(RoomDetailsError) {
+    try changeResult.get()
+    lock.withLock {
+      _changes.append("listed \(listed)")
+      _publication?.listing = listed ? .listed : .unlisted
+    }
+  }
+
+  public func setAddress(_ localPart: String?, roomId: String) async throws(RoomDetailsError) {
+    try changeResult.get()
+    lock.withLock {
+      _changes.append("address \(localPart ?? "none")")
+      _publication?.address = localPart.map {
+        RoomAddress.alias(localPart: $0, serverName: _publication?.serverName ?? "")
+      }
+    }
+  }
+
   private var _spaceOffers: [SpaceAccessOffer] = []
   private var _allowedSpaces: [String] = []
   private var _isOpenToSpaces = false

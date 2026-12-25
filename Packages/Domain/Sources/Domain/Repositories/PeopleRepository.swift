@@ -41,6 +41,11 @@ public protocol PeopleRepository: Sendable {
   /// A new private, encrypted group named `name` that invites `userIds`. Returns the room id.
   func createGroup(name: String, inviting userIds: [String]) async throws(PeopleError) -> String
 
+  func offersPublicGroups() async -> Bool
+
+  func createPublicGroup(name: String, inviting userIds: [String]) async throws(PeopleError)
+    -> String
+
   /// A new Broadcast (`app.twake.chat.page`) that invites `userIds`. Returns the room id.
   func createBroadcast(_ draft: BroadcastDraft, inviting userIds: [String])
     async throws(PeopleError)
@@ -48,6 +53,14 @@ public protocol PeopleRepository: Sendable {
 }
 
 extension PeopleRepository {
+  public func offersPublicGroups() async -> Bool { false }
+
+  public func createPublicGroup(name: String, inviting userIds: [String]) async throws(PeopleError)
+    -> String
+  {
+    throw .requestFailed
+  }
+
   public func existingDirectChat(with userId: String) async -> String? { nil }
 
   public func startDirectChat(with userId: String, firstMessage: String) async throws(PeopleError)

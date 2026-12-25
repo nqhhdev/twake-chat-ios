@@ -19,7 +19,8 @@ enum ServerCapabilitiesParser {
         sideService: baseURL(chat["side_service"]) ?? baseURL(chat["assistants"]),
         webURL: nonEmpty(chat["web_url"]).flatMap(URL.init(string:)),
         driveEnabled: chat["enable_twake_drive"] as? Bool ?? false,
-        meetURL: baseURL(chat["meet"])),
+        meetURL: baseURL(chat["meet"]),
+        publicGroups: publicGroups(chat["public_groups"])),
       unstableFeatures: unstableFeatures(versions),
       build: build,
       authenticationIssuer: wellKnown.flatMap(HomeserverDiscovery.authenticationIssuer))
@@ -63,6 +64,13 @@ enum ServerCapabilitiesParser {
       else { return nil }
       return URL(string: text)
     }
+  }
+
+  private static func publicGroups(_ value: Any?) -> ServerCapabilities.PublicGroups {
+    let object = value as? [String: Any] ?? [:]
+    return ServerCapabilities.PublicGroups(
+      isEnabled: object["enabled"] as? Bool ?? false,
+      serverACL: object["server_acl"] as? Bool ?? false)
   }
 
   private static func commonSettings(_ value: Any?) -> String? {

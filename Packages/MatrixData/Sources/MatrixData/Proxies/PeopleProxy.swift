@@ -110,6 +110,38 @@ public actor PeopleProxy: PeopleRepository {
       historyVisibilityOverride: .joined)
   }
 
+  public func offersPublicGroups() async -> Bool {
+    await capabilities.current().twakeChat.publicGroups.isEnabled
+  }
+
+  public func createPublicGroup(name: String, inviting userIds: [String]) async throws(PeopleError)
+    -> String
+  {
+    let client = try await client()
+    let publicGroups = await capabilities.current().twakeChat.publicGroups
+    guard publicGroups.isEnabled,
+      let request = ClientServerRequest.make(
+        client: client.client, path: "createRoom", method: "POST",
+        json: Self.publicGroupBody(
+          name: name, inviting: userIds, serverACL: publicGroups.serverACL)),
+      let roomId = await ClientServerRequest.object(request)?["room_id"] as? String
+    else { throw .requestFailed }
+    return roomId
+  }
+
+  static func publicGroupBody(name: String, inviting userIds: [String], serverACL: Bool)
+    -> [String: Any]
+  {
+    var body: [String: Any] = [
+      "name": name.trimmingCharacters(in: .whitespacesAndNewlines),
+      "preset": "public_chat",
+      "visibility": "public",
+      "invite": userIds,
+    ]
+    if !serverACL { body["creation_content"] = ["m.federate": false] }
+    return body
+  }
+
   /// Over `/createRoom`: the SDK's `CreateRoomParameters` has no room type.
   public func createBroadcast(_ draft: BroadcastDraft, inviting userIds: [String])
     async throws(PeopleError) -> String

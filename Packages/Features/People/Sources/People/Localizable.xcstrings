@@ -161,6 +161,22 @@
         }
       }
     },
+    "Anyone can find and join. Messages are not end-to-end encrypted.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout le monde peut le trouver et le rejoindre. Les messages ne sont pas chiffrés de bout en bout."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai cũng có thể tìm thấy và tham gia. Tin nhắn không được mã hóa đầu cuối."
+          }
+        }
+      }
+    },
     "Broadcast": {
       "localizations": {
         "fr": {
@@ -1197,6 +1213,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Những người bạn mời qua email, SMS hoặc liên kết sẽ hiện ở đây."
+          }
+        }
+      }
+    },
+    "Public group": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groupe public"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhóm công khai"
           }
         }
       }
