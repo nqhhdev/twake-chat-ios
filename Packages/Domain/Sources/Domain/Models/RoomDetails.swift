@@ -173,6 +173,11 @@ public struct RoomMember: Sendable, Equatable, Identifiable {
   public var name: String { displayName.flatMap { $0.isEmpty ? nil : $0 } ?? id }
 }
 
+public enum RoomChange: Sendable, Equatable {
+  case members
+  case info
+}
+
 public enum RoomDetailsError: Error, Sendable, Equatable {
   case notSignedIn
   case roomNotFound
@@ -189,7 +194,13 @@ extension RoomDetailsRepository {
   }
 
   /// No changes reported: a repository without live updates.
-  public func changes(roomId: String) async -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+  public func changes(roomId: String) async -> AsyncStream<RoomChange> {
+    AsyncStream { $0.finish() }
+  }
+
+  public func membersNoSync(roomId: String) async throws(RoomDetailsError) -> [RoomMember] {
+    try await members(roomId: roomId)
+  }
 }
 
 /// Reads and changes a room's details. Implemented in MatrixData; no SDK type appears here (ADR 0006).
@@ -198,9 +209,10 @@ public protocol RoomDetailsRepository: LeaveCheckRepository {
   func details(roomId: String) async throws(RoomDetailsError) -> RoomDetails
   /// The joined and invited members, by name.
   func members(roomId: String) async throws(RoomDetailsError) -> [RoomMember]
-  /// Yields each time the room changes (a member joins, leaves or is removed, the name or the picture changes), so
-  /// an open details screen shows it without being reopened. Ends when the caller stops reading it.
-  func changes(roomId: String) async -> AsyncStream<Void>
+  func membersNoSync(roomId: String) async throws(RoomDetailsError) -> [RoomMember]
+  /// Yields `.members` when the members, their profiles or their power levels may have changed, and `.info` on each
+  /// room info update. Ends when the caller stops reading it.
+  func changes(roomId: String) async -> AsyncStream<RoomChange>
   /// Leaves the room; it disappears from the chat list.
   func leave(roomId: String) async throws(RoomDetailsError)
 

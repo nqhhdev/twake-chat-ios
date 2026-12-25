@@ -37,12 +37,13 @@ struct RoomDetailsViewModelTests {
     let viewModel = RoomDetailsViewModel(
       roomId: "!r:example.org", repository: repository, onLeft: {})
     await viewModel.load()
+    viewModel.reloadClock = TestClock()
     let following = Task { await viewModel.followChanges(settle: .zero) }
     // Bob was removed from another device: the SDK reports the room changed.
     repository.members = [
       .init(id: "@alice:example.org", displayName: "Alice", membership: .joined)
     ]
-    repository.roomChanges.continuation.yield()
+    repository.roomChanges.continuation.yield(.members)
     repository.roomChanges.continuation.finish()
     await following.value
     #expect(viewModel.members.map(\.name) == ["Alice"])

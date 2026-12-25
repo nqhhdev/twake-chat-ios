@@ -108,6 +108,7 @@ struct ComposerView: View {
     .animation(.spring(response: 0.3, dampingFraction: 0.8), value: viewModel.typingText)
     .animation(.easeInOut(duration: 0.2), value: viewModel.uploadCount)
     .animation(.easeInOut(duration: 0.2), value: selectedRange == nil)
+    .task { await viewModel.followMemberChanges() }
     .onChange(of: viewModel.draft) { old, new in
       Task {
         await viewModel.draftDidChange(from: old, to: new)
