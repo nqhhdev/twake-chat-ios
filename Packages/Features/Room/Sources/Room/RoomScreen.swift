@@ -11,6 +11,7 @@ public struct RoomScreen: View {
   @Bindable var viewModel: RoomViewModel
   @State private var details: RoomDetailsViewModel?
   @State private var search: RoomSearchViewModel?
+  @Binding private var searchRequest: Bool
   @State private var isPickingDate = false
   @State private var pickedDate = Date()
   @State private var forwarding: ForwardItem?
@@ -31,8 +32,9 @@ public struct RoomScreen: View {
   public init(
     viewModel: RoomViewModel, meetCalls: (any MeetCallRepository)? = nil,
     roomCalls: (any RoomCallRepository)? = nil, callSystem: (any CallSystemReporting)? = nil,
-    callCenter: CallCenter
+    callCenter: CallCenter, searchRequest: Binding<Bool> = .constant(false)
   ) {
+    _searchRequest = searchRequest
     self.viewModel = viewModel
     self.meetCalls = meetCalls
     self.callCenter = callCenter
@@ -383,6 +385,9 @@ public struct RoomScreen: View {
     .onChange(of: callCenter.pendingJoinRoomId) { _, pending in
       if pending == viewModel.roomId { details = nil }
     }
+    .modifier(
+      OpensRequestedSearch(viewModel: viewModel, isRequested: $searchRequest, search: $search)
+    )
     .navigationDestination(item: $search) { search in
       RoomSearchScreen(viewModel: search) { eventId in
         self.search = nil
@@ -467,6 +472,20 @@ public struct RoomScreen: View {
         columnWidth: RoomMetrics.columnWidth(screenWidth: screenWidth)
       )
       .id(viewModel.timelineEpoch)
+    }
+  }
+}
+
+private struct OpensRequestedSearch: ViewModifier {
+  let viewModel: RoomViewModel
+  @Binding var isRequested: Bool
+  @Binding var search: RoomSearchViewModel?
+
+  func body(content: Content) -> some View {
+    content.onChange(of: isRequested, initial: true) { _, requested in
+      guard requested else { return }
+      isRequested = false
+      if search == nil { search = viewModel.makeSearch() }
     }
   }
 }

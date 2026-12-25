@@ -78,6 +78,7 @@ public final class RoomViewModel {
   }
   public internal(set) var partCount = 1
   @ObservationIgnored var sendingParts = 0
+  @ObservationIgnored var uploadSpan: ClosedRange<Double> = 0...1
   @ObservationIgnored var isPreparingText = false
   @ObservationIgnored var heldDraft = ""
   @ObservationIgnored var heldMentions: [RoomMember] = []
@@ -402,6 +403,11 @@ public final class RoomViewModel {
 
   /// The link a text message shows a card for (Flutter `TwakeLinkPreview`): its first web link, but not a Matrix
   /// link, which opens a chat in the app instead of a page.
+  static func previewLink(of message: TimelineMessage) -> URL? {
+    guard case .text(let text) = message.body else { return nil }
+    return previewLink(in: message.linkSource(text))
+  }
+
   static func previewLink(in text: String) -> URL? {
     guard let url = RoomContentViewModel.firstLink(in: text) else { return nil }
     let host = url.host()?.lowercased() ?? ""

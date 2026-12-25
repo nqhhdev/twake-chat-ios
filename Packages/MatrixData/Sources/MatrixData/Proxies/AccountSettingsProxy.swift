@@ -10,7 +10,7 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   private let recoveryVault: (any RecoveryVault)?
   /// The identity reset waiting for the user's password or web approval.
   private var pendingReset: IdentityResetHandle?
-  private var pendingResetSession: String?
+  private var resetChallenge = IdentityResetChallenge()
   private let capabilities: (any ServerCapabilitiesRepository)?
   private let contactMatches: ContactMatchCache?
   private let authentication: MatrixAuthenticationRepository
@@ -109,16 +109,17 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
 
   public func startIdentityReset() async throws(SettingsError) -> IdentityResetStep {
     guard let client = await clientProxy() else { throw .notSignedIn }
+    resetChallenge.close()
     do {
       guard let handle = try await client.client.encryption().resetIdentity() else { return .done }
       pendingReset = handle
-      pendingResetSession = nil
       switch handle.authType() {
       case .uiaa(let info):
-        pendingResetSession = info.session
+        resetChallenge.open(.password(session: info.session))
         return .password
       case .oAuth(let info):
         guard let url = URL(string: info.approvalUrl) else { throw SettingsError.requestFailed }
+        resetChallenge.open(.webApproval(session: info.session))
         return .webApproval(url)
       }
     } catch {
@@ -130,20 +131,21 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   public func finishIdentityReset(password: String?) async throws(SettingsError) {
     guard let handle = pendingReset, let client = await clientProxy() else { throw .requestFailed }
     let auth: AuthData
-    if let password {
+    switch resetChallenge.answer(password: password) {
+    case .password(let password, let session)?:
       guard let userId = try? client.userId else { throw .notSignedIn }
       auth = .password(
         passwordDetails: AuthDataPasswordDetails(
-          identifier: userId, password: password, session: pendingResetSession ?? ""))
-    } else if let oauth = try? client.client.session().oauthData {
-      auth = .oAuth(session: oauth)
-    } else {
+          identifier: userId, password: password, session: session))
+    case .webApproval(let session)?:
+      auth = .oAuth(session: session)
+    case nil:
       throw .requestFailed
     }
     do {
       try await handle.reset(auth: auth)
       pendingReset = nil
-      pendingResetSession = nil
+      resetChallenge.close()
     } catch {
       DebugLog.failure("finishIdentityReset", error)
       throw .requestFailed
@@ -151,9 +153,9 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   }
 
   public func cancelIdentityReset() async {
+    resetChallenge.close()
     await pendingReset?.cancel()
     pendingReset = nil
-    pendingResetSession = nil
   }
 
   /// Sets recovery up and gives ToM the new key, replacing the key of an earlier setup, which opens nothing any more

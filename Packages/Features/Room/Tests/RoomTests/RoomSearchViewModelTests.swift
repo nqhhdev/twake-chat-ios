@@ -62,6 +62,26 @@ struct RoomSearchViewModelTests {
           date: .now, body: .text(text))))
   }
 
+  @Test func aResultRowKeepsASpoilerHiddenAndIsStillFoundByIt() async {
+    var secret = AttributedString("butler")
+    secret[SpoilerAttribute.self] = true
+    let spoiled = TimelineMessage(
+      eventId: "$1", senderId: "@bob:example.org", senderName: "Bob", isOwn: false, date: .now,
+      body: .text("it is the butler"), formatted: AttributedString("it is the ") + secret)
+    let timeline = FakeTimelineRepository()
+    let viewModel = RoomSearchViewModel(
+      roomId: "!r", server: nil, textTimeline: timeline, isEncrypted: { true })
+    let task = Task { await viewModel.start() }
+    await waitUntil { timeline.calls.contains(.open) }
+    timeline.publish([TimelineItem(id: "1", kind: .message(spoiled))])
+    await waitUntil { viewModel.mode == .onDevice }
+    viewModel.query = "butler"
+    await waitUntil { !viewModel.results.isEmpty }
+    #expect(viewModel.results.map(\.text) == ["it is the Spoiler"])
+    timeline.finish()
+    await task.value
+  }
+
   @Test func aChatThatIsNotEncryptedAsksTheServerAndPages() async {
     let server = FakeRoomSearch()
     server.answer(RoomSearchPage(results: [result("$1")], nextBatch: "b2"))

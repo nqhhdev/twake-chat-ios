@@ -403,7 +403,7 @@ struct ComposerView: View {
         icon: "pencil",
         title: message.body.mediaCaption == nil
           ? localized("Add Caption") : localized("Edit Caption"),
-        text: message.body.plainText,
+        text: message.readableText,
         picture: captionPicture(of: message),
         repository: viewModel.media,
         cancel: viewModel.cancelComposerMode

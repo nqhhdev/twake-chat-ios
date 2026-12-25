@@ -72,4 +72,18 @@ struct RoomSearchProxyTests {
         .utf8)
     #expect(RoomSearchProxy.page(from: answer).results.first?.roomId == "!r:s")
   }
+
+  @Test func aSpoilerIsHiddenInAServerResultAndStillMatched() {
+    let json = """
+      {"search_categories":{"room_events":{"results":[
+        {"rank":1,"result":{"event_id":"$1","sender":"@alice:example.org","origin_server_ts":2000,
+          "type":"m.room.message","content":{"msgtype":"m.text","body":"it is the butler",
+            "format":"org.matrix.custom.html",
+            "formatted_body":"it is the <span data-mx-spoiler>butler</span>"}}}
+      ]}}}
+      """
+    let result = RoomSearchProxy.page(from: Data(json.utf8)).results.first
+    #expect(result?.text == "it is the Spoiler")
+    #expect(result?.matchText == "it is the butler")
+  }
 }

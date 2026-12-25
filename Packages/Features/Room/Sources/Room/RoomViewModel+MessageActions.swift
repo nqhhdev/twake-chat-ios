@@ -125,7 +125,7 @@ extension RoomViewModel {
   /// The text of the picked messages, oldest first, each with its sender, as Telegram copies several messages.
   public var selectionText: String {
     orderedSelection.compactMap { message in
-      Self.text(of: message.body).map { "\(message.senderName): \($0)" }
+      message.readableText.map { "\(message.senderName): \($0)" }
     }.joined(separator: "\n")
   }
 
@@ -305,6 +305,10 @@ extension RoomViewModel {
   /// "1.2 MB" for a file's size, as the Flutter file bubble shows it.
   public static func sizeText(_ bytes: Int?) -> String? {
     bytes.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
+  }
+
+  static func pinnedLine(of message: TimelineMessage) -> String? {
+    message.readableText
   }
 
   public static func text(of body: TimelineMessage.Body) -> String? {

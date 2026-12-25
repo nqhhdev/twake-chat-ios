@@ -99,7 +99,8 @@ extension RoomViewModel {
   @discardableResult
   func upload(
     attachment kind: OutgoingAttachment.Kind, fileURL: URL, mimeType: String?, size: Int?,
-    caption: String? = nil, replyTo: String? = nil, batchId: String? = nil
+    caption: String? = nil, replyTo: String? = nil, batchId: String? = nil,
+    span: ClosedRange<Double> = 0...1
   ) async -> Bool {
     if await refusesGif(mimeType: mimeType, fileURL: fileURL) { return false }
     errorMessage = nil
@@ -109,12 +110,13 @@ extension RoomViewModel {
     sendCount += 1
     let upload = UUID()
     currentUpload = upload
-    uploadProgress = nil
+    uploadSpan = span
+    uploadProgress = span.lowerBound > 0 ? span.lowerBound : nil
     defer {
       uploadCount -= 1
       if currentUpload == upload {
         currentUpload = nil
-        uploadProgress = nil
+        uploadProgress = span.upperBound < 1 ? span.upperBound : nil
       }
     }
     await timelineToOpen()
@@ -137,7 +139,8 @@ extension RoomViewModel {
 
   private func report(_ upload: UUID, didReach fraction: Double) {
     guard currentUpload == upload else { return }
-    uploadProgress = max(uploadProgress ?? 0, fraction)
+    let overall = uploadSpan.lowerBound + fraction * (uploadSpan.upperBound - uploadSpan.lowerBound)
+    uploadProgress = max(uploadProgress ?? 0, overall)
   }
 
   static var notEncryptedRefusal: String {
@@ -209,15 +212,17 @@ extension RoomViewModel {
     var sent = 0
     for (index, item) in kept.enumerated() {
       let isLast = index == kept.count - 1
+      let span = Double(index) / Double(kept.count)...Double(index + 1) / Double(kept.count)
       let isSent = await upload(
         attachment: item.kind, fileURL: item.fileURL, mimeType: item.mimeType, size: item.size,
         caption: Self.caption(
           of: item, descriptions: descriptions, batchCaption: isLast ? caption : ""),
         replyTo: index == 0 ? Self.eventId(of: reply) : nil,
-        batchId: item.isVisual ? batchId : nil)
+        batchId: item.isVisual ? batchId : nil, span: span)
       if isSent { sent += 1 }
       AttachmentLoader.remove(item)
     }
+    if currentUpload == nil { uploadProgress = nil }
     if sent == 0 { giveBack(reply, caption: caption) }
     if let limitMessage { errorMessage = limitMessage }
     if !refused.isEmpty { errorMessage = Self.refusalMessage(refused) }
@@ -480,7 +485,7 @@ extension RoomViewModel {
     guard let eventId = message.eventId else { return }
     if isEditing { cancelComposerMode() }
     composerMode = .reply(
-      eventId: eventId, to: .init(senderName: message.senderName, text: Self.text(of: message.body))
+      eventId: eventId, to: .init(senderName: message.senderName, text: message.readableText)
     )
   }
 
