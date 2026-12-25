@@ -309,9 +309,21 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     return reachesStart
   }
 
+  public var beforeTextSent: (@Sendable (String) async -> Void)?
+  private let textResults = OSAllocatedUnfairLock(initialState: [Result<Void, TimelineError>]())
+
+  public func failTexts(_ results: [Result<Void, TimelineError>]) {
+    textResults.withLock { $0 = results }
+  }
+
+  private func textResult() -> Result<Void, TimelineError> {
+    textResults.withLock { $0.isEmpty ? nil : $0.removeFirst() } ?? actionResult
+  }
+
   public func send(text: String) async throws(TimelineError) {
     record(.send(text))
-    try actionResult.get()
+    await beforeTextSent?(text)
+    try textResult().get()
   }
 
   public var reportedUploadProgress: [Double] = []
@@ -455,7 +467,8 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public func reply(text: String, to eventId: String) async throws(TimelineError) {
     record(.reply(text, eventId))
-    try actionResult.get()
+    await beforeTextSent?(text)
+    try textResult().get()
   }
 
   public func edit(eventId: String, text: String) async throws(TimelineError) {

@@ -10,6 +10,7 @@ extension RoomViewModel {
     guard draft.canSend else { return false }
     errorMessage = nil
     do {
+      await SendTurns.pass(roomId)
       try await repository.createPoll(draft)
       returnToLiveForSend()
       sendCount += 1

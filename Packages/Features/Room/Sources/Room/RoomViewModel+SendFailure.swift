@@ -54,7 +54,7 @@ extension RoomViewModel {
     switch failure {
     case .identityChanged(let userIds): .withdrawVerification(userIds: userIds)
     case .insecureDevices(let devices): .trustDevices(devices)
-    case .network, .verifyThisDevice, .sessionExpired, .invalidMedia, .server: nil
+    case .network, .verifyThisDevice, .sessionExpired, .invalidMedia, .tooLong, .server: nil
     }
   }
 
@@ -97,7 +97,7 @@ extension RoomViewModel {
     switch failure {
     case .identityChanged(let userIds): userIds.map(memberName)
     case .insecureDevices(let devices): devices.keys.sorted().map(memberName)
-    case .network, .verifyThisDevice, .sessionExpired, .invalidMedia, .server: []
+    case .network, .verifyThisDevice, .sessionExpired, .invalidMedia, .tooLong, .server: []
     }
   }
 
@@ -110,6 +110,7 @@ extension RoomViewModel {
     case .verifyThisDevice: localized("Not sent: verify this device first")
     case .sessionExpired: localized("Not sent: your session expired")
     case .invalidMedia: localized("Not sent: the attachment can't be read")
+    case .tooLong: localized("Too long to send")
     case .server: localized("Not sent: something went wrong")
     }
   }

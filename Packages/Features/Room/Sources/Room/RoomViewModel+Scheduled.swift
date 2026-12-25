@@ -25,6 +25,10 @@ extension RoomViewModel {
   func schedule(at date: Date) async -> Bool {
     let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard canScheduleDraft, !typed.isEmpty else { return false }
+    guard messageSplitter.fits(typed) else {
+      errorMessage = localized("This message is too long to schedule. Shorten it or send it now.")
+      return false
+    }
     var replyTo: String?
     if case .reply(let eventId, _) = composerMode { replyTo = eventId }
     errorMessage = nil

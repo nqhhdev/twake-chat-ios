@@ -65,6 +65,8 @@ public final class RoomViewModel {
   @ObservationIgnored private var rowsWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
   @ObservationIgnored var rowsClock: any Clock<Duration> = ContinuousClock()
   public var draft = ""
+  public internal(set) var partCount = 1
+  @ObservationIgnored var sendingParts = 0
   /// The people picked from the @ suggestions, by the name the draft shows; sending turns each into a mention.
   public internal(set) var mentions: [RoomMember] = []
   /// The room's members, loaded the first time the user types "@".
@@ -499,6 +501,7 @@ public final class RoomViewModel {
     }
     defer { pins.cancel() }
     // The draft left in this room, here or on another device, comes back in the composer.
+    await SendTurns.pass(roomId)
     if draft.isEmpty, let saved = await repository.loadDraft() { draft = saved }
     // What decorates the room loads beside the timeline, so the messages show without waiting for it (one of these
     // asks the server).
@@ -539,7 +542,7 @@ public final class RoomViewModel {
       // An edit in progress is not a draft; a new message or a reply is kept for the next visit.
       let isEditing = if case .edit = composerMode { true } else { false }
       let left = draft
-      if !isEditing { await repository.saveDraft(left) }
+      if !isEditing, !left.isEmpty || sendingParts == 0 { await repository.saveDraft(left) }
       await sendsToFinish()
       guard thisStart == startCount else { return }
       if !isEditing, draft != left, (await repository.loadDraft() ?? "").isEmpty {

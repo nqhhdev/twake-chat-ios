@@ -103,6 +103,7 @@ extension RoomViewModel {
   ) async -> Bool {
     if await refusesGif(mimeType: mimeType, fileURL: fileURL) { return false }
     errorMessage = nil
+    await SendTurns.pass(roomId)
     uploadCount += 1
     returnToLiveForSend()
     sendCount += 1
@@ -313,14 +314,40 @@ extension RoomViewModel {
           "This command does not exist. Start with “//” to send a text that starts with “/”.")
       return
     }
+    let splitter = messageSplitter
+    var parts: [MessageSplitter.Part] = []
+    switch mode {
+    case .edit:
+      guard splitter.fits(typed, maxBytes: MessageSplitter.maxEditBytes) else {
+        errorMessage = localized("This edit is too long. Shorten it or send it as a new message.")
+        return
+      }
+    case .reply:
+      parts = splitter.split(typed)
+    case .new:
+      if case .message(let body) = prepared, !typed.hasPrefix("/") || typed.hasPrefix("//"),
+        BotCommand.command(for: typed, in: botCommands) == nil
+      {
+        parts = splitter.split(body)
+      } else if !splitter.fits(typed) {
+        errorMessage = localized("This command is too long. Shorten it.")
+        return
+      }
+    }
     let picked = mentions
     mentions = []
     if case .edit = mode {} else { returnToLiveForSend() }
     sendCount += 1
     draft = ""
-    await notices().stop()
     composerMode = .new
     errorMessage = nil
+    await SendTurns.take(roomId)
+    defer { SendTurns.release(roomId) }
+    await notices().stop()
+    if parts.count > 1 {
+      await send(parts: parts, typed: typed, mentions: picked, mode: mode)
+      return
+    }
     do {
       switch mode {
       case .new:
@@ -340,8 +367,7 @@ extension RoomViewModel {
       draft = typed
       mentions = picked
       composerMode = mode
-      errorMessage = Self.sendFailure(
-        error, else: localized("Could not send your message. Please try again."))
+      errorMessage = Self.sendFailure(error, else: Self.messageFailure(error))
     }
   }
 

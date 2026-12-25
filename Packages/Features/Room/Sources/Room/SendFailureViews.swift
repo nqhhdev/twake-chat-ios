@@ -38,8 +38,12 @@ struct SendFailureButton: View {
     Button {
       viewModel.showSendFailure(message)
     } label: {
-      Label(localized("Not sent, tap to see why"), systemImage: "exclamationmark.circle")
-        .foregroundStyle(SysColors.error)
+      Label(
+        failure == .tooLong
+          ? localized("Too long to send") : localized("Not sent, tap to see why"),
+        systemImage: "exclamationmark.circle"
+      )
+      .foregroundStyle(SysColors.error)
     }
     .buttonStyle(.plain)
     .accessibilityHint(viewModel.sendFailureReason(failure))
@@ -137,7 +141,7 @@ struct SendFailureSheet: View {
   private var offersSendAgain: Bool {
     switch failure {
     case .network, .verifyThisDevice, .sessionExpired, .server: true
-    case .identityChanged, .insecureDevices, .invalidMedia: false
+    case .identityChanged, .insecureDevices, .invalidMedia, .tooLong: false
     }
   }
 
@@ -159,6 +163,8 @@ struct SendFailureSheet: View {
       localized("Send the message again once you are signed in and connected.")
     case .invalidMedia:
       localized("Delete this message and attach the file again.")
+    case .tooLong:
+      localized("Delete this message and send its text in shorter parts.")
     case .server(let detail):
       detail.isEmpty ? localized("Try to send the message again, or delete it.") : detail
     }
@@ -172,7 +178,7 @@ struct SendFailureSheet: View {
       devices.keys.sorted().map { userId in
         identified(userId) + ": " + (devices[userId] ?? []).sorted().joined(separator: ", ")
       }
-    case .network, .verifyThisDevice, .sessionExpired, .invalidMedia, .server:
+    case .network, .verifyThisDevice, .sessionExpired, .invalidMedia, .tooLong, .server:
       []
     }
   }
