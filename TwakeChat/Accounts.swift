@@ -488,6 +488,7 @@ final class AccountsCoordinator {
   private func install(
     _ newRoot: RootCoordinator, slot: AccountSlot, endsCall: Bool = true
   ) async {
+    if newRoot !== root { root.stopPersonCalls() }
     let previous = installChain
     let next = Task { @MainActor in
       await previous?.value

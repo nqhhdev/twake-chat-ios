@@ -8,10 +8,12 @@ import Testing
   private let started = Started()
   private let alice = Person(id: "@alice:example.org", displayName: "Alice")
 
-  private func caller(available: Bool = true) -> PersonCaller {
+  private func caller(
+    available: Bool = true, mayStart: @escaping @MainActor () -> Bool = { true }
+  ) -> PersonCaller {
     PersonCaller(
       ownUserId: "@me:example.org", people: people, callsAvailable: { available },
-      start: { [started] in started.calls.append($0) })
+      mayStart: mayStart, start: { [started] in started.calls.append($0) })
   }
 
   @Test func startsInTheExistingDirectChat() async throws {
@@ -67,6 +69,29 @@ import Testing
     #expect(started.calls.map(\.isVoice) == [true])
   }
 
+  enum Interruption: CaseIterable { case leaving, stopping, locking }
+
+  @Test(arguments: Interruption.allCases)
+  func startsNoCallOnceInterruptedDuringTheWait(_ interruption: Interruption) async throws {
+    let (gate, release) = AsyncStream<Void>.makeStream()
+    people.gate = gate
+    let lock = Lock()
+    let caller = caller(mayStart: { !lock.isLocked })
+
+    let call = Task { try await caller.call(alice, isVoice: true) }
+    while people.created.isEmpty { await Task.yield() }
+    switch interruption {
+    case .leaving: call.cancel()
+    case .stopping: caller.stop()
+    case .locking: lock.isLocked = true
+    }
+    release.finish()
+    try await call.value
+
+    #expect(people.created.count == 1)
+    #expect(started.calls.isEmpty)
+  }
+
   @Test func doesNothingWhereCallsAreUnavailable() async throws {
     let caller = caller(available: false)
 
@@ -87,6 +112,11 @@ import Testing
     #expect(people.created.isEmpty)
     #expect(started.calls.isEmpty)
   }
+}
+
+@MainActor
+private final class Lock {
+  var isLocked = false
 }
 
 @MainActor
@@ -116,6 +146,10 @@ private final class DirectChats: PeopleRepository, @unchecked Sendable {
   func search(_ text: String) async throws(PeopleError) -> [Person] { [] }
 
   func directChat(with userId: String) async throws(PeopleError) -> String {
+    throw .requestFailed
+  }
+
+  func callableDirectChat(with userId: String) async throws(PeopleError) -> String {
     if let room = existing[userId] { return room }
     lock.withLock { state.created.append(userId) }
     if let gate { for await _ in gate {} }

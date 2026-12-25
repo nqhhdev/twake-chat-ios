@@ -307,6 +307,7 @@ public struct ContactsScreen: View {
       caller: caller
     )
     .refreshable { await phoneContacts?.refresh() }
+    .onDisappear { viewModel.cancelCall() }
     .scrollContentBackground(.hidden)
     .background(SysColors.background)
     .twakeTitle(localized("Contacts"))

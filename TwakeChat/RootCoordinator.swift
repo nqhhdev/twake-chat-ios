@@ -217,12 +217,20 @@ final class RootCoordinator {
     let caller = PersonCaller(
       ownUserId: signedIn.userId, people: people,
       callsAvailable: { await roomCalls.isAvailable() },
+      mayStart: { [appLock] in appLock?.isLocked != true },
       start: { [push] call in push.pendingCall = call })
     personCalls = (signedIn, caller)
     return caller
   }
 
+  func stopPersonCalls() {
+    personCalls?.caller.stop()
+    personCalls = nil
+    push.pendingCall = nil
+  }
+
   func forgetActivity() {
+    stopPersonCalls()
     chatList?.viewModel.forgetActivity()
   }
 

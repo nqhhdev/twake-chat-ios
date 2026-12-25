@@ -36,7 +36,6 @@ struct MemberProfileScreen: View {
   @Environment(\.personCaller) private var caller
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var offersCalls = false
-  @State private var callError: String?
   @State private var isConfirmingRemove = false
   @State private var isConfirmingBlock = false
   @State private var report: ReportFlow?
@@ -158,7 +157,7 @@ struct MemberProfileScreen: View {
         }
         .disabled(isWorking)
       }
-      if let message = callError ?? viewModel.errorMessage {
+      if let message = viewModel.errorMessage {
         Text(message).foregroundStyle(SysColors.error)
       }
     }
@@ -166,6 +165,7 @@ struct MemberProfileScreen: View {
     .navigationTitle(member.name)
     .navigationBarTitleDisplayMode(.inline)
     .sensoryFeedback(.success, trigger: copied)
+    .onDisappear { viewModel.cancelCall() }
     .task(id: member.id) {
       guard let caller, !member.isOwn, caller.canCall(member.id) else { return }
       offersCalls = await caller.isAvailable()
@@ -263,16 +263,10 @@ struct MemberProfileScreen: View {
 
   private func call(isVoice: Bool) {
     guard let caller else { return }
-    let person = Person(id: member.id, displayName: member.name)
     Task {
       isWorking = true
       defer { isWorking = false }
-      callError = nil
-      do {
-        try await caller.call(person, isVoice: isVoice)
-      } catch {
-        callError = localized("Could not start the chat. Please try again.")
-      }
+      await viewModel.call(member, isVoice: isVoice, with: caller)
     }
   }
 }

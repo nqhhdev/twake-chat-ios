@@ -77,6 +77,7 @@ public final class RoomDetailsViewModel {
   /// Opens the direct chat with a user, found or created by the app (ADR 0005); returns whether it worked. `nil`
   /// hides Message on a member's profile.
   @ObservationIgnored let openDirectChat: (@MainActor (String) async -> Bool)?
+  @ObservationIgnored private var personCall: Task<Void, Never>?
   @ObservationIgnored var personVerification: (any PersonVerification)?
   /// Blocks a user everywhere (Matrix ignore); `nil` hides Block on a member's profile.
   @ObservationIgnored private let blockUser: (@MainActor (String) async -> Bool)?
@@ -492,6 +493,27 @@ public final class RoomDetailsViewModel {
     if await !openDirectChat(member.id) {
       errorMessage = localized("Could not open the chat with \(member.name). Please try again.")
     }
+  }
+
+  public func call(_ member: RoomMember, isVoice: Bool, with caller: PersonCaller) async {
+    guard !member.isOwn else { return }
+    errorMessage = nil
+    let person = Person(id: member.id, displayName: member.name)
+    let task = Task {
+      do {
+        try await caller.call(person, isVoice: isVoice)
+      } catch {
+        if !Task.isCancelled {
+          errorMessage = localized("Could not start the chat. Please try again.")
+        }
+      }
+    }
+    personCall = task
+    await task.value
+  }
+
+  public func cancelCall() {
+    personCall?.cancel()
   }
 
   /// Whether a member's profile offers Block.
