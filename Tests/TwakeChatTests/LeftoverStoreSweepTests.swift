@@ -184,8 +184,8 @@ struct LeftoverStoreSweepTests {
     #expect(exists(data(.legacy)))
   }
 
-  @Test
-  func aSignInThatStartsWhileTheSweepRunsIsNotOvertaken() async throws {
+  @Test(arguments: [false, true])
+  func aSignInThatStartsWhileTheSweepRunsIsNotOvertaken(usesSSO: Bool) async throws {
     defer { cleanUp() }
     try writeStore(first)
     try writeStore(second)
@@ -205,9 +205,15 @@ struct LeftoverStoreSweepTests {
       storeDirectory: registry.storeDirectory(for: first),
       sessionStore: sessionStore(first, items: WatchedKeychainItems(events: events)),
       lockHolderName: "tests")
+    let server = URL(string: "http://127.0.0.1:1")!
     let login = Task {
-      _ = try? await signingIn.login(
-        homeserver: URL(string: "http://127.0.0.1:1")!, username: "alice", password: "password")
+      if usesSSO {
+        _ = try? await signingIn.startSSOLogin(
+          homeserver: server, identityProviderId: nil,
+          redirectURL: URL(string: "twake.chat://login")!)
+      } else {
+        _ = try? await signingIn.login(homeserver: server, username: "alice", password: "password")
+      }
     }
     sweep.claim(second)
     try await Task.sleep(for: .milliseconds(200))
