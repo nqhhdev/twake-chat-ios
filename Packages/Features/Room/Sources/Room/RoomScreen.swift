@@ -70,10 +70,11 @@ public struct RoomScreen: View {
           VerificationRequestBanner(request: request, verification: verification)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
-        if let roomCall, roomCall.isAvailable, roomCall.state.isActive || roomCall.activeCall != nil
-        {
-          ActiveCallBanner(calls: roomCall, title: viewModel.roomName)
-            .transition(.move(edge: .top).combined(with: .opacity))
+        if let roomCall, roomCall.isAvailable, roomCall.isLive {
+          ActiveCallBanner(calls: roomCall, title: viewModel.roomName) { [viewModel] in
+            await viewModel.picture($0)
+          }
+          .transition(.move(edge: .top).combined(with: .opacity))
         }
         if let joinRequests = viewModel.joinRequests {
           JoinRequestsBanner(viewModel: joinRequests) { showsJoinRequests = true }
@@ -368,7 +369,6 @@ public struct RoomScreen: View {
     .navigationDestination(item: $search) { search in
       RoomSearchScreen(viewModel: search) { eventId in
         self.search = nil
-        // A search result may be far back: look further than for a reply.
         Task { await viewModel.jump(toEvent: eventId, maxPages: 50) }
       }
     }
@@ -447,7 +447,9 @@ public struct RoomScreen: View {
     case .loaded:
       TimelineScroll(
         viewModel: viewModel, bubbleWidth: bubbleWidth,
-        columnWidth: RoomMetrics.columnWidth(screenWidth: screenWidth))
+        columnWidth: RoomMetrics.columnWidth(screenWidth: screenWidth)
+      )
+      .id(viewModel.timelineEpoch)
     }
   }
 }

@@ -23,6 +23,7 @@ extension RoomViewModel {
       errorMessage = refusal
       return
     }
+    returnToLiveForSend()
     sendCount += 1
     do {
       try await repository.send(sticker: sticker)

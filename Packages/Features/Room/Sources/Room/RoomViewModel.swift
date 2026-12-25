@@ -204,6 +204,15 @@ public final class RoomViewModel {
   @ObservationIgnored public var pendingEventId: String?
   @ObservationIgnored var pendingShare: IncomingShare?
 
+  var place: FocusedPlace?
+  public internal(set) var timelineEpoch = 0
+  @ObservationIgnored var live = LiveTimelineState()
+  @ObservationIgnored var placeFeed: Task<Void, Never>?
+  @ObservationIgnored var jumpSequence = 0
+  @ObservationIgnored var isTimelineClosed = false
+  @ObservationIgnored var isLoadingNewer = false
+  public internal(set) var isOpeningPlace = false
+
   public internal(set) var unread = UnreadState()
   var unreadTarget: String?
   var isFindingUnread = false
@@ -249,7 +258,7 @@ public final class RoomViewModel {
   public internal(set) var isArchived: Bool
   @ObservationIgnored let rejoinRoom: (@MainActor () async -> Bool)?
   public internal(set) var isRejoining = false
-  @ObservationIgnored private var startCount = 0
+  @ObservationIgnored private(set) var startCount = 0
   @ObservationIgnored var typingClock: any TypingClock = SleepTypingClock()
   @ObservationIgnored var typingNotices: TypingNotices?
 
@@ -446,6 +455,7 @@ public final class RoomViewModel {
       await mediaGate.follow(joinRuleOf: repository)
     }
     defer { previews.cancel() }
+    isTimelineClosed = false
     stopUnreadHold()
     await prepareUnread()
     guard thisStart == startCount else { return }
@@ -508,12 +518,18 @@ public final class RoomViewModel {
       botCommands = commands
     }
     defer { extras.cancel() }
+    let reopen = Task { [weak self] in
+      await self?.reopenPlace()
+    }
+    defer { reopen.cancel() }
     for await list in items where thisStart == startCount {
       if keepsShownRows, list.isEmpty { continue }
       keepsShownRows = false
-      forgetGonePictures(in: list)
-      forgetRedactedEntries(in: list)
-      forgetOutdatedTranslations(in: list)
+      if place == nil {
+        forgetGonePictures(in: list)
+        forgetRedactedEntries(in: list)
+        forgetOutdatedTranslations(in: list)
+      }
       receive(list)
     }
     if thisStart == startCount {
@@ -529,6 +545,10 @@ public final class RoomViewModel {
       if !isEditing, draft != left, (await repository.loadDraft() ?? "").isEmpty {
         await repository.saveDraft(draft)
       }
+      isTimelineClosed = true
+      placeFeed?.cancel()
+      await place?.timeline.close()
+      hideFocusedRows()
       await repository.close()
     }
   }
@@ -539,14 +559,21 @@ public final class RoomViewModel {
     if !list.isEmpty { isTimelineShown = true }
     restoreScroll(in: list)
     scheduleMarkRead()
-    if let target = pendingEventId, !list.isEmpty {
-      pendingEventId = nil
-      Task { await jump(toEvent: target, maxPages: 50) }
-    }
+    takePendingJump(in: list)
     if let share = pendingShare {
       pendingShare = nil
       Task { await apply(share) }
     }
+  }
+
+  func takePendingJump(in list: [TimelineItem]) {
+    guard let target = pendingEventId, !list.isEmpty else { return }
+    pendingEventId = nil
+    Task { await jump(toEvent: target, maxPages: 50) }
+  }
+
+  func cancelMarkRead() {
+    markReadTask?.cancel()
   }
 
   /// Opens the timeline, trying again a few times when the room is not in the store yet (a notification cold start).
@@ -563,14 +590,14 @@ public final class RoomViewModel {
     throw lastError
   }
 
-  private func forgetGonePictures(in list: [TimelineItem]) {
+  func forgetGonePictures(in list: [TimelineItem]) {
     guard case .loaded(let shown) = state else { return }
     for source in Self.pictureSources(of: shown).subtracting(Self.pictureSources(of: list)) {
       images.remove(source: source)
     }
   }
 
-  private func forgetRedactedEntries(in list: [TimelineItem]) {
+  func forgetRedactedEntries(in list: [TimelineItem]) {
     for case .message(let message) in list.lazy.map(\.kind) where message.body == .redacted {
       guard let id = message.eventId else { continue }
       translations.remove(id)
@@ -578,7 +605,7 @@ public final class RoomViewModel {
     }
   }
 
-  private func forgetOutdatedTranslations(in list: [TimelineItem]) {
+  func forgetOutdatedTranslations(in list: [TimelineItem]) {
     for case .message(let message) in list.lazy.map(\.kind) {
       guard let id = message.eventId, let source = translationSources[id],
         source != Self.translationSource(of: message)
@@ -664,7 +691,7 @@ public final class RoomViewModel {
   }
 
   func scheduleMarkRead() {
-    guard isFollowingLive, isSceneActive, isTimelineShown else { return }
+    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown else { return }
     markReadTask?.cancel()
     let delay = markReadDelay
     markReadTask = Task { [weak self] in
@@ -691,7 +718,7 @@ public final class RoomViewModel {
     markReadTask?.cancel()
     markReadTask = nil
     await pending?.value
-    guard isFollowingLive, isSceneActive, isTimelineShown else { return }
+    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown else { return }
     sentReceipts = true
     await repository.markAsRead()
   }

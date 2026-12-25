@@ -54,6 +54,7 @@ public struct RoomSummary: Sendable, Equatable, Identifiable {
   public let directUserId: String?
   public let isPublic: Bool
   public var spaceDescendantIds: [String]
+  public let hasActiveCall: Bool
 
   /// What a room's last message is.
   public enum MessageKind: Sendable, Equatable {
@@ -75,8 +76,9 @@ public struct RoomSummary: Sendable, Equatable, Identifiable {
     isArchived: Bool = false, isSpace: Bool = false, isLowPriority: Bool = false,
     draft: String? = nil, isBroadcast: Bool = false, isEncrypted: Bool = false,
     typingNames: [String] = [], directUserId: String? = nil, isPublic: Bool = false,
-    spaceDescendantIds: [String] = []
+    spaceDescendantIds: [String] = [], hasActiveCall: Bool = false
   ) {
+    self.hasActiveCall = hasActiveCall
     self.typingNames = typingNames
     self.directUserId = directUserId
     self.isPublic = isPublic

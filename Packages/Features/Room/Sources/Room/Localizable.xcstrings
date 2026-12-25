@@ -43,6 +43,37 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Chạm hai lần để thử lại" } }
       }
     },
+    "%lld others": {
+      "localizations": {
+        "en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld other"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld others"}}}}},
+        "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld autre"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld autres"}}}}},
+        "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld người khác"}}}}}
+      }
+    },
+    "Call in progress, %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours, %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc gọi đang diễn ra, %@"}}
+      }
+    },
+    "Call in progress with %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours avec %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang có cuộc gọi với %@"}}
+      }
+    },
+    "Call in progress with %@ and %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours avec %@ et %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang có cuộc gọi với %@ và %@"}}
+      }
+    },
+    "Call in progress with %@, %@ and %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours avec %@, %@ et %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang có cuộc gọi với %@, %@ và %@"}}
+      }
+    },
     "Who can read history": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Qui peut lire l’historique" } },
@@ -4219,6 +4250,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tham gia cuộc gọi"
+          }
+        }
+      }
+    },
+    "Jump to latest": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aller au plus récent"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đến tin mới nhất"
           }
         }
       }
