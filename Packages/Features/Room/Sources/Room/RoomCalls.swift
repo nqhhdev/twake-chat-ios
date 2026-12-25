@@ -180,6 +180,11 @@ struct CallOverlay: View {
         )
         .accessibilityAddTraits(minimized ? [] : .isModal)
         .task(id: call.id) { await call.watchPeople() }
+        .onChange(of: center.showsMutedMicrophone, initial: true) {
+          if center.takeMuteAnnouncement() {
+            AccessibilityNotification.Announcement(localized("Microphone muted")).post()
+          }
+        }
     }
   }
 
@@ -267,6 +272,7 @@ private struct UnmuteButton: View {
       }
       .font(.body.weight(.semibold))
       .foregroundStyle(.white)
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
       .padding(.horizontal, showsTitle ? 14 : 0)
       .frame(minWidth: 44, minHeight: 44)
       .background(Capsule().fill(.black.opacity(0.75)))
@@ -274,7 +280,6 @@ private struct UnmuteButton: View {
     }
     .accessibilityLabel(localized("Unmute"))
     .accessibilityValue(localized("Microphone muted"))
-    .onAppear { AccessibilityNotification.Announcement(localized("Microphone muted")).post() }
   }
 }
 
