@@ -194,6 +194,12 @@ struct RecordedRoomCalls: RoomCallRepository {
     return value
   }
 
+  func passiveAvailability() async -> CallAvailability {
+    let value = await base.passiveAvailability()
+    record(value.knownAvailable)
+    return value
+  }
+
   func isAvailable() async -> Bool {
     await availability() == .available
   }

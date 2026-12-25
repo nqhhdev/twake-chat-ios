@@ -506,7 +506,7 @@ public final class ChatListViewModel {
     guard let calls, !callsAvailable, !isCheckingCalls else { return }
     isCheckingCalls = true
     Task { [weak self] in
-      let available = await calls.isAvailable()
+      let available = await calls.passiveAvailability() == .available
       self?.callsAvailable = available
       self?.isCheckingCalls = false
     }

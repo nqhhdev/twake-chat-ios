@@ -154,7 +154,9 @@ public final class ActiveCall: Identifiable {
 @MainActor @Observable
 public final class RoomCallViewModel {
   public let roomId: String
-  public private(set) var isAvailable = false
+  public private(set) var isAvailable = false {
+    didSet { if isAvailable, !oldValue { loadFaces(faceIds) } }
+  }
   public private(set) var state = RoomCallState.idle
   public private(set) var isOpening = false
   private var loadedFaces: [CallParticipant] = []
@@ -164,6 +166,7 @@ public final class RoomCallViewModel {
   private(set) var replaceCallPrompt: String?
 
   @ObservationIgnored private let repository: any RoomCallRepository
+  @ObservationIgnored private let answerRetry: Duration
   @ObservationIgnored private let system: (any CallSystemReporting)?
   @ObservationIgnored let center: CallCenter
   @ObservationIgnored private var pendingReplace: (title: String, joining: Bool)?
@@ -171,8 +174,10 @@ public final class RoomCallViewModel {
 
   public init(
     roomId: String, repository: any RoomCallRepository,
-    system: (any CallSystemReporting)? = nil, center: CallCenter
+    system: (any CallSystemReporting)? = nil, center: CallCenter,
+    answerRetry: Duration = .seconds(5)
   ) {
+    self.answerRetry = answerRetry
     self.roomId = roomId
     self.repository = repository
     self.system = system
@@ -236,9 +241,19 @@ public final class RoomCallViewModel {
   }
 
   public func joinIfAnswered(title: String) async {
+    guard center.pendingJoinRoomId == roomId else { return }
+    if !isAvailable { await load() }
     let isCallBack = center.isCallBack(roomId: roomId)
     guard isAvailable, center.takePendingJoin(roomId: roomId) else { return }
     await open(title: title, joining: !isCallBack)
+  }
+
+  func joinWhenAvailable(title: String) async {
+    await joinIfAnswered(title: title)
+    while center.pendingJoinRoomId == roomId {
+      do { try await Task.sleep(for: answerRetry) } catch { return }
+      await joinIfAnswered(title: title)
+    }
   }
 
   public func watch() async {
@@ -248,15 +263,15 @@ public final class RoomCallViewModel {
       if wasActive && !next.isActive { system?.endIncoming(roomId: roomId) }
       wasActive = next.isActive
       if next.isActive { checkAvailability() }
-      loadFaces(faceIds)
+      loadFaces(isAvailable ? faceIds : [])
     }
   }
 
   private func checkAvailability() {
     guard !isAvailable, availabilityCheck == nil else { return }
     availabilityCheck = Task { [weak self, repository] in
-      let available = await repository.isAvailable()
-      self?.isAvailable = available
+      let available = await repository.passiveAvailability() == .available
+      if available { self?.isAvailable = true }
       self?.availabilityCheck = nil
     }
   }

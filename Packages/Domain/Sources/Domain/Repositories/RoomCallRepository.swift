@@ -95,6 +95,7 @@ public protocol CallDeclining: Sendable {
 public protocol RoomCallRepository: Sendable {
   func isAvailable() async -> Bool
   func availability() async -> CallAvailability
+  func passiveAvailability() async -> CallAvailability
   func decline(roomId: String, notificationEventId: String) async
   func callStates(roomId: String) async -> AsyncStream<RoomCallState>
   func participants(roomId: String, userIds: [String]) async -> [CallParticipant]
@@ -104,6 +105,10 @@ public protocol RoomCallRepository: Sendable {
 }
 
 extension RoomCallRepository {
+  public func passiveAvailability() async -> CallAvailability {
+    await availability()
+  }
+
   public func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
     userIds.map { CallParticipant(id: $0) }
   }

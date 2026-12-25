@@ -349,12 +349,14 @@ struct RoomCallPresentation: ViewModifier {
       .task(id: roomId) {
         guard let calls else { return }
         await calls.load()
-        await calls.joinIfAnswered(title: title)
         await calls.watch()
+      }
+      .task(id: roomId) {
+        await calls?.joinWhenAvailable(title: title)
       }
       .onChange(of: calls?.center.pendingJoinRoomId) { _, pending in
         guard pending == roomId else { return }
-        Task { await calls?.joinIfAnswered(title: title) }
+        Task { await calls?.joinWhenAvailable(title: title) }
       }
       .alert(
         calls?.errorMessage ?? "",
