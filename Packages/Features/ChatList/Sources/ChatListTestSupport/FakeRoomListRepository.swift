@@ -7,6 +7,8 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
   private let lock = NSLock()
   private var _startError: RoomListError?
   private var _continuation: AsyncStream<[RoomSummary]>.Continuation?
+  private var _typing: AsyncStream<[String: [String]]>.Continuation?
+  private var _typingStream: AsyncStream<[String: [String]]>?
   private var _startCallCount = 0
   private var _stopCallCount = 0
 
@@ -29,13 +31,26 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     _ = lock.withLock { _continuation }?.yield(rooms)
   }
 
+  public func sendTyping(_ names: [String: [String]]) {
+    _ = lock.withLock { _typing }?.yield(names)
+  }
+
+  public func typing() async -> AsyncStream<[String: [String]]> {
+    lock.withLock { _typingStream } ?? AsyncStream { $0.finish() }
+  }
+
   /// Ends the started stream, as the SDK list ending would.
   public func finish() {
-    let continuation = lock.withLock {
-      defer { _continuation = nil }
-      return _continuation
+    let (continuation, typing) = lock.withLock {
+      defer {
+        _continuation = nil
+        _typing = nil
+        _typingStream = nil
+      }
+      return (_continuation, _typing)
     }
     continuation?.finish()
+    typing?.finish()
   }
 
   private var _decisions: [String] = []
@@ -177,7 +192,12 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     if let error { throw error }
     finish()
     let (stream, continuation) = AsyncStream<[RoomSummary]>.makeStream()
-    lock.withLock { _continuation = continuation }
+    let (typingStream, typing) = AsyncStream<[String: [String]]>.makeStream()
+    lock.withLock {
+      _continuation = continuation
+      _typing = typing
+      _typingStream = typingStream
+    }
     return stream
   }
 

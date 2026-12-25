@@ -82,6 +82,108 @@
         }
       }
     },
+    "Recently used": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Utilisés récemment" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Dùng gần đây" } }
+      }
+    },
+    "Search emojis": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Rechercher des émojis" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tìm biểu tượng cảm xúc" } }
+      }
+    },
+    "Smileys & People": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Smileys et personnes" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Mặt cười và con người" } }
+      }
+    },
+    "Animals & Nature": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Animaux et nature" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Động vật và thiên nhiên" } }
+      }
+    },
+    "Food & Drink": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Nourriture et boissons" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đồ ăn và thức uống" } }
+      }
+    },
+    "Travel & Places": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Voyages et lieux" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Du lịch và địa điểm" } }
+      }
+    },
+    "Activities": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Activités" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hoạt động" } }
+      }
+    },
+    "Objects": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Objets" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đồ vật" } }
+      }
+    },
+    "Symbols": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Symboles" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Ký hiệu" } }
+      }
+    },
+    "Flags": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Drapeaux" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cờ" } }
+      }
+    },
+    "Skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Couleur de peau" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da" } }
+      }
+    },
+    "No skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Couleur par défaut" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu mặc định" } }
+      }
+    },
+    "Light skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau claire" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da sáng" } }
+      }
+    },
+    "Medium-light skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau moyennement claire" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da sáng trung bình" } }
+      }
+    },
+    "Medium skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau légèrement mate" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da trung bình" } }
+      }
+    },
+    "Medium-dark skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau mate" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da tối trung bình" } }
+      }
+    },
+    "Dark skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau foncée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da tối" } }
+      }
+    },
     "Copy Picture": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Copier l’image" } },
@@ -4095,22 +4197,6 @@
         }
       }
     },
-    "Gestures": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gestes"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cử chỉ"
-          }
-        }
-      }
-    },
     "Go": {
       "localizations": {
         "fr": {
@@ -4155,22 +4241,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đi đến cuộc trò chuyện mới"
-          }
-        }
-      }
-    },
-    "Hearts": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cœurs"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trái tim"
           }
         }
       }
@@ -7139,22 +7209,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Trượt để hủy"
-          }
-        }
-      }
-    },
-    "Smileys": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smileys"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mặt cười"
           }
         }
       }

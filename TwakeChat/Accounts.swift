@@ -223,6 +223,7 @@ final class AccountsCoordinator {
     if let userId = action.userId, userId != activeUserId {
       guard list.account(userId: userId) != nil else { return }
       guard callCenter.call == nil else {
+        callCenter.minimize()
         notice = .callInProgress
         return
       }
@@ -522,7 +523,7 @@ struct AccountsView: View {
   var body: some View {
     RootView(coordinator: accounts.root)
       .id(ObjectIdentifier(accounts.root))
-      .overlay { CallOverlay(center: accounts.callCenter) }
+      .callWindow(accounts.callCenter)
       .environment(accounts)
       .environment(accounts.callCenter)
       .sheet(isPresented: isAdding) {

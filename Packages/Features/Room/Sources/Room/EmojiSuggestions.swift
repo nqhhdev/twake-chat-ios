@@ -4,7 +4,9 @@ import SwiftUI
 
 extension RoomViewModel {
   public var emojiSuggestions: [EmojiShortcode] {
-    EmojiShortcode.suggestions(for: draft)
+    guard EmojiShortcode.query(in: draft) != nil else { return [] }
+    EmojiLibrary.shared.loadIfNeeded()
+    return EmojiShortcode.suggestions(for: draft, in: EmojiLibrary.shared.catalog)
   }
 
   public func pickEmoji(_ suggestion: EmojiShortcode) {

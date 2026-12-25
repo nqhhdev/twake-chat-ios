@@ -255,16 +255,52 @@ struct ChatListViewModelTests {
     #expect(try text(daysAgo: 400).contains("/"))
   }
 
-  @Test func theRowSaysWhoTypes() {
-    var group = Self.message(.text, text: "Hi")
-    #expect(ChatListViewModel.typingLine(of: group) == nil)
-    group.typingNames = ["Bob"]
-    #expect(ChatListViewModel.typingLine(of: group) == "Bob is typing…")
-    group.typingNames = ["Bob", "Carol", "Dan"]
-    #expect(ChatListViewModel.typingLine(of: group) == "Bob and 2 others are typing…")
-    var direct = Self.message(.text, text: "Hi", direct: true)
-    direct.typingNames = ["Bob"]
-    #expect(ChatListViewModel.typingLine(of: direct) == "typing…")
+  @Test func theRowSaysWhoTypes() async {
+    let group = Self.message(.text, text: "Hi")
+    let repository = FakeRoomListRepository()
+    let viewModel = ChatListViewModel(repository: repository, logOut: { true })
+    let running = Task { await viewModel.start() }
+    defer { running.cancel() }
+    await waitUntil { repository.isStarted }
+    repository.send([group])
+    await waitUntil { viewModel.state == .loaded([group]) }
+    #expect(viewModel.typingLine(of: group) == nil)
+
+    repository.sendTyping([group.id: ["Bob"]])
+    await waitUntil { viewModel.typingLine(of: group) == "Bob is typing…" }
+    repository.sendTyping([group.id: ["Bob", "Carol", "Dan"]])
+    await waitUntil { viewModel.typingLine(of: group) == "Bob and 2 others are typing…" }
+    repository.sendTyping([:])
+    await waitUntil { viewModel.typingLine(of: group) == nil }
+  }
+
+  @Test func theRowOfADirectChatDoesNotNameWhoTypes() async {
+    let direct = Self.message(.text, text: "Hi", direct: true)
+    let repository = FakeRoomListRepository()
+    let viewModel = ChatListViewModel(repository: repository, logOut: { true })
+    let running = Task { await viewModel.start() }
+    defer { running.cancel() }
+    await waitUntil { repository.isStarted }
+
+    repository.sendTyping([direct.id: ["Bob"]])
+    await waitUntil { viewModel.typingLine(of: direct) == "typing…" }
+  }
+
+  @Test func typingDoesNotRebuildTheRoomList() async {
+    let repository = FakeRoomListRepository()
+    let viewModel = ChatListViewModel(repository: repository, logOut: { true })
+    let running = Task { await viewModel.start() }
+    defer { running.cancel() }
+    await waitUntil { repository.isStarted }
+    repository.send([team, family])
+    await waitUntil { viewModel.state == .loaded([team, family]) }
+    let version = viewModel.sectionsVersion
+
+    repository.sendTyping([team.id: ["Bob"]])
+    await waitUntil { viewModel.typing == [team.id: ["Bob"]] }
+
+    #expect(viewModel.state == .loaded([team, family]))
+    #expect(viewModel.sectionsVersion == version)
   }
 
   /// A room marked unread without unread messages counts as unread: the Unread filter, bold, the app badge.

@@ -121,8 +121,14 @@ public final class ActiveCall: Identifiable {
   public private(set) var isDeclined = false
   @ObservationIgnored let session: any CallWidgetSession
   let meetBase: URL?
+  private(set) var participantCount = 0
+  @ObservationIgnored private let states: (@Sendable () async -> AsyncStream<RoomCallState>)?
 
-  init(session: any CallWidgetSession, title: String, meetBase: URL? = nil) {
+  init(
+    session: any CallWidgetSession, title: String, meetBase: URL? = nil,
+    states: (@Sendable () async -> AsyncStream<RoomCallState>)? = nil
+  ) {
+    self.states = states
     self.session = session
     self.title = title
     self.meetBase = meetBase
@@ -144,6 +150,13 @@ public final class ActiveCall: Identifiable {
       hasEnded = true
     }
     return CallWidgetAction.isJoined(message)
+  }
+
+  func watchPeople() async {
+    guard let states else { return }
+    for await state in await states() {
+      participantCount = state.people.count
+    }
   }
 
   func markEnded() { hasEnded = true }
@@ -307,6 +320,7 @@ public final class RoomCallViewModel {
     }
     if center.call != nil, answer == nil {
       pendingReplace = (title, joining)
+      center.minimize()
       replaceCallPrompt = localized("End the current call?")
       return
     }
@@ -353,8 +367,13 @@ public final class RoomCallViewModel {
     do {
       let session = try await repository.open(
         roomId: roomId, intent: joining || state.isActive ? .join : .start)
+      let repository = repository
+      let roomId = roomId
+      let call = ActiveCall(
+        session: session, title: title,
+        states: { await repository.callStates(roomId: roomId) })
       await center.start(
-        ActiveCall(session: session, title: title), roomId: roomId, system: system,
+        call, roomId: roomId, system: system,
         outcome: joining ? .incoming : .outgoing, answering: answer, latestAnswer: latestAnswer)
     } catch RoomCallError.notAllowed {
       failAnswer(answer)

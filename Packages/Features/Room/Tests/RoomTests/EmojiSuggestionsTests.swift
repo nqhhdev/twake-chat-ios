@@ -22,6 +22,13 @@ struct EmojiSuggestionsTests {
     #expect(viewModel.emojiSuggestions.isEmpty)
   }
 
+  @Test func aNameOutsideTheOwnListIsSuggestedFromTheCatalog() async {
+    await EmojiLibrary.shared.load()
+    let viewModel = viewModel()
+    viewModel.draft = ":fox"
+    #expect(viewModel.emojiSuggestions.first?.emoji == "🦊")
+  }
+
   @Test func aTimeSuggestsNothing() {
     let viewModel = viewModel()
     viewModel.draft = "at 12:30"
