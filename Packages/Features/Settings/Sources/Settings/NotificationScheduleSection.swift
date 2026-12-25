@@ -35,6 +35,10 @@ struct NotificationScheduleSection: View {
               "These hours were saved for \(zone). Saving will use \(viewModel.deviceTimeZone).")
           )
         }
+        if viewModel.showsRemoteChange {
+          Text(
+            localized("This schedule was changed on another device. Saving will replace it."))
+        }
         if let message = viewModel.errorMessage {
           Text(message).foregroundStyle(SysColors.error)
         }

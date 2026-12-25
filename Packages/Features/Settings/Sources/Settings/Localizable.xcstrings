@@ -3796,6 +3796,22 @@
           }
         }
       }
+    },
+    "This schedule was changed on another device. Saving will replace it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces horaires ont été modifiés sur un autre appareil. L’enregistrement les remplacera."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lịch này đã được thay đổi trên thiết bị khác. Khi lưu sẽ ghi đè lên."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

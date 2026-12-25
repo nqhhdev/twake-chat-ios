@@ -3,27 +3,33 @@ import Foundation
 import MatrixRustSDK
 
 public actor NotificationScheduleProxy: NotificationScheduleRepository {
-  private let userId: @Sendable () async -> String?
-  private let access: any AccountDataAccess
-  private var account: (userId: String, document: AccountDataDocument)?
-  private var unechoed: (saved: String, before: String?)?
-
-  public init(authentication: MatrixAuthenticationRepository) {
-    userId = { await authentication.clientProxy.flatMap { try? $0.userId } }
-    access = SDKAccountDataAccess(client: { await authentication.clientProxy?.client })
+  struct Session: Sendable {
+    let userId: String
+    let access: any AccountDataAccess
   }
 
-  init(userId: @escaping @Sendable () async -> String?, access: any AccountDataAccess) {
-    self.userId = userId
-    self.access = access
+  private let session: @Sendable () async -> Session?
+  private var unechoed: (userId: String, saved: String, before: String?)?
+
+  public init(authentication: MatrixAuthenticationRepository) {
+    session = {
+      guard let proxy = await authentication.clientProxy, let userId = try? proxy.userId
+      else { return nil }
+      let client = proxy.client
+      return Session(userId: userId, access: SDKAccountDataAccess(client: { client }))
+    }
+  }
+
+  init(session: @escaping @Sendable () async -> Session?) {
+    self.session = session
   }
 
   public func schedule(for userId: String) async -> NotificationSchedule? {
-    guard await self.userId() == userId else { return nil }
-    _ = document(for: userId)
-    let stored = await access.storedAccountData(eventType: NotificationSchedule.accountDataType)
+    guard let session = await session(), session.userId == userId else { return nil }
+    let stored = await session.access.storedAccountData(
+      eventType: NotificationSchedule.accountDataType)
     var content = stored
-    if let unechoed {
+    if let unechoed, unechoed.userId == userId {
       if stored == unechoed.before {
         content = unechoed.saved
       } else {
@@ -36,9 +42,11 @@ public actor NotificationScheduleProxy: NotificationScheduleRepository {
   public func save(_ schedule: NotificationSchedule, for userId: String)
     async throws(NotificationScheduleError)
   {
-    guard await self.userId() == userId else { throw .notSignedIn }
-    let document = document(for: userId)
-    let before = await access.storedAccountData(eventType: NotificationSchedule.accountDataType)
+    guard let session = await session(), session.userId == userId else { throw .notSignedIn }
+    let document = AccountDataDocument(
+      eventType: NotificationSchedule.accountDataType, access: session.access)
+    let before = await session.access.storedAccountData(
+      eventType: NotificationSchedule.accountDataType)
     let written = Written()
     do {
       try await document.update { snapshot in
@@ -51,16 +59,7 @@ public actor NotificationScheduleProxy: NotificationScheduleRepository {
       DebugLog.failure("saveNotificationSchedule", error)
       throw .requestFailed
     }
-    unechoed = written.value.map { ($0, before) }
-  }
-
-  private func document(for userId: String) -> AccountDataDocument {
-    if let account, account.userId == userId { return account.document }
-    let document = AccountDataDocument(
-      eventType: NotificationSchedule.accountDataType, access: access)
-    account = (userId, document)
-    unechoed = nil
-    return document
+    unechoed = written.value.map { (userId, $0, before) }
   }
 }
 

@@ -2,8 +2,14 @@ import DesignSystem
 import Domain
 import SwiftUI
 
+private struct ScheduleWatch: Hashable {
+  let userId: String
+  let isActive: Bool
+}
+
 struct NotificationSettingsScreen: View {
   let viewModel: SettingsViewModel
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
     List {
@@ -29,7 +35,9 @@ struct NotificationSettingsScreen: View {
       }
     }
     .twakeTitle(localized("Notifications"))
-    .task(id: viewModel.userId) { await viewModel.notificationSchedule?.run() }
+    .task(id: ScheduleWatch(userId: viewModel.userId, isActive: scenePhase == .active)) {
+      await viewModel.notificationSchedule?.run(isActive: scenePhase == .active)
+    }
   }
 
   private func modePicker(_ title: String, selection: NotificationMode, isDirect: Bool) -> some View

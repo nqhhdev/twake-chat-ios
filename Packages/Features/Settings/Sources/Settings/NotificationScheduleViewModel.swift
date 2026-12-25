@@ -9,6 +9,7 @@ public final class NotificationScheduleViewModel {
   public private(set) var saved: NotificationSchedule?
   public private(set) var isSaving = false
   public private(set) var errorMessage: String?
+  private var changedElsewhere = false
   public private(set) var date: Date
 
   @ObservationIgnored private let userId: String
@@ -47,8 +48,11 @@ public final class NotificationScheduleViewModel {
   }
 
   public var canSave: Bool {
-    !isSaving && !draft.days.isEmpty && (hasUnsavedEdits || otherTimeZone != nil)
+    !isSaving && (!draft.enabled || !draft.days.isEmpty)
+      && (hasUnsavedEdits || otherTimeZone != nil)
   }
+
+  public var showsRemoteChange: Bool { changedElsewhere && hasUnsavedEdits }
 
   public func status(locale: Locale) -> String? {
     saved?.statusText(at: date, locale: locale)
@@ -58,7 +62,8 @@ public final class NotificationScheduleViewModel {
     saved ?? .proposal(timeZone: deviceTimeZone)
   }
 
-  public func run(every interval: Duration = .seconds(2)) async {
+  public func run(isActive: Bool, every interval: Duration = .seconds(2)) async {
+    guard isActive else { return }
     isAvailable = await capabilities.current().twakeChat.quietHoursEnabled
     guard isAvailable else { return }
     while !Task.isCancelled {
@@ -75,6 +80,7 @@ public final class NotificationScheduleViewModel {
     guard !isSaving, saves == savesBefore, remote != saved else { return }
     let keepsEdits = hasUnsavedEdits
     saved = remote
+    changedElsewhere = keepsEdits
     if !keepsEdits { draft = baseline }
   }
 
@@ -106,6 +112,7 @@ public final class NotificationScheduleViewModel {
       saves += 1
       saved = value
       draft = value
+      changedElsewhere = false
       date = now()
     } catch {
       errorMessage = localized("Could not save the schedule. Your changes are still here.")

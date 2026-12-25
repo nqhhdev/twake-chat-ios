@@ -20,6 +20,7 @@ private actor FakeNotificationSchedules: NotificationScheduleRepository {
   private(set) var stored: NotificationSchedule?
   private(set) var reads = 0
   private var fails = false
+  private(set) var saveCount = 0
 
   init(_ stored: NotificationSchedule? = nil) {
     self.stored = stored
@@ -36,6 +37,8 @@ private actor FakeNotificationSchedules: NotificationScheduleRepository {
   func save(_ schedule: NotificationSchedule, for userId: String)
     async throws(NotificationScheduleError)
   {
+    saveCount += 1
+    await Task.yield()
     if fails { throw .requestFailed }
     stored = schedule
   }
@@ -52,7 +55,7 @@ private func makeViewModel(
     userId: "@a:x.org", capabilities: QuietHoursCapabilities(quietHours: quietHours),
     repository: repository, now: { Date(timeIntervalSince1970: 0) },
     timeZone: { TimeZone(identifier: zone)! })
-  let running = Task { await viewModel.run(every: .seconds(3600)) }
+  let running = Task { await viewModel.run(isActive: true, every: .seconds(3600)) }
   while quietHours, await repository.reads == 0 { await Task.yield() }
   running.cancel()
   await running.value
@@ -133,5 +136,45 @@ struct NotificationScheduleViewModelTests {
     #expect(viewModel.draft.start == 600)
     #expect(viewModel.draft.end == 1080)
     #expect(viewModel.saved == other)
+    #expect(viewModel.showsRemoteChange)
+    await viewModel.save()
+    #expect(!viewModel.showsRemoteChange)
+  }
+
+  @Test func theScheduleCanBeTurnedOffWithoutAnyDay() async {
+    let repository = FakeNotificationSchedules(office)
+    let viewModel = await makeViewModel(repository)
+    viewModel.toggle(day: 1)
+    viewModel.toggle(day: 2)
+    #expect(!viewModel.canSave)
+    viewModel.setEnabled(false)
+    #expect(viewModel.canSave)
+    await viewModel.save()
+    #expect(await repository.stored?.enabled == false)
+  }
+
+  @Test func aDoubleSaveWritesOnce() async {
+    let repository = FakeNotificationSchedules(office)
+    let viewModel = await makeViewModel(repository)
+    viewModel.setStart(600)
+    async let first: Void = viewModel.save()
+    async let second: Void = viewModel.save()
+    _ = await (first, second)
+    #expect(await repository.saveCount == 1)
+  }
+
+  @Test func theLoopEndsWhenCancelledAndNeverStartsInTheBackground() async {
+    let repository = FakeNotificationSchedules(office)
+    let viewModel = await makeViewModel(repository)
+    let before = await repository.reads
+    await viewModel.run(isActive: false)
+    #expect(await repository.reads == before)
+    let running = Task { await viewModel.run(isActive: true, every: .milliseconds(1)) }
+    while await repository.reads < before + 3 { await Task.yield() }
+    running.cancel()
+    await running.value
+    let after = await repository.reads
+    for _ in 0..<100 { await Task.yield() }
+    #expect(await repository.reads == after)
   }
 }
