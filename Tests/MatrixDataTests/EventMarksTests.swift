@@ -126,15 +126,17 @@ struct EventMarksTests {
 
     edits.json =
       #"{"content":{"m.new_content":{"msgtype":"m.text","body":"x","app.twake.chat.meeting":{"title":"Moved","start":0,"end":1}}}}"#
+    #expect(map("x", isEdited: true, reads: reads, marks: marks)?.meeting?.title == "Moved")
+    let readsAfterTheEdit = reads.count
     for _ in 0..<3 {
       #expect(map("x", isEdited: true, reads: reads, marks: marks)?.meeting?.title == "Moved")
     }
-    #expect(reads.count == 2)
+    #expect(reads.count == readsAfterTheEdit)
   }
 
-  @Test func aTextWithoutMeetingHintsIsNotAMeeting() {
+  @Test func aTextWithoutTheCalendarMarkReadsNoMeeting() {
     let reads = Reads(json: Self.meetingJSON("Sync"))
-    #expect(map("hello", reads: reads, marks: marks(reads))?.meeting == nil)
+    #expect(map("see https://x.test/e", reads: reads, marks: marks(reads))?.meeting == nil)
     #expect(reads.count == 0)
   }
 }
