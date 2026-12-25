@@ -85,8 +85,8 @@ struct AttachmentCryptoTests {
     let source = folder.appending(path: "plain")
     try Data("Hello".utf8).write(to: source)
     let upload = {
-      try await TimelineProxy.withSealedCopy(of: source) { _, data in
-        #expect(data.count == 5)
+      try await TimelineProxy.withSealedCopy(of: source) { _, sealed in
+        #expect(try Data(contentsOf: sealed).count == 5)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
         if !succeeds { throw CancellationError() }
       }

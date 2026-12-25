@@ -78,6 +78,7 @@ public final class RoomViewModel {
   }
   public internal(set) var partCount = 1
   @ObservationIgnored var sendingParts = 0
+  @ObservationIgnored var uploadSpan: ClosedRange<Double> = 0...1
   @ObservationIgnored var isPreparingText = false
   @ObservationIgnored var heldDraft = ""
   @ObservationIgnored var heldMentions: [RoomMember] = []

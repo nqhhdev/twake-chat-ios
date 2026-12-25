@@ -22,6 +22,7 @@ public final class ClientProxy: Sendable {
   private let sendQueues: SendQueueDriver?
   let queuesResumed: OSAllocatedUnfairLock<(@Sendable () -> Void)?>
   private let work = OSAllocatedUnfairLock(initialState: 0)
+  let uploads = UploadGate()
 
   private init(client: Client, watchesSendQueue: Bool) {
     self.client = client
@@ -274,6 +275,7 @@ public final class ClientProxy: Sendable {
   }
 
   func close() async {
+    uploads.close()
     sendQueues?.stop()
     await client.enableAllSendQueues(enable: false)
     await sync.close()
@@ -291,6 +293,7 @@ public final class ClientProxy: Sendable {
     finalStopLimit: Duration = ClientProxy.syncStopLimit,
     delayingStop: @escaping @Sendable () async -> Void = {}
   ) async throws {
+    uploads.close()
     sendQueues?.stop()
     await client.enableAllSendQueues(enable: false)
     await uploadPendingRoomKeys()
