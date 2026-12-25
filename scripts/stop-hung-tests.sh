@@ -12,6 +12,8 @@
 # still writes its result bundle. Every interval it also adds one line about CPU, memory, swap and disk0 to
 # OUT_DIR/vitals.txt, and prints that file to the job log when it ends. Under load the intervals grow (up to 69 s
 # seen). Start it in the background beside xcodebuild and kill it when xcodebuild ends.
+# The watching runs in a process group of its own and this shell only waits for it: bash 5.2 loses a trap that fires
+# while it parses a $(...), so the shell that is signalled must not run one.
 # Usage: scripts/stop-hung-tests.sh LIMIT OUT_DIR TEST_OUTPUT
 set -u
 limit="$1"
@@ -25,7 +27,7 @@ max_tries="${STALL_TRIES:-6}"
 started_cpu="${STARTED_CPU:-3}"
 command_limit="${COMMAND_LIMIT:-5}"
 scratch="${TMPDIR:-/tmp}/stop-hung-tests.$$"
-trap 'rm -f "$scratch" "$scratch.written"' EXIT
+trap 'rm -f "$scratch" "$scratch.written" "$scratch.taken"' EXIT
 each="${SAMPLE_LIMIT:-90}"
 taken=0
 sampler=""
@@ -35,19 +37,18 @@ checked=$SECONDS
 tries=0
 stall=0
 counters=""
-exec 3>&1
 
 stopped() {
-  kill $(jobs -p) 2>/dev/null
-  wait
+  [[ -z "${!-}" ]] || kill -- "-$!" 2>/dev/null
+  wait 2>/dev/null
+  [[ ! -s "$scratch.taken" ]] || read -r taken <"$scratch.taken"
   if ((taken > 0)); then
     echo "Took $taken samples of the test host, $(count 'Main Thread|com\.apple\.main-thread') of the kept ones show its main" \
       "thread, $(count 'sample wrote nothing') wrote nothing."
   fi
   print_vitals
   exit 0
-} >&3
-trap stopped TERM INT
+}
 
 count() {
   grep -lE "$1" "$out"/host-*.txt 2>/dev/null | wc -l | tr -d ' '
@@ -60,7 +61,7 @@ count() {
 bounded() {
   local job polls=0 status
   rm -f "$scratch"
-  "$@" >"$scratch" 2>/dev/null 3>&- &
+  "$@" >"$scratch" 2>/dev/null &
   job=$!
   while kill -0 "$job" 2>/dev/null; do
     if ((polls++ >= command_limit * 10)); then
@@ -188,14 +189,14 @@ take() {
   trap 'kill $samples $deadline 2>/dev/null; exit 0' TERM
   mkdir -p "$out"
   for pid in "$@"; do
-    nice -n 10 sample "$pid" "$seconds" -file "$out/$name-$pid.txt" >/dev/null 2>&1 3>&- &
+    nice -n 10 sample "$pid" "$seconds" -file "$out/$name-$pid.txt" >/dev/null 2>&1 &
     samples="$samples $!"
   done
   (
     trap 'kill $! 2>/dev/null; exit 0' TERM
     sleep "$each" &
     wait $! && kill -9 $samples
-  ) >/dev/null 2>&1 3>&- &
+  ) >/dev/null 2>&1 &
   deadline=$!
   wait $samples
   kill "$deadline" 2>/dev/null
@@ -210,49 +211,57 @@ take() {
   ((wrote == 0)) || echo "$stall" >>"$scratch.written"
 }
 
-while ((SECONDS < limit)); do
-  left=$((limit - SECONDS))
-  sleep $((left < interval ? left : interval)) 3>&- &
-  wait $!
-  ((SECONDS < limit)) || break
-  record
-  found="$(bounded pgrep -f 'TwakeChat\.app/TwakeChat')"
-  (($? != 124)) || continue
-  found="$(tr '\n' ' ' <<<"$found")"
-  total="$(cpu_time $found)" || continue
-  before_pids="$pids"
-  before="$used"
-  since=$((SECONDS - checked))
-  checked=$SECONDS
-  pids="$found"
-  used="$total"
-  [[ -n "${pids// /}" && "$pids" == "$before_pids" ]] || { tries=0; continue; }
-  awk -v used="$used" -v started="$started_cpu" 'BEGIN { exit !(used >= started) }' || continue
-  spent="$(awk -v now="$used" -v before="$before" 'BEGIN { printf "%.2f", now - before }')"
-  if ! awk -v spent="$spent" -v since="$since" -v percent="$percent" 'BEGIN { exit !(spent * 100 < since * percent) }'; then
-    tries=0
-    continue
-  fi
-  [[ -n "$sampler" ]] && kill -0 "$sampler" 2>/dev/null && continue
-  ((tries > 0)) || stall=$((stall + 1))
-  written="$(grep -cx "$stall" "$scratch.written" 2>/dev/null)"
-  ((tries < max_tries && written < per_stall)) || continue
-  tries=$((tries + 1))
-  taken=$((taken + 1))
-  rm -f "$out/host-$((taken - keep))-"*.txt
-  mkdir -p "$out"
-  echo "$(date -u '+%H:%M:%S') host-$taken: the test host used ${spent}s of CPU in ${since}s;" \
-    "last finished: $(last_finished)" | tee -a "$out/stalls.txt"
-  {
-    take 1 "host-$taken" $pids
-    print_stack "host-$taken" $pids
-  } 3>&- &
-  sampler=$!
-done
+watch() {
+  while ((SECONDS < limit)); do
+    left=$((limit - SECONDS))
+    sleep $((left < interval ? left : interval))
+    ((SECONDS < limit)) || break
+    record
+    found="$(bounded pgrep -f 'TwakeChat\.app/TwakeChat')"
+    (($? != 124)) || continue
+    found="$(tr '\n' ' ' <<<"$found")"
+    total="$(cpu_time $found)" || continue
+    before_pids="$pids"
+    before="$used"
+    since=$((SECONDS - checked))
+    checked=$SECONDS
+    pids="$found"
+    used="$total"
+    [[ -n "${pids// /}" && "$pids" == "$before_pids" ]] || { tries=0; continue; }
+    awk -v used="$used" -v started="$started_cpu" 'BEGIN { exit !(used >= started) }' || continue
+    spent="$(awk -v now="$used" -v before="$before" 'BEGIN { printf "%.2f", now - before }')"
+    if ! awk -v spent="$spent" -v since="$since" -v percent="$percent" 'BEGIN { exit !(spent * 100 < since * percent) }'; then
+      tries=0
+      continue
+    fi
+    [[ -n "$sampler" ]] && kill -0 "$sampler" 2>/dev/null && continue
+    ((tries > 0)) || stall=$((stall + 1))
+    written="$(grep -cx "$stall" "$scratch.written" 2>/dev/null)"
+    ((tries < max_tries && written < per_stall)) || continue
+    tries=$((tries + 1))
+    taken=$((taken + 1))
+    echo "$taken" >"$scratch.taken"
+    rm -f "$out/host-$((taken - keep))-"*.txt
+    mkdir -p "$out"
+    echo "$(date -u '+%H:%M:%S') host-$taken: the test host used ${spent}s of CPU in ${since}s;" \
+      "last finished: $(last_finished)" | tee -a "$out/stalls.txt"
+    {
+      take 1 "host-$taken" $pids
+      print_stack "host-$taken" $pids
+    } &
+    sampler=$!
+  done
 
-echo "::error::Tests still running after ${limit}s: interrupting xcodebuild. Stacks are in $out."
-mkdir -p "$out"
-pids="$(bounded pgrep -f 'TwakeChat\.app/TwakeChat|Agents/xctest')" && take 5 sample $pids 3>&- &
-wait
-print_vitals
-bounded pkill -INT -P "$PPID" -x xcodebuild
+  echo "::error::Tests still running after ${limit}s: interrupting xcodebuild. Stacks are in $out."
+  mkdir -p "$out"
+  pids="$(bounded pgrep -f 'TwakeChat\.app/TwakeChat|Agents/xctest')" && take 5 sample $pids &
+  wait
+  print_vitals
+  bounded pkill -INT -P "$PPID" -x xcodebuild
+}
+
+trap stopped TERM INT
+set -m
+watch &
+set +m
+wait $!
