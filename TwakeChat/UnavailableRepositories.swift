@@ -30,7 +30,7 @@ struct UnavailableTimeline: TimelineRepository {
   }
   func typingMembers() async -> AsyncStream<[String]> { AsyncStream { $0.finish() } }
   func reply(text: String, to eventId: String) async throws(TimelineError) { throw .unavailable }
-  func edit(eventId: String, text: String) async throws(TimelineError) { throw .unavailable }
+  func edit(eventId: String, content: EditedMessage) async throws(TimelineError) { throw .unavailable }
   func redact(eventId: String) async throws(TimelineError) { throw .unavailable }
   func toggleReaction(_ key: String, on eventId: String) async throws(TimelineError) {
     throw .unavailable

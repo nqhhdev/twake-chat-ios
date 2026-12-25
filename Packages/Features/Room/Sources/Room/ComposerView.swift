@@ -230,7 +230,8 @@ struct ComposerView: View {
 
   private var field: some View {
     TextField(
-      localized("Type a message"), text: $viewModel.draft, selection: $selection, axis: .vertical
+      localized("Type a message"), text: $viewModel.composerText, selection: $selection,
+      axis: .vertical
     )
     .textStyle(TextStyles.bodyLarge)
     .lineLimit(1...6)

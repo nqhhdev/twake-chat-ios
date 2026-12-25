@@ -248,7 +248,7 @@ struct MessageActionsOverlay: View {
       HStack(spacing: 12) {
         Image(systemName: icon(kind))
           .frame(minWidth: 24)
-        Text(title(kind))
+        Text(viewModel.actionTitle(kind, of: message))
           .multilineTextAlignment(.leading)
           .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 0)
@@ -262,48 +262,12 @@ struct MessageActionsOverlay: View {
     }
     .buttonStyle(MenuRowButtonStyle())
     .accessibilityLabel(
-      kind == .more ? localized("More actions, page \(page + 1) of \(count)") : title(kind)
+      kind == .more
+        ? localized("More actions, page \(page + 1) of \(count)")
+        : viewModel.actionTitle(kind, of: message)
     )
     .accessibilityIdentifier(A11yIdentifiers.room.action(kind.rawValue))
     .accessibilityFocused($focusedAction, equals: kind)
-  }
-
-  private func title(_ kind: MessageActionKind) -> String {
-    switch kind {
-    case .sendFailure:
-      message.explainedFailure.map { viewModel.sendFailureReason($0, of: message) } ?? ""
-    case .reply: localized("Reply")
-    case .forward: localized("Forward")
-    case .copy: localized("Copy")
-    case .copyCaption: localized("Copy Caption")
-    case .copyPicture: localized("Copy Picture")
-    case .info: localized("Message Info")
-    case .save: localized("Save")
-    case .unsave: localized("Unsave")
-    case .pin: localized("Pin")
-    case .unpin: localized("Unpin")
-    case .translate: localized("Translate")
-    case .showOriginal: localized("Show Original")
-    case .edit: localized("Edit")
-    case .addCaption: localized("Add Caption")
-    case .editCaption: localized("Edit Caption")
-    case .removeCaption: localized("Remove Caption")
-    case .replyInThread: localized("Reply in Thread")
-    case .selectText: localized("Select Text")
-    case .select: localized("Select")
-    case .copyLink: localized("Copy Link")
-    case .seenBy: localized("Seen by")
-    case .editHistory: localized("Edit History")
-    case .transcribe: localized("Transcribe")
-    case .hideTranscription: localized("Hide Transcription")
-    case .share: localized("Share")
-    case .saveToPhotos: localized("Save to Photos")
-    case .endPoll: localized("End Poll")
-    case .report: localized("Report")
-    case .block: localized("Block")
-    case .delete: localized("Delete")
-    case .more: localized("More…")
-    }
   }
 
   private func icon(_ kind: MessageActionKind) -> String {
@@ -342,38 +306,13 @@ struct MessageActionsOverlay: View {
   }
 
   private func perform(_ kind: MessageActionKind) {
-    let message = message
-    let media = media
-    switch kind {
-    case .sendFailure: viewModel.showSendFailure(message)
-    case .reply: viewModel.reply(to: message)
-    case .forward: onForward(RoomViewModel.forwardable(media))
-    case .copy: UIPasteboard.general.string = RoomViewModel.text(of: message.body)
-    case .copyPicture: viewModel.startPictureCopy(media)
-    case .info: viewModel.infoMessage = message
-    case .save, .unsave: Task { await viewModel.toggleSaved(message) }
-    case .pin, .unpin: Task { await viewModel.togglePin(message) }
-    case .translate: viewModel.translate(message)
-    case .showOriginal: viewModel.showOriginal(message)
-    case .copyCaption: UIPasteboard.general.string = RoomViewModel.caption(in: media)
-    case .edit: viewModel.edit(message)
-    case .addCaption, .editCaption: viewModel.editCaption(message)
-    case .removeCaption: Task { await viewModel.removeCaption(message) }
-    case .replyInThread: viewModel.openThread(on: message)
+    if kind == .more { return showNextPage() }
+    switch viewModel.perform(kind, on: message, media: media) {
+    case .forward(let messages): onForward(messages)
+    case .report(let message): onReport(message)
+    case .block(let message): onBlock(message)
     case .selectText: isSelectingText = true
-    case .select: viewModel.startSelecting(message)
-    case .copyLink: viewModel.copyLink(to: message)
-    case .seenBy: viewModel.showReaders(of: message)
-    case .editHistory: viewModel.historyMessage = message
-    case .transcribe: Task { await viewModel.transcribe(message) }
-    case .hideTranscription: viewModel.hideTranscription(of: message)
-    case .share: Task { await viewModel.share(viewModel.shareable(media)) }
-    case .saveToPhotos: Task { await viewModel.saveToPhotos(viewModel.shareable(media)) }
-    case .endPoll: Task { await viewModel.endPoll(message) }
-    case .report: onReport(message)
-    case .block: onBlock(message)
-    case .delete: Task { await viewModel.delete(message) }
-    case .more: showNextPage()
+    case .react, .delete, nil: break
     }
   }
 

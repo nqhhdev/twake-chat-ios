@@ -1,6 +1,36 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Delete this message?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Supprimer ce message ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xoá tin nhắn này?"}}
+      }
+    },
+    "Time": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Heure"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thời gian"}}
+      }
+    },
+    "Delivery": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Distribution"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Trạng thái gửi"}}
+      }
+    },
+    "Not sent": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Non envoyé"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chưa gửi được"}}
+      }
+    },
+    "React…": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Réagir…"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bày tỏ cảm xúc…"}}
+      }
+    },
     "Double-tap to download": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Touchez deux fois pour télécharger"}},

@@ -91,7 +91,11 @@ struct MessageRow: View {
           LongPressGesture(minimumDuration: 0.35).onEnded { _ in showActions() },
           isEnabled: !isPreview
         )
-        .accessibilityAction(named: localized("Message actions")) { showActions() }
+        .modifier(
+          MessageRowAccessibility(
+            message: message, album: album, isRead: isRead, isPreview: isPreview,
+            viewModel: viewModel, showActions: showActions)
+        )
         .modifier(SendFailureHost(message: message, viewModel: viewModel, isPreview: isPreview))
       }
       .offset(x: swipe)

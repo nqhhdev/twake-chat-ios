@@ -74,6 +74,16 @@ struct CaptionEditTests {
     #expect(actions(message(.image(caption: nil)), in: viewModel(isArchived: true)).isEmpty)
   }
 
+  @Test func theCaptionActionsAreAlsoNamedForVoiceOver() {
+    let viewModel = viewModel()
+    let own = message(.image(caption: "Sea"))
+    let named = NamedMessageAction.list(for: viewModel.menuContext(for: own, media: [own]))
+    for kind: MessageActionKind in [.copyCaption, .editCaption, .removeCaption] {
+      #expect(named.contains(.menu(kind)))
+      #expect(!viewModel.actionTitle(kind, of: own).isEmpty)
+    }
+  }
+
   @Test func aSavedCaptionIsSentAndTheDraftComesBack() async {
     let viewModel = viewModel()
     viewModel.draft = "half written"
