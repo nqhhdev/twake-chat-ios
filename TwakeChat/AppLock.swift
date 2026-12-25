@@ -45,6 +45,7 @@ final class AppLock: AppLockSettings {
 
   var isEnabled: Bool { stored ?? true }
   private var stored: Bool?
+  @ObservationIgnored private var isAssumedOff = false
   /// The lock screen covers the app.
   private(set) var isLocked: Bool
   /// The app is not active and the lock is on: its content is covered.
@@ -88,25 +89,30 @@ final class AppLock: AppLockSettings {
   }
 
   private func readIfUnknown() {
-    guard stored == nil else { return }
+    guard stored == nil || isAssumedOff else { return }
     defaults.synchronize()
     if defaults.object(forKey: Self.enabledKey) != nil {
       let enabled = defaults.bool(forKey: Self.enabledKey)
+      if enabled, isAssumedOff {
+        isLocked = true
+        asksWhenActive = true
+      }
+      isAssumedOff = false
       stored = enabled
       shared?.record(enabled)
-    } else if isProtectedDataAvailable() {
+    } else if stored == nil, isProtectedDataAvailable() {
+      isAssumedOff = true
       stored = false
+    } else {
+      return
     }
-    switch stored {
-    case false?:
+    if stored == true {
+      askIfDue()
+    } else {
       isLocked = false
       isCovered = false
       asksWhenActive = false
       resume(unlocked: true)
-    case true?:
-      askIfDue()
-    case nil:
-      break
     }
   }
 
@@ -185,6 +191,7 @@ final class AppLock: AppLockSettings {
   }
 
   private func store(_ enabled: Bool) {
+    isAssumedOff = false
     stored = enabled
     defaults.set(enabled, forKey: Self.enabledKey)
     shared?.record(enabled)

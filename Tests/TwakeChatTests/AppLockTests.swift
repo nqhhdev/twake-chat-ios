@@ -135,6 +135,23 @@ struct AppLockTests {
     #expect(!lock.isLocked)
   }
 
+  @Test func aValueThatShowsUpAfterNoneWasFoundLocksOnTheNextActive() async {
+    defer { forget() }
+    let check = FakeCheck()
+    check.passes = false
+    let phone = Phone()
+    let (lock, shared) = startedUnreadable(check, phone)
+    phone.unlockForTheFirstTime()
+    #expect(!lock.isLocked)
+    becomeReadable(true)
+    lock.phaseChanged(to: .active)
+    #expect(lock.isLocked && lock.isEnabled)
+    #expect(shared.isEnabled == true)
+    await waitUntil { check.prompts == 1 && !lock.isUnlocking }
+    await settle()
+    #expect(check.prompts == 1)
+  }
+
   @Test func whileUnknownNothingIsAskedOrStored() async {
     defer { forget() }
     let check = FakeCheck()
