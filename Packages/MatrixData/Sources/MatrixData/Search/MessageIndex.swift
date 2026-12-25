@@ -135,7 +135,7 @@ public actor MessageIndex {
     }
     var sql = """
       SELECT m.event_id, m.room_id, m.sender_id, m.sender_name, m.ts,
-        CASE WHEN m.shown = '' THEN m.body ELSE m.shown END, m.body
+        m.shown, m.body
       FROM message_fts JOIN message m ON m.rowid = message_fts.rowid
       WHERE message_fts MATCH ?
       """
@@ -157,13 +157,14 @@ public actor MessageIndex {
     var results: [RoomSearchResult] = []
     perform {
       results = try database.rows(sql, values) { row in
-        RoomSearchResult(
+        let shown = IndexDatabase.text(row, 5)
+        let body = IndexDatabase.text(row, 6)
+        return RoomSearchResult(
           eventId: IndexDatabase.text(row, 0), senderId: IndexDatabase.text(row, 2),
           senderName: IndexDatabase.text(row, 3),
           date: Date(timeIntervalSince1970: sqlite3_column_double(row, 4)),
-          text: SpoilerMark.localizing(IndexDatabase.text(row, 5)),
-          roomId: IndexDatabase.text(row, 1),
-          matchText: IndexDatabase.text(row, 6))
+          text: shown.isEmpty ? body : SpoilerMark.localizing(shown),
+          roomId: IndexDatabase.text(row, 1), matchText: body)
       }
     }
     let left = await leftRooms(among: results.compactMap(\.roomId))

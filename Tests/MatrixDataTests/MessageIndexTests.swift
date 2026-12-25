@@ -146,6 +146,12 @@ struct MessageIndexTests {
     #expect(merged.map(\.eventId) == ["$3", "$2", "$1"])
   }
 
+  @Test func aMarkInATextWithoutSpoilerIsNotShownAsTheWord() async throws {
+    let (index, _) = makeIndex(at: try folder().appending(path: "index.sqlite3"))
+    await index.record([entry("$1", "odd \u{1} byte")])
+    #expect(await index.search("odd", roomId: nil).map(\.text) == ["odd \u{1} byte"])
+  }
+
   @Test func aSpoilerIsFoundByItsWordsAndShownCovered() async throws {
     let url = try folder().appending(path: "index.sqlite3")
     let (index, _) = makeIndex(at: url)

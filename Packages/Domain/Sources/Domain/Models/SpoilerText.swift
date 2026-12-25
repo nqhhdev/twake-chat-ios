@@ -3,7 +3,8 @@ import Foundation
 extension AttributedString {
   public func coveringSpoilers(with word: String) -> String {
     runs[SpoilerAttribute.self].map { hidden, range in
-      hidden == true ? word : String(self[range].characters)
+      hidden == true
+        ? word : String(self[range].characters).replacing(SpoilerMark.stored, with: "")
     }.joined()
   }
 
@@ -12,7 +13,9 @@ extension AttributedString {
   fileprivate var linkSourceOutsideSpoilers: String {
     runs.map { run in
       if run[SpoilerAttribute.self] == true { return " " }
-      if let link = run.link { return " \(link.absoluteString) " }
+      if let link = run.link, link.host()?.lowercased() != "matrix.to" {
+        return " \(link.absoluteString) "
+      }
       return String(self[run.range].characters)
     }.joined()
   }

@@ -35,6 +35,12 @@ import Testing
     #expect(message(.text("a"), html: nil).markedText == nil)
   }
 
+  @Test func aMarkInTheIncomingTextNeverBecomesTheWord() {
+    let shown = message(.text("x\u{1}y b"), html: "x\u{1}y <span data-mx-spoiler>b</span>")
+    #expect(shown.readableText == "xy Spoiler")
+    #expect(message(.text("x\u{1}y"), html: nil).readableText == "x\u{1}y")
+  }
+
   @Test func linksAreTakenFromOutsideTheSpoilerOnly() {
     let html = """
       <span data-mx-spoiler>https://hidden.example</span> <a href="https://x.example">docs</a> \

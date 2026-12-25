@@ -77,6 +77,19 @@ struct RoomContentViewModelTests {
     #expect(RoomViewModel.previewLink(of: message)?.absoluteString == "https://example.org/docs")
   }
 
+  @Test func aMentionBeforeAnAddressIsNotTheLinkOfASpoilerMessage() {
+    let message = TimelineMessage(
+      eventId: "$1", senderId: "@bob:example.org", senderName: "Bob", isOwn: false, date: .now,
+      body: .text("Ann https://example.org/a ||s||"),
+      formatted: MatrixHTML.attributedString(
+        from: #"<a href="https://matrix.to/#/@ann:example.org">Ann</a> "#
+          + #"https://example.org/a <span data-mx-spoiler>s</span>"#))
+    let items = [TimelineItem(id: "1", kind: .message(message))]
+    let entries = RoomContentViewModel.entries(in: items, kind: .links)
+    #expect(entries.map(\.link?.absoluteString) == ["https://example.org/a"])
+    #expect(RoomViewModel.previewLink(of: message)?.absoluteString == "https://example.org/a")
+  }
+
   @Test func entriesAreGroupedByMonth() async {
     let repository = FakeTimelineRepository()
     let viewModel = RoomContentViewModel(
