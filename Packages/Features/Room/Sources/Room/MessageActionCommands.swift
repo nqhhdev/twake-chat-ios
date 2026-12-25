@@ -57,7 +57,7 @@ extension RoomViewModel {
     case .sendFailure: showSendFailure(message)
     case .reply: reply(to: message)
     case .forward: return .forward(Self.forwardable(media))
-    case .copy: UIPasteboard.general.string = Self.text(of: message.body)
+    case .copy: UIPasteboard.general.string = message.readableText
     case .copyPicture: startPictureCopy(media)
     case .info: infoMessage = message
     case .save, .unsave: Task { await toggleSaved(message) }
