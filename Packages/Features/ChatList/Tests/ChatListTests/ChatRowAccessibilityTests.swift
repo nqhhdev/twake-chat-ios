@@ -9,6 +9,7 @@ import UIKit
 @testable import ChatList
 
 @MainActor
+@Suite(.serialized)
 struct ChatRowAccessibilityTests {
   private actor Folders: FoldersRepository {
     func load() async throws(FoldersError) -> FolderState {
@@ -82,20 +83,20 @@ struct ChatRowAccessibilityTests {
     return names.sorted()
   }
 
+  private static let menuActions = [
+    "Low priority", "Move to folder: Work", "New Folder", "Open", "Remove from folder: Home",
+    "Select",
+  ]
+
   @Test func aChatRowOffersEveryMenuActionOnce() async throws {
     let names = try await actions()
 
-    #expect(
-      names == [
-        "Low priority", "Move to folder: Work", "New Folder", "Open", "Remove from folder: Home",
-        "Select",
-      ])
+    #expect(names == Self.menuActions)
   }
 
   @Test func aChatRowWithoutAPreviewOffersTheSameActions() async throws {
     let names = try await actions(hasPreview: false)
 
-    let withPreview = try await actions()
-    #expect(names == withPreview)
+    #expect(names == Self.menuActions)
   }
 }
