@@ -112,7 +112,7 @@ struct MessageMediaView: View {
       if case .video = body { return localized("Video: \(caption)") }
       return caption
     }
-    switch body {
+    return switch body {
     case .image(let caption?) where !caption.trimmingCharacters(in: .whitespaces).isEmpty:
       caption
     case .video(let caption?) where !caption.trimmingCharacters(in: .whitespaces).isEmpty:
