@@ -1,3 +1,4 @@
+import AppShared
 import Authentication
 import ChatList
 import DesignSystem
@@ -14,7 +15,7 @@ import SwiftUI
 /// the chat list is a 472 pt column beside the open chat. Folding, unfolding or rotating keeps the tab and the chat. The
 /// shell joins the features, which do not know each other (ADR 0005).
 struct ChatShell: View {
-  enum Destination: Hashable {
+  enum Destination: String, Hashable {
     case contacts, chats, settings
   }
 
@@ -41,6 +42,7 @@ struct ChatShell: View {
   var makePhoneContacts: (() -> PhoneContactsViewModel?)?
   var makeTwakeContacts: (() -> TwakeContactsViewModel?)?
   var syncStates: @Sendable () -> AsyncStream<SyncState> = { AsyncStream { $0.finish() } }
+  var isLocked = false
 
   /// How the shell lays out a screen of `width` points (safe areas included, as Flutter measures).
   struct Layout: Equatable {
@@ -68,6 +70,10 @@ struct ChatShell: View {
   @State private var quickSwitcher: QuickSwitcherViewModel?
   @Environment(\.scenePhase) private var scenePhase
   @Environment(CallCenter.self) private var callCenter
+  @Environment(AccountsCoordinator.self) private var accounts: AccountsCoordinator?
+  @Environment(SceneRestoration.self) private var restoration: SceneRestoration?
+  @SceneStorage("restoration.place") private var storedPlace = ""
+  @State private var slot: AccountSlot?
 
   var body: some View {
     GeometryReader { geometry in
@@ -87,6 +93,17 @@ struct ChatShell: View {
         }
       }
       .tabViewStyle(.sidebarAdaptable)
+      .modifier(
+        KeepsPlace(
+          place: place(isTwoColumn: layout.isTwoColumn),
+          isReady: SceneRestoration.canRestore(isLocked: isLocked, phase: scenePhase),
+          begin: beginRestoring, restore: restoreChat, save: { storedPlace = $0.encoded },
+          choice: SceneRestoration.Choice(
+            tab: destination.rawValue, filter: chatList.filter.rawValue,
+            folderId: chatList.selectedFolderId, roomId: room?.roomId,
+            isSearching: !chatList.query.isEmpty),
+          chose: { restoration?.personChose($0) })
+      )
       // A request from another of the user's devices opens the verification sheet wherever the user is.
       .task { await settings.verification?.follow() }
       .task { _ = await roomCalls?.isAvailable() }
@@ -109,6 +126,7 @@ struct ChatShell: View {
         push.pendingRoomId = nil
         push.pendingRoomName = nil
         push.pendingThreadId = nil
+        restoration?.cancel()
         destination = .chats
         Task { await openWhenKnown(roomId, name: fallbackName, thread: threadId) }
       }
@@ -131,6 +149,7 @@ struct ChatShell: View {
       .onChange(of: push.pendingDraftUserId, initial: true) { _, userId in
         guard let userId else { return }
         push.pendingDraftUserId = nil
+        restoration?.cancel()
         let search = makePeopleSearch(.direct) { roomId, name in
           draftChat = nil
           open(
@@ -153,6 +172,7 @@ struct ChatShell: View {
       }
       .onChange(of: shares.suggested?.roomId, initial: true) { _, roomId in
         guard let roomId else { return }
+        restoration?.cancel()
         destination = .chats
         Task {
           guard let summary = await chatList.summary(for: roomId) else {
@@ -163,9 +183,10 @@ struct ChatShell: View {
           room?.receive(share)
         }
       }
-      .onChange(of: links.opening) { _, opening in
+      .onChange(of: links.opening, initial: true) { _, opening in
         guard let opening else { return }
         links.opening = nil
+        restoration?.cancel()
         destination = .chats
         Task { await openWhenKnown(opening.roomId, name: "…", at: opening.eventId) }
       }
@@ -250,6 +271,37 @@ struct ChatShell: View {
             room?.roomId, on: destination, isPushed: isRoomPushed, isTwoColumn: layout.isTwoColumn),
           player: callCenter.voicePlayer))
     }
+  }
+
+  private func beginRestoring() {
+    guard slot == nil, let restoration, let current = accounts?.rootSlot else { return }
+    slot = current
+    guard let place = restoration.begin(storedPlace, slot: current) else { return }
+    destination = Destination(rawValue: place.tab) ?? .chats
+    chatList.restoreSelection(filter: place.filter, folderId: place.folderId)
+  }
+
+  private func restoreChat() async {
+    await restoration?.restore(
+      isBlocked: {
+        shares.pending != nil || shares.suggested != nil || links.joining != nil
+          || links.person != nil || newChat != nil || quickSwitcher != nil || callCenter.call != nil
+          || callCenter.pendingJoinRoomId != nil
+      },
+      summary: { await chatList.summary(for: $0) },
+      open: { summary, threadId in
+        open(summary)
+        if let threadId { room?.openThread(root: threadId) }
+      })
+  }
+
+  private func place(isTwoColumn: Bool) -> SavedPlace? {
+    guard let slot, restoration?.isPending != true else { return nil }
+    let shown = isTwoColumn || isRoomPushed ? room : nil
+    return SavedPlace(
+      slot: slot.id, tab: destination.rawValue, filter: chatList.filter.rawValue,
+      folderId: chatList.selectedFolderId, roomId: shown?.roomId,
+      threadRootId: shown?.openedThread?.threadRootId)
   }
 
   static func openRoom(
@@ -424,6 +476,28 @@ struct ChatShell: View {
       room = made
     }
     isRoomPushed = true
+  }
+}
+
+private struct KeepsPlace: ViewModifier {
+  let place: SavedPlace?
+  let isReady: Bool
+  let begin: @MainActor () -> Void
+  let restore: @MainActor () async -> Void
+  let save: @MainActor (SavedPlace) -> Void
+  let choice: SceneRestoration.Choice
+  let chose: @MainActor (SceneRestoration.Choice) -> Void
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { begin() }
+      .task(id: isReady) {
+        if isReady { await restore() }
+      }
+      .onChange(of: place) { _, place in
+        if let place { save(place) }
+      }
+      .onChange(of: choice) { _, choice in chose(choice) }
   }
 }
 

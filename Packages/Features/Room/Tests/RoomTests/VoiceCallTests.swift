@@ -11,6 +11,7 @@ struct VoiceCallTests {
   private final class Session: CallWidgetSession, @unchecked Sendable {
     let url = URL(string: "https://call.example.org/room")!
     let userId = "@me:example.org"
+    let widgetId: String? = "call-widget"
     func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
     func receiveFromWidget(_ message: String) async {}
     func end() async {}
@@ -111,7 +112,7 @@ struct VoiceCallTests {
 
     var cameraOffCount: Int {
       posted.filter {
-        $0.contains(#""video_enabled":false"#) && $0.contains(#""widgetId":"w1""#)
+        $0.contains(#""video_enabled":false"#) && $0.contains(#""widgetId":"call-widget""#)
       }.count
     }
 
@@ -234,6 +235,32 @@ struct VoiceCallTests {
     await harness.join()
     await harness.camera(true)
     #expect(harness.cameraOffCount == 1)
+  }
+
+  @Test func theCameraOffNamesTheCallsWidgetAndLeavesTheMuteCheckAlone() async throws {
+    let harness = await voiceCallInTheLobby()
+    harness.center.setMicrophoneMuted(true)
+    await harness.join()
+    let check = try #require(harness.center.muteCheck?.requestId)
+    let sent = try harness.posted.map {
+      try #require(try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+    }
+    let cameraOffs = sent.filter { ($0["data"] as? [String: Any])?["video_enabled"] != nil }
+    #expect(cameraOffs.count == 2)
+    for message in cameraOffs {
+      #expect(message["widgetId"] as? String == "call-widget")
+      #expect((message["data"] as? [String: Any])?.keys.sorted() == ["video_enabled"])
+    }
+    let requestIds = cameraOffs.compactMap { $0["requestId"] as? String }
+    #expect(Set(requestIds).count == 2)
+    #expect(!requestIds.contains(check))
+    var answer = try #require(cameraOffs.last)
+    answer["response"] = ["audio_enabled": true, "video_enabled": false]
+    let data = try JSONSerialization.data(withJSONObject: answer)
+    await harness.center.fromWidget(
+      String(decoding: data, as: UTF8.self), callId: harness.center.call?.id ?? UUID())
+    #expect(harness.center.muteCheck?.requestId == check)
+    #expect(harness.center.microphoneMuted)
   }
 
   @Test func aTappedVoiceRingTurnsTheLobbyCameraOff() async {

@@ -12,7 +12,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   private let mustEncrypt: MustEncryptRooms
   private let leaving: RoomLeaving
   private let presenceStore: PresenceStore
-  private let capabilities: (any ServerCapabilitiesRepository)?
+  let capabilities: (any ServerCapabilitiesRepository)?
   private let mutualRooms = MutualRoomsLookup()
   private let index: MessageIndex?
   public nonisolated let reports: (any ReportRepository)?
@@ -555,7 +555,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     return stream
   }
 
-  private func room(_ roomId: String) async throws(RoomDetailsError) -> Room {
+  func room(_ roomId: String) async throws(RoomDetailsError) -> Room {
     guard let client = await clientProxy() else { throw .notSignedIn }
     guard let room = try? client.client.getRoom(roomId: roomId) else { throw .roomNotFound }
     return room

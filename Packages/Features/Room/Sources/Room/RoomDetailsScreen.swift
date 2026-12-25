@@ -92,7 +92,7 @@ public struct RoomDetailsScreen: View {
           .listRowBackground(Color.clear)
         }
         Section {
-          if let alias = details.alias {
+          if let alias = details.alias, !viewModel.publication.showsAddress(for: details) {
             LabeledContent(localized("Address"), value: alias)
           }
           if details.canEnableEncryption {
@@ -136,6 +136,7 @@ public struct RoomDetailsScreen: View {
             }
           }
         }
+        RoomPublicationSection(viewModel: viewModel.publication, details: details)
         HistoryVisibilitySection(
           viewModel: viewModel, details: details,
           showsAccessHeader: details.isDirect || !details.canChangeAccess || details.joinRule == nil
@@ -233,6 +234,7 @@ public struct RoomDetailsScreen: View {
         }
       }
       .task(id: SpaceAccessInputs(details)) { await viewModel.spaceAccess.load(for: details) }
+      .task(id: RoomPublicationInputs(details)) { await viewModel.publication.load() }
       .searchable(text: $viewModel.memberQuery, prompt: localized("Search members"))
       .confirmationDialog(
         localized("Turn on encryption?"), isPresented: $isConfirmingEncryption,

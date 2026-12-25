@@ -143,14 +143,14 @@ struct AccountsCoordinatorTests {
     clock: any Clock<Duration> = TestClock(), stored: [UUID] = [],
     messageTexts: MessageTextCache? = nil, images: DecodedImageCache? = nil,
     background: any BackgroundAssertions = RecordingAssertions(),
-    calls: AccountCallAvailability? = nil,
+    calls: AccountCallAvailability? = nil, scrollPlaces: ScrollPlaceStore? = nil,
     callAvailability: (any CallAvailabilitySource)? = nil,
     callDeclining: (any CallDeclining)? = nil, leftovers: LeftoverStoreSweep? = nil
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
       registry: registry, legacyUserId: legacyUserId, badges: badges, calls: calls,
-      callAvailability: callAvailability, callDeclining: callDeclining, inbox: inbox,
+      scrollPlaces: scrollPlaces, callAvailability: callAvailability, callDeclining: callDeclining, inbox: inbox,
       callCenter: callCenter,
       callSystem: callSystem ?? silentReporter(), clock: clock,
       temporaryFiles: temporaryFiles, storedWebData: { stored },
@@ -398,6 +398,7 @@ struct AccountsCoordinatorTests {
   private final class SilentSession: CallWidgetSession {
     let url = URL(string: "https://call.example.org/room")!
     let userId = "@alice:a"
+    let widgetId: String? = nil
     func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
     func receiveFromWidget(_ message: String) async {}
     func end() async {}
@@ -661,6 +662,20 @@ struct AccountsCoordinatorTests {
     badges.record(4, for: slot)
     await accounts.sessionChanged(.signedOut(userId: "@bob:b"), in: slot)
     #expect(badges.count(for: slot) == 0)
+  }
+
+  @Test func signingOutRemovesOnlyThatAccountsScrollPlaces() async throws {
+    defer { cleanUp() }
+    let places = try #require(ScrollPlaceStore(suiteName: suite))
+    let accounts = coordinator(Roots(inbox: inbox), scrollPlaces: places)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    places.record(ScrollPlace(roomId: "!a", eventId: "$1"), for: .legacy)
+    places.record(ScrollPlace(roomId: "!b", eventId: nil), for: slot)
+    await accounts.sessionChanged(.signedOut(userId: "@bob:b"), in: slot)
+    #expect(places.places(for: slot).isEmpty)
+    #expect(places.places(for: .legacy) == [ScrollPlace(roomId: "!a", eventId: "$1")])
   }
 
   @Test func theAccountOnScreenNamesItsShareSuggestions() async throws {
@@ -1213,6 +1228,7 @@ private actor RecordingSync: SyncLifecycle {
 private final class HoldingCallSession: CallWidgetSession, @unchecked Sendable {
   let url = URL(string: "https://call.example.org/room")!
   let userId = "@me:example.org"
+  let widgetId: String? = nil
   let log: EventLog
   private let entered = Signal()
   private let release = Gate()

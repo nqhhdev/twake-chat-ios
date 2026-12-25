@@ -285,7 +285,7 @@ public actor ElementCallProxy: RoomCallRepository {
         ownUserId: userId, ownDeviceId: deviceId)
       return ElementCallSession(
         url: url, userId: userId, client: client, room: room, driver: driver.driver,
-        pipe: WidgetPipe(widgetId: widgetId, handle: driver.handle),
+        widgetId: widgetId, pipe: WidgetPipe(widgetId: widgetId, handle: driver.handle),
         capabilities: capabilities)
     } catch {
       throw .failed
@@ -337,6 +337,7 @@ extension Clock where Duration == Swift.Duration {
 final class ElementCallSession: CallWidgetSession {
   let url: URL
   let userId: String
+  let widgetId: String?
   private let pipe: WidgetPipe
   let running: Task<Void, Never>
   private let client: ClientProxy
@@ -346,8 +347,9 @@ final class ElementCallSession: CallWidgetSession {
 
   init(
     url: URL, userId: String, client: ClientProxy, room: Room, driver: WidgetDriver,
-    pipe: WidgetPipe, capabilities: WidgetCapabilities
+    widgetId: String, pipe: WidgetPipe, capabilities: WidgetCapabilities
   ) {
+    self.widgetId = widgetId
     (rings, ringSent) = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
     self.client = client
     self.room = room

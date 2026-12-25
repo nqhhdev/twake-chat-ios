@@ -276,6 +276,17 @@ private struct CallRoutePicker: UIViewRepresentable {
   func updateUIView(_ picker: AVRoutePickerView, context: Context) {}
 }
 
+extension WKWebView {
+  func releaseCallMedia() {
+    navigationDelegate = nil
+    uiDelegate = nil
+    stopLoading()
+    setMicrophoneCaptureState(.none)
+    setCameraCaptureState(.none)
+    if let blank = URL(string: "about:blank") { load(URLRequest(url: blank)) }
+  }
+}
+
 struct ElementCallWebView: UIViewRepresentable {
   static let handlerName = "twakeCall"
   static let bridgeScript = """
@@ -340,6 +351,7 @@ struct ElementCallWebView: UIViewRepresentable {
       call.deliverToWidget = { [weak self] message in
         self?.send(message)
       }
+      call.releaseMedia = { [weak webView] in webView?.releaseCallMedia() }
       forwarding = Task { [weak self] in
         for await message in await session.messagesToWidget() {
           self?.send(message)
@@ -349,6 +361,8 @@ struct ElementCallWebView: UIViewRepresentable {
 
     func stop() {
       call.deliverToWidget = nil
+      call.releaseMedia = nil
+      webView?.releaseCallMedia()
       forwarding?.cancel()
       forwarding = nil
     }

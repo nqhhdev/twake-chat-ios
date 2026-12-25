@@ -286,6 +286,54 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     lock.withLock { _changes.append("join rule \(rule)") }
   }
 
+  private var _publication: RoomPublication?
+  private var _publicationReads = 0
+  private var _publicationFails = false
+  private var _duringWrite: (@Sendable () async -> Void)?
+
+  public var publicationFails: Bool {
+    get { lock.withLock { _publicationFails } }
+    set { lock.withLock { _publicationFails = newValue } }
+  }
+  public var duringWrite: (@Sendable () async -> Void)? {
+    get { lock.withLock { _duringWrite } }
+    set { lock.withLock { _duringWrite = newValue } }
+  }
+
+  public var currentPublication: RoomPublication? {
+    get { lock.withLock { _publication } }
+    set { lock.withLock { _publication = newValue } }
+  }
+  public var publicationReads: Int { lock.withLock { _publicationReads } }
+
+  public func publication(roomId: String) async throws(RoomDetailsError) -> RoomPublication? {
+    if publicationFails { throw .requestFailed }
+    return lock.withLock {
+      _publicationReads += 1
+      return _publication
+    }
+  }
+
+  public func setListed(_ listed: Bool, roomId: String) async throws(RoomDetailsError) {
+    await duringWrite?()
+    try changeResult.get()
+    lock.withLock {
+      _changes.append("listed \(listed)")
+      _publication?.listing = listed ? .listed : .unlisted
+    }
+  }
+
+  public func setAddress(_ localPart: String?, roomId: String) async throws(RoomDetailsError) {
+    await duringWrite?()
+    try changeResult.get()
+    lock.withLock {
+      _changes.append("address \(localPart ?? "none")")
+      let serverName = _publication?.serverName ?? ""
+      let address = localPart.map { RoomAddress.alias(localPart: $0, serverName: serverName) }
+      _publication?.address = address
+    }
+  }
+
   private var _spaceOffers: [SpaceAccessOffer] = []
   private var _allowedSpaces: [String] = []
   private var _isOpenToSpaces = false

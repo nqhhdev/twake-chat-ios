@@ -10,6 +10,7 @@ import WebKit
 private final class ReleasedSession: CallWidgetSession {
   let url = URL(string: "https://call.example.org/room")!
   let userId = "@me:example.org"
+  let widgetId: String? = nil
   private let messages = AsyncStream<String>.makeStream()
   private let declines = AsyncStream<Void>.makeStream()
 

@@ -58,6 +58,7 @@ private final class OwnerCheck: DeviceOwnerCheck, @unchecked Sendable {
 private final class SilentSession: CallWidgetSession, @unchecked Sendable {
   let url = URL(filePath: "/call")
   let userId = "@bob:b"
+  let widgetId: String? = nil
   func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
   func receiveFromWidget(_ message: String) async {}
   func end() async {}
