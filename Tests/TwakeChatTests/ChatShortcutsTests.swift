@@ -1,5 +1,6 @@
 import SwiftUI
 import Testing
+import UIKit
 
 @testable import TwakeChat
 
@@ -36,8 +37,10 @@ struct ChatShortcutsTests {
 
   @Test func nothingIsOfferedBehindTheLockACallOrAPrompt() {
     #expect(offered(context { $0.isLocked = true }).isEmpty)
+    #expect(offered(context { $0.isAppLocked = true }).isEmpty)
     #expect(offered(context { $0.isCallFullScreen = true }).isEmpty)
-    #expect(offered(context { $0.isAnsweringPrompt = true }).isEmpty)
+    #expect(offered(context { $0.openPrompts = [false, true] }).isEmpty)
+    #expect(!offered(context { $0.openPrompts = [false, false] }).isEmpty)
   }
 
   @Test func aChatPushedOnAPhoneHidesWhatNeedsTheList() {
@@ -90,8 +93,55 @@ struct ChatShortcutsTests {
     #expect(ChatShortcutContext.chat(from: "x", by: -1, in: ["a", "b"], before: []) == "b")
   }
 
-  @Test func theKeysDoNotRepeatOutsideTheSearchPair() {
-    let keys = ChatShortcut.all.map { "\($0.key.character) \($0.modifiers.rawValue)" }
+  @Test func aPageOverTheListKeepsTheHiddenListStill() {
+    let page = context { $0.isPageOverList = true }
+    #expect(page.action(for: .previousChat) == nil)
+    #expect(page.action(for: .nextChat) == nil)
+    #expect(page.action(for: .list(0)) == nil)
+    #expect(page.action(for: .searchChats) == nil)
+    #expect(page.action(for: .searchMessages) == .searchOpenChat)
+    #expect(page.action(for: .closeChat) == .closeChat)
+  }
+
+  @Test func theSystemKeepsItsOwnKeys() {
+    let iPad = SystemKeys(hasMenuBar: true, opensWindows: true)
+    #expect(ChatShortcut.newChat.modifiers(on: iPad) == [.command, .shift])
+    #expect(ChatShortcut.closeChat.modifiers(on: iPad) == [.command, .shift])
+    #expect(ChatShortcut.settings.modifiers(on: iPad) == [.command, .option])
+    let phone = SystemKeys(hasMenuBar: false, opensWindows: false)
+    #expect(ChatShortcut.newChat.modifiers(on: phone) == .command)
+    #expect(ChatShortcut.closeChat.modifiers(on: phone) == .command)
+    #expect(ChatShortcut.settings.modifiers(on: phone) == .command)
+  }
+
+  @Test(arguments: [false, true], [false, true])
+  func theKeysDoNotRepeat(hasMenuBar: Bool, opensWindows: Bool) {
+    let system = SystemKeys(hasMenuBar: hasMenuBar, opensWindows: opensWindows)
+    let keys = ChatShortcut.all.map { "\($0.key.character) \($0.modifiers(on: system).rawValue)" }
     #expect(Set(keys).count == keys.count)
+  }
+
+  @Test func onlyThePresentationInItsOwnWindowTurnsTheShortcutsOff() throws {
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let own = UIWindow(windowScene: scene)
+    let other = UIWindow(windowScene: scene)
+    defer {
+      own.isHidden = true
+      other.isHidden = true
+    }
+    for window in [own, other] {
+      window.rootViewController = UIViewController()
+      window.isHidden = false
+    }
+    let anchor = UIView()
+    own.rootViewController?.view.addSubview(anchor)
+    let shell = ShellWindow()
+    shell.anchor = anchor
+
+    other.rootViewController?.present(UIViewController(), animated: false)
+    #expect(!shell.isSomethingPresented)
+    own.rootViewController?.present(UIViewController(), animated: false)
+    #expect(shell.isSomethingPresented)
   }
 }

@@ -1,8 +1,12 @@
+import Domain
+
 extension ChatListViewModel {
-  public var shownChatIds: [String] {
+  public var shownChatIds: [String] { shownChats.map(\.id) }
+
+  public var shownChats: [RoomSummary] {
     let shown =
       filter == .favourites ? favouriteRooms : favouriteRooms + otherRooms + lowPriorityRooms
-    return shown.filter { !$0.isSpace }.map(\.id)
+    return shown.filter { !$0.isSpace }
   }
 
   public var listTitles: [String] {

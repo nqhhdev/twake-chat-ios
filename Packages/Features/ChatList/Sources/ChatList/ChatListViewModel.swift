@@ -51,7 +51,6 @@ public final class ChatListViewModel {
   public var filter = Filter.all {
     didSet { if filter != oldValue { rebuildSections(refreshFolds: false) } }
   }
-  public var isSearchRequested = false
   /// The chats picked in select mode.
   public var selection = Set<String>()
 

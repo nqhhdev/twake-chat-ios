@@ -24,12 +24,25 @@ enum ChatShortcut: Hashable {
     }
   }
 
-  var modifiers: EventModifiers {
+  func modifiers(on system: SystemKeys) -> EventModifiers {
     switch self {
     case .searchMessages: [.command, .shift]
     case .previousChat, .nextChat: [.command, .option]
+    case .newChat, .closeChat: system.opensWindows ? [.command, .shift] : .command
+    case .settings: system.hasMenuBar ? [.command, .option] : .command
     default: .command
     }
+  }
+}
+
+struct SystemKeys: Equatable {
+  var hasMenuBar: Bool
+  var opensWindows: Bool
+
+  @MainActor static var current: SystemKeys {
+    SystemKeys(
+      hasMenuBar: UIDevice.current.userInterfaceIdiom != .phone,
+      opensWindows: UIApplication.shared.supportsMultipleScenes)
   }
 }
 
@@ -48,17 +61,19 @@ enum ChatShortcutAction: Equatable {
 struct ChatShortcutContext {
   var isLocked = false
   var isCallFullScreen = false
-  var isAnsweringPrompt = false
+  var isAppLocked = false
+  var openPrompts: [Bool] = []
   var destination = ChatShell.Destination.chats
   var isTwoColumn = false
   var isRoomPushed = false
+  var isPageOverList = false
   var roomId: String?
   var canSearchRoom = false
   var chatIds: [String] = []
   var chatIdsAtOpen: [String] = []
   var listCount = 0
 
-  private var isListShown: Bool { isTwoColumn || !isRoomPushed }
+  private var isListShown: Bool { !isPageOverList && (isTwoColumn || !isRoomPushed) }
 
   private var openChatId: String? { isTwoColumn || isRoomPushed ? roomId : nil }
 
@@ -67,7 +82,9 @@ struct ChatShortcutContext {
   }
 
   func action(for shortcut: ChatShortcut) -> ChatShortcutAction? {
-    guard !isLocked, !isCallFullScreen, !isAnsweringPrompt else { return nil }
+    guard !isLocked, !isAppLocked, !isCallFullScreen, !openPrompts.contains(true) else {
+      return nil
+    }
     switch shortcut {
     case .newChat: return .startNewChat
     case .quickSwitcher: return .openQuickSwitcher
@@ -85,7 +102,8 @@ struct ChatShortcutContext {
   }
 
   private func step(_ step: Int) -> ChatShortcutAction? {
-    Self.chat(from: openChatId, by: step, in: chatIds, before: chatIdsAtOpen)
+    guard !isPageOverList else { return nil }
+    return Self.chat(from: openChatId, by: step, in: chatIds, before: chatIdsAtOpen)
       .map(ChatShortcutAction.openChat)
   }
 
@@ -124,7 +142,7 @@ private struct ChatShortcutButtons: View {
   var body: some View {
     ForEach(items.filter { shortcuts.contains($0.shortcut) }) { item in
       Button(item.title, action: item.perform)
-        .keyboardShortcut(item.shortcut.key, modifiers: item.shortcut.modifiers)
+        .keyboardShortcut(item.shortcut.key, modifiers: item.shortcut.modifiers(on: .current))
     }
   }
 }
@@ -133,9 +151,9 @@ struct ChatCommands: Commands {
   @FocusedValue(\.chatShortcuts) private var items
 
   var body: some Commands {
-    CommandGroup(replacing: .newItem) { buttons([.newChat, .quickSwitcher]) }
-    CommandGroup(replacing: .appSettings) { buttons([.settings]) }
-    CommandGroup(replacing: .saveItem) { buttons([.closeChat]) }
+    CommandGroup(after: .newItem) { buttons([.newChat, .quickSwitcher]) }
+    CommandGroup(after: .appSettings) { buttons([.settings]) }
+    CommandGroup(before: .saveItem) { buttons([.closeChat]) }
     CommandMenu("Chats") {
       buttons([.searchChats, .searchMessages])
       Divider()
@@ -150,10 +168,41 @@ struct ChatCommands: Commands {
   }
 }
 
+@MainActor
+final class ShellWindow {
+  weak var anchor: UIView?
+
+  var isSomethingPresented: Bool {
+    let root = anchor?.window?.rootViewController
+    guard let presented = root?.presentedViewController else { return false }
+    return !(presented is UISearchController)
+  }
+}
+
+private struct ShellWindowAnchor: UIViewRepresentable {
+  let shell: ShellWindow
+
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.isUserInteractionEnabled = false
+    shell.anchor = view
+    return view
+  }
+
+  func updateUIView(_ view: UIView, context: Context) {
+    shell.anchor = view
+  }
+}
+
 struct OffersChatShortcuts: ViewModifier {
   let items: [ChatShortcutItem]
+  let shell: ShellWindow
 
   func body(content: Content) -> some View {
+    offering(content.background { ShellWindowAnchor(shell: shell) })
+  }
+
+  @ViewBuilder private func offering(_ content: some View) -> some View {
     if UIDevice.current.userInterfaceIdiom == .phone {
       content.background {
         ChatShortcutButtons(items: items, shortcuts: ChatShortcut.all)

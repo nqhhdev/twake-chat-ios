@@ -78,6 +78,16 @@ struct OlderRoomsTests {
     await task.value
   }
 
+  @Test func anOlderChatFoundBySearchIsOneNextAndPreviousCanOpen() async {
+    let (viewModel, repository, task) = await started()
+    viewModel.query = "Old Harbour"
+    await viewModel.searchOlderRooms(clock: elapsed())
+    #expect(viewModel.shownChatIds == ["!900:example.org"])
+    #expect(viewModel.shownChats.map(\.name) == ["Old Harbour"])
+    #expect(!viewModel.loadedRooms.contains { $0.id == "!900:example.org" })
+    await stop(repository, task)
+  }
+
   @Test func nameSearchFindsARoomBeyondTheLoadedPage() async {
     let (viewModel, repository, task) = await started()
     viewModel.query = "harbour"

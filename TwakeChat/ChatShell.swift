@@ -69,6 +69,10 @@ struct ChatShell: View {
   @State private var sessionPrompt = SessionPrompt()
   @State private var quickSwitcher: QuickSwitcherViewModel?
   @State private var chatIdsAtOpen: [String] = []
+  @State private var isChatSearchRequested = false
+  @State private var isRoomSearchRequested = false
+  @State private var isPageOverList = false
+  @State private var shellWindow = ShellWindow()
   @Environment(\.scenePhase) private var scenePhase
   @Environment(CallCenter.self) private var callCenter
   @Environment(\.personCaller) private var personCaller
@@ -198,7 +202,9 @@ struct ChatShell: View {
       .quickSwitcher($quickSwitcher)
       .sheet(item: $newChat) { search in NewChatScreen(viewModel: search) }
       .modifier(
-        OffersChatShortcuts(items: shortcutItems(shortcutContext(isTwoColumn: layout.isTwoColumn)))
+        OffersChatShortcuts(
+          items: shortcutItems(shortcutContext(isTwoColumn: layout.isTwoColumn)),
+          shell: shellWindow)
       )
       .task { await sessionPrompt.start(checking: checkSession) }
       .sheet(
@@ -374,7 +380,8 @@ struct ChatShell: View {
         NavigationStack {
           if let room {
             RoomScreen(
-              viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls, callCenter: callCenter
+              viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls, callCenter: callCenter,
+              searchRequest: $isRoomSearchRequested
             )
             .id(room.roomId)
             .onAppear { push.openRoomId = room.roomId }
@@ -398,7 +405,8 @@ struct ChatShell: View {
             if let room {
               // The composer takes the bottom of the screen, so the tab bar steps aside, as in Messages.
               RoomScreen(
-                viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls, callCenter: callCenter
+                viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls, callCenter: callCenter,
+                searchRequest: $isRoomSearchRequested
               )
               .id(room.roomId)
               .onAppear { push.openRoomId = room.roomId }
@@ -416,7 +424,8 @@ struct ChatShell: View {
     ChatListScreen(
       viewModel: chatList, selectedRoomId: isBesideChat ? room?.roomId : nil,
       onSelect: { open($0) },
-      onCompose: startNewChat, isBesideChat: isBesideChat, syncStates: syncStates
+      onCompose: startNewChat, isBesideChat: isBesideChat, syncStates: syncStates,
+      searchRequest: $isChatSearchRequested, isPageOverList: $isPageOverList
     )
     .toolbar { ToolbarItem(placement: .topBarLeading) { AccountSwitcherMenu() } }
     // Beside the chat the list does not reach the trailing edge, yet it is handed the inset of the side strip and the
@@ -487,23 +496,23 @@ struct ChatShell: View {
 
   private func shortcutContext(isTwoColumn: Bool) -> ChatShortcutContext {
     ChatShortcutContext(
-      isLocked: isLocked || isAppLocked,
+      isLocked: isLocked,
       isCallFullScreen: callCenter.call != nil && !callCenter.isMinimized,
-      isAnsweringPrompt: isAnsweringPrompt,
+      isAppLocked: isAppLocked, openPrompts: openPrompts,
       destination: destination, isTwoColumn: isTwoColumn, isRoomPushed: isRoomPushed,
+      isPageOverList: isPageOverList,
       roomId: room?.roomId,
       canSearchRoom: room?.canSearch == true && room?.openedThread == nil,
       chatIds: chatList.shownChatIds, chatIdsAtOpen: chatIdsAtOpen,
       listCount: chatList.listTitles.count)
   }
 
-  private var isAnsweringPrompt: Bool {
-    let prompts: [Bool] = [
+  private var openPrompts: [Bool] {
+    [
       newChat != nil, draftChat != nil, quickSwitcher != nil, isFixingSession,
       shares.pending != nil, links.joining != nil, links.person != nil, links.errorMessage != nil,
       settings.verification?.isPresentingRequest == true,
     ]
-    return prompts.contains(true)
   }
 
   private func shortcutItems(_ context: ChatShortcutContext) -> [ChatShortcutItem] {
@@ -528,7 +537,7 @@ struct ChatShell: View {
   }
 
   private func perform(_ action: ChatShortcutAction) {
-    guard !Self.isSomethingPresented else { return }
+    guard !shellWindow.isSomethingPresented else { return }
     restoration?.cancel()
     switch action {
     case .startNewChat: startNewChat()
@@ -540,10 +549,10 @@ struct ChatShell: View {
       }
     case .searchChats:
       destination = .chats
-      chatList.isSearchRequested = true
-    case .searchOpenChat: room?.isSearchRequested = true
+      isChatSearchRequested = true
+    case .searchOpenChat: isRoomSearchRequested = true
     case .openChat(let roomId):
-      guard let summary = chatList.loadedRooms.first(where: { $0.id == roomId }) else { return }
+      guard let summary = chatList.shownChats.first(where: { $0.id == roomId }) else { return }
       destination = .chats
       open(summary)
     case .selectList(let index):
@@ -551,16 +560,6 @@ struct ChatShell: View {
       chatList.selectList(at: index)
     case .showSettings: destination = .settings
     case .closeChat: Self.close($room, pushed: $isRoomPushed)
-    }
-  }
-
-  private static var isSomethingPresented: Bool {
-    UIApplication.shared.connectedScenes.contains { scene in
-      let window = (scene as? UIWindowScene)?.keyWindow
-      guard let presented = window?.rootViewController?.presentedViewController else {
-        return false
-      }
-      return !(presented is UISearchController)
     }
   }
 }
