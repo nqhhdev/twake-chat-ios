@@ -676,6 +676,12 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn thoại" } }
       }
     },
+    "Playing next voice message": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Lecture du message vocal suivant" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang phát tin nhắn thoại tiếp theo" } }
+      }
+    },
     "Playing next voice message from %@": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Lecture du message vocal suivant de %@" } },
