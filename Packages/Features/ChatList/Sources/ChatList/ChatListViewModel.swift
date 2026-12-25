@@ -789,6 +789,16 @@ public final class ChatListViewModel {
     case .poll: text.map { localized("Poll: \($0)") } ?? localized("Poll")
     case .deleted: localized("Message deleted")
     case .encrypted: localized("Encrypted message")
+    case .call, .voiceCall, .videoCall: callText(of: room)
+    }
+  }
+
+  private static func callText(of room: RoomSummary) -> String {
+    if room.hasActiveCall { return localized("Call in progress") }
+    return switch room.lastMessageKind {
+    case .voiceCall: localized("Voice call")
+    case .videoCall: localized("Video call")
+    default: localized("Call")
     }
   }
 

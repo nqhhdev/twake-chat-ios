@@ -11,6 +11,7 @@ public struct TimelineItem: Sendable, Equatable, Identifiable {
     case readMarker
     /// A room event shown as one line of text, such as a member joining or the name changing.
     case stateNotice(String)
+    case call(TimelineCall)
     /// The start of the room: nothing older can be loaded.
     case timelineStart
   }
@@ -245,6 +246,7 @@ extension TimelineItem: CustomStringConvertible, CustomDebugStringConvertible {
     case .dayDivider(let date): "TimelineItem(id: \(id), dayDivider: \(date))"
     case .readMarker: "TimelineItem(id: \(id), readMarker)"
     case .stateNotice: "TimelineItem(id: \(id), stateNotice: <redacted>)"
+    case .call: "TimelineItem(id: \(id), call: <redacted>)"
     case .timelineStart: "TimelineItem(id: \(id), timelineStart)"
     }
   }

@@ -81,6 +81,13 @@ enum RoomSummaryMapper {
   static func message(of content: TimelineItemContent) -> (
     kind: RoomSummary.MessageKind, text: String?
   )? {
+    switch content {
+    case .rtcNotification(let intent, _, _, _, _):
+      return (callKind(intent: intent), nil)
+    case .callInvite:
+      return (.call, nil)
+    default: break
+    }
     guard case .msgLike(let msgLike) = content else { return nil }
     guard let message = message(ofKind: msgLike.kind) else { return nil }
     // A reply sent by an older client starts with the quoted message (the spec's reply fallback), which Flutter and the
@@ -91,6 +98,14 @@ enum RoomSummaryMapper {
       return message
     }
     return (message.kind, withoutReplyFallback(text))
+  }
+
+  static func callKind(intent: String?) -> RoomSummary.MessageKind {
+    switch TimelineCall.Media(intent: intent) {
+    case .voice: .voiceCall
+    case .video: .videoCall
+    case nil: .call
+    }
   }
 
   /// The body opens as the spec's reply fallback does: a quote line naming the sender, "> <@user:server> …".
