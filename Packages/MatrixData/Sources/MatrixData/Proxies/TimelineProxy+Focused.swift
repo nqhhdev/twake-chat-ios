@@ -5,26 +5,27 @@ import MatrixRustSDK
 extension TimelineProxy {
   public func focusedTimeline(
     on eventId: String
-  ) async throws(TimelineError) -> any Domain.FocusedTimeline {
+  ) async throws(TimelineError) -> (any Domain.FocusedTimeline)? {
     let opened = try openedState()
     let client = opened.client
-    let source: SDKFocusSource
-    let focus: ProxyFocusedTimeline
+    let room = opened.room
+    let focus: ProxyFocusedTimeline?
     do {
-      let room = opened.room
-      let timeline = try await withTimeout(.seconds(15)) {
-        try await Self.timeline(
-          in: room, configuration: SDKFocusSource.configuration(on: eventId))
+      focus = try await ProxyFocusedTimeline.open(on: eventId, keys: client.focusKeys) { key in
+        let timeline = try await withTimeout(.seconds(15)) {
+          try await Self.timeline(
+            in: room, configuration: SDKFocusSource.configuration(on: key, showing: eventId))
+        }
+        return SDKFocusSource(room: room, timeline: timeline, client: client)
       }
-      source = SDKFocusSource(room: room, timeline: timeline, client: client)
-      focus = try await ProxyFocusedTimeline.open(on: eventId, source: source)
     } catch {
       throw Self.failure("focusedTimeline", error)
     }
     guard self.opened?.objects.id == opened.objects.id else {
-      await focus.close()
+      await focus?.close()
       throw .unavailable
     }
+    guard let focus, let source = focus.source as? SDKFocusSource else { return nil }
     focused.removeAll { $0.value == nil }
     focused.append(WeakFocused(value: source))
     return focus
@@ -58,18 +59,19 @@ actor SDKFocusSource: FocusSource {
     self.client = client
   }
 
-  static func configuration(on eventId: String) -> TimelineConfiguration {
+  static func configuration(on key: String, showing target: String) -> TimelineConfiguration {
     TimelineConfiguration(
       focus: .event(
-        eventId: eventId, numContextEvents: contextEvents,
+        eventId: key, numContextEvents: contextEvents,
         threadMode: .automatic(hideThreadedEvents: true)),
-      filter: .all, internalIdPrefix: "focus-\(eventId)", dateDividerMode: .daily,
+      filter: .all, internalIdPrefix: "focus-\(target)", dateDividerMode: .daily,
       trackReadReceipts: .allEvents, reportUtds: false)
   }
 
-  func isOutsideThreads(_ eventId: String) async throws -> Bool {
-    let target = try await timeline.getEventTimelineItemByEventId(eventId: eventId)
-    guard case .msgLike(let content) = target.content else { return false }
+  func isOutsideThreads(_ eventId: String) async -> Bool {
+    guard let target = try? await timeline.getEventTimelineItemByEventId(eventId: eventId),
+      case .msgLike(let content) = target.content
+    else { return false }
     return content.threadRoot == nil
   }
 

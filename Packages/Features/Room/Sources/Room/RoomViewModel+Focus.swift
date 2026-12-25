@@ -16,17 +16,20 @@ struct LiveTimelineState {
 
 extension RoomViewModel {
   static let maxFallbackPages = 5
+  static let maxEmptyForwardPages = 5
   static let focusWait: Duration = .seconds(5)
 
   public var isFocused: Bool { place != nil }
 
   public func returnToLive() async {
     jumpSequence += 1
+    isOpeningPlace = false
     await leaveFocus()?.close()
   }
 
   func returnToLiveForSend() {
     jumpSequence += 1
+    isOpeningPlace = false
     guard let left = leaveFocus() else { return }
     Task { await left.close() }
   }
@@ -35,27 +38,60 @@ extension RoomViewModel {
     guard let current = place, !current.reachedEnd, !isLoadingNewer else { return }
     isLoadingNewer = true
     let epoch = timelineEpoch
-    let reachedEnd = try? await current.timeline.loadNewer()
-    guard epoch == timelineEpoch else { return }
+    var pages = 0
+    let newest = rows.last?.id
+    while pages < Self.maxEmptyForwardPages, rows.last?.id == newest {
+      let generation = rowsGeneration
+      let reachedEnd = try? await current.timeline.loadNewer()
+      guard epoch == timelineEpoch else { return }
+      guard let reachedEnd else { break }
+      if reachedEnd {
+        place?.reachedEnd = true
+        break
+      }
+      pages += 1
+      await waitForRows(after: generation, upTo: .seconds(1))
+      guard epoch == timelineEpoch else { return }
+    }
     isLoadingNewer = false
-    if reachedEnd == true { place?.reachedEnd = true }
   }
 
   public func readerSettledAtBottom() async {
     if place?.reachedEnd == true { await returnToLive() }
   }
 
-  func showPlace(around eventId: String, jump: Int) async -> Bool {
-    guard threadRootId == nil,
-      let timeline = try? await repository.focusedTimeline(on: eventId)
-    else { return false }
+  enum PlaceOutcome {
+    case shown, refused, failed
+  }
+
+  func showPlace(around eventId: String, jump: Int) async -> PlaceOutcome {
+    guard threadRootId == nil else { return .refused }
+    isOpeningPlace = true
+    defer { if jump == jumpSequence { isOpeningPlace = false } }
+    let timeline: (any FocusedTimeline)?
+    do {
+      timeline = try await repository.focusedTimeline(on: eventId)
+    } catch {
+      return .failed
+    }
+    guard let timeline else { return .refused }
     guard jump == jumpSequence, let list = await firstList(of: timeline, holding: eventId),
       jump == jumpSequence, !isTimelineClosed
     else {
       await timeline.close()
-      return false
+      return .failed
     }
     enter(FocusedPlace(timeline: timeline, eventId: eventId), showing: list)
+    return .shown
+  }
+
+  func keepsInterruptedJump(to eventId: String, maxPages: Int, opened: Int) -> Bool {
+    guard isTimelineClosed || opened != startCount else { return false }
+    if isTimelineClosed {
+      pendingEventId = eventId
+    } else {
+      Task { await jump(toEvent: eventId, maxPages: maxPages) }
+    }
     return true
   }
 
@@ -75,10 +111,18 @@ extension RoomViewModel {
     }
     place = FocusedPlace(timeline: timeline, eventId: current.eventId)
     follow(timeline, from: list)
+    flash(current.eventId)
+  }
+
+  func hideFocusedRows() {
+    guard place != nil else { return }
+    placeFeed?.cancel()
+    state = .loading
   }
 
   func dropFocus() {
     jumpSequence += 1
+    isOpeningPlace = false
     guard let left = place else { return }
     placeFeed?.cancel()
     placeFeed = nil
@@ -165,6 +209,8 @@ extension RoomViewModel {
     isHistoryPaused = live.isHistoryPaused
     let items = live.items
     live = LiveTimelineState()
+    forgetRedactedEntries(in: items)
+    forgetOutdatedTranslations(in: items)
     show(items)
     isFollowingLive = true
     return left.timeline

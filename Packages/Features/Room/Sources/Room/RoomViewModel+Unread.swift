@@ -172,7 +172,9 @@ extension RoomViewModel {
     guard unread.isBeyondLoaded, let position = unread.position else { return false }
     jumpSequence += 1
     let jump = jumpSequence
-    guard await showPlace(around: position.eventId, jump: jump) else { return jump != jumpSequence }
+    guard await showPlace(around: position.eventId, jump: jump) == .shown else {
+      return jump != jumpSequence
+    }
     guard case .loaded(let items) = state,
       let boundary = readBoundary(of: position, in: items),
       let first = items[boundary...].first(where: { wasUnread($0, at: unread.openedAt) })

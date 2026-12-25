@@ -7,6 +7,7 @@ public final class FakeFocusedTimeline: FocusedTimeline {
     var newerPages = 0
     var closes = 0
     var reachesLiveEdge = false
+    var newerResults: [[TimelineItem]?] = []
   }
 
   public let items: AsyncStream<[TimelineItem]>
@@ -27,6 +28,11 @@ public final class FakeFocusedTimeline: FocusedTimeline {
     set { state.withLock { $0.reachesLiveEdge = newValue } }
   }
 
+  public var newerResults: [[TimelineItem]?] {
+    get { state.withLock { $0.newerResults } }
+    set { state.withLock { $0.newerResults = newValue } }
+  }
+
   public func publish(_ list: [TimelineItem]) {
     continuation.yield(list)
   }
@@ -37,10 +43,13 @@ public final class FakeFocusedTimeline: FocusedTimeline {
   }
 
   public func loadNewer() async throws(TimelineError) -> Bool {
-    state.withLock {
+    let (list, reachesEnd) = state.withLock {
       $0.newerPages += 1
-      return $0.reachesLiveEdge
+      let list = $0.newerResults.isEmpty ? nil : $0.newerResults.removeFirst()
+      return (list, $0.reachesLiveEdge)
     }
+    if let list { continuation.yield(list) }
+    return reachesEnd
   }
 
   public func close() async {

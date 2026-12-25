@@ -197,6 +197,15 @@ struct TimelineScroll: View {
       }
       .animation(.easeOut(duration: 0.2), value: shows)
     }
+    .overlay(alignment: .center) {
+      if viewModel.isOpeningPlace, !viewModel.isFindingUnread {
+        ProgressView()
+          .padding(16)
+          .background(.regularMaterial, in: .rect(cornerRadius: 12))
+          .accessibilityLabel(localized("Loading"))
+          .allowsHitTesting(false)
+      }
+    }
     .overlay(alignment: .bottom) {
       if viewModel.isFocused {
         Button {

@@ -119,7 +119,7 @@ extension RoomViewModel {
 
   public static let maxPagesToFind = 10
 
-  public func jump(toEvent eventId: String) async {
+  public func jump(toEvent eventId: String, maxPages: Int = maxPagesToFind) async {
     if isLeft || isTimelineClosed {
       pendingEventId = eventId
       return
@@ -127,7 +127,9 @@ extension RoomViewModel {
     didRestoreScroll = true
     releaseUnreadHold()
     jumpSequence += 1
+    isOpeningPlace = false
     let jump = jumpSequence
+    let opened = startCount
     if flash(eventId) { return }
     if place != nil, Self.holds(live.items, eventId) {
       let left = leaveFocus()
@@ -135,18 +137,21 @@ extension RoomViewModel {
       await left?.close()
       return
     }
-    if await showPlace(around: eventId, jump: jump) {
+    let outcome = await showPlace(around: eventId, jump: jump)
+    if outcome == .shown {
       flash(eventId)
       return
     }
-    guard jump == jumpSequence else { return }
+    guard jump == jumpSequence,
+      !keepsInterruptedJump(to: eventId, maxPages: maxPages, opened: opened)
+    else { return }
     await leaveFocus()?.close()
     guard jump == jumpSequence else { return }
-    await page(to: eventId, jump: jump)
+    let limit = outcome == .failed ? Self.maxFallbackPages : maxPages
+    await page(to: eventId, limit: limit, jump: jump, opened: opened)
   }
 
-  private func page(to eventId: String, jump: Int) async {
-    let limit = threadRootId == nil ? Self.maxFallbackPages : Self.maxPagesToFind
+  private func page(to eventId: String, limit: Int, jump: Int, opened: Int) async {
     var pages = 0
     while rowId(containingEvent: eventId) == nil {
       guard !reachedStart, pages < limit else { break }
@@ -161,11 +166,13 @@ extension RoomViewModel {
         guard jump == jumpSequence else { return }
       }
     }
-    if !flash(eventId) { showToast(localized("Could not find that message")) }
+    if flash(eventId) { return }
+    if keepsInterruptedJump(to: eventId, maxPages: limit, opened: opened) { return }
+    showToast(localized("Could not find that message"))
   }
 
   @discardableResult
-  private func flash(_ eventId: String) -> Bool {
+  func flash(_ eventId: String) -> Bool {
     guard let id = rowId(containingEvent: eventId) else { return false }
     scrollTarget = id
     highlightedEventId = eventId

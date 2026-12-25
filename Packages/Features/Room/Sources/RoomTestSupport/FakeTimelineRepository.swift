@@ -535,11 +535,19 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     lock.withLock { _beforeFocus[eventId] = wait }
   }
 
-  public func focusedTimeline(on eventId: String) async throws(TimelineError) -> any FocusedTimeline
-  {
+  private var _refused: Set<String> = []
+
+  public func refuse(focusOn eventId: String) {
+    lock.withLock { _ = _refused.insert(eventId) }
+  }
+
+  public func focusedTimeline(
+    on eventId: String
+  ) async throws(TimelineError) -> (any FocusedTimeline)? {
     record(.focus(eventId))
     let wait = lock.withLock { _beforeFocus.removeValue(forKey: eventId) }
     await wait?()
+    if lock.withLock({ _refused.contains(eventId) }) { return nil }
     let timeline: FakeFocusedTimeline? = lock.withLock {
       guard _focused[eventId]?.isEmpty == false else { return nil }
       return _focused[eventId]?.removeFirst()

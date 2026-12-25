@@ -210,6 +210,7 @@ public final class RoomViewModel {
   @ObservationIgnored var jumpSequence = 0
   @ObservationIgnored var isTimelineClosed = false
   @ObservationIgnored var isLoadingNewer = false
+  public internal(set) var isOpeningPlace = false
 
   public internal(set) var unread = UnreadState()
   var unreadTarget: String?
@@ -256,7 +257,7 @@ public final class RoomViewModel {
   public internal(set) var isArchived: Bool
   @ObservationIgnored let rejoinRoom: (@MainActor () async -> Bool)?
   public internal(set) var isRejoining = false
-  @ObservationIgnored private var startCount = 0
+  @ObservationIgnored private(set) var startCount = 0
   @ObservationIgnored var typingClock: any TypingClock = SleepTypingClock()
   @ObservationIgnored var typingNotices: TypingNotices?
 
@@ -546,6 +547,7 @@ public final class RoomViewModel {
       isTimelineClosed = true
       placeFeed?.cancel()
       await place?.timeline.close()
+      hideFocusedRows()
       await repository.close()
     }
   }
@@ -566,7 +568,7 @@ public final class RoomViewModel {
   func takePendingJump(in list: [TimelineItem]) {
     guard let target = pendingEventId, !list.isEmpty else { return }
     pendingEventId = nil
-    Task { await jump(toEvent: target) }
+    Task { await jump(toEvent: target, maxPages: 50) }
   }
 
   func cancelMarkRead() {

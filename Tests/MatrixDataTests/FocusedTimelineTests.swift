@@ -7,7 +7,7 @@ import os
 struct FocusedTimelineTests {
   @Test func theTimelineIsBuiltAroundTheEvent() {
     #expect(
-      SDKFocusSource.configuration(on: "$target").focus
+      SDKFocusSource.configuration(on: "$target", showing: "$target").focus
         == .event(
           eventId: "$target", numContextEvents: 30,
           threadMode: .automatic(hideThreadedEvents: true)))
@@ -20,7 +20,7 @@ struct FocusedTimelineTests {
     do {
       let made = FakeFocusSource(stops: stops)
       source = made
-      focus = try await ProxyFocusedTimeline.open(on: "$target", source: made)
+      focus = try await ProxyFocusedTimeline.open(on: "$target", keys: FocusKeys()) { _ in made }
     }
 
     #expect(try await focus?.loadNewer() == false)
@@ -32,13 +32,65 @@ struct FocusedTimelineTests {
     #expect(source == nil)
   }
 
-  @Test func aTargetInAThreadIsRefused() async {
-    let source = FakeFocusSource(stops: Stops(), isOutsideThreads: false)
+  @Test func aTargetInAThreadIsRefused() async throws {
+    let stops = Stops()
 
-    await #expect(throws: TimelineError.requestFailed) {
-      _ = try await ProxyFocusedTimeline.open(on: "$target", source: source)
+    let focus = try await ProxyFocusedTimeline.open(on: "$target", keys: FocusKeys()) { _ in
+      FakeFocusSource(stops: stops, isOutsideThreads: false)
     }
+
+    #expect(focus == nil)
+    #expect(stops.count == 1)
   }
+
+  @Test func openingAgainAsksForAnotherEventSoTheServerAnswersAgain() async throws {
+    let keys = FocusKeys()
+    let asked = Asked()
+    let lists = [message("$a"), message("$target"), message("$b")]
+    let build: @Sendable (String) async throws -> any FocusSource = { key in
+      asked.note(key)
+      return FakeFocusSource(stops: Stops(), list: lists)
+    }
+
+    for _ in 0..<3 {
+      let focus = try await ProxyFocusedTimeline.open(on: "$target", keys: keys, build: build)
+      var shown = focus?.items.makeAsyncIterator()
+      _ = await shown?.next()
+    }
+    let fourth = try await ProxyFocusedTimeline.open(on: "$target", keys: keys, build: build)
+
+    #expect(asked.keys == ["$target", "$a", "$b"])
+    #expect(fourth == nil)
+  }
+
+  @Test func aFailedRequestDoesNotUseUpItsEvent() async {
+    let keys = FocusKeys()
+
+    await #expect(throws: TimelineError.network) {
+      _ = try await ProxyFocusedTimeline.open(on: "$target", keys: keys) { _ in
+        throw TimelineError.network
+      }
+    }
+
+    #expect(keys.claim(for: "$target") == "$target")
+  }
+
+  private func message(_ eventId: String) -> TimelineItem {
+    TimelineItem(
+      id: eventId,
+      kind: .message(
+        TimelineMessage(
+          eventId: eventId, senderId: "@a:x", senderName: "A", isOwn: false,
+          date: .distantPast, body: .text("hello"))))
+  }
+}
+
+private final class Asked: Sendable {
+  private let asked = OSAllocatedUnfairLock<[String]>(initialState: [])
+
+  var keys: [String] { asked.withLock { $0 } }
+
+  func note(_ key: String) { asked.withLock { $0.append(key) } }
 }
 
 private final class Stops: Sendable {
@@ -54,15 +106,21 @@ private actor FakeFocusSource: FocusSource {
   private let outsideThreads: Bool
   private var pages = 0
 
-  init(stops: Stops, isOutsideThreads: Bool = true) {
+  private let list: [TimelineItem]
+
+  init(stops: Stops, isOutsideThreads: Bool = true, list: [TimelineItem] = []) {
+    self.list = list
     self.stops = stops
     outsideThreads = isOutsideThreads
   }
 
-  func isOutsideThreads(_ eventId: String) async throws -> Bool { outsideThreads }
+  func isOutsideThreads(_ eventId: String) async -> Bool { outsideThreads }
 
   func items() async throws -> AsyncStream<[TimelineItem]> {
-    AsyncStream { $0.finish() }
+    AsyncStream {
+      $0.yield(list)
+      $0.finish()
+    }
   }
 
   func paginate(forwards: Bool) async throws -> Bool {

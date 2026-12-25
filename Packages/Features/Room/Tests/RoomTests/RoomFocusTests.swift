@@ -34,6 +34,10 @@ struct RoomFocusTests {
     return (viewModel, task)
   }
 
+  private func waitForFocus(_ eventId: String, _ repository: FakeTimelineRepository) async {
+    await waitUntil { repository.calls.contains(.focus(eventId)) }
+  }
+
   private func close(_ repository: FakeTimelineRepository, _ task: Task<Void, Never>) async {
     repository.finish()
     await task.value
@@ -140,7 +144,9 @@ struct RoomFocusTests {
     let (viewModel, task) = await open(repository, showing: [item("$9")])
     await viewModel.jump(toEvent: "$1")
 
+    focused.newerResults = [[item("$1"), item("$2")]]
     await viewModel.loadNewer()
+    #expect(viewModel.state == .loaded([item("$1"), item("$2")]))
     await viewModel.readerSettledAtBottom()
     #expect(viewModel.isFocused)
     focused.reachesLiveEdge = true
@@ -209,6 +215,113 @@ struct RoomFocusTests {
     #expect(viewModel.isFocused)
     await close(repository, again)
     #expect(second.closes == 1)
+  }
+
+  @Test func aForwardPageWithNothingToShowAsksForTheNextOne() async {
+    let repository = FakeTimelineRepository()
+    let focused = FakeFocusedTimeline([item("$1")])
+    repository.script(focused, on: "$1")
+    let (viewModel, task) = await open(repository, showing: [item("$9")])
+    viewModel.rowsClock = ImmediateRowsClock()
+    await viewModel.jump(toEvent: "$1")
+    focused.newerResults = [nil, nil, [item("$1"), item("$2")]]
+
+    await viewModel.loadNewer()
+    await waitUntil { viewModel.state == .loaded([item("$1"), item("$2")]) }
+    #expect(focused.newerPages >= 3)
+    let pages = focused.newerPages
+
+    await viewModel.loadNewer()
+
+    #expect(focused.newerPages == pages + RoomViewModel.maxEmptyForwardPages)
+    await close(repository, task)
+  }
+
+  @Test(arguments: [10, 50])
+  func aTargetAFocusedTimelineCannotShowKeepsTheCallersLimit(limit: Int) async {
+    let repository = FakeTimelineRepository()
+    repository.refuse(focusOn: "$1")
+    let (viewModel, task) = await open(repository, showing: [item("$9")])
+    viewModel.rowsClock = ImmediateRowsClock()
+    let pages = count(.loadOlder, repository)
+
+    await viewModel.jump(toEvent: "$1", maxPages: limit)
+
+    #expect(count(.loadOlder, repository) == pages + limit)
+    await close(repository, task)
+  }
+
+  @Test func progressShowsWhileTheContextIsAsked() async {
+    let repository = FakeTimelineRepository()
+    repository.script(FakeFocusedTimeline([item("$1")]), on: "$1")
+    let (release, continuation) = AsyncStream<Void>.makeStream()
+    repository.hold(focusOn: "$1") { for await _ in release { return } }
+    let (viewModel, task) = await open(repository, showing: [item("$9")])
+
+    let jump = Task { await viewModel.jump(toEvent: "$1") }
+    await waitForFocus("$1", repository)
+    #expect(viewModel.isOpeningPlace)
+    continuation.yield()
+    await jump.value
+
+    #expect(!viewModel.isOpeningPlace)
+    await close(repository, task)
+  }
+
+  @Test func leavingTheScreenWhileTheContextIsAskedKeepsTheJumpWithoutAnError() async {
+    let repository = FakeTimelineRepository()
+    repository.script(FakeFocusedTimeline([item("$1")]), on: "$1")
+    let (release, continuation) = AsyncStream<Void>.makeStream()
+    repository.hold(focusOn: "$1") { for await _ in release { return } }
+    let (viewModel, task) = await open(repository, showing: [item("$9")])
+    let jump = Task { await viewModel.jump(toEvent: "$1") }
+    await waitForFocus("$1", repository)
+
+    await close(repository, task)
+    continuation.yield()
+    await jump.value
+
+    #expect(viewModel.pendingEventId == "$1")
+    #expect(viewModel.toast == nil)
+  }
+
+  @Test func laterChangesOfTheFocusedTimelineShow() async {
+    let repository = FakeTimelineRepository()
+    let focused = FakeFocusedTimeline([item("$1")])
+    repository.script(focused, on: "$1")
+    let (viewModel, task) = await open(repository, showing: [item("$9")])
+    await viewModel.jump(toEvent: "$1")
+
+    focused.publish([item("$1"), item("$2")])
+
+    await waitUntil { viewModel.state == .loaded([item("$1"), item("$2")]) }
+    #expect(viewModel.state == .loaded([item("$1"), item("$2")]))
+    await close(repository, task)
+  }
+
+  @Test func neitherTheBackgroundNorTheScrollMemoryRecordsAFocusedPlace() async {
+    let repository = FakeTimelineRepository()
+    repository.script(FakeFocusedTimeline([item("$1")]), on: "$1")
+    let memory = TimelineScrollMemory()
+    let viewModel = RoomViewModel(
+      roomId: "!room:example.org", roomName: "Team", repository: repository,
+      media: FakeMediaRepository(), scrollMemory: memory)
+    viewModel.waitForMarkRead = { _ in }
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    repository.publish([item("$9")])
+    await waitUntil { repository.calls.contains(.markAsRead) }
+    await viewModel.jump(toEvent: "$1")
+    let marks = count(.markAsRead, repository)
+
+    viewModel.isSceneActive = false
+    viewModel.isSceneActive = true
+    viewModel.scheduleMarkRead()
+    viewModel.rememberScroll(isAtBottom: false, topRowId: "$1")
+
+    #expect(memory.position(ofRoom: "!room:example.org") == nil)
+    await close(repository, task)
+    #expect(count(.markAsRead, repository) == marks)
   }
 
   @Test func leavingTheChatDropsTheFocusedTimelineWithoutAReceipt() async {

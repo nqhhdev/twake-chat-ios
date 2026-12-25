@@ -12,7 +12,7 @@ public protocol TimelineRepository: Sendable {
   /// Loads older items. Returns `true` when the start of the room has been reached.
   func loadOlder() async throws(TimelineError) -> Bool
 
-  func focusedTimeline(on eventId: String) async throws(TimelineError) -> any FocusedTimeline
+  func focusedTimeline(on eventId: String) async throws(TimelineError) -> (any FocusedTimeline)?
 
   /// Sends a text message, written in Markdown as the Flutter app's composer sends it.
   func holdSend() -> @Sendable () -> Void
@@ -319,7 +319,7 @@ extension TimelineRepository {
   public func readPosition() async -> ReadPosition? { nil }
   public func focusedTimeline(
     on eventId: String
-  ) async throws(TimelineError) -> any FocusedTimeline {
+  ) async throws(TimelineError) -> (any FocusedTimeline)? {
     throw .unavailable
   }
 }

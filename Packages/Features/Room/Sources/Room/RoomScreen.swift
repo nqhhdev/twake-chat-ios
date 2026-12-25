@@ -365,7 +365,7 @@ public struct RoomScreen: View {
     .navigationDestination(item: $search) { search in
       RoomSearchScreen(viewModel: search) { eventId in
         self.search = nil
-        Task { await viewModel.jump(toEvent: eventId) }
+        Task { await viewModel.jump(toEvent: eventId, maxPages: 50) }
       }
     }
     .task(id: viewModel.roomId) { await viewModel.start() }
