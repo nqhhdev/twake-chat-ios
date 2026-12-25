@@ -181,8 +181,9 @@ struct RestoredWithoutStoreTests {
     let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
     defer { server.stop() }
     let preferences = try #require(UserDefaults(suiteName: suite))
-    SignOutMarks(defaults: preferences).insert("@alice:example.org")
     let store = sessionStore()
+    SignOutMarks(defaults: preferences, slot: store.account)
+      .insert(userId: "@alice:example.org", deviceId: "DEVICE")
     if !sessionWasDeleted { try signIn(store, homeserver: server.url) }
     let changes = Changes()
     let repository = repository(
@@ -191,6 +192,47 @@ struct RestoredWithoutStoreTests {
     #expect(try await repository.restoreSession() == nil)
 
     #expect(changes.all == [.signedOut(userId: "@alice:example.org")])
+  }
+
+  @Test(arguments: [true, false])
+  func theSignOutOfAnotherDeviceHidesNothing(sessionIsThere: Bool) async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
+    defer { server.stop() }
+    let preferences = try #require(UserDefaults(suiteName: suite))
+    let store = sessionStore()
+    SignOutMarks(defaults: preferences, slot: "session.duplicate")
+      .insert(userId: "@alice:example.org", deviceId: "DUPLICATE")
+    if sessionIsThere { try signIn(store, homeserver: server.url) }
+    let changes = Changes()
+    let repository = repository(
+      sessionStore: store, listedUserId: "@alice:example.org", changes: changes, calls: Calls())
+
+    #expect(try await repository.restoreSession() == nil)
+
+    #expect(
+      changes.all == [
+        .storeMissing(userId: "@alice:example.org"), .signedOut(userId: "@alice:example.org"),
+      ])
+  }
+
+  @Test
+  func aLeftOverSignOutStoreIsSweptUnlessInUse() throws {
+    defer { cleanUp() }
+    let left = storeDirectory.appending(path: ScratchStores.prefix + "left")
+    let other = storeDirectory.appending(path: "other")
+    let claimed = ScratchStores.claim()
+    defer { ScratchStores.release(claimed) }
+    let held = storeDirectory.appending(path: claimed.lastPathComponent)
+    for directory in [left, other, held] {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    ScratchStores.sweep(in: storeDirectory)
+
+    #expect(!FileManager.default.fileExists(atPath: left.path(percentEncoded: false)))
+    #expect(FileManager.default.fileExists(atPath: other.path(percentEncoded: false)))
+    #expect(FileManager.default.fileExists(atPath: held.path(percentEncoded: false)))
   }
 
   @Test

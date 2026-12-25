@@ -107,6 +107,7 @@ final class AccountsCoordinator {
     let storedList = registry.load()
     let list = registry.migrate(legacyUserId: legacyUserId)
     registry.excludeStoresFromBackup()
+    ScratchStores.sweep()
     inbox?.excludeFromBackup()
     let slot = list.active?.slot ?? list.slotForSignIn()
     let relay = SessionRelay()

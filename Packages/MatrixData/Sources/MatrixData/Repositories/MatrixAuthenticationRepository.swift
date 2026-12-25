@@ -121,7 +121,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.retireClock = retireClock
     self.removeStore = removeStore
     retentionSettings = MediaRetentionSettings(defaults: preferences)
-    signOutMarks = SignOutMarks(defaults: preferences)
+    signOutMarks = SignOutMarks(defaults: preferences, slot: sessionStore.account)
     self.applyMediaPolicy = applyMediaPolicy
     self.restoreClient =
       restoreClient
@@ -233,7 +233,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     let stored = try UserSessionMapper.storedSession(
       from: session, authenticationIssuer: authenticationIssuer)
     try sessionStore.save(stored)
-    signOutMarks.remove(stored.userId)
+    signOutMarks.remove(userId: stored.userId)
     hasReportedSignOut = false
     self.proxy = proxy
     OutgoingFiles.open(outgoingDirectory)
@@ -258,7 +258,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       if proxy != nil { return UserSessionMapper.userSession(from: stored) }
       if lockHolderName == "nse", StorePresence.of(storeDirectory) != .present { return nil }
       if signsOutWithoutStore, StorePresence.of(storeDirectory) == .missing {
-        await signOutWithoutStore(userId: stored.userId)
+        await signOutWithoutStore(stored)
         return nil
       }
       let generation = restoreGeneration
@@ -267,7 +267,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
         throw AuthenticationError.unknown
       }
       if proxy !== client {
-        signOutMarks.remove(stored.userId)
+        signOutMarks.remove(userId: stored.userId)
         proxy = client
         OutgoingFiles.open(outgoingDirectory)
         sendQueueEnableCount += 1
@@ -280,8 +280,10 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     }
   }
 
-  private func signOutWithoutStore(userId: String) async {
-    if !signOutMarks.contains(userId) { onSessionChange(.storeMissing(userId: userId)) }
+  private func signOutWithoutStore(_ stored: StoredSession) async {
+    if !signOutMarks.contains(userId: stored.userId, deviceId: stored.deviceId) {
+      onSessionChange(.storeMissing(userId: stored.userId))
+    }
     let signOut = Task { _ = try? await logout() }
     missingStoreSignOut = signOut
     await signOut.value
@@ -294,8 +296,14 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       let userId = listedUserId()
     else { return }
     hasReportedSignOut = true
-    if !signOutMarks.contains(userId) { onSessionChange(.storeMissing(userId: userId)) }
+    if !signOutMarks.containsSession(ofUser: userId) {
+      onSessionChange(.storeMissing(userId: userId))
+    }
     onSessionChange(.signedOut(userId: userId))
+  }
+
+  private func markSignOut(of stored: StoredSession) {
+    signOutMarks.insert(userId: stored.userId, deviceId: stored.deviceId)
   }
 
   public func close() async {
@@ -407,8 +415,9 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     isLoggingOut = true
     defer { isLoggingOut = false }
     clearRestoreInFlight()
-    let signedOutUserId = try? sessionStore.load()?.userId
-    if missingStoreSignOut == nil, let signedOutUserId { signOutMarks.insert(signedOutUserId) }
+    let signedOut = try? sessionStore.load()
+    let signedOutUserId = signedOut?.userId
+    if missingStoreSignOut == nil, let signedOut { markSignOut(of: signedOut) }
     var serverError: (any Error)?
     do {
       try await logOutOfServer(
@@ -432,10 +441,10 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     }
     do {
       try sessionStore.delete()
-      if let signedOutUserId {
-        signOutMarks.insert(signedOutUserId)
+      if let signedOut {
+        markSignOut(of: signedOut)
         hasReportedSignOut = true
-        onSessionChange(.signedOut(userId: signedOutUserId))
+        onSessionChange(.signedOut(userId: signedOut.userId))
       }
     } catch {
       localError = localError ?? error
@@ -469,8 +478,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     let lockHolderName = lockHolderName
     let isDone = OSAllocatedUnfairLock(initialState: false)
     Task {
-      let scratch = FileManager.default.temporaryDirectory.appending(
-        path: "twake-chat-sign-out-\(UUID().uuidString)", directoryHint: .isDirectory)
+      let scratch = ScratchStores.claim()
       do {
         let client = try await ClientProxy.restore(
           session: UserSessionMapper.sdkSession(from: stored), storeDirectory: scratch,
@@ -481,7 +489,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       } catch {
         DebugLog.failure("logOutWithoutStore", error)
       }
-      try? FileManager.default.removeItem(at: scratch)
+      ScratchStores.release(scratch)
       isDone.withLock { $0 = true }
     }
     _ = await retireClock.whenReady(within: Self.serverLogoutLimit) {

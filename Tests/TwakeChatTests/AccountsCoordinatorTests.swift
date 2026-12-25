@@ -193,6 +193,18 @@ struct AccountsCoordinatorTests {
   }
 
   @Test
+  func aLaunchSweepsALeftOverSignOutStore() throws {
+    defer { cleanUp() }
+    let left = FileManager.default.temporaryDirectory.appending(
+      path: "twake-chat-sign-out-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: left, withIntermediateDirectories: true)
+
+    _ = coordinator(Roots(inbox: inbox))
+
+    #expect(!FileManager.default.fileExists(atPath: left.path(percentEncoded: false)))
+  }
+
+  @Test
   func accountsWithoutTheirStoreAreNamedInOneNotice() async throws {
     defer { cleanUp() }
     let roots = Roots(inbox: inbox)
