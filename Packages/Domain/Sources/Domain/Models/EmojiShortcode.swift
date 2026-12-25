@@ -21,18 +21,38 @@ public struct EmojiShortcode: Sendable, Equatable, Identifiable {
     return String(match.output.1)
   }
 
-  public static func matching(_ query: String) -> [EmojiShortcode] {
+  public static func matching(
+    _ query: String, in catalog: EmojiCatalog? = nil
+  ) -> [EmojiShortcode] {
     let wanted = query.lowercased()
     guard !wanted.isEmpty else { return [] }
-    let found = all.filter { $0.shortcode.contains(wanted) }
+    var found = all.filter { $0.shortcode.contains(wanted) }
+    if let catalog {
+      found += added(by: catalog, matching: wanted)
+    }
     let exact = found.filter { $0.shortcode == wanted }
     let starting = found.filter { $0.shortcode != wanted && $0.shortcode.hasPrefix(wanted) }
     let holding = found.filter { !$0.shortcode.hasPrefix(wanted) }
     return Array((exact + starting + holding).prefix(limit))
   }
 
-  public static func suggestions(for text: String) -> [EmojiShortcode] {
-    query(in: text).map(matching) ?? []
+  public static func suggestions(
+    for text: String, in catalog: EmojiCatalog? = nil
+  ) -> [EmojiShortcode] {
+    query(in: text).map { matching($0, in: catalog) } ?? []
+  }
+
+  private static func added(
+    by catalog: EmojiCatalog, matching wanted: String
+  ) -> [EmojiShortcode] {
+    let names = Set(all.map(\.shortcode))
+    let emojis = Set(all.map(\.emoji))
+    return catalog.emojis
+      .filter {
+        $0.shortcode.contains(wanted) && !names.contains($0.shortcode)
+          && !emojis.contains($0.character)
+      }
+      .map { EmojiShortcode(shortcode: $0.shortcode, emoji: $0.character) }
   }
 
   public static func replacingQuery(in text: String, with emoji: String) -> String {
