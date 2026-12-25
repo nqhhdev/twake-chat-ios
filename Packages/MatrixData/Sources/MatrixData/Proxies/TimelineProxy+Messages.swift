@@ -63,21 +63,44 @@ extension TimelineProxy {
   }
 
   public func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError) {
-    let state = try openedState()
-    guard let current = await Self.serverPins(client: state.client.client, roomId: roomId) else {
-      throw .requestFailed
-    }
-    let next = PinnedIds.changing(current, eventId: eventId, isPinned: pinned)
-    if next != current {
-      guard let content = PinnedIds.content(next) else { throw .requestFailed }
-      do {
-        _ = try await state.room.sendStateEventRaw(
-          eventType: PinnedIds.stateType, stateKey: "", content: content)
-      } catch {
-        throw Self.failure("setPinned", error)
+    let server = try pinnedServer ?? livePinnedServer()
+    let feed = roomFeed?.pinned
+    let result = await PinnedWrites.shared.run(roomId) { () -> Result<Void, TimelineError> in
+      guard let current = await server.read() else { return .failure(.requestFailed) }
+      let next = PinnedIds.changing(current, eventId: eventId, isPinned: pinned)
+      if next != current {
+        do throws(TimelineError) {
+          try await server.write(next)
+        } catch {
+          return .failure(error)
+        }
       }
+      feed?.wrote(next)
+      return .success(())
     }
-    roomFeed?.pinned.wrote(next)
+    try result.get()
+  }
+
+  func substitute(pinnedServer: PinnedServer) {
+    self.pinnedServer = pinnedServer
+  }
+
+  private func livePinnedServer() throws(TimelineError) -> PinnedServer {
+    let state = try openedState()
+    let client = state.client
+    let room = state.room
+    let roomId = roomId
+    return PinnedServer(
+      read: { await Self.serverPins(client: client.client, roomId: roomId) },
+      write: { (ids: [String]) async throws(TimelineError) -> Void in
+        guard let content = PinnedIds.content(ids) else { throw .requestFailed }
+        do {
+          _ = try await room.sendStateEventRaw(
+            eventType: PinnedIds.stateType, stateKey: "", content: content)
+        } catch {
+          throw Self.failure("setPinned", error)
+        }
+      })
   }
 
   public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {

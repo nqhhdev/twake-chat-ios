@@ -84,11 +84,13 @@ enum PinnedIds {
   static let stateType = "m.room.pinned_events"
 
   static func read(status: Int, data: Data) -> [String]? {
-    if status == 404 { return [] }
-    guard status == 200,
-      let content = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    else { return nil }
-    return content["pinned"] as? [String] ?? []
+    guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+      return nil
+    }
+    if status == 404 { return body["errcode"] as? String == "M_NOT_FOUND" ? [] : nil }
+    guard status == 200 else { return nil }
+    guard let pinned = body["pinned"] else { return [] }
+    return pinned as? [String]
   }
 
   static func changing(_ ids: [String], eventId: String, isPinned: Bool) -> [String] {
@@ -101,6 +103,27 @@ enum PinnedIds {
       return nil
     }
     return String(data: data, encoding: .utf8)
+  }
+}
+
+struct PinnedServer: Sendable {
+  let read: @Sendable () async -> [String]?
+  let write: @Sendable ([String]) async throws(TimelineError) -> Void
+}
+
+actor PinnedWrites {
+  static let shared = PinnedWrites()
+
+  private var tails: [String: Task<Void, Never>] = [:]
+
+  func run<T: Sendable>(_ roomId: String, _ change: @escaping @Sendable () async -> T) async -> T {
+    let previous = tails[roomId]
+    let task = Task {
+      await previous?.value
+      return await change()
+    }
+    tails[roomId] = Task { _ = await task.value }
+    return await task.value
   }
 }
 

@@ -31,6 +31,7 @@ public actor TimelineProxy: TimelineRepository {
   var roomFeed: RoomFeed?
   var pinnedTask: Task<Void, Never>?
   let pinnedMemory = PinnedMemory()
+  var pinnedServer: PinnedServer?
   let capabilities: (any ServerCapabilitiesRepository)?
 
   /// - Parameters:

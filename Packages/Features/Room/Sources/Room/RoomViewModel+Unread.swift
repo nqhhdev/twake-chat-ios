@@ -7,6 +7,7 @@ public struct UnreadState: Equatable, Sendable {
   public internal(set) var firstEventId: String?
   public internal(set) var isBeyondLoaded = false
   public internal(set) var count = 0
+  public internal(set) var isUnreached = false
   var savedEventId: String?
 }
 
@@ -71,7 +72,7 @@ extension RoomViewModel {
 
   private func holdForSavedPlace(in list: [TimelineItem]) {
     guard unread.savedEventId != nil, !isHoldingForUnread, !didRestoreScroll, pendingEventId == nil,
-      !reachedStart, !list.isEmpty, !reachesPlace(list)
+      !reachedStart, !reachesPlace(list)
     else { return }
     holdForUnread()
   }
@@ -181,6 +182,21 @@ extension RoomViewModel {
       divided.insert(TimelineItem(id: Self.unreadDividerId, kind: .readMarker), at: index)
     }
     return divided
+  }
+
+  var unreachedCount: Int { unread.isUnreached ? unread.count : 0 }
+
+  func holdReadReceiptForNewMessages() {
+    guard unread.position?.isAllRead == false, unread.isBeyondLoaded || unread.count > 0 else {
+      return
+    }
+    unread.isUnreached = true
+  }
+
+  func reachedLatest() {
+    guard unread.isUnreached else { return }
+    unread.isUnreached = false
+    scheduleMarkRead()
   }
 
   var unreadPillTitle: String {

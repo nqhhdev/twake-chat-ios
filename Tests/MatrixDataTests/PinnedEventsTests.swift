@@ -82,6 +82,24 @@ struct PinnedStateTests {
   }
 }
 
+private actor FakePinServer {
+  private(set) var pins: [String]?
+  private(set) var writes = 0
+
+  init(pins: [String]?) { self.pins = pins }
+
+  func read() async -> [String]? {
+    let current = pins
+    try? await Task.sleep(for: .milliseconds(50))
+    return current
+  }
+
+  func write(_ next: [String]) {
+    pins = next
+    writes += 1
+  }
+}
+
 struct PinnedFollowTests {
   @Test func followingStopsWhenTheFeedCloses() async {
     let feed = PinnedFeed()
@@ -150,6 +168,42 @@ struct PinnedFollowTests {
     await following.value
   }
 
+  private func proxy(_ server: FakePinServer) async -> TimelineProxy {
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: FileManager.default.temporaryDirectory.appending(path: "store-\(UUID())"),
+      sessionStore: KeychainSessionStore(
+        service: "app.twake.ios.chat.tests.pinned", accessGroup: "tests",
+        items: InMemoryKeychainItems()))
+    let proxy = TimelineProxy(roomId: "!\(UUID()):example.org", authentication: repository)
+    await proxy.substitute(
+      pinnedServer: PinnedServer(
+        read: { await server.read() },
+        write: { (ids: [String]) async throws(TimelineError) -> Void in await server.write(ids) }))
+    return proxy
+  }
+
+  @Test func twoOverlappingPinsBothStay() async throws {
+    let server = FakePinServer(pins: ["$x"])
+    let proxy = await proxy(server)
+
+    async let first: Void = proxy.setPinned(true, eventId: "$a")
+    async let second: Void = proxy.setPinned(true, eventId: "$b")
+    _ = try await (first, second)
+
+    #expect(await server.pins?.sorted() == ["$a", "$b", "$x"])
+  }
+
+  @Test func aFailedReadWritesNothing() async {
+    let server = FakePinServer(pins: nil)
+    let proxy = await proxy(server)
+
+    await #expect(throws: TimelineError.requestFailed) {
+      try await proxy.setPinned(true, eventId: "$a")
+    }
+
+    #expect(await server.writes == 0)
+  }
+
   @Test func closingTheProxyEndsItsStreams() async throws {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: FileManager.default.temporaryDirectory.appending(path: "store-\(UUID())"),
@@ -185,8 +239,17 @@ struct PinnedIdsTests {
     #expect(PinnedIds.read(status: status, data: Data(body.utf8)) == ids)
   }
 
-  @Test func aFailedAnswerKeepsWhatIsShown() {
-    #expect(PinnedIds.read(status: 500, data: Data("{}".utf8)) == nil)
+  @Test(arguments: [
+    (500, "{}"),
+    (404, "{}"),
+    (404, #"{"errcode":"M_UNRECOGNIZED"}"#),
+    (200, #"{"pinned":"$a"}"#),
+    (200, #"{"pinned":["$a",1]}"#),
+    (200, #"{"pinned":null}"#),
+    (200, "not json"),
+  ])
+  func anAnswerThatIsNotAListOfPinsIsNotRead(status: Int, body: String) {
+    #expect(PinnedIds.read(status: status, data: Data(body.utf8)) == nil)
   }
 
   @Test func oneOfSeveralIsUnpinnedAndTheLastLeavesAnEmptyList() {

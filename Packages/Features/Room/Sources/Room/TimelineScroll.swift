@@ -35,7 +35,8 @@ struct TimelineScroll: View {
 
   var body: some View {
     let rows = viewModel.rows
-    let newCount = ChatRow.incomingCount(after: lastSeenRowId, in: rows)
+    let newCount = max(
+      ChatRow.incomingCount(after: lastSeenRowId, in: rows), viewModel.unreachedCount)
     let animatesAppend =
       !viewModel.isFocused
       && RoomMetrics.animatesAppend(previousLastId: shownLastRowId, rowIds: rows.map(\.id))
@@ -210,7 +211,10 @@ struct TimelineScroll: View {
     .overlay(alignment: .bottom) {
       if viewModel.isFocused {
         Button {
-          Task { await viewModel.returnToLive() }
+          Task {
+            await viewModel.returnToLive()
+            viewModel.reachedLatest()
+          }
         } label: {
           Label(localized("Jump to latest"), systemImage: "arrow.down.to.line")
             .font(.subheadline.weight(.semibold))
@@ -227,6 +231,7 @@ struct TimelineScroll: View {
     .overlay(alignment: .bottomTrailing) {
       if !isAtBottom, !viewModel.isFocused {
         Button {
+          viewModel.reachedLatest()
           withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
             position.scrollTo(edge: .bottom)
           }
