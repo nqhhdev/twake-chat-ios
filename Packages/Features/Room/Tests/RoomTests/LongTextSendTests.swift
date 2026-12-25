@@ -62,7 +62,7 @@ struct LongTextSendTests {
     #expect(repository.calls == [.reply(first, "$1")])
   }
 
-  private static func isReply(_ mode: ComposerMode) -> Bool {
+  private static func isReply(_ mode: RoomViewModel.ComposerMode) -> Bool {
     if case .reply = mode { true } else { false }
   }
 

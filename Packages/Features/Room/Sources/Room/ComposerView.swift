@@ -534,5 +534,5 @@ struct CommandSuggestions: View {
 
 private struct HintKey: Equatable {
   let draft: String
-  let mode: ComposerMode
+  let mode: RoomViewModel.ComposerMode
 }
