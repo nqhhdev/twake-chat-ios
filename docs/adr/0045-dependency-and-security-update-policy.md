@@ -28,8 +28,7 @@ exact and an upgrade remains its own pull request. ADR 0015 and ADR 0043 are alr
 1. **Update proposals.** **Accepted by the owner, 2026-12-25:** dependency pull requests are automatic. **Not built.**
    Dependabot, weekly, for `github-actions` and for `swift` in `Packages/MatrixData`. Actions are pinned by commit SHA.
    An SDK pull request is labelled `area:sdk` and is never merged automatically: it needs the server checks: sign-in,
-   restore, extension decryption. The weekly
-   rhythm, the SHA pinning and these limits were not put to the owner.
+   restore, extension decryption. The weekly rhythm, the SHA pinning and these limits were not put to the owner.
 2. **Advisory watch.** **Accepted by the owner, 2026-12-25:** the SDK is checked for advisories daily. **Not built.** A
    scheduled workflow reads matrix-rust-sdk's security advisories daily and opens an issue for each new one, with the
    pinned crate version.

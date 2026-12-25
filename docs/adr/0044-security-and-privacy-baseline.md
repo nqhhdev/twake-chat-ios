@@ -1,6 +1,9 @@
---- type: ADR title: "ADR 0044: Keep one security and privacy baseline that reviews and releases check against"
-description: "Data classes with their storage and protection, rules for secrets, logs, pasteboard and screen capture,
-and review and release checklists." tags: [adr, security, privacy] status: draft
+---
+type: ADR
+title: "ADR 0044: Keep one security and privacy baseline that reviews and releases check against"
+description: "Data classes with their storage and protection, rules for secrets, logs, pasteboard and screen capture, and review and release checklists."
+tags: [adr, security, privacy]
+status: draft
 ---
 # ADR 0044: Keep one security and privacy baseline that reviews and releases check against
 
@@ -77,9 +80,9 @@ constraint is narrowed to "never stored on the device", or the code stops sendin
 | B. Exclude the SDK store and the call list from backup, and sign in again when a session is restored without its store | A `ThisDeviceOnly` Keychain item does not move to another device, but it can [come back on the device that made the backup](https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly): a session with no crypto store. The user signs in again and needs the recovery key or another device for old messages. |
 | C. Also encrypt the store with a passphrase kept in the Keychain | A migration of existing stores, with a risk of losing sessions. |
 
-**Accepted by the owner, 2026-12-25:** B. Message data and the call list are left out of the iPhone backup, and after a
-restore a new sign-in may be needed. **Not built** (no issue yet): the exclusion of the SDK store and the call list, and
-the handling of a session restored without its store. Today the app signs such a session out when it opens
+**Accepted by the owner, 2026-12-25:** B. Message data and the call list are left out of the iPhone backup, and after a restore
+a new sign-in may be needed. **Not built** (no issue yet): the exclusion of the SDK store and the call list, and the
+handling of a session restored without its store. Today the app signs such a session out when it opens
 (`signsOutWithoutStore`), with no test; the notification extension does not set this, so from reading the code a push
 handled first would create an empty store, after which the app's check passes. That is to be fixed and tested together
 with the exclusion. Encrypting the store (option C, #346) is not decided by this.
