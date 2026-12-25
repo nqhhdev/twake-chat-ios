@@ -13,7 +13,10 @@ public final class CallCenter {
   public private(set) var call: ActiveCall?
   public private(set) var roomId: String?
   public private(set) var isMinimized = false
-  public private(set) var microphoneMuted = false
+  public private(set) var microphoneMuted = false {
+    didSet { if !microphoneMuted { isMuteAnnounced = false } }
+  }
+  @ObservationIgnored private var isMuteAnnounced = false
   public private(set) var outputRoute = CallOutputRoute.speaker
   private var pendingJoin: PendingJoin?
   public var pendingJoinRoomId: String? {
@@ -250,6 +253,25 @@ public final class CallCenter {
   private func forgetMuteCheck() {
     muteCheck?.timeout.cancel()
     muteCheck = nil
+  }
+
+  var showsMutedMicrophone: Bool {
+    guard let call else { return false }
+    return MeetMicrophone.showsMuted(
+      isMeetCall: call.meetBase != nil, isMutedBySystem: microphoneMuted,
+      capture: call.microphoneCapture)
+  }
+
+  func unmuteMicrophone() {
+    guard showsMutedMicrophone else { return }
+    guard let system else { return setMicrophoneMuted(false) }
+    system.reportMicrophoneMuted(false)
+  }
+
+  func takeMuteAnnouncement() -> Bool {
+    guard showsMutedMicrophone, !isMuteAnnounced else { return false }
+    isMuteAnnounced = true
+    return true
   }
 
   func setOutputRoute(_ route: CallOutputRoute) {

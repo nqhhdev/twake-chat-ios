@@ -387,7 +387,7 @@ struct SendPreviewSheet: View {
   @State private var descriptions: [UUID: String] = [:]
   @State private var describing: UUID?
   @State private var descriptionText = ""
-  @State private var quality = MediaQuality.optimised
+  @State var quality: MediaQuality
   @State private var estimates: [Int]?
   @State private var limit: Int?
   @Environment(\.dismiss) private var dismiss
@@ -397,6 +397,7 @@ struct SendPreviewSheet: View {
     self.viewModel = viewModel
     _items = State(initialValue: items)
     _caption = State(initialValue: viewModel.draft)
+    _quality = State(initialValue: viewModel.mediaGate.sendQuality)
   }
 
   var body: some View {

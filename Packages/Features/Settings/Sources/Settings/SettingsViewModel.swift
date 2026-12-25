@@ -37,6 +37,11 @@ public final class SettingsViewModel {
       if let mediaAutoDownload { dataSaver?.autoDownload = mediaAutoDownload }
     }
   }
+  public var mediaQuality: MediaQuality? {
+    didSet {
+      if let mediaQuality { dataSaver?.mediaQuality = mediaQuality }
+    }
+  }
   @ObservationIgnored private let dataSaver: DataSaver?
   public var listsCallsInRecents: Bool? {
     didSet {
@@ -71,6 +76,7 @@ public final class SettingsViewModel {
     mediaAutoDownload = dataSaver?.autoDownload
     self.callRecents = callRecents
     listsCallsInRecents = callRecents?.listsCallsInRecents
+    mediaQuality = dataSaver?.mediaQuality
     self.chatDisplayStore = chatDisplay
     self.chatDisplay = chatDisplay?.load() ?? ChatDisplaySettings()
     self.verification = verification

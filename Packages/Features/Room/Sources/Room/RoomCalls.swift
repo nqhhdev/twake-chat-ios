@@ -150,6 +150,12 @@ struct CallOverlay: View {
         .overlay {
           if minimized { miniWindow(of: call, frame: frame) }
         }
+        .overlay(alignment: .bottomTrailing) {
+          if minimized, center.showsMutedMicrophone {
+            UnmuteButton(showsTitle: false) { center.unmuteMicrophone() }
+              .padding(4)
+          }
+        }
         .overlay {
           if call.isDeclined { DeclinedNotice() }
         }
@@ -174,6 +180,11 @@ struct CallOverlay: View {
         )
         .accessibilityAddTraits(minimized ? [] : .isModal)
         .task(id: call.id) { await call.watchPeople() }
+        .onChange(of: center.showsMutedMicrophone, initial: true) {
+          if center.takeMuteAnnouncement() {
+            AccessibilityNotification.Announcement(localized("Microphone muted")).post()
+          }
+        }
     }
   }
 
@@ -225,6 +236,10 @@ struct CallOverlay: View {
       }
       .accessibilityLabel(localized("Minimize call"))
       Spacer()
+      if center.showsMutedMicrophone {
+        UnmuteButton(showsTitle: true) { center.unmuteMicrophone() }
+        Spacer()
+      }
       CallRoutePicker()
         .frame(width: 44, height: 44)
       Button {
@@ -238,6 +253,33 @@ struct CallOverlay: View {
     }
     .padding(.horizontal, 8)
     .safeAreaPadding(.top)
+  }
+}
+
+private struct UnmuteButton: View {
+  let showsTitle: Bool
+  let unmute: () -> Void
+
+  var body: some View {
+    Button(action: unmute) {
+      HStack(spacing: 6) {
+        Image(systemName: "mic.slash.fill")
+        if showsTitle {
+          Text(localized("Unmute"))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+        }
+      }
+      .font(.body.weight(.semibold))
+      .foregroundStyle(.white)
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .padding(.horizontal, showsTitle ? 14 : 0)
+      .frame(minWidth: 44, minHeight: 44)
+      .background(Capsule().fill(.black.opacity(0.75)))
+      .overlay(Capsule().strokeBorder(.white.opacity(0.6)))
+    }
+    .accessibilityLabel(localized("Unmute"))
+    .accessibilityValue(localized("Microphone muted"))
   }
 }
 

@@ -18,6 +18,7 @@ public final class FakeCallProvider: CallProviding {
   public weak var events: (any CallProviderEvents)?
   public private(set) var actions: [Action] = []
   public var endRequestFails = false
+  public var muteRequestFails = false
   private var waiters: [(matches: (Action) -> Bool, resume: (Action) -> Void)] = []
 
   public init() {}
@@ -81,6 +82,7 @@ public final class FakeCallProvider: CallProviding {
 
   public func requestMuted(_ id: UUID, muted: Bool) async throws {
     record(.muted(id, muted))
+    if muteRequestFails { throw CancellationError() }
   }
 
   public func setListsCallsInRecents(_ lists: Bool) {
