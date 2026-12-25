@@ -298,6 +298,7 @@ struct RoomCallViewModelTests {
     await second.load()
     await second.open(title: "Other")
     #expect(second.replaceCallPrompt == "End the current call?")
+    #expect(center.isMinimized)
     #expect(firstCall?.hasEnded == false)
     #expect(center.roomId == "!r")
     second.cancelReplace()
