@@ -4,7 +4,7 @@ import Testing
 
 extension ClientProxy {
   func waitForJoinedRoom(id: String) async throws {
-    let room = try #require(try await room(id: id, timeout: .seconds(120)))
-    try #require(room.membership() == .joined)
+    let isJoined = try await hasJoinedRoom(id: id, timeout: .seconds(120))
+    try #require(isJoined)
   }
 }
