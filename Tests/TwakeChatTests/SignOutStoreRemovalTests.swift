@@ -105,7 +105,9 @@ struct SignOutStoreRemovalTests {
   func onlyARemovedStoreIsReportedAsAServerThatWasNotTold(isRemovable: Bool) async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(
-      responses: ["/logout": (status: "500 Internal Server Error", body: "{}")])
+      responses: [
+        "/logout": (status: "400 Bad Request", body: #"{"errcode":"M_UNKNOWN","error":"rejected"}"#)
+      ])
     defer { server.stop() }
     try signedIn(to: server)
     let repository = repository(removal: Removal(failures: isRemovable ? 0 : .max))
