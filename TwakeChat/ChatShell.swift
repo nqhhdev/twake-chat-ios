@@ -114,7 +114,17 @@ struct ChatShell: View {
       // A request from another of the user's devices opens the verification sheet wherever the user is.
       .task { await settings.verification?.follow() }
       .task { _ = await roomCalls?.isAvailable() }
-      .task {
+      .task(id: layout.isTwoColumn) {
+        for await level in MemoryPressure.levels() {
+          guard let room,
+            Self.releasesRoom(
+              on: level, isRoomPushed: isRoomPushed, isTwoColumn: layout.isTwoColumn,
+              holdsNothingUnsaved: room.holdsNothingUnsaved)
+          else { continue }
+          self.room = nil
+        }
+      }
+      .task { [chatList, callCenter] in
         chatList.isInCall = { [weak callCenter] in callCenter?.isInCall(roomId: $0) ?? false }
       }
       .sheet(
@@ -488,6 +498,13 @@ struct ChatShell: View {
     isRoomPushed = true
   }
 
+  static func releasesRoom(
+    on level: MemoryPressureLevel, isRoomPushed: Bool, isTwoColumn: Bool,
+    holdsNothingUnsaved: Bool
+  ) -> Bool {
+    level == .critical && !isRoomPushed && !isTwoColumn && holdsNothingUnsaved
+  }
+
   private static func close(_ room: Binding<RoomViewModel?>, pushed: Binding<Bool>) {
     pushed.wrappedValue = false
     room.wrappedValue?.leaveChat()
@@ -569,7 +586,7 @@ private struct StartsPersonCall: ViewModifier {
   let callCenter: CallCenter
 
   func body(content: Content) -> some View {
-    content.onChange(of: push.pendingCall, initial: true) { _, call in
+    content.onChange(of: push.pendingCall, initial: true) { [push, callCenter] _, call in
       guard let call else { return }
       push.pendingCall = nil
       callCenter.requestCallBack(roomId: call.roomId, isVoice: call.isVoice)
