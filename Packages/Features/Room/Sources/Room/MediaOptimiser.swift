@@ -5,11 +5,6 @@ import ImageIO
 import UIKit
 import UniformTypeIdentifiers
 
-enum MediaQuality: Sendable, CaseIterable {
-  case optimised
-  case original
-}
-
 extension MediaPreparer {
   static let longestPhotoSide = 4096
   static let narrowestShrunkPhotoSide = 1280

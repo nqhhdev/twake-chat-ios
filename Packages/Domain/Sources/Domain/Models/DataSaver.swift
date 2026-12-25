@@ -6,6 +6,10 @@ public enum MediaAutoDownload: String, Sendable, Equatable, CaseIterable {
   public static let standard = MediaAutoDownload.wifiAndCellular
 }
 
+public enum MediaQuality: String, Sendable, Equatable, CaseIterable {
+  case optimised, original
+}
+
 public struct NetworkConditions: Sendable, Equatable {
   public var isExpensive: Bool
   public var isConstrained: Bool
@@ -43,11 +47,16 @@ public struct NetworkPolicy: Sendable, Equatable {
 public protocol MediaDownloadSettingsStore: Sendable {
   func load() -> MediaAutoDownload
   func save(_ autoDownload: MediaAutoDownload)
+  func loadQuality() -> MediaQuality
+  func save(_ quality: MediaQuality)
 }
 
 @MainActor
 public final class DataSaver {
   public private(set) var policy: NetworkPolicy
+  public var mediaQuality: MediaQuality {
+    didSet { if mediaQuality != oldValue { store?.save(mediaQuality) } }
+  }
   private let store: (any MediaDownloadSettingsStore)?
   private var kept: Set<String> = []
   private var observers: [UUID: AsyncStream<NetworkPolicy>.Continuation] = [:]
@@ -55,6 +64,11 @@ public final class DataSaver {
   public init(store: (any MediaDownloadSettingsStore)? = nil) {
     self.store = store
     policy = NetworkPolicy(autoDownload: store?.load() ?? .standard)
+    mediaQuality = store?.loadQuality() ?? .optimised
+  }
+
+  public var sendQuality: MediaQuality {
+    policy.conditions.isConstrained ? .optimised : mediaQuality
   }
 
   public var autoDownload: MediaAutoDownload {

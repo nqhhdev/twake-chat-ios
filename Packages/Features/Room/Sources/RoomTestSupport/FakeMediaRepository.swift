@@ -30,6 +30,10 @@ public final class FakeMediaRepository: MediaRepository, @unchecked Sendable {
 
   public var pairsDownloads = false
 
+  public var uploadLimit: Int?
+
+  public func maxUploadSize() async -> Int? { uploadLimit }
+
   private var _onDevice: Set<String> = []
 
   public func keepOnDevice(_ source: String) {

@@ -15,6 +15,18 @@ struct SharedMediaDownloadTests {
     return shared.limit(request)
   }
 
+  @Test func theMediaQualityIsKeptApartFromTheDownloadChoice() {
+    let name = "media-329-\(UUID().uuidString)"
+    defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+    let shared = SharedMediaDownload(suiteName: name)
+    #expect(shared.quality == nil)
+
+    shared.recordQuality("original")
+
+    #expect(SharedMediaDownload(suiteName: name).quality == "original")
+    #expect(shared.value == nil)
+  }
+
   @Test(arguments: [String?.none, "wifiAndCellular"])
   func aPictureStaysOffLowDataModeButMayUseCellular(value: String?) throws {
     let limited = try #require(try limited(value))
