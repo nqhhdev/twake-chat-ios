@@ -81,10 +81,12 @@ struct PictureRetryTests {
     window.makeKeyAndVisible()
   }
 
-  private func pixels(_ scheme: ColorScheme, badge: Bool) -> Data? {
+  private func pixels(
+    _ scheme: ColorScheme, badge: Bool, on background: Color = SysColors.surface
+  ) -> Data? {
     let renderer = ImageRenderer(
       content: ZStack {
-        Rectangle().fill(SysColors.surface)
+        Rectangle().fill(background)
         if badge { RetryPictureBadge() }
       }
       .frame(width: 160, height: 100)
@@ -100,8 +102,10 @@ struct PictureRetryTests {
   }
 
   @Test func aFailedPictureIsDrawnDifferentlyInDarkMode() throws {
-    let light = try #require(pixels(.light, badge: true))
-    #expect(light != pixels(.dark, badge: true))
+    let grey = Color(white: 0.5)
+    #expect(pixels(.light, badge: false, on: grey) == pixels(.dark, badge: false, on: grey))
+    let light = try #require(pixels(.light, badge: true, on: grey))
+    #expect(light != pixels(.dark, badge: true, on: grey))
   }
 
   @Test func onlyALoadedOrFirstLoadingPictureOpens() {

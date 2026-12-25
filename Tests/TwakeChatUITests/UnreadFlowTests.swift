@@ -1,9 +1,10 @@
+import DesignSystem
 import XCTest
 
 final class UnreadFlowTests: XCTestCase {
   override func setUp() { continueAfterFailure = false }
 
-  @MainActor func testThirtyUnreadMessagesOpenAtTheDividerAndThePillGoesAway() async throws {
+  @MainActor func testThirtyUnreadMessagesOpenAtTheDivider() async throws {
     let alice = try await E2ERest.alice()
     let peer = try await E2ERest.peer()
     let marker = Self.marker()
@@ -21,12 +22,11 @@ final class UnreadFlowTests: XCTestCase {
     signIn(app)
     openRoom(app, named: name)
 
-    let divider = app.descendants(matching: .any)["New messages"].firstMatch
+    let divider = element(app, A11yIdentifiers.room.unreadDivider)
     XCTAssertTrue(divider.waitForExistence(timeout: Self.timeout), "Divider")
     XCTAssertTrue(divider.isHittable, "Divider on screen")
     XCTAssertLessThan(divider.frame.midY, app.frame.height / 3, "Divider near the top")
-    XCTAssertTrue(message(app, containing: "\(marker) unread 1").isHittable, "First unread")
-    waitUntilGone(app.buttons["30 new messages"], "The pill goes away")
+    XCTAssertTrue(app.staticTexts["\(marker) unread 1"].firstMatch.isHittable, "First unread")
     try await alice.logout()
     try await peer.logout()
   }

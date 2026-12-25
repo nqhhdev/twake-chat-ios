@@ -76,8 +76,8 @@ password login answered `403 M_FORBIDDEN`, so this path is not usable yet.
 | Folders | `SpacesFoldersFlowTests.testCreateUseAndDeleteAFolder` | + chip → name, pick "E2E Chat" → the chip filters to it → delete from the chip menu |
 | Pagination | `PaginationFlowTests` | idle on "E2E History" stays at the bottom; one scroll up keeps the message on screen (#80) |
 | Profile | `ProfileFlowTests` | Settings shows "Alice E2E" |
-| Restore | `RestorePlaceFlowTests` | scroll up in "E2E History", terminate, launch: the same chat and message (#357) |
-| Unread | `UnreadFlowTests` | 30 unread in a new room: the divider is near the top and the pill goes away (#360) |
+| Restore | `RestorePlaceFlowTests` | scroll up in "E2E History", terminate, launch: the same chat (#357). The message position is an expected failure until #357 is fixed |
+| Unread | `UnreadFlowTests` | 30 unread in a new room: the divider and the first unread message are on screen near the top (#360) |
 | Forward | `ForwardFlowTests` | one message to two new chats; both show it (#372) |
 
 Each test signs in on a fresh session, so every run leaves new devices, groups, spaces and messages on the account;

@@ -65,22 +65,54 @@ struct MemberReloadTests {
     #expect(repository.detailsCalls > 1)
   }
 
-  @Test(.timeLimit(.minutes(1)))
-  func aBurstOfRoomChangesDuringAReloadReloadsOnceMoreWithoutWaiting() async {
+  private func soon(_ condition: () -> Bool) async -> Bool {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while !condition(), ContinuousClock.now < deadline { await Task.yield() }
+    return condition()
+  }
+
+  private func end(_ following: Task<Void, Never>) async {
+    repository.roomChanges.continuation.finish()
+    var isDone = false
+    let done = Task {
+      await following.value
+      isDone = true
+    }
+    await until {
+      clock.advance(by: .seconds(1))
+      return isDone
+    }
+    await done.value
+  }
+
+  @Test func theFirstRoomChangeReloadsAtOnce() async {
+    let viewModel = await openDetails()
+    viewModel.reloadClock = clock
+    let following = Task { await viewModel.followChanges() }
+    repository.roomChanges.continuation.yield(.info)
+    #expect(await soon { repository.detailsCalls == 2 })
+    await end(following)
+  }
+
+  @Test func laterReloadsKeepTheirSpacingAndTakeABurstAsOne() async {
     let viewModel = await openDetails()
     viewModel.reloadClock = clock
     let (gate, open) = AsyncStream<Void>.makeStream()
     repository.beforeDetails = { for await _ in gate {} }
     let following = Task { await viewModel.followChanges() }
     repository.roomChanges.continuation.yield(.info)
-    await until { repository.detailsCalls == 2 }
+    #expect(await soon { repository.detailsCalls == 2 })
     for _ in 1...4 { repository.roomChanges.continuation.yield(.info) }
-    await until { repository.changeReads == 6 }
+    #expect(await soon { repository.changeReads == 6 })
     open.finish()
-    repository.roomChanges.continuation.finish()
-    await following.value
+    #expect(await soon { clock.sleeperCount == 1 })
+    clock.advance(by: .milliseconds(299))
+    #expect(clock.sleeperCount == 1)
+    #expect(repository.detailsCalls == 2)
+    clock.advance(by: .milliseconds(1))
+    #expect(await soon { repository.detailsCalls == 3 })
+    await end(following)
     #expect(repository.detailsCalls == 3)
-    #expect(clock.sleeperCount == 0)
   }
 
   @Test func aBurstOfMemberChangesReloadsOnceWithoutASync() async {
