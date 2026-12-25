@@ -58,7 +58,7 @@ private final class FakeDownloader: PictureDownloading, @unchecked Sendable {
   var status = 200
   var mimeType: String? = "image/jpeg"
   var expectedLength: Int64 = -1
-  var chunks: [Data] = [Data([1, 2, 3])]
+  var chunks: [Data] = [Data([0xFF, 0xD8, 0xFF])]
   var failure: (any Error)?
   var hangs: (@Sendable () -> Void)?
 
@@ -90,14 +90,11 @@ struct NotificationPictureLoaderTests {
   private let request = URLRequest(url: URL(filePath: "/picture"))
 
   private func load(
-    cap: Int = 10, appLockIsOn: Bool? = false, budgetLeft: Duration = .seconds(20),
-    mimeType: String? = nil, transform: (@Sendable (URL, URL) throws -> Void)? = nil
+    cap: Int = 10, appLockIsOn: Bool? = false, budgetLeft: Duration = .seconds(20)
   ) async -> URL? {
     await NotificationPictureLoader(
       downloader: downloader, clock: clock, directory: directory, byteCap: cap
-    ).load(
-      request, mimeType: mimeType, appLockIsOn: appLockIsOn, budgetLeft: budgetLeft,
-      transform: transform)
+    ).load(request, appLockIsOn: appLockIsOn, budgetLeft: budgetLeft)
   }
 
   private var files: [String] {
@@ -108,7 +105,7 @@ struct NotificationPictureLoaderTests {
   @Test func aPictureUnderTheCapIsAFileWithItsExtension() async throws {
     let file = try #require(await load())
     #expect(file.pathExtension == "jpg")
-    #expect(try Data(contentsOf: file) == Data([1, 2, 3]))
+    #expect(try Data(contentsOf: file) == Data([0xFF, 0xD8, 0xFF]))
     #expect(files == [file.lastPathComponent])
     #expect(clock.deadlines.allSatisfy { $0 == .seconds(5) })
   }
@@ -168,17 +165,20 @@ struct NotificationPictureLoaderTests {
     #expect(downloader.requests == 0)
   }
 
-  @Test func theTransformedFileIsTheOneKept() async throws {
-    downloader.mimeType = "application/octet-stream"
-    let file = try #require(
-      await load(mimeType: "image/png") { _, output in try Data([9]).write(to: output) })
-    #expect(file.pathExtension == "png")
-    #expect(try Data(contentsOf: file) == Data([9]))
-    #expect(files == [file.lastPathComponent])
+  @Test(arguments: [
+    ([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] as [UInt8], "png"),
+    (Array("GIF87a".utf8), "gif"), (Array("GIF89a".utf8), "gif"),
+  ])
+  func theFirstBytesNameTheFile(bytes: [UInt8], expected: String) async throws {
+    downloader.chunks = [Data(bytes)]
+    let file = try #require(await load())
+    #expect(file.pathExtension == expected)
   }
 
-  @Test func aFailedTransformLeavesNothing() async {
-    #expect(await load(transform: { _, _ in throw CocoaError(.fileReadCorruptFile) }) == nil)
+  @Test(arguments: ["<html>", "RIFF0000WEBP", "\u{89}PNG"])
+  func bytesThatAreNotAnAcceptedImageGiveNone(start: String) async {
+    downloader.chunks = [Data(start.utf8)]
+    #expect(await load(cap: 100) == nil)
     #expect(files.isEmpty)
   }
 

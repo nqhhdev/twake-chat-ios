@@ -112,18 +112,13 @@ public struct NotificationPictureLoader<C: Clock>: Sendable where C.Duration == 
   }
 
   public func load(
-    _ request: URLRequest, mimeType: String? = nil, appLockIsOn: Bool?, budgetLeft: Duration,
-    transform: (@Sendable (URL, URL) throws -> Void)? = nil
+    _ request: URLRequest, appLockIsOn: Bool?, budgetLeft: Duration
   ) async -> URL? {
     removeLeftovers(now: Date())
     guard appLockIsOn == false, budgetLeft >= Self.minimumBudget else { return nil }
     let name = UUID().uuidString
     let part = directory.appending(path: name + ".part", directoryHint: .notDirectory)
-    let plain = directory.appending(path: name + ".plain", directoryHint: .notDirectory)
-    defer {
-      try? FileManager.default.removeItem(at: part)
-      try? FileManager.default.removeItem(at: plain)
-    }
+    defer { try? FileManager.default.removeItem(at: part) }
     do {
       try FileManager.default.createDirectory(
         at: directory, withIntermediateDirectories: true, attributes: Self.protection)
@@ -131,20 +126,11 @@ public struct NotificationPictureLoader<C: Clock>: Sendable where C.Duration == 
       let finished = await download(request, into: sink)
       let answer = sink.close()
       guard finished, answer.isUsable, !Task.isCancelled,
-        let fileExtension = Self.fileExtension(for: mimeType ?? answer.mimeType)
+        Self.isAccepted(answer.mimeType), let fileExtension = try Self.fileExtension(of: part)
       else { return nil }
-      var ready = part
-      if let transform {
-        guard
-          FileManager.default.createFile(
-            atPath: plain.path(percentEncoded: false), contents: nil, attributes: Self.protection)
-        else { return nil }
-        try transform(part, plain)
-        ready = plain
-      }
       let file = directory.appending(
         path: name + "." + fileExtension, directoryHint: .notDirectory)
-      try FileManager.default.moveItem(at: ready, to: file)
+      try FileManager.default.moveItem(at: part, to: file)
       return file
     } catch {
       return nil
@@ -190,13 +176,20 @@ public struct NotificationPictureLoader<C: Clock>: Sendable where C.Duration == 
     }
   }
 
-  private static func fileExtension(for mimeType: String?) -> String? {
-    switch mimeType?.lowercased() {
-    case "image/jpeg", "image/jpg": "jpg"
-    case "image/png": "png"
-    case "image/gif": "gif"
-    default: nil
+  private static func isAccepted(_ mimeType: String?) -> Bool {
+    ["image/jpeg", "image/jpg", "image/png", "image/gif"].contains(mimeType?.lowercased() ?? "")
+  }
+
+  private static func fileExtension(of file: URL) throws -> String? {
+    let handle = try FileHandle(forReadingFrom: file)
+    defer { try? handle.close() }
+    let start = try handle.read(upToCount: 8) ?? Data()
+    if start.starts(with: [0xFF, 0xD8, 0xFF]) { return "jpg" }
+    if start.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) { return "png" }
+    if start.starts(with: Array("GIF87a".utf8)) || start.starts(with: Array("GIF89a".utf8)) {
+      return "gif"
     }
+    return nil
   }
 }
 

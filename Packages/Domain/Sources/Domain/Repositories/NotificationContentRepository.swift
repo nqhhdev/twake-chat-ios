@@ -12,7 +12,6 @@ public struct NotificationContent: Sendable, Equatable {
   public let isMessage: Bool
   public var senderAvatar: Data?
   public var roomAvatar: Data?
-  public var thumbnail: NotificationThumbnail?
   public let ring: CallRing?
 
   public init(
@@ -74,4 +73,5 @@ public enum NotificationOutcome: Sendable, Equatable {
 
 public protocol NotificationContentRepository: Sendable {
   func content(roomId: String, eventId: String) async -> NotificationOutcome
+  func picture(appLockIsOn: Bool?) async -> URLRequest?
 }

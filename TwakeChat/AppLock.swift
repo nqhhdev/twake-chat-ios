@@ -64,12 +64,13 @@ final class AppLock: AppLockSettings {
     isLocked = enabled
     asksWhenActive = enabled
     self.shared = shared
-    shared?.record(enabled)
+    if defaults.object(forKey: Self.enabledKey) != nil { shared?.record(enabled) }
   }
 
   var unlockMethod: DeviceUnlockMethod? { check.method() }
 
   func phaseChanged(to phase: ScenePhase) {
+    if phase == .active { shared?.record(defaults.bool(forKey: Self.enabledKey)) }
     guard isEnabled else {
       isCovered = false
       return

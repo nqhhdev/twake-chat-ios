@@ -1,3 +1,4 @@
+import AppShared
 import Domain
 import DomainTestSupport
 import Foundation
@@ -31,6 +32,48 @@ struct AppLockTests {
 
   private func settle() async {
     for _ in 0..<20 { await Task.yield() }
+  }
+
+  private func mirrored(_ check: FakeCheck, stored: Bool?) -> (AppLock, SharedAppLock) {
+    let defaults = UserDefaults(suiteName: suite)!
+    if let stored { defaults.set(stored, forKey: AppLock.enabledKey) }
+    let shared = SharedAppLock(suiteName: suite + ".shared")
+    return (AppLock(check: check, defaults: defaults, shared: shared), shared)
+  }
+
+  private func forget() {
+    UserDefaults().removePersistentDomain(forName: suite)
+    UserDefaults().removePersistentDomain(forName: suite + ".shared")
+  }
+
+  @Test(arguments: [true, false])
+  func atStartTheExtensionIsToldWhetherTheLockIsOn(stored: Bool) {
+    defer { forget() }
+    let (_, shared) = mirrored(FakeCheck(), stored: stored)
+    #expect(shared.isEnabled == stored)
+  }
+
+  @Test func aStartThatCannotReadTheValueDoesNotSayOff() {
+    defer { forget() }
+    let (_, shared) = mirrored(FakeCheck(), stored: nil)
+    #expect(shared.isEnabled == nil)
+  }
+
+  @Test func onceActiveTheExtensionIsToldTheValueReadThen() {
+    defer { forget() }
+    let (lock, shared) = mirrored(FakeCheck(), stored: nil)
+    UserDefaults(suiteName: suite)!.set(true, forKey: AppLock.enabledKey)
+    lock.phaseChanged(to: .active)
+    #expect(shared.isEnabled == true)
+  }
+
+  @Test func turningTheLockOnAndOffTellsTheExtension() async {
+    defer { forget() }
+    let (lock, shared) = mirrored(FakeCheck(), stored: false)
+    await lock.setEnabled(true)
+    #expect(shared.isEnabled == true)
+    await lock.setEnabled(false)
+    #expect(shared.isEnabled == false)
   }
 
   @Test func offItNeitherLocksNorCovers() async {

@@ -71,31 +71,37 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
           lock.withLock { pending = UNMutableNotificationContent() }
           break
         }
-        let shown = lock.withLock { () -> UNMutableNotificationContent? in
-          guard let pending else { return nil }
-          Self.apply(found, label: account.label, to: pending)
-          if let ring, ringing {
-            pending.userInfo[CallRingPayload.userInfoKey] = ring.payload
-          }
-          return pending.mutableCopy() as? UNMutableNotificationContent
-        }
-        if let shown,
-          let updated = await CommunicationNotification.content(
-            shown,
-            intent: CommunicationNotification.intent(
-              for: found, roomId: roomId, accountUserId: account.userId))
-        {
-          updated.userInfo[PushPayload.roomIdKey] = roomId
-          updated.userInfo[PushPayload.eventIdKey] = eventId
-          if let userId = account.userId { updated.userInfo[PushPayload.userIdKey] = userId }
-          if let threadId = found.threadId {
-            updated.userInfo[PushPayload.threadIdKey] = threadId
-          }
-          lock.withLock { if pending != nil { pending = updated } }
-        }
-        if !ringing, let thumbnail = found.thumbnail {
-          await attach(thumbnail, started: started)
-        }
+        await NotificationPictureDelivery.run(
+          show: {
+            let shown = lock.withLock { () -> UNMutableNotificationContent? in
+              guard let pending else { return nil }
+              Self.apply(found, label: account.label, to: pending)
+              if let ring, ringing {
+                pending.userInfo[CallRingPayload.userInfoKey] = ring.payload
+              }
+              return pending.mutableCopy() as? UNMutableNotificationContent
+            }
+            if let shown,
+              let updated = await CommunicationNotification.content(
+                shown,
+                intent: CommunicationNotification.intent(
+                  for: found, roomId: roomId, accountUserId: account.userId))
+            {
+              updated.userInfo[PushPayload.roomIdKey] = roomId
+              updated.userInfo[PushPayload.eventIdKey] = eventId
+              if let userId = account.userId { updated.userInfo[PushPayload.userIdKey] = userId }
+              if let threadId = found.threadId {
+                updated.userInfo[PushPayload.threadIdKey] = threadId
+              }
+              lock.withLock { if pending != nil { pending = updated } }
+            }
+          },
+          picture: {
+            ringing
+              ? nil
+              : await repository.picture(appLockIsOn: SharedAppLock.inAppGroup().isEnabled)
+          },
+          attach: { await attach($0, started: started) })
       case .hide(let clearance):
         let empty = UNMutableNotificationContent()
         if let badge { empty.badge = NSNumber(value: badge) }
@@ -111,17 +117,13 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     lock.withLock { work = task }
   }
 
-  private func attach(
-    _ thumbnail: NotificationThumbnail, started: ContinuousClock.Instant
-  ) async {
+  private func attach(_ request: URLRequest, started: ContinuousClock.Instant) async {
     typealias Loader = NotificationPictureLoader<ContinuousClock>
     let loader = Loader(downloader: URLSessionPictureDownloader(), clock: ContinuousClock())
     guard
       let file = await loader.load(
-        thumbnail.request, mimeType: thumbnail.mimeType,
-        appLockIsOn: SharedAppLock.inAppGroup().isEnabled,
-        budgetLeft: Loader.extensionBudget - started.duration(to: .now),
-        transform: Self.decrypting(thumbnail.decryption)),
+        request, appLockIsOn: SharedAppLock.inAppGroup().isEnabled,
+        budgetLeft: Loader.extensionBudget - started.duration(to: .now)),
       let attachment = Loader.attach(
         file, { try UNNotificationAttachment(identifier: "picture", url: $0) })
     else { return }
@@ -132,15 +134,6 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       return true
     }
     if !attached { try? FileManager.default.removeItem(at: file) }
-  }
-
-  private static func decrypting(_ decryption: NotificationThumbnail.Decryption?)
-    -> (@Sendable (URL, URL) throws -> Void)?
-  {
-    guard let decryption else { return nil }
-    return { input, output in
-      try NotificationThumbnailDecryption.decrypt(input, to: output, with: decryption)
-    }
   }
 
   private static func apply(
