@@ -165,16 +165,6 @@ jobs:
           swift test --package-path Packages/Domain --enable-code-coverage
           swift test --package-path Packages/AppShared --enable-code-coverage
 
-      - name: Build the tests (no simulator booted)
-        timeout-minutes: 20
-        run: |
-          xcodebuild build-for-testing \
-            -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat \
-            -derivedDataPath build/DerivedData \
-            -clonedSourcePackagesDirPath build/SourcePackages \
-            -destination "generic/platform=iOS Simulator" ARCHS=arm64 \
-            | xcbeautify --renderer github-actions
-
       - name: Boot the simulator and stop unused services
         continue-on-error: true
         timeout-minutes: 6
@@ -190,7 +180,7 @@ jobs:
           trap "kill $! 2>/dev/null || true" EXIT
           destination="$SIMULATOR_DESTINATION"
           [[ -z "${SIMULATOR_UDID:-}" ]] || destination="platform=iOS Simulator,id=$SIMULATOR_UDID"
-          xcodebuild test-without-building \
+          xcodebuild test \
             -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat \
             -derivedDataPath build/DerivedData \
             -clonedSourcePackagesDirPath build/SourcePackages \
