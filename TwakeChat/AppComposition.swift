@@ -221,10 +221,10 @@ struct RecordedRoomCalls: RoomCallRepository {
     await base.incomingRingSignals(roomId: roomId, ringEventId: ringEventId)
   }
 
-  func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
-    -> any CallWidgetSession
+  func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+    async throws(RoomCallError) -> any CallWidgetSession
   {
     guard await allows(roomId) else { throw .notEncrypted }
-    return try await base.open(roomId: roomId, intent: intent)
+    return try await base.open(roomId: roomId, intent: intent, presentation: presentation)
   }
 }

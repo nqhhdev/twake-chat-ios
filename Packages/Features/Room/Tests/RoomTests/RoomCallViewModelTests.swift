@@ -3,6 +3,7 @@ import Domain
 import DomainTestSupport
 import Foundation
 import RoomTestSupport
+import SwiftUI
 import Testing
 import os
 
@@ -31,6 +32,7 @@ struct RoomCallViewModelTests {
     var failure: RoomCallError?
     var states: [RoomCallState] = []
     private(set) var opened: [CallIntent] = []
+    private(set) var presentations: [CallPresentation] = []
     let session = FakeSession()
 
     init(available: Bool = true, failure: RoomCallError? = nil, states: [RoomCallState] = []) {
@@ -49,10 +51,12 @@ struct RoomCallViewModelTests {
       }
     }
 
-    func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
+    func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+      async throws(RoomCallError)
       -> any CallWidgetSession
     {
       opened.append(intent)
+      presentations.append(presentation)
       if let failure { throw failure }
       return session
     }
@@ -65,6 +69,9 @@ struct RoomCallViewModelTests {
     private(set) var events: [String] = []
     private(set) var appliedRoutes: [CallOutputRoute] = []
     var route = CallOutputRoute.speaker
+    var answer: UUID?
+
+    func pendingAnswer(roomId: String) -> UUID? { answer }
 
     func reportStarted(_ id: UUID, roomId: String, title: String) async {
       events.append("started \(title)")
@@ -384,6 +391,76 @@ struct RoomCallViewModelTests {
     let center = CallCenter()
     center.minimize()
     #expect(!center.isMinimized)
+  }
+
+  @Test(arguments: [false, true])
+  func aSystemAnswerSkipsTheLobbyWithTheRingsKind(isVoice: Bool) async {
+    let center = CallCenter()
+    center.requestAnswer(roomId: "!r", isVoice: isVoice)
+    let calls = FakeCalls()
+    let system = FakeSystem()
+    system.answer = UUID()
+    let room = RoomCallViewModel(
+      roomId: "!r", repository: calls, system: system, center: center)
+    await room.load()
+    await room.joinIfAnswered(title: "Room")
+    #expect(await calls.presentations == [CallPresentation(skipLobby: true, isVoice: isVoice)])
+  }
+
+  @Test(arguments: [false, true])
+  func aTapOnARingNotificationSaysNothingAboutTheLobby(isVoice: Bool) async {
+    let center = CallCenter()
+    center.requestAnswer(roomId: "!r", isVoice: isVoice)
+    let calls = FakeCalls()
+    let room = RoomCallViewModel(
+      roomId: "!r", repository: calls, system: FakeSystem(), center: center)
+    await room.load()
+    await room.joinIfAnswered(title: "Room")
+    #expect(await calls.presentations == [CallPresentation(isVoice: isVoice)])
+  }
+
+  @Test(arguments: [false, true])
+  func aRingOfUnknownKindKeepsTheLobby(isAnsweredBySystem: Bool) async {
+    let center = CallCenter()
+    center.requestAnswer(roomId: "!r", isVoice: nil)
+    let calls = FakeCalls()
+    let system = FakeSystem()
+    system.answer = isAnsweredBySystem ? UUID() : nil
+    let room = RoomCallViewModel(
+      roomId: "!r", repository: calls, system: system, center: center)
+    await room.load()
+    await room.joinIfAnswered(title: "Room")
+    #expect(await calls.presentations == [CallPresentation(skipLobby: false)])
+  }
+
+  @Test(arguments: [false, true])
+  func theCallButtonSaysNothingAboutTheLobby(isCallRunning: Bool) async {
+    let calls = FakeCalls(states: isCallRunning ? [Self.active] : [])
+    let room = RoomCallViewModel(roomId: "!r", repository: calls, center: CallCenter())
+    await room.load()
+    await room.watch()
+    await room.open(title: "Room")
+    #expect(await calls.presentations == [CallPresentation()])
+  }
+
+  @Test func aCallBackSaysNothingAboutTheLobby() async {
+    let center = CallCenter()
+    center.requestCallBack(roomId: "!r")
+    let calls = FakeCalls()
+    let room = RoomCallViewModel(roomId: "!r", repository: calls, center: center)
+    await room.load()
+    await room.joinIfAnswered(title: "Room")
+    #expect(await calls.presentations == [CallPresentation()])
+  }
+
+  @Test func theCallTakesTheAppsThemeAndTextSize() async {
+    let calls = FakeCalls()
+    let room = RoomCallViewModel(roomId: "!r", repository: calls, center: CallCenter())
+    room.colorScheme = .light
+    room.textSize = CallTextSize(.xxxLarge)
+    await room.load()
+    await room.open(title: "Room")
+    #expect(await calls.presentations == [CallPresentation(colorScheme: .light, fontScale: 1.35)])
   }
 
   @Test func anAnsweredRingJoinsTheCallWhenItsRoomOpens() async {

@@ -100,8 +100,8 @@ public protocol RoomCallRepository: Sendable {
   func callStates(roomId: String) async -> AsyncStream<RoomCallState>
   func participants(roomId: String, userIds: [String]) async -> [CallParticipant]
   func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch
-  func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
-    -> any CallWidgetSession
+  func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+    async throws(RoomCallError) -> any CallWidgetSession
 }
 
 extension RoomCallRepository {
