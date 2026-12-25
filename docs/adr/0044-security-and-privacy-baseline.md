@@ -42,7 +42,7 @@ stricter class.
 | 2 | A copy of a secret is `localOnly` and expires (60 s). Ordinary copies the user asks for (message text, links, ids) need neither. | `SecretPasteboard`, security settings | None (#314 done) |
 | 3 | No secret or personal data in logs: no tokens, message text, user ids, room ids or names, or URLs carrying them. Release logs stay at `warn` with no trace packs; the app's own debug log stays in Debug builds. | `MatrixPlatform`, `DebugLog`, both extensions | A redaction helper before any crash or log upload (#96) |
 | 4 | A screen that shows or takes a secret hides it while the screen is recorded or mirrored ([scene capture state](https://developer.apple.com/documentation/uikit/uitraitcollection/scenecapturestate)). | Security settings, through `SceneCaptureReader` | Check the password fields of other screens (issue: none yet) |
-| 5 | A file holding personal data is written with at least protection until first unlock; a copy that can be rebuilt is excluded from backup. | Every writer in the app and extensions | None known |
+| 5 | A file holding personal data is written with at least protection until first unlock; a copy that can be rebuilt is excluded from backup. | Every writer in the app and extensions | Web data, scroll places and played voice notes stay in backups (decision 1) |
 | 6 | Network traffic uses TLS. No [App Transport Security](https://developer.apple.com/documentation/security/preventing-insecure-network-connections) exception. | All targets | None: there is none today |
 | 7 | Extensions follow the same rules as the app. | `TwakeChatNSE`, `TwakeChatShare` | None known |
 | 8 | Notification content on the lock screen is governed by iOS "Show Previews". The app lock covers the app and its switcher picture, not notifications. | App lock, push | None |
@@ -91,6 +91,13 @@ missing only when its `data` folder is absent or empty; a folder that cannot be 
   server from a temporary store, so no store is made at the account's place;
 - the notification extension and the decline of another account's call open nothing and make no store; the
   notification stays generic. The share extension opens no session.
+
+**Still in backups**, not excluded: the web data of Element Call and the Drive picker (the default WebKit store), of Meet
+(one WebKit store for each account), and the scroll places and played voice notes (`UserDefaults`).
+
+The app's own sign-outs are recorded in `UserDefaults`, so one that stopped half way is not reported as a lost store.
+The server logout of a session without its store is waited for 5 s at most; offline, the old device can stay listed on
+the server.
 
 A real restore from a computer or iCloud backup has not been tried on a device. Encrypting the store (option C, #346)
 is not decided by this.

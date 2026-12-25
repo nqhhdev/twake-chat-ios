@@ -28,8 +28,11 @@ struct RestoredWithoutStoreTests {
       account: account, items: items ?? self.items)
   }
 
+  private let suite = "RestoredWithoutStoreTests-\(UUID().uuidString)"
+
   private func cleanUp() {
     try? FileManager.default.removeItem(at: storeDirectory)
+    UserDefaults().removePersistentDomain(forName: suite)
   }
 
   private var storeExists: Bool {
@@ -51,6 +54,7 @@ struct RestoredWithoutStoreTests {
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
       signsOutWithoutStore: lockHolderName == "app",
       onSessionChange: { changes.append($0) },
+      preferences: UserDefaults(suiteName: suite) ?? .standard,
       listedUserId: { listedUserId },
       removeStore: { directory in
         calls.removedStore()
@@ -151,6 +155,62 @@ struct RestoredWithoutStoreTests {
   }
 
   @Test
+  func aSignOutOfThisAppIsNeverReportedAsALostStore() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
+    defer { server.stop() }
+    let store = sessionStore()
+    try signIn(store, homeserver: server.url)
+    let changes = Changes()
+    let repository = repository(
+      sessionStore: store, listedUserId: "@alice:example.org", changes: changes, calls: Calls())
+    let data = storeDirectory.appending(path: "data", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: data.appending(path: "file"))
+
+    try? await repository.logout()
+    changes.clear()
+    #expect(try await repository.restoreSession() == nil)
+
+    #expect(changes.all.isEmpty)
+  }
+
+  @Test(arguments: [true, false])
+  func aSignOutStoppedByACrashIsNotReportedAsALostStore(sessionWasDeleted: Bool) async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
+    defer { server.stop() }
+    let preferences = try #require(UserDefaults(suiteName: suite))
+    SignOutMarks(defaults: preferences).insert("@alice:example.org")
+    let store = sessionStore()
+    if !sessionWasDeleted { try signIn(store, homeserver: server.url) }
+    let changes = Changes()
+    let repository = repository(
+      sessionStore: store, listedUserId: "@alice:example.org", changes: changes, calls: Calls())
+
+    #expect(try await repository.restoreSession() == nil)
+
+    #expect(changes.all == [.signedOut(userId: "@alice:example.org")])
+  }
+
+  @Test
+  func anOpenedStoreIsLeftOutOfBackups() async throws {
+    defer { cleanUp() }
+    let store = sessionStore()
+    try signIn(store, homeserver: try #require(URL(string: "https://example.org")))
+    let stored = try #require(try store.load())
+
+    let client = try await ClientProxy.restore(
+      session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
+      sessionStore: store, lockHolderName: "tests")
+
+    let values = try URL(filePath: storeDirectory.path(percentEncoded: false))
+      .resourceValues(forKeys: [.isExcludedFromBackupKey])
+    #expect(values.isExcludedFromBackup == true)
+    await client.close()
+  }
+
+  @Test
   func aLockedKeychainSignsNothingOut() async throws {
     defer { cleanUp() }
     let locked = sessionStore(items: InMemoryKeychainItems(failing: errSecInteractionNotAllowed))
@@ -211,6 +271,10 @@ private final class Changes: Sendable {
 
   func append(_ change: SessionChange) {
     changes.withLock { $0.append(change) }
+  }
+
+  func clear() {
+    changes.withLock { $0.removeAll() }
   }
 }
 

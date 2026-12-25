@@ -175,6 +175,24 @@ struct AccountsCoordinatorTests {
   }
 
   @Test
+  func aLaunchLeavesStoresAndSharedFilesOutOfBackups() throws {
+    defer { cleanUp() }
+    let shared = root.appending(path: "Inbox", directoryHint: .isDirectory)
+    let store = registry.storeDirectory(for: .legacy)
+    for directory in [store, shared] {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    _ = coordinator(Roots(inbox: inbox))
+
+    for directory in [store, shared] {
+      let values = try URL(filePath: directory.path(percentEncoded: false))
+        .resourceValues(forKeys: [.isExcludedFromBackupKey])
+      #expect(values.isExcludedFromBackup == true)
+    }
+  }
+
+  @Test
   func accountsWithoutTheirStoreAreNamedInOneNotice() async throws {
     defer { cleanUp() }
     let roots = Roots(inbox: inbox)

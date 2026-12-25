@@ -36,7 +36,7 @@ final class AccountsCoordinator {
       case .signInAgain(let userIds):
         String(
           localized:
-            "Messages are not part of device backups. Sign in again as \(userIds.joined(separator: ", ")), then use your recovery key or another device to read older messages."
+            "The messages of \(userIds.joined(separator: ", ")) are no longer on this device. Sign in again, then use your recovery key or another device to read older messages."
         )
       }
     }

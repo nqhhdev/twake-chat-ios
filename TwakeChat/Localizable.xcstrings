@@ -369,22 +369,6 @@
         }
       }
     },
-    "Messages are not part of device backups. Sign in again as %@, then use your recovery key or another device to read older messages.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les messages ne font pas partie des sauvegardes de l’appareil. Reconnectez-vous avec %@, puis utilisez votre clé de récupération ou un autre appareil pour lire les anciens messages."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tin nhắn không nằm trong bản sao lưu của thiết bị. Hãy đăng nhập lại bằng %@, rồi dùng khoá khôi phục hoặc một thiết bị khác để đọc tin nhắn cũ."
-          }
-        }
-      }
-    },
     "Missed call": {
       "localizations": {
         "fr": {
@@ -605,6 +589,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cài đặt"
+          }
+        }
+      }
+    },
+    "The messages of %@ are no longer on this device. Sign in again, then use your recovery key or another device to read older messages.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages de %@ ne sont plus sur cet appareil. Reconnectez-vous, puis utilisez votre clé de récupération ou un autre appareil pour lire les anciens messages."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tin nhắn của %@ không còn trên thiết bị này. Hãy đăng nhập lại, rồi dùng khoá khôi phục hoặc một thiết bị khác để đọc tin nhắn cũ."
           }
         }
       }
