@@ -314,9 +314,9 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     try changeResult.get()
     lock.withLock {
       _changes.append("address \(localPart ?? "none")")
-      _publication?.address = localPart.map {
-        RoomAddress.alias(localPart: $0, serverName: _publication?.serverName ?? "")
-      }
+      let serverName = _publication?.serverName ?? ""
+      let address = localPart.map { RoomAddress.alias(localPart: $0, serverName: serverName) }
+      _publication?.address = address
     }
   }
 
