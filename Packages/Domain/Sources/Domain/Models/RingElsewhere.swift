@@ -78,8 +78,12 @@ public struct RunningCallWindow: Sendable, Equatable {
 
   public func isExpired(at now: Date) -> Bool { expiresAt <= now }
 
-  public func includesRing(sentAt: Date) -> Bool {
-    sentAt >= startedAt.addingTimeInterval(-Self.ringSlack)
+  public static func includesRing(sentAt: Date, startedAt: Date) -> Bool {
+    sentAt >= startedAt.addingTimeInterval(-ringSlack)
+  }
+
+  public static func isWithinLongestLife(ringSentAt: Date, now: Date) -> Bool {
+    ringSentAt >= now.addingTimeInterval(-CallMembershipContent.defaultExpiry)
   }
 }
 

@@ -247,6 +247,16 @@ public enum TimelineRows {
     return later.date.timeIntervalSince(earlier.date) <= simultaneousRingInterval
   }
 
+  private static func merged(_ earlier: ChatRow, into later: ChatRow) -> ChatRow {
+    guard case .other(let first) = earlier, case .call(let dropped) = first.kind,
+      case .other(let item) = later, case .call(let kept) = item.kind
+    else { return later }
+    return .other(
+      TimelineItem(
+        id: item.id, kind: .call(kept.keepingDecline(of: dropped)), visibility: item.visibility,
+        eventId: item.eventId))
+  }
+
   private static func isCall(_ item: TimelineItem) -> Bool {
     if case .call = item.kind { return true }
     return false
@@ -279,7 +289,7 @@ public enum TimelineRows {
       } else {
         flush()
         if isSameCall(result.last, row) {
-          result[result.count - 1] = row
+          result[result.count - 1] = merged(result[result.count - 1], into: row)
           resultCounts[resultCounts.count - 1] += count
         } else {
           result.append(row)

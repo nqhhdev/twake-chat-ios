@@ -58,21 +58,19 @@ struct CallEventsTests {
   @Test func aRingItemKeepsWhoStartedItAndWhoDeclined() {
     let call = TimelineItemMapper.call(
       sender: "Alice", isOwn: false, date: Date(timeIntervalSince1970: 100), intent: "audio",
-      declinedBy: ["@bob:x", "@carol:x"], activeMembers: ["@alice:x"], ownUserId: "@bob:x")
+      declinedBy: ["@bob:x", "@carol:x"], ownUserId: "@bob:x")
 
     #expect(call.media == .voice)
-    #expect(call.hasMembers)
     #expect(call.isDeclinedByOwnUser)
     #expect(call.isDeclinedByOthers)
   }
 
-  @Test func aRingWithNoMembersOrAnUnknownIntentIsAPlainCall() {
+  @Test func aRingWithAnUnknownIntentIsAPlainCall() {
     let call = TimelineItemMapper.call(
       sender: "Alice", isOwn: true, date: Date(timeIntervalSince1970: 100), intent: "hologram",
-      declinedBy: [], activeMembers: [], ownUserId: "@alice:x")
+      declinedBy: [], ownUserId: "@alice:x")
 
     #expect(call.media == nil)
-    #expect(!call.hasMembers)
     #expect(!call.isDeclinedByOwnUser)
     #expect(!call.isDeclinedByOthers)
   }

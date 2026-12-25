@@ -7,6 +7,15 @@ struct CallRowContext {
   let title: String
   let isDirect: Bool
   let isArchived: Bool
+  var newestRingAt: Date? = nil
+
+  @MainActor func isLive(_ call: TimelineCall) -> Bool {
+    calls.isLive(ringSentAt: call.date, newestRingAt: newestRingAt)
+  }
+
+  @MainActor func showsJoin(_ call: TimelineCall) -> Bool {
+    !isArchived && isLive(call) && calls.canJoinFromTimeline
+  }
 }
 
 extension EnvironmentValues {
@@ -48,14 +57,14 @@ struct CallRow: View {
   @Environment(\.callRowContext) private var context
 
   private var isLive: Bool {
-    call.hasMembers && context?.calls.isLive(ringSentAt: call.date) == true
+    context?.isLive(call) == true
   }
 
   var body: some View {
     let text = CallRowText(call: call, isLive: isLive, isDirect: context?.isDirect ?? false)
     VStack(spacing: 6) {
       summary(text)
-      if isLive, let context, context.calls.canJoinFromTimeline, !context.isArchived {
+      if let context, context.showsJoin(call) {
         Button(localized("Join")) {
           Task { await context.calls.open(title: context.title) }
         }

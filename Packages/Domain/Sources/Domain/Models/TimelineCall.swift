@@ -18,20 +18,25 @@ public struct TimelineCall: Sendable, Equatable {
   public let isOwn: Bool
   public let date: Date
   public let media: Media?
-  public let hasMembers: Bool
   public let isDeclinedByOwnUser: Bool
   public let isDeclinedByOthers: Bool
 
   public init(
-    senderName: String, isOwn: Bool, date: Date, media: Media? = nil, hasMembers: Bool = false,
+    senderName: String, isOwn: Bool, date: Date, media: Media? = nil,
     isDeclinedByOwnUser: Bool = false, isDeclinedByOthers: Bool = false
   ) {
     self.senderName = senderName
     self.isOwn = isOwn
     self.date = date
     self.media = media
-    self.hasMembers = hasMembers
     self.isDeclinedByOwnUser = isDeclinedByOwnUser
     self.isDeclinedByOthers = isDeclinedByOthers
+  }
+
+  public func keepingDecline(of earlier: TimelineCall) -> TimelineCall {
+    TimelineCall(
+      senderName: senderName, isOwn: isOwn, date: date, media: media,
+      isDeclinedByOwnUser: isDeclinedByOwnUser || earlier.isDeclinedByOwnUser,
+      isDeclinedByOthers: isDeclinedByOthers || earlier.isDeclinedByOthers)
   }
 }

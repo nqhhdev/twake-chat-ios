@@ -289,7 +289,7 @@ public struct RoomScreen: View {
       roomCall.map {
         CallRowContext(
           calls: $0, title: viewModel.roomName, isDirect: viewModel.isDirect,
-          isArchived: viewModel.isArchived)
+          isArchived: viewModel.isArchived, newestRingAt: viewModel.newestRingAt)
       }
     )
     .modifier(MeetCallPresentation(calls: calls))

@@ -251,10 +251,14 @@ call" and the SDK's ring notification item is not shown.
 - A ring is one row, "started a call", with the voice or video icon when the ring names it. "Join" shows only while
   the call is live, calls are available, the chat is not archived and no call runs in the app. It uses the banner's
   call start path.
-- Live needs members on the ring item, a room call, an unexpired membership and a ring not older than the call by
-  more than 60 s, so no row stays live past the membership expiry. The banner stops at the expiry too.
+- Live comes from the room's call state, as the banner does, not from the ring item: the SDK does not add members
+  to a ring that arrived before the memberships. Only the newest ring of the room can be live, and no row or banner
+  stays live past the membership expiry.
+- That ring belongs to the call when it is not older, by more than 60 s, than the earliest membership seen while the
+  call ran. If the chat was opened in the middle of a call, a ring younger than a membership's life (4 h) counts too,
+  so a recent ring can show as live for a later call that nobody rang for.
 - Declined shows for the user's own decline, and for the other side's only on the user's own ring in a direct chat.
-- Rings at most 10 s apart are one row.
+- Rings at most 10 s apart are one row, which keeps a decline of either.
 - The chat list names the last ring "Voice call", "Video call" or "Call", and "Call in progress" while the room has
   a call, without a request per row.
 - Not shown, because the events do not prove it: "Ended", the length and "Missed". A call nobody rang for has no

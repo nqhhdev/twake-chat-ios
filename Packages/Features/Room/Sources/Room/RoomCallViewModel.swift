@@ -275,6 +275,8 @@ public final class RoomCallViewModel {
   public private(set) var isOpening = false
   private var loadedFaces: [CallParticipant] = []
   private var window: RunningCallWindow?
+  private var earliestStart: Date?
+  private var sawNoCall = false
   private var isExpired = false
   @ObservationIgnored private var windowWatch: Task<Void, Never>?
   @ObservationIgnored private var faceLoad: (ids: [String], task: Task<Void, Never>)?
@@ -316,8 +318,15 @@ public final class RoomCallViewModel {
       hasRoomCall: state.isActive && !isExpired, isOwnCall: activeCall != nil)
   }
 
-  func isLive(ringSentAt: Date) -> Bool {
-    isLive && window?.includesRing(sentAt: ringSentAt) == true
+  func isLive(ringSentAt: Date, newestRingAt: Date? = nil) -> Bool {
+    guard isLive, newestRingAt.map({ ringSentAt >= $0 }) ?? true else { return false }
+    if let earliestStart,
+      RunningCallWindow.includesRing(sentAt: ringSentAt, startedAt: earliestStart)
+    {
+      return true
+    }
+    return !sawNoCall
+      && RunningCallWindow.isWithinLongestLife(ringSentAt: ringSentAt, now: Date())
   }
 
   var canJoinFromTimeline: Bool {
@@ -393,6 +402,8 @@ public final class RoomCallViewModel {
 
   public func watch() async {
     var wasActive = false
+    earliestStart = nil
+    sawNoCall = false
     for await next in await repository.callStates(roomId: roomId) {
       state = next
       if wasActive && !next.isActive { system?.endIncoming(roomId: roomId) }
@@ -406,6 +417,8 @@ public final class RoomCallViewModel {
   private func watchWindow(isActive: Bool) {
     windowWatch?.cancel()
     guard isActive else {
+      sawNoCall = true
+      earliestStart = nil
       window = nil
       isExpired = false
       return
@@ -418,11 +431,16 @@ public final class RoomCallViewModel {
         self?.window = next
         self?.isExpired = isExpired
         guard let next, !isExpired else { return }
+        self?.noteStart(next.startedAt)
         do {
           try await Task.sleep(for: .seconds(next.expiresAt.timeIntervalSinceNow))
         } catch { return }
       }
     }
+  }
+
+  private func noteStart(_ date: Date) {
+    earliestStart = min(earliestStart ?? date, date)
   }
 
   private func checkAvailability() {

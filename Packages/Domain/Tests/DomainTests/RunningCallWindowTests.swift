@@ -42,10 +42,21 @@ struct RunningCallWindowTests {
   }
 
   @Test func aRingFromBeforeTheCallStartedBelongsToAnOlderCall() {
-    let window = RunningCallWindow(startedAt: now, expiresAt: now.addingTimeInterval(60))
+    func includes(_ offset: TimeInterval) -> Bool {
+      RunningCallWindow.includesRing(sentAt: now.addingTimeInterval(offset), startedAt: now)
+    }
 
-    #expect(window.includesRing(sentAt: now.addingTimeInterval(5)))
-    #expect(window.includesRing(sentAt: now.addingTimeInterval(-30)))
-    #expect(!window.includesRing(sentAt: now.addingTimeInterval(-3_600)))
+    #expect(includes(5))
+    #expect(includes(-30))
+    #expect(!includes(-3_600))
+  }
+
+  @Test func aRingOlderThanAMembershipCanLiveIsNotRecent() {
+    func isRecent(_ age: TimeInterval) -> Bool {
+      RunningCallWindow.isWithinLongestLife(ringSentAt: now.addingTimeInterval(-age), now: now)
+    }
+
+    #expect(isRecent(3_600))
+    #expect(!isRecent(5 * 3_600))
   }
 }

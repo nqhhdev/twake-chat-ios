@@ -79,13 +79,13 @@ enum TimelineItemMapper {
       return nil
     case .callInvite:
       return .init(id: id, kind: .stateNotice("\(sender) started a call"))
-    case .rtcNotification(let intent, let declinedBy, let activeMembers, _, _):
+    case .rtcNotification(let intent, let declinedBy, _, _, _):
       return .init(
         id: id,
         kind: .call(
           call(
             sender: sender, isOwn: event.isOwn, date: date(event.timestamp), intent: intent,
-            declinedBy: declinedBy, activeMembers: activeMembers, ownUserId: ownUserId)))
+            declinedBy: declinedBy, ownUserId: ownUserId)))
     case .state(_, .custom(let eventType)) where CallEvents.isCallEvent(eventType):
       return nil
     case .state(_, let content):
@@ -104,11 +104,10 @@ enum TimelineItemMapper {
 
   static func call(
     sender: String, isOwn: Bool, date: Date, intent: String?, declinedBy: [String],
-    activeMembers: [String], ownUserId: String?
+    ownUserId: String?
   ) -> TimelineCall {
     TimelineCall(
       senderName: sender, isOwn: isOwn, date: date, media: TimelineCall.Media(intent: intent),
-      hasMembers: !activeMembers.isEmpty,
       isDeclinedByOwnUser: declinedBy.contains { $0 == ownUserId },
       isDeclinedByOthers: declinedBy.contains { $0 != ownUserId })
   }
