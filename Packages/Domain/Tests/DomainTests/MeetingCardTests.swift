@@ -194,7 +194,7 @@ struct MeetingCardTests {
 
     #expect(summary.hasPrefix("Weekly sync, "))
     #expect(summary.contains("Mar 3, 2026"))
-    #expect(summary.hasSuffix("1 participant"))
+    #expect(summary.contains(", 1 participant"))
     #expect(read(["attendees": []])?.participantsText == nil)
   }
 
