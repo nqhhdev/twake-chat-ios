@@ -14,15 +14,32 @@ extension TimelineProxy {
     }
   }
 
-  public func edit(eventId: String, text: String) async throws(TimelineError) {
+  public func edit(eventId: String, content: EditedMessage) async throws(TimelineError) {
     try await requireEncryption()
     let timeline = try await eventTimeline(holding: eventId)
     do {
       try await timeline.edit(
         eventOrTransactionId: .eventId(eventId: eventId),
-        newContent: .roomMessage(content: Self.content(text, emotes: knownEmotes)))
+        newContent: Self.editedContent(content, emotes: knownEmotes))
     } catch {
       throw Self.failure("edit", error)
+    }
+  }
+
+  private static func editedContent(_ edited: EditedMessage, emotes: [String: String])
+    -> EditedContent
+  {
+    switch EditContent.make(edited, emotes: emotes) {
+    case .message(let text, let isEmote):
+      return .roomMessage(content: content(text, isEmote: isEmote, emotes: emotes))
+    case .caption(let caption):
+      let mentions =
+        caption.userIds.isEmpty && !caption.mentionsRoom
+        ? nil : Mentions(userIds: caption.userIds, room: caption.mentionsRoom)
+      return .mediaCaption(
+        caption: caption.text,
+        formattedCaption: caption.html.map { FormattedBody(format: .html, body: $0) },
+        mentions: mentions)
     }
   }
 

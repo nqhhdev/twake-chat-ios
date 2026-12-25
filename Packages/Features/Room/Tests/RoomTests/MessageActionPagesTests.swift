@@ -5,7 +5,7 @@ import Testing
 struct MessageActionPagesTests {
   private func ownText() -> MessageActionContext {
     MessageActionContext(
-      isSent: true, isOwn: true, isText: true, hasText: true, hasSelectableText: true,
+      isSent: true, isOwn: true, isEditable: true, hasText: true, hasSelectableText: true,
       canCompose: true, canForward: true, canPin: true, canOpenThreads: true, canSave: true,
       canDelete: true)
   }
@@ -55,7 +55,7 @@ struct MessageActionPagesTests {
 
   @Test func aPollOffersEndPollAndCopyOfItsQuestion() {
     var context = ownText()
-    context.isText = false
+    context.isEditable = false
     context.hasSelectableText = false
     context.canEndPoll = true
     let kinds = MessageActionPages.make(context).flatMap(regular)
@@ -67,7 +67,7 @@ struct MessageActionPagesTests {
   @Test func aFailedMessageSaysWhyFirstAndFitsOnOnePage() {
     let pages = MessageActionPages.make(
       MessageActionContext(
-        isOwn: true, isText: true, hasFailure: true, hasText: true, hasSelectableText: true,
+        isOwn: true, isEditable: true, hasFailure: true, hasText: true, hasSelectableText: true,
         canCompose: true, canPin: true, canDelete: true))
     #expect(pages == [[.sendFailure, .copy, .selectText, .delete]])
   }
@@ -75,7 +75,7 @@ struct MessageActionPagesTests {
   @Test func anUnsentMessageIsOnlyCopySelectTextAndDelete() {
     let pages = MessageActionPages.make(
       MessageActionContext(
-        isOwn: true, isText: true, hasText: true, hasSelectableText: true, canCompose: true,
+        isOwn: true, isEditable: true, hasText: true, hasSelectableText: true, canCompose: true,
         canPin: true, canDelete: true))
     #expect(pages == [[.copy, .selectText, .delete]])
   }
@@ -107,6 +107,10 @@ struct MessageActionPagesTests {
     own.canTranscribe = true
     own.isEdited = true
     own.canEndPoll = true
+    own.hasCaption = true
+    own.canAddCaption = true
+    own.canEditCaption = true
+    own.canRemoveCaption = true
     var received = receivedText()
     received.isSaved = true
     received.isPinned = true

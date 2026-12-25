@@ -84,7 +84,7 @@ public final class ChatPreviewViewModel {
       case .image(let caption): (caption ?? localized("Picture"), "photo", false)
       case .video(let caption): (caption ?? localized("Video"), "video", false)
       case .audio(let caption): (caption ?? localized("Audio"), "waveform", false)
-      case .file(let name): (name, "doc", false)
+      case .file(let name, _): (name, "doc", false)
       case .location(let text, _): (text, "mappin.and.ellipse", false)
       case .poll(let question): (question, "chart.bar", false)
       case .redacted: (localized("This message has been deleted"), "trash", true)

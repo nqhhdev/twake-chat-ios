@@ -112,7 +112,7 @@ struct LeaveRoomHomeserverTests {
     let server = try homeserver()
     defer { server.stop() }
     let (repository, timeline) = try await openedRoom()
-    try await timeline.edit(eventId: "$mine", text: "Hello again")
+    try await timeline.edit(eventId: "$mine", content: .text("Hello again"))
     try await timeline.send(text: "One")
     try await timeline.send(text: "Two")
     let rooms = RoomListProxy(authentication: repository)

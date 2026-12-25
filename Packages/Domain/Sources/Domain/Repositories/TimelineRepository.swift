@@ -46,8 +46,7 @@ public protocol TimelineRepository: Sendable {
   /// Sends a text message as a reply to the event `eventId`.
   func reply(text: String, to eventId: String) async throws(TimelineError)
 
-  /// Replaces the text of the user's own message `eventId`.
-  func edit(eventId: String, text: String) async throws(TimelineError)
+  func edit(eventId: String, content: EditedMessage) async throws(TimelineError)
 
   /// Deletes the message `eventId` for everyone.
   func redact(eventId: String) async throws(TimelineError)
