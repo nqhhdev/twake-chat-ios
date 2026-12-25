@@ -13,7 +13,7 @@ exact and an upgrade remains its own pull request. ADR 0015 and ADR 0043 are alr
 
 ## Context
 - The app has one Swift package dependency, `matrix-rust-components-swift`, pinned exactly. CI uses actions by major
-  tag, some from third parties. No `dependabot.yml` exists and nothing watches advisories.
+  tag, some from third parties. On 2026-12-25 no `dependabot.yml` existed and nothing watched advisories.
 - On 2026-12-17 matrix-rust-sdk published
   [advisories](https://github.com/matrix-org/matrix-rust-sdk/security/advisories), five of them critical. The pin of
   that day was affected, and nothing in the repository reported it. [ADR 0046](0046-pin-matrix-rust-components-swift-26-12-21.md)
@@ -25,22 +25,26 @@ exact and an upgrade remains its own pull request. ADR 0015 and ADR 0043 are alr
 - OWASP MASVS-CODE asks that the app use no components with known vulnerabilities.
 
 ## Decision
-1. **Update proposals.** **Accepted by the owner, 2026-12-25:** dependency pull requests are automatic. **Not built.**
-   Dependabot, weekly, for `github-actions` and for `swift` in `Packages/MatrixData`. Actions are pinned by commit SHA.
+1. **Update proposals.** **Accepted by the owner, 2026-12-25:** dependency pull requests are automatic. **Built** in
+   `.github/dependabot.yml`: Dependabot, weekly, for `github-actions` (one grouped pull request) and for `swift` in
+   `Packages/MatrixData`. Actions are pinned by commit SHA (so far only in the advisory workflow).
    An SDK pull request is labelled `area:sdk` and is never merged automatically: it needs the server checks: sign-in,
    restore, extension decryption. The weekly rhythm, the SHA pinning and these limits were not put to the owner.
-2. **Advisory watch.** **Accepted by the owner, 2026-12-25:** the SDK is checked for advisories daily. **Not built.** A
-   scheduled workflow reads matrix-rust-sdk's security advisories daily and opens an issue for each new one, with the
-   pinned crate version.
+2. **Advisory watch.** **Accepted by the owner, 2026-12-25:** the SDK is checked for advisories daily. **Built** in
+   `.github/workflows/sdk-advisories.yml` and `scripts/check-sdk-advisories.py`. It compares each advisory with the
+   release named in `Packages/MatrixData/matrix-rust-sdk.json`, the newest matrix-rust-sdk release contained in the
+   pinned commit, and keeps one issue per advisory that affects it. It fails when it cannot decide, also when that file
+   does not describe the pinned package. A fix that the pinned commit holds but no release contained in it does is
+   still reported.
 3. **Deadlines.** **Accepted by the owner, 2026-12-25:** severe holes are fixed in 7 days, others in 30. Counted from
-   publication to a merged upgrade: 7 days for high and critical, 30 days for the rest. If no Swift release carries the
+   publication to a merged upgrade (the advisory issue names the date): 7 days for high and critical, 30 days for the rest. If no Swift release carries the
    fix in time, the issue records the exposure and the owner decides.
 4. **Cadence.** **Accepted by the owner, 2026-12-25:** the SDK is updated at least every quarter. The latest release is
    also reviewed monthly (not put to the owner).
 5. **Record.** Each pin's ADR names the matrix-rust-sdk commit and the crate versions it embeds.
 6. **Flutter.** When an advisory also affects the Flutter app's extension, its team is told.
 
-The Dependabot file and the workflow come in a later change, after acceptance.
+An SDK upgrade also updates `matrix-rust-sdk.json`.
 
 ## Options considered
 | Question | Options and cost | Accepted 2026-12-25 |

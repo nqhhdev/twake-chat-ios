@@ -1,0 +1,55 @@
+# Watches the matrix-rust-sdk security advisories against the pinned SDK (ADR 0045, #361).
+name: SDK advisories
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/sdk-advisories.yml
+      - scripts/check-sdk-advisories.py
+      - scripts/tests/check_sdk_advisories_test.sh
+      - Packages/MatrixData/Package.swift
+      - Packages/MatrixData/Package.resolved
+      - Packages/MatrixData/matrix-rust-sdk.json
+
+permissions: {}
+
+jobs:
+  test:
+    name: advisory script
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Advisory script tests
+        run: scripts/tests/check_sdk_advisories_test.sh
+      - name: Current advisories, read only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-sdk-advisories.py --dry-run
+
+  watch:
+    name: advisory watch
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: sdk-advisory-watch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Compare the advisories with the pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-sdk-advisories.py

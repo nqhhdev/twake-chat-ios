@@ -1,0 +1,22 @@
+# Weekly dependency pull requests (ADR 0045, #361). Nothing merges them automatically.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns:
+          - "*"
+  # An SDK update also needs Packages/MatrixData/matrix-rust-sdk.json and the server checks of ADR 0045.
+  - package-ecosystem: swift
+    directory: /Packages/MatrixData
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    labels:
+      - area:sdk
