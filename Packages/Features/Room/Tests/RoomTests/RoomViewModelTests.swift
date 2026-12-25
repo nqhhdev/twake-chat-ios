@@ -138,7 +138,7 @@ struct RoomViewModelTests {
     #expect(viewModel.draft == "typo")
     viewModel.draft = "fixed"
     await viewModel.send()
-    #expect(repository.calls == [.edit("$1", "fixed")])
+    #expect(repository.calls == [.edit("$1", .text("fixed"))])
   }
 
   @Test func onlyOwnMessagesCanBeEditedOrDeleted() async {

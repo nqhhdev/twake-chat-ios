@@ -128,7 +128,7 @@ struct MessageBody: View {
       case .image(let caption): Label(caption ?? localized("Picture"), systemImage: "photo")
       case .video(let caption): Label(caption ?? localized("Video"), systemImage: "video")
       case .audio(let caption): Label(caption ?? localized("Audio"), systemImage: "waveform")
-      case .file(let name): Label(name, systemImage: "doc")
+      case .file(let name, _): Label(name, systemImage: "doc")
       case .location(let text, let place):
         if let place {
           LocationCard(text: text, place: place)

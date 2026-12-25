@@ -18,7 +18,7 @@ extension RoomViewModel {
 
   var canScheduleDraft: Bool {
     guard canSchedule, canSend else { return false }
-    if case .edit = composerMode { return false }
+    if isEditing { return false }
     return true
   }
 

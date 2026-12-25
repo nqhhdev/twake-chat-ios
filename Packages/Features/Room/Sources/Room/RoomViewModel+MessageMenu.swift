@@ -46,10 +46,20 @@ extension RoomViewModel {
     for message: TimelineMessage, media: [TimelineMessage]
   ) -> MessageActionContext {
     var context = MessageActionContext(isSent: message.eventId != nil, isOwn: message.isOwn)
-    if case .text = message.body { context.isText = true }
+    switch message.body {
+    case .text, .emote: context.isEditable = true
+    default: break
+    }
     context.canForward = !Self.forwardable(media).isEmpty
     context.hasFailure = message.explainedFailure != nil
-    context.hasText = Self.text(of: message.body) != nil
+    context.hasCaption = Self.caption(in: media) != nil
+    context.hasText =
+      Self.text(of: message.body) != nil
+      && !(Self.isCaptionable(message) && message.body.mediaCaption != nil)
+    if media.count <= 1, mayEditCaption(message) {
+      context.canAddCaption = message.body.mediaCaption == nil
+      context.canChangeCaption = message.body.mediaCaption != nil
+    }
     context.hasSelectableText =
       MessageBody.selectableText(of: message.body, formatted: message.formatted) != nil
     let shared = shareable(media)

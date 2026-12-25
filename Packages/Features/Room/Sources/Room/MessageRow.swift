@@ -243,10 +243,13 @@ struct MessageRow: View {
       }
       if let album {
         AlbumGrid(album: album, width: contentWidth, viewModel: viewModel)
-        if let caption = album.caption { captionText(caption) }
+        if let caption = album.caption { captionText(AttributedString(caption)) }
       } else if let media = message.media {
         MessageMediaView(message: message, media: media, width: contentWidth, viewModel: viewModel)
-        if let caption = Self.caption(of: message.body) { captionText(caption) }
+        if message.voice == nil, let caption = Self.caption(of: message.body) {
+          captionText(message.formatted ?? AttributedString(caption))
+            .tint(SurfaceColors.accent)
+        }
       } else if let poll = message.poll {
         PollView(poll: poll, message: message, viewModel: viewModel)
           .frame(width: contentWidth)
@@ -323,20 +326,15 @@ struct MessageRow: View {
     .sensoryFeedback(.impact(weight: .medium), trigger: heartBurst)
   }
 
-  private func captionText(_ caption: String) -> some View {
+  private func captionText(_ caption: AttributedString) -> some View {
     Text(caption)
       .textStyle(TextStyleToken(size: 15, lineHeight: 20, weight: .regular, letterSpacing: 0))
       .foregroundStyle(SysColors.onSurface)
       .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  /// The caption under a picture or video; a file's or a voice message's row already shows its name.
   static func caption(of body: TimelineMessage.Body) -> String? {
-    switch body {
-    case .image(let caption?), .video(let caption?):
-      caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : caption
-    default: nil
-    }
+    body.mediaCaption
   }
 
   /// Sending, sent and failed swap with the symbol replace effect; once someone has read the message, a second

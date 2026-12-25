@@ -23,7 +23,7 @@ extension RoomViewModel {
   }
 
   private var splitsDraft: Bool {
-    if case .edit = composerMode { return false }
+    if isEditing { return false }
     guard composerMode == .new else { return true }
     let typed = draft.drop(while: \.isWhitespace)
     return !typed.hasPrefix("/") || typed.hasPrefix("//")
@@ -97,9 +97,7 @@ extension RoomViewModel {
     await repository.saveDraft(kept)
   }
 
-  var isEditing: Bool {
-    if case .edit = composerMode { true } else { false }
-  }
+  var isEditing: Bool { composerMode.isEdit }
 
   private static func joined(_ first: String, _ second: String) -> String {
     [first, second].filter { !$0.isEmpty }.joined(separator: "\n")
@@ -118,7 +116,10 @@ extension RoomViewModel {
   }
 
   func restoreHeldDraft() {
-    guard !isEditing, !heldDraft.isEmpty else { return }
+    guard !isEditing else { return }
+    mentions = heldMentions + mentions.filter { !heldMentions.contains($0) }
+    heldMentions = []
+    guard !heldDraft.isEmpty else { return }
     draft = Self.joined(heldDraft, draft)
     heldDraft = ""
   }

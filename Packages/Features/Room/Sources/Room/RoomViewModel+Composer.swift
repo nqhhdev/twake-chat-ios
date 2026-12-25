@@ -238,7 +238,12 @@ extension RoomViewModel {
   }
 
   public var canSend: Bool {
-    !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || removesCaption
+  }
+
+  private var removesCaption: Bool {
+    guard case .editCaption(_, let message) = composerMode else { return false }
+    return message.body.mediaCaption != nil
   }
 
   /// The text after "@" at the end of the draft, while the user is typing a mention; `nil` otherwise.
@@ -332,7 +337,11 @@ extension RoomViewModel {
   /// Sends the draft as a new message, a reply or an edit; the draft is cleared at once and put back if sending fails.
   public func send() async {
     let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !typed.isEmpty, !isPreparingText else { return }
+    guard !isPreparingText else { return }
+    guard !typed.isEmpty else {
+      if removesCaption { isConfirmingCaptionRemoval = true }
+      return
+    }
     let line = SendTurns.textLine(roomId)
     let waits = typed.utf16.count > MessageSplitter.maxUnits || SendTurns.isBusy(line)
     beginSend()
@@ -353,9 +362,13 @@ extension RoomViewModel {
     let splitter = messageSplitter
     var parts: [MessageSplitter.Part] = []
     switch mode {
-    case .edit:
+    case .edit, .editCaption:
       guard splitter.fits(typed, maxBytes: MessageSplitter.maxEditBytes) else {
-        errorMessage = localized("This edit is too long. Shorten it or send it as a new message.")
+        if case .editCaption = mode {
+          errorMessage = localized("This caption is too long. Shorten it.")
+        } else {
+          errorMessage = localized("This edit is too long. Shorten it or send it as a new message.")
+        }
         return
       }
     case .reply:
@@ -374,7 +387,7 @@ extension RoomViewModel {
     }
     let picked = mentions
     mentions = []
-    if case .edit = mode {} else { returnToLiveForSend() }
+    if !mode.isEdit { returnToLiveForSend() }
     sendCount += 1
     draft = ""
     let place = SendTurns.reserve(line)
@@ -405,15 +418,19 @@ extension RoomViewModel {
         }
       case .reply(let eventId, _):
         try await repository.reply(text: Self.applyingMentions(picked, to: typed), to: eventId)
-      case .edit(let eventId):
-        try await repository.edit(eventId: eventId, text: Self.applyingMentions(picked, to: typed))
+      case .edit(let eventId, let isEmote):
+        let text = Self.applyingMentions(picked, to: typed)
+        try await repository.edit(eventId: eventId, content: isEmote ? .emote(text) : .text(text))
+      case .editCaption(let eventId, _):
+        try await repository.edit(
+          eventId: eventId, content: .caption(Self.applyingMentions(picked, to: typed)))
       }
       restoreHeldDraft()
     } catch {
       let isEditingAnother = waits && isEditing
       if !waits {
         draft = typed
-      } else if case .edit = mode, !isEditing {
+      } else if mode.isEdit, !isEditing {
         heldDraft = draft
         draft = typed
       } else {
@@ -461,23 +478,78 @@ extension RoomViewModel {
 
   public func reply(to message: TimelineMessage) {
     guard let eventId = message.eventId else { return }
+    if isEditing { cancelComposerMode() }
     composerMode = .reply(
       eventId: eventId, to: .init(senderName: message.senderName, text: Self.text(of: message.body))
     )
   }
 
-  /// Puts the user's own text message in the composer to edit it.
   public func edit(_ message: TimelineMessage) {
-    guard message.isOwn, let eventId = message.eventId, case .text(let text) = message.body else {
-      return
+    guard message.isOwn, let eventId = message.eventId else { return }
+    switch message.body {
+    case .text(let text): startEditing(.edit(eventId: eventId), text: text)
+    case .emote(let text): startEditing(.edit(eventId: eventId, isEmote: true), text: text)
+    default: return
     }
+  }
+
+  private func startEditing(_ mode: ComposerMode, text: String) {
+    if !isEditing {
+      heldDraft = draft
+      heldMentions = mentions
+    }
+    mentions = []
+    composerMode = mode
     draft = text
-    composerMode = .edit(eventId: eventId)
   }
 
   public func cancelComposerMode() {
-    if case .edit = composerMode { draft = "" }
+    if isEditing {
+      draft = ""
+      mentions = []
+    }
     composerMode = .new
     restoreHeldDraft()
+  }
+}
+
+extension RoomViewModel {
+  static func isCaptionable(_ message: TimelineMessage) -> Bool {
+    switch message.body {
+    case .image, .video, .file: true
+    case .audio: message.voice == nil
+    default: false
+    }
+  }
+
+  static func caption(in media: [TimelineMessage]) -> String? {
+    media.filter(isCaptionable).compactMap(\.body.mediaCaption).last
+  }
+
+  func mayEditCaption(_ message: TimelineMessage) -> Bool {
+    message.isOwn && message.eventId != nil && message.batchId == nil
+      && Self.isCaptionable(message) && !isArchived && !isComposerReplaced
+  }
+
+  public func editCaption(_ message: TimelineMessage) {
+    guard mayEditCaption(message), let eventId = message.eventId else { return }
+    startEditing(
+      .editCaption(eventId: eventId, message: message), text: message.body.mediaCaption ?? "")
+  }
+
+  public func removeCaption(_ message: TimelineMessage) async {
+    guard mayEditCaption(message), let eventId = message.eventId else { return }
+    errorMessage = nil
+    do {
+      try await repository.edit(eventId: eventId, content: .caption(nil))
+      if case .editCaption(eventId, _) = composerMode { cancelComposerMode() }
+    } catch {
+      errorMessage = Self.sendFailure(error, else: Self.messageFailure(error))
+    }
+  }
+
+  func confirmCaptionRemoval() async {
+    guard case .editCaption(_, let message) = composerMode else { return }
+    await removeCaption(message)
   }
 }

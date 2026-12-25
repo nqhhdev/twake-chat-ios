@@ -50,7 +50,7 @@ extension RoomViewModel {
   nonisolated static func isGif(_ message: TimelineMessage) -> Bool {
     switch message.body {
     case .image, .sticker: GifFormat.isGif(mimeType: message.media?.mimeType)
-    case .file(let name): GifFormat.isGif(mimeType: message.media?.mimeType, fileName: name)
+    case .file(let name, _): GifFormat.isGif(mimeType: message.media?.mimeType, fileName: name)
     default: false
     }
   }

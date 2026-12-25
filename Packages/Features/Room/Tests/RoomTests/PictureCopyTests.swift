@@ -145,14 +145,14 @@ struct PictureCopyTests {
     #expect(pasteboard.written.isEmpty)
   }
 
-  @Test func aPictureOffersCopyPictureAndKeepsCopyForItsCaption() {
+  @Test func aPictureOffersCopyPictureAndCopyCaptionForItsCaption() {
     let viewModel = room()
     let plain = actions([message()], in: viewModel)
     #expect(plain.contains(.copyPicture))
     #expect(!plain.contains(.copy))
 
     let captioned = actions([message(.image(caption: "Sea"))], in: viewModel)
-    #expect(captioned.contains(.copy))
+    #expect(captioned.contains(.copyCaption))
     #expect(captioned.contains(.copyPicture))
   }
 

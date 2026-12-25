@@ -90,8 +90,9 @@ struct ComposerView: View {
             .transition(.scale.combined(with: .opacity))
           field
         }
-        if viewModel.canSend {
+        if viewModel.canSend || isEditing {
           sendButton
+            .disabled(!viewModel.canSend)
         } else {
           micButton
         }
@@ -136,6 +137,17 @@ struct ComposerView: View {
     } message: {
       Text(
         localized("Allow Twake Chat to use the microphone in Settings to record voice messages."))
+    }
+    .alert(
+      localized("Remove the caption?"),
+      isPresented: Binding(
+        get: { viewModel.isConfirmingCaptionRemoval },
+        set: { viewModel.isConfirmingCaptionRemoval = $0 })
+    ) {
+      Button(localized("Remove Caption"), role: .destructive) {
+        Task { await viewModel.confirmCaptionRemoval() }
+      }
+      Button(localized("Cancel"), role: .cancel) {}
     }
     .alert(
       localized("Add a link"),
@@ -357,8 +369,14 @@ struct ComposerView: View {
     .padding(.vertical, 4)
   }
 
-  private var isEditing: Bool {
-    if case .edit = viewModel.composerMode { true } else { false }
+  private var isEditing: Bool { viewModel.composerMode.isEdit }
+
+  private func captionPicture(of message: TimelineMessage) -> MediaReference? {
+    guard viewModel.mediaAccess(to: message) == .shown else { return nil }
+    return switch message.body {
+    case .image, .video: message.media
+    default: nil
+    }
   }
 
   @ViewBuilder private var banner: some View {
@@ -377,6 +395,17 @@ struct ComposerView: View {
         icon: "pencil", title: localized("Edit"), text: nil, cancel: viewModel.cancelComposerMode
       )
       .transition(.move(edge: .bottom).combined(with: .opacity))
+    case .editCaption(_, let message):
+      ComposerBanner(
+        icon: "pencil",
+        title: message.body.mediaCaption == nil
+          ? localized("Add Caption") : localized("Edit Caption"),
+        text: message.body.plainText,
+        picture: captionPicture(of: message),
+        repository: viewModel.media,
+        cancel: viewModel.cancelComposerMode
+      )
+      .transition(.move(edge: .bottom).combined(with: .opacity))
     }
   }
 }
@@ -385,11 +414,19 @@ private struct ComposerBanner: View {
   let icon: String
   let title: String
   let text: String?
+  var picture: MediaReference?
+  var repository: (any MediaRepository)?
   let cancel: () -> Void
 
   var body: some View {
     HStack(spacing: 8) {
       Image(systemName: icon).foregroundStyle(SysColors.primary)
+      if let picture, let repository {
+        RemoteImage(media: picture, size: CGSize(width: 36, height: 36), repository: repository)
+          .frame(width: 36, height: 36)
+          .clipShape(.rect(cornerRadius: 6))
+          .accessibilityHidden(true)
+      }
       VStack(alignment: .leading, spacing: 0) {
         Text(title).textStyle(TextStyles.labelLarge).foregroundStyle(SysColors.primary)
         if let text {

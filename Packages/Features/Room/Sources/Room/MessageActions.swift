@@ -275,6 +275,7 @@ struct MessageActionsOverlay: View {
     case .reply: localized("Reply")
     case .forward: localized("Forward")
     case .copy: localized("Copy")
+    case .copyCaption: localized("Copy Caption")
     case .copyPicture: localized("Copy Picture")
     case .info: localized("Message Info")
     case .save: localized("Save")
@@ -284,6 +285,9 @@ struct MessageActionsOverlay: View {
     case .translate: localized("Translate")
     case .showOriginal: localized("Show Original")
     case .edit: localized("Edit")
+    case .addCaption: localized("Add Caption")
+    case .editCaption: localized("Edit Caption")
+    case .removeCaption: localized("Remove Caption")
     case .replyInThread: localized("Reply in Thread")
     case .selectText: localized("Select Text")
     case .select: localized("Select")
@@ -307,7 +311,7 @@ struct MessageActionsOverlay: View {
     case .sendFailure: "exclamationmark.circle"
     case .reply: "arrowshape.turn.up.left"
     case .forward: "arrowshape.turn.up.right"
-    case .copy: "doc.on.doc"
+    case .copy, .copyCaption: "doc.on.doc"
     case .copyPicture: "photo.on.rectangle"
     case .info: "info.circle"
     case .save: "bookmark"
@@ -316,7 +320,9 @@ struct MessageActionsOverlay: View {
     case .unpin: "pin.slash"
     case .translate: "translate"
     case .showOriginal: "arrow.uturn.backward"
-    case .edit: "pencil"
+    case .edit, .editCaption: "pencil"
+    case .addCaption: "plus.bubble"
+    case .removeCaption: "minus.circle"
     case .replyInThread: "bubble.left.and.text.bubble.right"
     case .selectText: "selection.pin.in.out"
     case .select: "checkmark.circle"
@@ -349,7 +355,10 @@ struct MessageActionsOverlay: View {
     case .pin, .unpin: Task { await viewModel.togglePin(message) }
     case .translate: viewModel.translate(message)
     case .showOriginal: viewModel.showOriginal(message)
+    case .copyCaption: UIPasteboard.general.string = RoomViewModel.caption(in: media)
     case .edit: viewModel.edit(message)
+    case .addCaption, .editCaption: viewModel.editCaption(message)
+    case .removeCaption: Task { await viewModel.removeCaption(message) }
     case .replyInThread: viewModel.openThread(on: message)
     case .selectText: isSelectingText = true
     case .select: viewModel.startSelecting(message)
