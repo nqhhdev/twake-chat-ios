@@ -110,7 +110,7 @@ jobs:
         run: scripts/tests/coverage_report_test.sh
 
       - name: Temporary watchdog stress
-        run: bash --version | head -1 && scripts/tests/flaky_stress.sh "$PWD/scripts/stop-hung-tests.sh" 1200 24 | head -n 400
+        run: bash --version | head -1 && scripts/tests/flaky_stress.sh "$PWD/scripts/stop-hung-tests.sh" 6000 60 | head -n 400
 
       - name: Hung test watchdog tests
         run: scripts/tests/stop_hung_tests_test.sh

@@ -6,13 +6,15 @@ par="$3"
 work="$(mktemp -d "${TMPDIR:-/tmp}/flaky504.XXXXXX")"
 mkdir "$work/bin"
 printf '#!/bin/sh\necho 4242\n' >"$work/bin/pgrep"
-printf '#!/bin/sh\necho "com.apple.main-thread" >"$4"\n' >"$work/bin/sample"
-printf '#!/bin/sh\n[ "$2" = time= ] && { echo 0:10.00; exit; }\necho "1.0 100 x"\n' >"$work/bin/ps"
+printf '#!/bin/sh\n[ -z "$HANG" ] || exec sleep 9\necho "com.apple.main-thread" >"$4"\n' >"$work/bin/sample"
+printf '#!/bin/sh\n[ "$2" = time= ] && { echo 0:10.00; exit; }\nexec %s "$@"\n' "$(command -v ps)" >"$work/bin/ps"
 for t in vm_stat sysctl iostat pkill; do printf '#!/bin/sh\necho x\n' >"$work/bin/$t"; done
 chmod +x "$work"/bin/*
 export PATH="$work/bin:$PATH"
 
 one() {
+  export HANG=""
+  (($1 % 2)) || export HANG=1 SAMPLE_LIMIT=1
   PS4='+${BASHPID:-}:$LINENO ' BASH_XTRACEFD=9 SAMPLE_INTERVAL=1 bash -x "$script" 60 "$work/$1" /dev/null \
     >"$work/$1.log" 2>"$work/$1.err" 9>"$work/$1.trace" &
   w=$!
