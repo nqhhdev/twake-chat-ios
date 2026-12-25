@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import SwiftUI
@@ -81,13 +82,6 @@ struct LinkPreviewCardTests {
     window.layoutIfNeeded()
   }
 
-  private func until(_ condition: () -> Bool) async {
-    for _ in 0..<5_000 where !condition() {
-      try? await Task.sleep(for: .milliseconds(1))
-    }
-    #expect(condition())
-  }
-
   private var card: LinkPreview {
     LinkPreview(url: link, title: "Twake", description: nil, siteName: nil, image: nil)
   }
@@ -98,7 +92,7 @@ struct LinkPreviewCardTests {
     let message = row("see \(link.absoluteString)", in: room)
     let before = height(of: message)
     show(message)
-    await until { room.shownPreview(of: link) != nil }
+    await waitUntil { room.shownPreview(of: link) != nil }
     #expect(previews.asked == [link])
     #expect(height(of: message) > before)
   }
@@ -116,7 +110,7 @@ struct LinkPreviewCardTests {
         ownRow(unnamed, eventId: nil, sendState: .sent, in: room)
         ownRow(link, eventId: "$sent", sendState: .sent, in: room)
       })
-    await until { previews.asked.contains(link) }
+    await waitUntil { previews.asked.contains(link) }
     try await Task.sleep(for: .milliseconds(100))
     #expect(previews.asked == [link])
   }
@@ -134,7 +128,7 @@ struct LinkPreviewCardTests {
     let first = room(previews)
     let text = "see \(link.absoluteString)"
     show(row(text, in: first))
-    await until { previews.cardHeight(of: link, inRoom: "!r", width: 0) != nil }
+    await waitUntil { previews.cardHeight(of: link, inRoom: "!r", width: 0) != nil }
     let withCard = height(of: row(text, in: first))
 
     let reopened = room(previews)
@@ -160,7 +154,7 @@ struct LinkPreviewCardTests {
     let message = row("see \(link.absoluteString)", in: room)
     let before = height(of: message)
     show(message)
-    await until { previews.asked == [link] }
+    await waitUntil { previews.asked == [link] }
     #expect(height(of: message) == before)
   }
 
@@ -168,9 +162,9 @@ struct LinkPreviewCardTests {
     let previews = Previews(answer: card, delay: .seconds(60))
     let room = room(previews)
     show(row("see \(link.absoluteString)", in: room))
-    await until { previews.asked == [link] }
+    await waitUntil { previews.asked == [link] }
     show(Color.clear)
-    await until { previews.cancelled == 1 }
+    await waitUntil { previews.cancelled == 1 }
     #expect(room.shownPreview(of: link) == nil)
   }
 }

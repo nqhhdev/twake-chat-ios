@@ -76,6 +76,6 @@ struct ChatShellRestorationTests {
     case .search: chatList.query = "team"
     }
 
-    await waitUntil(within: .seconds(5)) { !restoration.isPending }
+    await waitUntil { !restoration.isPending }
   }
 }

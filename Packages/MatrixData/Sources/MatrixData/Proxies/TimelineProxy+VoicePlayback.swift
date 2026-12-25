@@ -14,12 +14,15 @@ extension TimelineProxy {
 }
 
 struct VoicePlayCheck {
+  typealias Transport = @Sendable (URLRequest) async -> (Int, Data)?
+
   private static let session = URLSession(configuration: .ephemeral)
   private static let timeout: TimeInterval = 15
 
   let homeserver: URL
   let accessToken: String
   let userId: String
+  var send: Transport = { await VoicePlayCheck.overNetwork($0) }
 
   func answer(roomId: String, eventId: String, senderId: String) async -> VoicePlayability {
     let me = ClientServerRequest.encode(userId)
@@ -57,10 +60,15 @@ struct VoicePlayCheck {
         homeserver: homeserver, accessToken: accessToken, path: path)
     else { return nil }
     request.timeoutInterval = Self.timeout
-    guard let (data, response) = try? await Self.session.data(for: request),
+    guard let (status, data) = await send(request) else { return nil }
+    let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    return (status, object)
+  }
+
+  private static func overNetwork(_ request: URLRequest) async -> (Int, Data)? {
+    guard let (data, response) = try? await session.data(for: request),
       let http = response as? HTTPURLResponse
     else { return nil }
-    let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    return (http.statusCode, object)
+    return (http.statusCode, data)
   }
 }

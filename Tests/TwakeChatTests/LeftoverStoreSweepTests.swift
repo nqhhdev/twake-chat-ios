@@ -1,5 +1,6 @@
 import AppShared
 import Domain
+import DomainTestSupport
 import Foundation
 import Security
 import Testing
@@ -194,12 +195,12 @@ struct LeftoverStoreSweepTests {
     let release = DispatchSemaphore(value: 0)
     let sweep = sweep(removeStore: { directory in
       events.add("removing")
-      _ = release.wait(timeout: .now() + 10)
+      _ = release.wait(timeout: .now() + 240)
       try FileManager.default.removeItem(at: directory)
       events.add("removed")
     })
     let sweeping = Task { await sweep.run() }
-    for _ in 0..<500 where events.all.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    await waitUntil { !events.all.isEmpty }
 
     let signingIn = MatrixAuthenticationRepository(
       storeDirectory: registry.storeDirectory(for: first),
