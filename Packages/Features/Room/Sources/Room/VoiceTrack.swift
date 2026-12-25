@@ -8,6 +8,7 @@ public struct VoiceTrack {
   let roomName: String
   var isOwn = false
   let load: @MainActor () async -> DownloadedMedia?
+  var mayLoad: @MainActor () async -> Bool = { true }
   var picture: @MainActor () async -> Data? = { nil }
   var playsOn: @MainActor () -> Bool = { false }
   var canStillPlay: @MainActor () async -> VoicePlayability = { .playable }

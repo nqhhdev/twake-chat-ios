@@ -20,6 +20,11 @@ extension RoomViewModel {
       id: id, roomId: roomId, senderName: message.senderName, roomName: roomName,
       isOwn: message.isOwn,
       load: { await self.file(of: message) },
+      mayLoad: {
+        if self.mediaGate.downloadsNow { return true }
+        guard let reference = message.media else { return false }
+        return await self.media.hasFile(reference)
+      },
       picture: {
         guard let avatar = message.senderAvatar ?? self.roomAvatar else { return nil }
         return await self.picture(avatar)

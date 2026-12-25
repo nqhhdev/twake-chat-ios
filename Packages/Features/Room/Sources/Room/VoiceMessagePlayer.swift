@@ -272,10 +272,10 @@ public final class VoiceMessagePlayer: NSObject {
   private func skip() {
     guard advancing == nil, canStart, let track, let next = following(track) else { return }
     guard isPlaying || holdAudio() else { return }
-    advance(after: track, to: next)
+    advance(after: track, to: next, isTapped: true)
   }
 
-  private func advance(after current: VoiceTrack, to first: VoiceTrack) {
+  private func advance(after current: VoiceTrack, to first: VoiceTrack, isTapped: Bool = false) {
     release()
     loadingId = first.id
     roomId = first.roomId
@@ -285,7 +285,8 @@ public final class VoiceMessagePlayer: NSObject {
       var skipped: Set<String> = []
       while true {
         loadingId = next.id
-        let loaded = await next.load()
+        let mayLoad = if isTapped { true } else { await next.mayLoad() }
+        let loaded = mayLoad ? await next.load() : nil
         let answer = await next.canStillPlay()
         guard !Task.isCancelled, loadingId == next.id else { return }
         if answer == .gone {

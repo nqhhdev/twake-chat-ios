@@ -18,6 +18,16 @@ struct VoiceRingAndRoomStateTests {
     func stop() {}
   }
 
+  private final class Screen: NowPlayingPresenting {
+    private(set) var command: (@MainActor (NowPlayingCommand) -> Void)?
+
+    func show(_ info: NowPlayingInfo, onCommand: @escaping @MainActor (NowPlayingCommand) -> Void) {
+      command = onCommand
+    }
+
+    func clear() { command = nil }
+  }
+
   private func track(_ id: String) -> VoiceTrack {
     VoiceTrack(
       id: id, roomId: "!a", senderName: "Alice", roomName: "Team",
@@ -79,6 +89,48 @@ struct VoiceRingAndRoomStateTests {
     #expect(playbacks.count == (forbidden == nil ? 2 : 1))
     #expect(player.isPlaying == (forbidden == nil))
     #expect(repository.playbackChecks == ["$b"])
+  }
+
+  enum Next: CaseIterable {
+    case downloadsAllowed, onDevice, notOnDevice, tapped
+  }
+
+  @Test(arguments: Next.allCases)
+  func theNextMessageFollowsTheDownloadPolicy(next: Next) async {
+    let dataSaver = DataSaver()
+    if next != .downloadsAllowed { dataSaver.autoDownload = .never }
+    let media = FakeMediaRepository()
+    if next == .onDevice { media.keepOnDevice("$b") }
+    let room = RoomViewModel(
+      roomId: "!a", roomName: "Team", repository: FakeTimelineRepository(), media: media,
+      dataSaver: dataSaver)
+    room.state = .loaded([message("$a"), message("$b")])
+    room.isOnScreen = true
+    guard case .loaded(let items) = room.state, case .message(let first) = items[0].kind else {
+      return
+    }
+    var playbacks: [Playback] = []
+    let player = VoiceMessagePlayer(
+      audio: AudioSessionCoordinator(session: FakeAudioSession()),
+      notifications: NotificationCenter()
+    ) { _ in
+      playbacks.append(Playback())
+      return playbacks[playbacks.count - 1]
+    }
+    let screen = Screen()
+    player.nowPlaying = screen
+
+    _ = await player.toggle(room.voiceTrack(of: first, id: "$a"), rate: 1)
+    #expect(media.requestedSources == ["$a"])
+    if next == .tapped {
+      screen.command?(.next)
+    } else {
+      playbacks.last?.onFinished?()
+    }
+    await player.advancing?.value
+
+    #expect(media.requestedSources == (next == .notOnDevice ? ["$a"] : ["$a", "$b"]))
+    #expect(player.messageId == (next == .notOnDevice ? nil : "$b"))
   }
 
   @Test(arguments: [true, false])
