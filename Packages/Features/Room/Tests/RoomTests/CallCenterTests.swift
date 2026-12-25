@@ -43,6 +43,7 @@ struct CallCenterTests {
   private final class FakeSession: CallWidgetSession, @unchecked Sendable {
     let url = URL(string: "https://call.example.org/room")!
     let userId = "@me:example.org"
+    let widgetId: String? = nil
     func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
     func receiveFromWidget(_ message: String) async {}
     func end() async {}

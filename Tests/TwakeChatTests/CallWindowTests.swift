@@ -15,6 +15,7 @@ struct CallWindowTests {
   private final class BlankSession: CallWidgetSession, @unchecked Sendable {
     let url = URL(string: "about:blank")!
     let userId = "@me:example.org"
+    let widgetId: String? = nil
     func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
     func receiveFromWidget(_ message: String) async {}
     func end() async {}

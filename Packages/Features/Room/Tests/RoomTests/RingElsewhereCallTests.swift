@@ -16,6 +16,7 @@ struct RingElsewhereCallTests {
   private final class Session: CallWidgetSession, @unchecked Sendable {
     let url = URL(string: "https://call.example.org/room")!
     let userId = "@me:example.org"
+    let widgetId: String? = nil
     private(set) var ended = false
     let (declines, decline) = AsyncStream<Void>.makeStream()
     func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }

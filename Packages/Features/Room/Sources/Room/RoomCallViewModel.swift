@@ -89,18 +89,26 @@ enum CallWidgetAction {
     return object["action"] as? String == "io.element.join"
   }
 
-  static func hangUp() -> String {
-    toWidget("im.vector.hangup", data: [:])
+  static func hangUp(widgetId: String?) -> String {
+    toWidget("im.vector.hangup", widgetId: widgetId, data: [:])
   }
 
-  static func deviceMute(audioEnabled: Bool) -> String {
-    toWidget("io.element.device_mute", data: ["audio_enabled": audioEnabled])
+  static func deviceMute(
+    audioEnabled: Bool, widgetId: String?, requestId: String = UUID().uuidString
+  ) -> String {
+    toWidget(
+      "io.element.device_mute", widgetId: widgetId, requestId: requestId,
+      data: ["audio_enabled": audioEnabled])
   }
 
-  private static func toWidget(_ action: String, data: [String: Any]) -> String {
-    let object: [String: Any] = [
-      "api": "toWidget", "action": action, "requestId": UUID().uuidString, "data": data,
+  private static func toWidget(
+    _ action: String, widgetId: String?, requestId: String = UUID().uuidString,
+    data: [String: Any]
+  ) -> String {
+    var object: [String: Any] = [
+      "api": "toWidget", "action": action, "requestId": requestId, "data": data,
     ]
+    object["widgetId"] = widgetId
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
       let text = String(data: data, encoding: .utf8)
     else { return "" }
@@ -113,6 +121,15 @@ enum CallWidgetAction {
       let data = object["data"] as? [String: Any]
     else { return nil }
     return data["audio_enabled"] as? Bool
+  }
+
+  static func muteAnswer(_ message: String) -> (requestId: String, isMuted: Bool)? {
+    guard let object = parse(message), object["api"] as? String == "toWidget",
+      object["action"] as? String == "io.element.device_mute",
+      let requestId = object["requestId"] as? String,
+      let response = object["response"] as? [String: Any]
+    else { return nil }
+    return (requestId, response["audio_enabled"] as? Bool == false)
   }
 
   private static func parse(_ message: String) -> [String: Any]? {
@@ -146,6 +163,8 @@ public final class ActiveCall: Identifiable {
   @ObservationIgnored private(set) var postedToWidget: [String] = []
   @ObservationIgnored var deliverToWidget: (@MainActor (String) -> Void)?
 
+  @ObservationIgnored var releaseMedia: (@MainActor () -> Void)?
+
   func postToWidget(_ message: String) {
     postedToWidget.append(message)
     deliverToWidget?(message)
@@ -166,7 +185,11 @@ public final class ActiveCall: Identifiable {
     }
   }
 
-  func markEnded() { hasEnded = true }
+  func markEnded() {
+    hasEnded = true
+    releaseMedia?()
+    releaseMedia = nil
+  }
 
   func markDeclined() { isDeclined = true }
 }

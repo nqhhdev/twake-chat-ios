@@ -42,6 +42,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   private var answerSequence = 0
   private var standingAnswers: [UUID: Int] = [:]
   private var callId: UUID?
+  private var heldMute = false
 
   public var latestAnswer: Int { standingAnswers.values.max() ?? 0 }
 
@@ -123,6 +124,10 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   public func reportStarted(_ id: UUID, roomId: String, title: String) async {
     callId = id
+    if heldMute {
+      heldMute = false
+      onMicrophoneMuted?(true)
+    }
     if let systemId = lifecycle.join(id, roomId: roomId) {
       cancelExpiry(systemId)
       return
@@ -140,6 +145,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   public func reportEnded(_ id: UUID) async {
     if callId == id { callId = nil }
+    heldMute = false
     let systemId = lifecycle.systemId(for: id)
     lifecycle.end(id)
     preferredRoute = nil
@@ -176,6 +182,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   private func abandonAnswer(_ id: UUID, as end: CallAnswerEnd) {
     guard let ring = lifecycle.abandon(id) else { return }
+    heldMute = false
     cancelExpiry(id)
     standingAnswers[id] = nil
     if end != .endedBySystem { provider.reportEnded(id, reason: .failed) }
@@ -270,6 +277,7 @@ extension CallKitReporter: CallProviderEvents {
   public func providerReset() {
     let ended = callId
     callId = nil
+    heldMute = false
     for expiry in expiries.values { expiry.cancel() }
     expiries.removeAll()
     let unjoined = lifecycle.reset()
@@ -286,6 +294,7 @@ extension CallKitReporter: CallProviderEvents {
   }
 
   public func providerMuted(_ muted: Bool) {
+    if callId == nil { heldMute = muted }
     onMicrophoneMuted?(muted)
   }
 }
