@@ -556,6 +556,16 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     return timeline
   }
 
+  private let unplayable = OSAllocatedUnfairLock(initialState: Set<String>())
+
+  public func forbidPlayback(_ eventOrSenderId: String) {
+    unplayable.withLock { _ = $0.insert(eventOrSenderId) }
+  }
+
+  public func canStillPlay(eventId: String, senderId: String) async -> Bool {
+    unplayable.withLock { !$0.contains(eventId) && !$0.contains(senderId) }
+  }
+
   public func ignore(userId: String) async throws(TimelineError) {
     record(.ignore(userId))
     try actionResult.get()

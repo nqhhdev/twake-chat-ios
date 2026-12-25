@@ -37,6 +37,8 @@ public protocol CallSystemReporting: AnyObject {
   var onMicrophoneMuted: (@MainActor (Bool) -> Void)? { get set }
   var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)? { get set }
   var onAudioActivated: (@MainActor () -> Void)? { get set }
+  var onRingShown: (@MainActor () -> Void)? { get set }
+  var ringingRings: [CallRing] { get }
   func reportStarted(_ id: UUID, roomId: String, title: String) async
   func reportConnected(_ id: UUID)
   func reportEnded(_ id: UUID) async
@@ -63,6 +65,11 @@ extension CallSystemReporting {
   }
   public func pendingAnswer(roomId: String) -> UUID? { nil }
   public func answerFailed(_ id: UUID) {}
+  public var onRingShown: (@MainActor () -> Void)? {
+    get { nil }
+    set {}
+  }
+  public var ringingRings: [CallRing] { [] }
 }
 
 enum CallWidgetAction {

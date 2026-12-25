@@ -10,20 +10,21 @@ public struct VoiceTrack {
   let load: @MainActor () async -> DownloadedMedia?
   var picture: @MainActor () async -> Data? = { nil }
   var playsOn: @MainActor () -> Bool = { false }
+  var isStillPlayable: @MainActor () async -> Bool = { true }
   var next: @MainActor (_ isPlayed: (String) -> Bool) -> VoiceTrack? = { _ in nil }
 }
 
 @MainActor
 public protocol PlayedVoiceStore {
-  func contains(_ id: String) -> Bool
+  func ids() -> Set<String>
   func insert(_ id: String)
 }
 
 final class SessionPlayedVoices: PlayedVoiceStore {
-  private var ids: Set<String> = []
+  private var played: Set<String> = []
 
-  func contains(_ id: String) -> Bool { ids.contains(id) }
-  func insert(_ id: String) { ids.insert(id) }
+  func ids() -> Set<String> { played }
+  func insert(_ id: String) { played.insert(id) }
 }
 
 enum VoiceQueue {

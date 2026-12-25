@@ -8,7 +8,7 @@ import UserNotifications
 struct VoicePlaybackWiringTests {
   @Test func theLockScreenNamesNobodyUnlessAppLockIsOffAndPreviewsAreShown() {
     #expect(!NowPlayingPrivacy.hidesDetails(appLockIsOn: false, previews: .always))
-    #expect(!NowPlayingPrivacy.hidesDetails(appLockIsOn: false, previews: .whenAuthenticated))
+    #expect(NowPlayingPrivacy.hidesDetails(appLockIsOn: false, previews: .whenAuthenticated))
     #expect(NowPlayingPrivacy.hidesDetails(appLockIsOn: true, previews: .always))
     #expect(NowPlayingPrivacy.hidesDetails(appLockIsOn: nil, previews: .always))
     #expect(NowPlayingPrivacy.hidesDetails(appLockIsOn: false, previews: .never))
@@ -22,12 +22,11 @@ struct VoicePlaybackWiringTests {
 
     first.insert("$a")
     second.insert("$b")
-    #expect(first.contains("$a"))
-    #expect(!first.contains("$b"))
+    #expect(first.ids() == ["$a"])
 
     PlayedVoiceDefaults.forget(userId: "@first:x", suiteName: suite)
-    #expect(!first.contains("$a"))
-    #expect(second.contains("$b"))
+    #expect(first.ids().isEmpty)
+    #expect(second.ids() == ["$b"])
   }
 
   @Test func playingTheNextVoiceMessageIsOnByDefaultAndKept() {

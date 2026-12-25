@@ -14,9 +14,9 @@ struct PlayedVoiceDefaults: PlayedVoiceStore {
     suiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard
   }
 
-  func contains(_ id: String) -> Bool {
-    guard let userId = account() else { return false }
-    return defaults.stringArray(forKey: Self.keyPrefix + userId)?.contains(id) == true
+  func ids() -> Set<String> {
+    guard let userId = account() else { return [] }
+    return Set(defaults.stringArray(forKey: Self.keyPrefix + userId) ?? [])
   }
 
   func insert(_ id: String) {
@@ -35,7 +35,7 @@ struct PlayedVoiceDefaults: PlayedVoiceStore {
 
 enum NowPlayingPrivacy {
   static func hidesDetails(appLockIsOn: Bool?, previews: UNShowPreviewsSetting) -> Bool {
-    appLockIsOn != false || previews == .never
+    appLockIsOn != false || previews != .always
   }
 
   static func current() async -> Bool {
@@ -56,6 +56,13 @@ extension AppComposition {
     center.voicePlayer.hidesDetails = { await NowPlayingPrivacy.current() }
     center.voicePlayer.history = PlayedVoiceDefaults { registry.load()?.active?.userId }
     center.voicePlayer.background = SystemBackgroundAssertions()
+    center.hideVoiceDetails(whenTurningOn: appLock)
     return center
+  }
+}
+
+extension CallCenter {
+  func hideVoiceDetails(whenTurningOn lock: AppLock) {
+    lock.onChange = { [weak self] in self?.voicePlayer.privacyChanged() }
   }
 }

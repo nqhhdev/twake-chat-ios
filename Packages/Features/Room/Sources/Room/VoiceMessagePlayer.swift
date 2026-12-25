@@ -56,6 +56,7 @@ public final class VoiceMessagePlayer: NSObject {
   @ObservationIgnored public var history: any PlayedVoiceStore = SessionPlayedVoices()
   @ObservationIgnored public var hidesDetails: @MainActor () async -> Bool = { true }
   @ObservationIgnored public var background: (any BackgroundAssertions)?
+  @ObservationIgnored public var onActiveChanged: (@MainActor (Bool) -> Void)?
   @ObservationIgnored var isRinging: @MainActor () -> Bool = { false }
   @ObservationIgnored var announce: @MainActor (String) -> Void = {
     UIAccessibility.post(notification: .announcement, argument: $0)
@@ -68,16 +69,22 @@ public final class VoiceMessagePlayer: NSObject {
   @ObservationIgnored private var shown: (sender: String, room: String, picture: Data?)?
   @ObservationIgnored private(set) var advancing: Task<Void, Never>?
   @ObservationIgnored private(set) var describing: Task<Void, Never>?
+  @ObservationIgnored private(set) var expiring: Task<Void, Never>?
+  @ObservationIgnored private var endBackground: (@MainActor () -> Void)?
+  @ObservationIgnored private var wasActive = false
+  @ObservationIgnored private let clock: any Clock<Duration>
   @ObservationIgnored private let audio: AudioSessionCoordinator
-  @ObservationIgnored private let makePlayback: @MainActor (URL) throws -> any VoicePlayback
+  @ObservationIgnored var makePlayback: @MainActor (URL) throws -> any VoicePlayback
 
   init(
     audio: AudioSessionCoordinator, notifications: NotificationCenter = .default,
+    clock: any Clock<Duration> = ContinuousClock(),
     makePlayback: @escaping @MainActor (URL) throws -> any VoicePlayback = {
       try SystemVoicePlayback(url: $0)
     }
   ) {
     self.audio = audio
+    self.clock = clock
     self.makePlayback = makePlayback
     super.init()
     notifications.addObserver(
@@ -86,6 +93,21 @@ public final class VoiceMessagePlayer: NSObject {
     notifications.addObserver(
       self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification,
       object: nil)
+    notifications.addObserver(
+      self, selector: #selector(backgrounded),
+      name: UIApplication.didEnterBackgroundNotification, object: nil)
+  }
+
+  public static let pausedLimit: Duration = .seconds(300)
+
+  public var isActive: Bool { isPlaying || advancing != nil }
+
+  public func privacyChanged() {
+    guard track != nil else {
+      nowPlaying?.clear()
+      return
+    }
+    describe()
   }
 
   private var canStart: Bool { !audio.isInCall && !isRinging() }
@@ -128,17 +150,21 @@ public final class VoiceMessagePlayer: NSObject {
     isPlaying = false
     audio.endPlayback()
     publish()
+    expireWhilePaused()
+    noteActivity()
   }
 
   public func stop() {
     let holdsAudio = isPlaying || advancing != nil
     advancing?.cancel()
     advancing = nil
+    finishBackground()
     release()
     loadingId = nil
     roomId = nil
     if holdsAudio { audio.endPlayback() }
     nowPlaying?.clear()
+    noteActivity()
   }
 
   public func leftRoom(_ roomId: String) {
@@ -146,7 +172,29 @@ public final class VoiceMessagePlayer: NSObject {
     stop()
   }
 
+  private func expireWhilePaused() {
+    expiring?.cancel()
+    expiring = Task { [weak self, clock] in
+      try? await clock.sleep(for: Self.pausedLimit)
+      guard !Task.isCancelled else { return }
+      self?.stop()
+    }
+  }
+
+  private func noteActivity() {
+    guard isActive != wasActive else { return }
+    wasActive = isActive
+    onActiveChanged?(wasActive)
+  }
+
+  private func finishBackground() {
+    endBackground?()
+    endBackground = nil
+  }
+
   private func release() {
+    expiring?.cancel()
+    expiring = nil
     describing?.cancel()
     describing = nil
     playback?.stop()
@@ -184,6 +232,9 @@ public final class VoiceMessagePlayer: NSObject {
       return false
     }
     isPlaying = true
+    expiring?.cancel()
+    expiring = nil
+    noteActivity()
     if let track, !track.isOwn { history.insert(track.id) }
     describe()
     return true
@@ -198,7 +249,8 @@ public final class VoiceMessagePlayer: NSObject {
   }
 
   private func following(_ track: VoiceTrack) -> VoiceTrack? {
-    track.next { history.contains($0) }
+    let played = history.ids()
+    return track.next { played.contains($0) }
   }
 
   private func skip() {
@@ -211,18 +263,23 @@ public final class VoiceMessagePlayer: NSObject {
     release()
     loadingId = next.id
     roomId = next.roomId
-    let finishBackground = background?.begin("voice.next")
+    endBackground = background?.begin("voice.next") { [weak self] in
+      guard self?.advancing != nil else { return }
+      self?.stop()
+    }
     advancing = Task {
-      defer { finishBackground?() }
       let loaded = await next.load()
+      let playable = loaded == nil ? false : await next.isStillPlayable()
       guard !Task.isCancelled, loadingId == next.id else { return }
-      guard let loaded, canStart, prepare(next, loaded) else { return stop() }
+      guard let loaded, playable, canStart, prepare(next, loaded) else { return stop() }
       loadingId = nil
       advancing = nil
       _ = resume(rate: PlaybackSpeedSetting.shared.speed.rawValue)
       guard isPlaying else { return stop() }
+      finishBackground()
       announce(localized("Playing next voice message from \(next.senderName)"))
     }
+    noteActivity()
   }
 
   private func describe() {
@@ -266,6 +323,13 @@ public final class VoiceMessagePlayer: NSObject {
       playback.currentTime = min(max(time, 0), playback.duration)
       progress = playback.currentTime / playback.duration
       publish()
+    }
+  }
+
+  @objc nonisolated private func backgrounded(_ notification: Notification) {
+    onMain { [weak self] in
+      guard let self, playback != nil, !isActive else { return }
+      stop()
     }
   }
 

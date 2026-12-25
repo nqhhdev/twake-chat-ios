@@ -12,6 +12,10 @@ extension RoomViewModel {
         return await self.picture(avatar)
       },
       playsOn: { self.display().playsNextVoiceMessage },
+      isStillPlayable: {
+        guard let eventId = message.eventId else { return false }
+        return await self.repository.canStillPlay(eventId: eventId, senderId: message.senderId)
+      },
       next: { isPlayed in
         guard message.voice != nil, case .loaded(let items) = self.state,
           let following = VoiceQueue.next(

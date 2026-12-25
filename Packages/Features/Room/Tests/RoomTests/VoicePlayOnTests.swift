@@ -2,6 +2,7 @@ import AVFoundation
 import Domain
 import RoomTestSupport
 import Testing
+import UIKit
 
 @testable import Room
 
@@ -37,6 +38,44 @@ struct VoicePlayOnTests {
   }
 
   @MainActor
+  private final class Assertions: BackgroundAssertions {
+    private(set) var openCount = 0
+    private var expiry: (@MainActor @Sendable () async -> Void)?
+
+    func begin(_ name: String) -> @MainActor @Sendable () -> Void {
+      openCount += 1
+      return { self.openCount -= 1 }
+    }
+
+    func begin(
+      _ name: String, expired: @escaping @MainActor @Sendable () async -> Void
+    ) -> @MainActor @Sendable () -> Void {
+      expiry = expired
+      return begin(name)
+    }
+
+    func expire() async { await expiry?() }
+  }
+
+  @MainActor
+  private final class HeldDownload {
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var count = 0
+
+    func load() async -> DownloadedMedia? {
+      count += 1
+      if count == 2 { await withCheckedContinuation { waiting = $0 } }
+      return DownloadedMedia(url: URL(filePath: "/dev/null"))
+    }
+
+    func isHeld() async {
+      while waiting == nil { await Task.yield() }
+    }
+
+    func finish() { waiting?.resume() }
+  }
+
+  @MainActor
   private final class Harness {
     let session = FakeAudioSession(category: .ambient)
     let audio: AudioSessionCoordinator
@@ -46,15 +85,19 @@ struct VoicePlayOnTests {
     private(set) var announcements: [String] = []
     private(set) var player: VoiceMessagePlayer!
     var playsOn = true
+    let clock = TestClock()
+    let assertions = Assertions()
 
     init(hidden: Bool = false) {
       audio = AudioSessionCoordinator(session: session)
-      player = VoiceMessagePlayer(audio: audio, notifications: notifications) { [unowned self] _ in
+      player = VoiceMessagePlayer(audio: audio, notifications: notifications, clock: clock) {
+        [unowned self] _ in
         let playback = Playback()
         playbacks.append(playback)
         return playback
       }
       player.nowPlaying = screen
+      player.background = assertions
       player.hidesDetails = { hidden }
       player.announce = { [unowned self] in announcements.append($0) }
     }
@@ -193,29 +236,106 @@ struct VoicePlayOnTests {
     }
   }
 
-  @Test func aCallWhileTheNextMessageDownloadsStopsIt() async {
+  enum Cause: CaseIterable {
+    case call, interruption, unplug, backgroundTimeExpired
+  }
+
+  @Test(arguments: Cause.allCases)
+  func nothingStartsWhenItsDownloadIsOvertaken(cause: Cause) async {
     let harness = Harness()
-    var waiting: CheckedContinuation<Void, Never>?
-    var loads = 0
-    let track = harness.track(
-      ["a", "b"],
-      load: {
-        loads += 1
-        if loads == 2 { await withCheckedContinuation { waiting = $0 } }
-        return DownloadedMedia(url: URL(filePath: "/dev/null"))
-      })
-    _ = await harness.player.toggle(track, rate: 1)
+    let download = HeldDownload()
+    var activity: [Bool] = []
+    harness.player.onActiveChanged = { activity.append($0) }
+    _ = await harness.player.toggle(harness.track(["a", "b"], load: download.load), rate: 1)
     harness.playbacks.last?.onFinished?()
     let advancing = harness.player.advancing
-    while waiting == nil { await Task.yield() }
+    await download.isHeld()
 
-    harness.audio.configureSystemCall(video: false)
-    waiting?.resume()
+    switch cause {
+    case .call:
+      harness.audio.configureSystemCall(video: false)
+    case .interruption:
+      harness.notifications.post(
+        name: AVAudioSession.interruptionNotification, object: nil,
+        userInfo: [
+          AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue
+        ])
+    case .unplug:
+      harness.notifications.post(
+        name: AVAudioSession.routeChangeNotification, object: nil,
+        userInfo: [
+          AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason
+            .oldDeviceUnavailable.rawValue
+        ])
+    case .backgroundTimeExpired:
+      await harness.assertions.expire()
+    }
+    download.finish()
     await advancing?.value
 
     #expect(harness.playbacks.count == 1)
-    #expect(!harness.player.isPlaying)
+    #expect(!harness.player.isActive)
     #expect(harness.screen.info == nil)
+    #expect(harness.assertions.openCount == 0)
+    #expect(activity == [true, false])
+  }
+
+  @Test func aMessageThatMayNoLongerPlayEndsPlayback() async {
+    let harness = Harness()
+    var track = harness.track(["a"])
+    track.next = { _ in
+      var following = harness.track(["b"])
+      following.isStillPlayable = { false }
+      return following
+    }
+    _ = await harness.player.toggle(track, rate: 1)
+
+    await harness.finish()
+
+    #expect(harness.playbacks.count == 1)
+    #expect(harness.screen.info == nil)
+  }
+
+  @Test func aPausedMessageIsDroppedAfterAWhile() async {
+    let harness = Harness()
+    await harness.play(["a"])
+    harness.player.pause()
+    let expiring = harness.player.expiring
+    while harness.clock.sleeperCount == 0 { await Task.yield() }
+
+    harness.clock.advance(by: VoiceMessagePlayer.pausedLimit)
+    await expiring?.value
+
+    #expect(harness.player.messageId == nil)
+    #expect(harness.screen.info == nil)
+  }
+
+  @Test func goingToTheBackgroundDropsOnlyAPausedMessage() async {
+    let harness = Harness()
+    await harness.play(["a"])
+    let background = UIApplication.didEnterBackgroundNotification
+
+    harness.notifications.post(name: background, object: nil)
+    #expect(harness.player.isPlaying)
+
+    harness.player.pause()
+    harness.notifications.post(name: background, object: nil)
+    #expect(harness.player.messageId == nil)
+    #expect(harness.screen.info == nil)
+  }
+
+  @Test func turningAppLockOnTakesTheShownNamesAway() async {
+    let harness = Harness()
+    await harness.play(["a"])
+    #expect(harness.screen.info?.title == "Alice")
+
+    harness.player.hidesDetails = { true }
+    harness.player.privacyChanged()
+
+    #expect(harness.screen.info?.title == "Voice message")
+    #expect(harness.screen.info?.subtitle == nil)
+    await harness.player.describing?.value
+    #expect(harness.screen.info?.title == "Voice message")
   }
 
   private func item(

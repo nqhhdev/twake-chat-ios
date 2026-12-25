@@ -59,6 +59,7 @@ final class AppLock: AppLockSettings {
   @ObservationIgnored private let check: any DeviceOwnerCheck
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let shared: SharedAppLock?
+  @ObservationIgnored var onChange: (@MainActor () -> Void)?
 
   init(
     check: any DeviceOwnerCheck = SystemDeviceOwnerCheck(), defaults: UserDefaults = .standard,
@@ -195,6 +196,7 @@ final class AppLock: AppLockSettings {
     stored = enabled
     defaults.set(enabled, forKey: Self.enabledKey)
     shared?.record(enabled)
+    onChange?()
   }
 }
 
