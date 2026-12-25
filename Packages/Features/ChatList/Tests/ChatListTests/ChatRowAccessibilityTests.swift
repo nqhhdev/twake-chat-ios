@@ -53,14 +53,16 @@ struct ChatRowAccessibilityTests {
     return nil
   }
 
-  private func actions() async throws -> [String] {
+  private func actions(hasPreview: Bool = true) async throws -> [String] {
     try setAutomation(true)
     defer { try? setAutomation(false) }
     let room = RoomSummary(
       id: "!a:x", name: "A", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil,
       mentionCount: 0, isMuted: false)
+    var previews: (@MainActor (String) -> any TimelineRepository)?
+    if hasPreview { previews = { _ in PreviewTimeline() } }
     let viewModel = ChatListViewModel(
-      repository: FakeRoomListRepository(), previewTimeline: { _ in PreviewTimeline() },
+      repository: FakeRoomListRepository(), previewTimeline: previews,
       folders: Folders(), logOut: { true })
     await viewModel.loadFolders()
     let row = ChatListScreen(viewModel: viewModel).roomButton(room)
@@ -88,5 +90,12 @@ struct ChatRowAccessibilityTests {
         "Low priority", "Move to folder: Work", "New Folder", "Open", "Remove from folder: Home",
         "Select",
       ])
+  }
+
+  @Test func aChatRowWithoutAPreviewOffersTheSameActions() async throws {
+    let names = try await actions(hasPreview: false)
+
+    let withPreview = try await actions()
+    #expect(names == withPreview)
   }
 }

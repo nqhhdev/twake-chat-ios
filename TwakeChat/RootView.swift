@@ -15,6 +15,9 @@ struct RootView: View {
 
   var body: some View {
     content
+      .environment(
+        \.isAppLocked, coordinator.appLock.map { $0.isLocked || $0.isCovered } ?? false
+      )
       .task { await coordinator.start() }
       .alert(
         "You were signed out",

@@ -191,12 +191,21 @@ struct RoomContextMenu: ViewModifier {
   let viewModel: ChatListViewModel
   let sections: @MainActor () -> [[ContextMenuEntry]]
   let open: @MainActor () -> Void
+  @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverRunning
 
   func body(content: Content) -> some View {
     if viewModel.hasPreview(room) {
       content.previewContextMenu(menu)
     } else {
-      content.contextMenu { ContextMenuEntries(sections()) }
+      content
+        .contextMenu { ContextMenuEntries(sections()) }
+        .accessibilityActions {
+          if isVoiceOverRunning {
+            ForEach(ContextMenuEntry.spoken(sections())) { entry in
+              Button(entry.spokenTitle) { entry.perform() }
+            }
+          }
+        }
     }
   }
 

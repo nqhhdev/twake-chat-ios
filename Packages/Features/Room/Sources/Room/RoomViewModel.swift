@@ -214,6 +214,7 @@ public final class RoomViewModel {
   /// The message a long press lifted into the actions layer; while it is set, taps on pictures do nothing, so the
   /// finger lifting after the long press does not also open the picture.
   var focus: MessageFocus?
+  var actionRequest: MessageActionRequest?
   var sendFailureId: String?
   var sendFailureError: String?
   @ObservationIgnored var verifiesAfterSendFailure = false

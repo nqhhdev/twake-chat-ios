@@ -240,6 +240,17 @@ public struct RoomScreen: View {
       if let toast { AccessibilityNotification.Announcement(toast).post() }
     }
     .animation(.spring(response: 0.4, dampingFraction: 0.85), value: viewModel.pinned)
+    .modifier(
+      MessageActionRequests(
+        viewModel: viewModel,
+        forward: { forwarding = ForwardItem(messages: $0) },
+        report: {
+          reportReason = ""
+          reporting = $0
+        },
+        block: { blocking = $0 })
+    )
+    .modifier(IncomingAnnouncements(viewModel: viewModel, callCenter: callCenter))
     .task { await viewModel.refreshSessionWarning() }
     .task(id: viewModel.verificationWork) { await viewModel.prepareVerification() }
     .task { viewModel.joinRequests?.start() }
