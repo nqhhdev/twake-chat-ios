@@ -28,6 +28,14 @@ struct SendFailureMapperTests {
         == .server("M_FORBIDDEN"))
   }
 
+  @Test(arguments: [true, false])
+  func anEventOverTheServersLimitIsTooLong(_ isRecoverable: Bool) {
+    #expect(
+      TimelineItemMapper.sendFailure(
+        .genericApiError(msg: "[413 / M_TOO_LARGE] event too large"), isRecoverable: isRecoverable)
+        == .tooLong)
+  }
+
   @Test func aRecoverableApiErrorIsTheNetwork() {
     #expect(
       TimelineItemMapper.sendFailure(.genericApiError(msg: "offline"), isRecoverable: true)

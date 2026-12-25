@@ -107,6 +107,7 @@ struct RoomListProxyTests {
 
     try await repository.logout(
       stopLimit: .milliseconds(50),
+      finalStopLimit: TestLimits.slowRunner,
       delayingStop: {
         await server.waitUntil { $0.contains { $0.hasSuffix("/logout") } }
         let exists = FileManager.default.fileExists(atPath: store)

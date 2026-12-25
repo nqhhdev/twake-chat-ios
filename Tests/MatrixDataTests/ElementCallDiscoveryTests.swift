@@ -99,4 +99,20 @@ struct ElementCallDiscoveryTests {
     #expect(ElementCallProxy.widgetIntent(.start, isDirect: true) == .startCallDm)
     #expect(ElementCallProxy.widgetIntent(.join, isDirect: true) == .joinExistingDm)
   }
+
+  @Test func onlyADirectChatHasAVoiceIntent() {
+    #expect(
+      ElementCallProxy.widgetIntent(.join, isDirect: true, isVoice: true) == .joinExistingDmVoice)
+    #expect(ElementCallProxy.widgetIntent(.join, isDirect: false, isVoice: true) == .joinExisting)
+  }
+
+  @Test func aVoiceRingInAGroupKeepsTheLobby() {
+    let video = CallPresentation(skipLobby: true)
+    let voice = CallPresentation(skipLobby: true, isVoice: true)
+    #expect(ElementCallProxy.skipsLobby(video, isDirect: false) == true)
+    #expect(ElementCallProxy.skipsLobby(video, isDirect: true) == true)
+    #expect(ElementCallProxy.skipsLobby(voice, isDirect: true) == true)
+    #expect(ElementCallProxy.skipsLobby(voice, isDirect: false) == false)
+    #expect(ElementCallProxy.skipsLobby(CallPresentation(), isDirect: true) == nil)
+  }
 }

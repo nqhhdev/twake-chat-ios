@@ -22,7 +22,8 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     capabilities: (any ServerCapabilitiesRepository)? = nil,
     index: MessageIndex? = nil,
     reports: (any ReportRepository)? = nil,
-    isActive: @escaping @Sendable () -> Bool = { true }
+    isActive: @escaping @Sendable () -> Bool = { true },
+    isPresencePaused: @escaping @Sendable () async -> Bool = { false }
   ) {
     self.reports = reports
     let clientProxy: @Sendable () async -> ClientProxy? = { await authentication.clientProxy }
@@ -33,7 +34,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     self.index = index
     presenceStore = PresenceStore(
       read: { userId in await Self.readPresence(userId, clientProxy: clientProxy) },
-      isActive: isActive)
+      isActive: isActive, isPaused: isPresencePaused)
   }
 
   private static func readPresence(

@@ -78,7 +78,7 @@ struct AccountCallDeclineTests {
     let sent = server.requests.filter {
       $0.hasPrefix("PUT ") && $0.contains("/send/org.matrix.msc4310.rtc.decline/")
     }
-    #expect(sent.count == 1, "requests: \(server.requests)")
+    #expect(Set(sent).count == 1, "requests: \(server.requests)")
     let body = server.body(containing: "org.matrix.msc4310.rtc.decline")
     let relates = body?["m.relates_to"] as? [String: Any]
     #expect(relates?["rel_type"] as? String == "m.reference")

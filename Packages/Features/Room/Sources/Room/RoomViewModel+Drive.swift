@@ -100,6 +100,7 @@ extension RoomViewModel {
       sendCount += 1
       for text in texts {
         do {
+          await SendTurns.pass(roomId)
           try await repository.send(text: text)
         } catch {
           errorMessage = Self.sendFailure(error, else: Self.driveCouldNotOpen)

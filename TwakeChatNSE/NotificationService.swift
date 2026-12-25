@@ -100,6 +100,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
             ringing
               ? nil
               : await repository.picture(appLockIsOn: SharedAppLock.inAppGroup().isEnabled)
+                .flatMap(SharedMediaDownload.inAppGroup().limit)
           },
           attach: { await attach($0, started: started) })
       case .hide(let clearance):

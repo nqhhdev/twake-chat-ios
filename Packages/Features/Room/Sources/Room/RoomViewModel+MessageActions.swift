@@ -89,6 +89,7 @@ extension RoomViewModel {
     guard let eventId = message.eventId else { return }
     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
       composerMode = .new
+      restoreHeldDraft()
       selectedMessages = [eventId: message]
       isSelectingMessages = true
     }

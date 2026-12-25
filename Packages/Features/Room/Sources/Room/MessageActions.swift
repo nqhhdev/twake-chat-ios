@@ -270,7 +270,8 @@ struct MessageActionsOverlay: View {
 
   private func title(_ kind: MessageActionKind) -> String {
     switch kind {
-    case .sendFailure: message.explainedFailure.map { viewModel.sendFailureReason($0) } ?? ""
+    case .sendFailure:
+      message.explainedFailure.map { viewModel.sendFailureReason($0, of: message) } ?? ""
     case .reply: localized("Reply")
     case .forward: localized("Forward")
     case .copy: localized("Copy")

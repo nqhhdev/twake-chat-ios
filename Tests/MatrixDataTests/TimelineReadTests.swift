@@ -1,3 +1,4 @@
+import Domain
 import Foundation
 import Testing
 
@@ -6,16 +7,22 @@ import Testing
 struct TimelineReadTests {
   @Test func aFlaggedUnreadRoomClearsTheFlagWhenRead() async {
     let room = ReadRoom(flagged: true)
-    await TimelineRead.acknowledge(room)
+    await TimelineRead.acknowledge(room, policy: ReceiptPolicy(sharesActivity: true))
     #expect(room.receipts == [.read, .fullyRead])
     #expect(room.cleared)
   }
 
   @Test func aRoomThatIsNotFlaggedDoesNotClearTheFlag() async {
     let room = ReadRoom(flagged: false)
-    await TimelineRead.acknowledge(room)
+    await TimelineRead.acknowledge(room, policy: ReceiptPolicy(sharesActivity: true))
     #expect(room.receipts == [.read, .fullyRead])
     #expect(!room.cleared)
+  }
+
+  @Test func aRoomReadWithSharingOffGetsAPrivateReceipt() async {
+    let room = ReadRoom(flagged: false)
+    await TimelineRead.acknowledge(room, policy: ReceiptPolicy(sharesActivity: false))
+    #expect(room.receipts == [.readPrivate, .fullyRead])
   }
 }
 
