@@ -17,6 +17,7 @@ public actor RoomListProxy: RoomListRepository {
   private let leaving: RoomLeaving
   let index: MessageIndex?
   private var subscription: Subscription?
+  private var pages: (any RoomListPaging)?
 
   /// - Parameter authentication: Gives the signed-in client; the room list starts only after login or restore.
   public init(authentication: MatrixAuthenticationRepository, index: MessageIndex? = nil) {
@@ -113,7 +114,8 @@ public actor RoomListProxy: RoomListRepository {
     }
     subscription = Subscription(
       client: client, kept: objects.id, updates: updatesContinuation, applying: applying,
-      pages: controller, typing: typingRooms)
+      typing: typingRooms)
+    follow(pages: controller)
     roomsContinuation.onTermination = { _ in updatesContinuation.finish() }
     return rooms
   }
@@ -239,8 +241,12 @@ public actor RoomListProxy: RoomListRepository {
     subscription?.typing ?? AsyncStream { $0.finish() }
   }
 
+  func follow(pages controller: (any RoomListPaging)?) {
+    pages = controller
+  }
+
   public func loadMore() async {
-    subscription?.pages.addOnePage()
+    pages?.addOnePage()
   }
 
   public func rooms(named query: String) async -> AsyncStream<[RoomSummary]> {
@@ -339,6 +345,7 @@ public actor RoomListProxy: RoomListRepository {
   public func stop() async {
     guard let subscription else { return }
     self.subscription = nil
+    follow(pages: nil)
     subscription.updates.finish()
     subscription.applying.cancel()
     await subscription.client.release(subscription.kept)
@@ -352,10 +359,15 @@ public actor RoomListProxy: RoomListRepository {
     let kept: UUID
     let updates: AsyncStream<RoomListEvent>.Continuation
     let applying: Task<Void, Never>
-    let pages: RoomListDynamicEntriesController
     let typing: AsyncStream<[String: [String]]>
   }
 }
+
+protocol RoomListPaging: Sendable {
+  func addOnePage()
+}
+
+extension RoomListDynamicEntriesController: RoomListPaging {}
 
 /// What the room list applies, in the order it arrives: the SDK's list updates and who types in a room.
 enum RoomListEvent {

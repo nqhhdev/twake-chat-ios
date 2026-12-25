@@ -64,5 +64,6 @@ extension AppComposition {
 extension CallCenter {
   func hideVoiceDetails(whenTurningOn lock: AppLock) {
     lock.onChange = { [weak self] in self?.voicePlayer.privacyChanged() }
+    voicePlayer.isAppLocked = { [weak lock] in lock?.isLocked == true }
   }
 }
