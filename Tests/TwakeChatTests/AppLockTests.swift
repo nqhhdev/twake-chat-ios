@@ -4,6 +4,7 @@ import DomainTestSupport
 import Foundation
 import SwiftUI
 import Testing
+import UIKit
 
 @testable import TwakeChat
 
@@ -44,6 +45,128 @@ struct AppLockTests {
   private func forget() {
     UserDefaults().removePersistentDomain(forName: suite)
     UserDefaults().removePersistentDomain(forName: suite + ".shared")
+  }
+
+  @MainActor private final class Phone {
+    var isUnlocked = false
+    let notifications = NotificationCenter()
+
+    func unlockForTheFirstTime() {
+      isUnlocked = true
+      notifications.post(
+        name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+    }
+  }
+
+  private func startedUnreadable(_ check: FakeCheck, _ phone: Phone) -> (AppLock, SharedAppLock) {
+    let shared = SharedAppLock(suiteName: suite + ".shared")
+    let lock = AppLock(
+      check: check, defaults: UserDefaults(suiteName: suite)!, shared: shared,
+      isProtectedDataAvailable: { phone.isUnlocked }, notifications: phone.notifications)
+    return (lock, shared)
+  }
+
+  private func becomeReadable(_ stored: Bool?) {
+    if let stored { UserDefaults(suiteName: suite)!.set(stored, forKey: AppLock.enabledKey) }
+  }
+
+  @Test func storedOnReadLaterStaysLockedAndAsksOnce() async {
+    defer { forget() }
+    let check = FakeCheck()
+    check.passes = false
+    let phone = Phone()
+    let (lock, shared) = startedUnreadable(check, phone)
+    lock.phaseChanged(to: .background)
+    #expect(lock.isLocked)
+    #expect(shared.isEnabled == nil)
+    becomeReadable(true)
+    phone.unlockForTheFirstTime()
+    #expect(lock.isLocked && lock.isEnabled)
+    #expect(shared.isEnabled == true)
+    #expect(check.prompts == 0)
+    lock.phaseChanged(to: .active)
+    await waitUntil { check.prompts == 1 && !lock.isUnlocking }
+    lock.phaseChanged(to: .inactive)
+    lock.phaseChanged(to: .active)
+    await settle()
+    #expect(check.prompts == 1)
+    #expect(lock.isLocked)
+  }
+
+  @Test func readableOnlyOnScreenItAsksOnce() async {
+    defer { forget() }
+    let check = FakeCheck()
+    check.passes = false
+    let (lock, _) = startedUnreadable(check, Phone())
+    becomeReadable(true)
+    lock.phaseChanged(to: .active)
+    await waitUntil { check.prompts == 1 && !lock.isUnlocking }
+    await settle()
+    #expect(check.prompts == 1)
+    #expect(lock.isLocked)
+  }
+
+  @Test(arguments: [false, nil] as [Bool?])
+  func offOrNeverSetReadLaterOpensTheAppAndRunsWhatWaited(stored: Bool?) async {
+    defer { forget() }
+    let check = FakeCheck()
+    let phone = Phone()
+    let (lock, shared) = startedUnreadable(check, phone)
+    var answers: [Bool] = []
+    lock.afterUnlock { answers.append($0) }
+    #expect(lock.isLocked && answers.isEmpty)
+    becomeReadable(stored)
+    phone.unlockForTheFirstTime()
+    #expect(!lock.isLocked && !lock.isCovered && !lock.isEnabled)
+    #expect(answers == [true])
+    #expect(shared.isEnabled == stored)
+    lock.phaseChanged(to: .active)
+    await settle()
+    #expect(check.prompts == 0)
+    #expect(shared.isEnabled == false)
+  }
+
+  @Test func neverSetOnAnUnlockedPhoneIsOpenOnceLaunched() {
+    defer { forget() }
+    let phone = Phone()
+    let (lock, _) = startedUnreadable(FakeCheck(), phone)
+    phone.isUnlocked = true
+    phone.notifications.post(name: UIApplication.didFinishLaunchingNotification, object: nil)
+    #expect(!lock.isLocked)
+  }
+
+  @Test func aValueThatShowsUpAfterNoneWasFoundLocksOnTheNextActive() async {
+    defer { forget() }
+    let check = FakeCheck()
+    check.passes = false
+    let phone = Phone()
+    let (lock, shared) = startedUnreadable(check, phone)
+    phone.unlockForTheFirstTime()
+    #expect(!lock.isLocked)
+    becomeReadable(true)
+    lock.phaseChanged(to: .active)
+    #expect(lock.isLocked && lock.isEnabled)
+    #expect(shared.isEnabled == true)
+    await waitUntil { check.prompts == 1 && !lock.isUnlocking }
+    await settle()
+    #expect(check.prompts == 1)
+  }
+
+  @Test func whileUnknownNothingIsAskedOrStored() async {
+    defer { forget() }
+    let check = FakeCheck()
+    check.available = nil
+    let (lock, shared) = startedUnreadable(check, Phone())
+    var answers: [Bool] = []
+    lock.afterUnlock { answers.append($0) }
+    lock.phaseChanged(to: .active)
+    await lock.unlock()
+    #expect(await lock.setEnabled(false) == false)
+    #expect(lock.isLocked && lock.isEnabled)
+    #expect(answers.isEmpty)
+    #expect(check.prompts == 0)
+    #expect(UserDefaults(suiteName: suite)!.object(forKey: AppLock.enabledKey) == nil)
+    #expect(shared.isEnabled == nil)
   }
 
   @Test(arguments: [true, false])
