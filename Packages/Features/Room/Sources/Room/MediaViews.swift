@@ -42,6 +42,8 @@ struct MessageMediaView: View {
         retry: { Task { await viewModel.loadGifsAvailability() } })
     case .blurred:
       hidden
+    case .needsDownload:
+      held
     case .pending:
       PendingMediaView()
         .frame(width: thumbnailSize.width, height: thumbnailSize.height)
@@ -49,6 +51,23 @@ struct MessageMediaView: View {
     case .shown:
       content
     }
+  }
+
+  private var held: some View {
+    let size = thumbnailSize
+    return Button {
+      guard viewModel.focus == nil else { return }
+      viewModel.mediaGate.download([message])
+    } label: {
+      HiddenMediaView(
+        media: media, label: HiddenMediaView.downloadLabel(of: message.body),
+        downloadSize: RoomViewModel.sizeText(media.size), isDownload: true
+      )
+      .frame(width: size.width, height: size.height)
+      .clipShape(.rect(cornerRadius: 12))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
   }
 
   private var hidden: some View {
@@ -120,7 +139,8 @@ struct MessageMediaView: View {
     } label: {
       RemoteImage(
         media: media, size: size, repository: viewModel.media,
-        prefersOriginal: Self.wasJustSent(message), retry: retriesPicture ? $retry : nil
+        prefersOriginal: Self.wasJustSent(message), retry: retriesPicture ? $retry : nil,
+        onLoaded: { viewModel.mediaGate.keep(media.source) }
       )
       .frame(width: size.width, height: size.height)
       .clipShape(.rect(cornerRadius: 12))
@@ -358,6 +378,7 @@ struct RemoteImage: View {
   var prefersOriginal = false
   var images = DecodedImageCache.shared
   var retry: Binding<PictureRetry>?
+  var onLoaded: () -> Void = {}
 
   @State private var image: Loaded?
   @State private var failed: Request?
@@ -415,6 +436,7 @@ struct RemoteImage: View {
       image = Loaded(source: request.source, image: cached)
       failed = nil
       retry?.wrappedValue.finished(isShown: true)
+      onLoaded()
       return
     }
     retry?.wrappedValue.started()
@@ -440,6 +462,7 @@ struct RemoteImage: View {
       }
     }
     failed = loaded == nil ? request : nil
+    if loaded != nil { onLoaded() }
     retry?.wrappedValue.finished(isShown: loaded != nil || stored(image, for: request) != nil)
   }
 }
@@ -475,6 +498,7 @@ struct ImageViewer: View {
   let mayCopy: @MainActor (MediaReference) -> Bool
 
   let startIndex: Int
+  let preloadsNeighbours: Bool
 
   @Environment(\.dismiss) private var dismiss
   @State private var index: Int?
@@ -488,9 +512,11 @@ struct ImageViewer: View {
     pictures: [MediaReference], startIndex: Int, repository: any MediaRepository, title: String,
     library: any PhotoLibrarySaving = SystemPhotoLibrary(),
     pasteboard: any PasteboardWriting = SystemPasteboard(),
+    preloadsNeighbours: Bool = true,
     mayCopy: @escaping @MainActor (MediaReference) -> Bool
   ) {
     self.mayCopy = mayCopy
+    self.preloadsNeighbours = preloadsNeighbours
     self.pasteboard = pasteboard
     self.pictures = pictures
     self.repository = repository
@@ -513,8 +539,9 @@ struct ImageViewer: View {
           ForEach(pictures.indices, id: \.self) { position in
             ZoomablePicture(
               media: pictures[position], repository: repository,
-              load: AlbumPages.nearby(index: currentIndex, count: pictures.count).contains(
-                position),
+              load: AlbumPages.loads(
+                position, current: currentIndex, count: pictures.count,
+                preloads: preloadsNeighbours, isLoaded: pages.images[position] != nil),
               memoryGeneration: memoryGeneration
             ) { loaded in
               pages.remember(loaded, at: position, count: pictures.count)
@@ -630,6 +657,13 @@ struct ViewerNotice: Equatable {
 enum AlbumPages {
   static func nearby(index: Int, count: Int) -> Set<Int> {
     Set((index - 1)...(index + 1)).filter { $0 >= 0 && $0 < count }
+  }
+
+  static func loads(
+    _ position: Int, current: Int, count: Int, preloads: Bool, isLoaded: Bool
+  ) -> Bool {
+    guard nearby(index: current, count: count).contains(position) else { return false }
+    return preloads || isLoaded || position == current
   }
 }
 
@@ -764,7 +798,20 @@ struct AlbumGrid: View {
   private var pictures: [MediaReference] { album.messages.compactMap(\.media) }
 
   private var isBlurred: Bool {
-    album.messages.contains { viewModel.mediaAccess(to: $0) != .shown }
+    album.messages.contains { !viewModel.mediaAccess(to: $0).isPermitted }
+  }
+
+  private var isHeld: Bool {
+    !isBlurred
+      && album.messages.prefix(Self.maxCells).contains {
+        viewModel.mediaAccess(to: $0) == .needsDownload
+      }
+  }
+
+  private var heldSize: String? {
+    let held = album.messages.filter { viewModel.mediaAccess(to: $0) == .needsDownload }
+    let sizes = held.compactMap(\.media?.size)
+    return sizes.count == held.count ? RoomViewModel.sizeText(sizes.reduce(0, +)) : nil
   }
 
   private var isPending: Bool {
@@ -794,12 +841,29 @@ struct AlbumGrid: View {
       .buttonStyle(.plain)
       .accessibilityLabel(localized("\(pictures.count) hidden pictures"))
       .accessibilityHint(localized("Double-tap to show"))
+    } else if isHeld {
+      Button {
+        guard viewModel.focus == nil else { return }
+        viewModel.mediaGate.download(album.messages)
+      } label: {
+        grid
+          .allowsHitTesting(false)
+          .overlay { DownloadMediaBadge(size: heldSize) }
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(
+        [localized("\(pictures.count) pictures not downloaded"), heldSize].compactMap { $0 }
+          .joined(separator: ", ")
+      )
+      .accessibilityHint(localized("Double-tap to download"))
     } else {
       grid
         .fullScreenCover(item: $viewerStart) { start in
           ImageViewer(
             pictures: pictures, startIndex: start.index, repository: viewModel.media,
             title: album.messages.first?.senderName ?? "",
+            preloadsNeighbours: viewModel.mediaGate.network.downloadsMedia,
             mayCopy: { picture in
               album.messages.contains { $0.media == picture && viewModel.mayCopyPicture($0) }
             })
@@ -836,7 +900,7 @@ struct AlbumGrid: View {
       if isPending {
         PendingMediaView()
           .frame(width: width, height: height)
-      } else if isBlurred {
+      } else if isBlurred || isHeld {
         HiddenMediaView(media: entry.element, label: "", showsButton: false)
           .frame(width: width, height: height)
           .clipped()
@@ -898,7 +962,7 @@ private struct AlbumCell<Overlay: View>: View {
     } label: {
       RemoteImage(
         media: media, size: CGSize(width: width, height: height), repository: viewModel.media,
-        retry: $retry
+        retry: $retry, onLoaded: { viewModel.mediaGate.keep(media.source) }
       )
       .frame(width: width, height: height)
       .clipped()

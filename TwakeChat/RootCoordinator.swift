@@ -75,6 +75,7 @@ final class RootCoordinator {
   @ObservationIgnored private let webAuthenticator: any WebAuthenticator
   @ObservationIgnored private let knockRequests: (any KnockRequestsRepository)?
   @ObservationIgnored private let mediaPreviews: (any MediaPreviewRepository)?
+  @ObservationIgnored private let dataSaver: DataSaver?
   @ObservationIgnored private let activitySharing: (any ActivitySharingRepository)?
 
   init(
@@ -116,7 +117,7 @@ final class RootCoordinator {
     accountDeletion: (any AccountDeletionRepository)? = nil,
     analytics: (any AnalyticsRepository)? = nil,
     knockRequests: (any KnockRequestsRepository)? = nil,
-    mediaPreviews: (any MediaPreviewRepository)? = nil,
+    mediaPreviews: (any MediaPreviewRepository)? = nil, dataSaver: DataSaver? = nil,
     activitySharing: (any ActivitySharingRepository)? = nil,
     shares: ShareCenter = ShareCenter(), client: (any Closable)? = nil,
     messageIndex: (any Closable)? = nil
@@ -165,6 +166,7 @@ final class RootCoordinator {
     self.webAuthenticator = webAuthenticator
     self.knockRequests = knockRequests
     self.mediaPreviews = mediaPreviews
+    self.dataSaver = dataSaver
     self.activitySharing = activitySharing
     self.links = LinkRouter(rooms: roomLinks, openDirectChat: openDirectChat())
     pushCenter.startSession = { [weak self] in await self?.start() }
@@ -196,6 +198,7 @@ final class RootCoordinator {
         return signedIn.errorMessage == nil
       })
     viewModel.mediaPreviews = mediaPreviews
+    viewModel.dataSaver = dataSaver
     chatList = (signedIn, viewModel)
     lifecycle.unreadCount = { [weak viewModel] in
       viewModel.map { RoomSummary.appBadge(for: $0.allJoinedRooms) } ?? 0
@@ -230,7 +233,8 @@ final class RootCoordinator {
       saved: savedMessages,
       threadTimeline: { [makeThreadTimeline] root in makeThreadTimeline(summary.id, root) },
       threadPrefs: threadPrefs, scrollMemory: scrollMemory, gifs: gifs,
-      drive: driveAccess(), knockRequests: knockRequests, mediaPreviews: mediaPreviews)
+      drive: driveAccess(), knockRequests: knockRequests, mediaPreviews: mediaPreviews,
+      dataSaver: dataSaver)
     shareSuggestions.follow(room)
     return room
   }
@@ -397,7 +401,7 @@ final class RootCoordinator {
       userId: signedIn.userId, repository: accountSettings ?? UnavailableAccountSettings(),
       media: media, verification: verificationRepository.map(VerificationViewModel.init),
       devices: devicesRepository.map(DevicesViewModel.init), chatDisplay: chatDisplay,
-      appLock: appLock
+      appLock: appLock, dataSaver: dataSaver
     ) { [weak signedIn, push, shareSuggestions] in
       guard let signedIn else { return false }
       await push.stop()

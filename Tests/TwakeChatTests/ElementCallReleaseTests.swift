@@ -46,14 +46,23 @@ struct ElementCallReleaseTests {
     """
   }
 
-  @Test
-  func endingACallStopsItsWidgetDriver() async throws {
+  private var directSync: String {
+    let direct = #"{"@bob:example.org":["\#(Self.roomId)"]}"#
+    let accountData = #"{"global":[{"type":"m.direct","content":\#(direct)}]}"#
+    return sync.replacingOccurrences(
+      of: #""extensions":{}"#, with: #""extensions":{"account_data":\#(accountData)}"#)
+  }
+
+  private func withCalls(
+    isDirect: Bool = false,
+    _ body: (ElementCallProxy, ClientProxy, URL, FakeHomeserver) async throws -> Void
+  ) async throws {
     defer { cleanUp() }
     let notFound = (
       status: "404 Not Found", body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#
     )
     let server = try FakeHomeserver(responses: [
-      "/sync": (status: "200 OK", body: sync),
+      "/sync": (status: "200 OK", body: isDirect ? directSync : sync),
       "/state/m.room.encryption": notFound,
       "/state/m.room.encryption/": notFound,
     ])
@@ -70,21 +79,60 @@ struct ElementCallReleaseTests {
     let calls = ElementCallProxy(
       authentication: repository, fallbackURL: nil, clientId: "tests",
       background: IdleAssertions())
-    let session = try await calls.session(
-      roomId: Self.roomId, intent: .join, client: client,
-      base: try #require(URL(string: "https://call.example.org")))
-    let messages = await session.messagesToWidget()
-    let reading = Task { for await _ in messages {} }
-    await waitUntil { session.isAwaitingMessage }
-
-    await session.end()
-
-    let stopped = await waitForValue(within: .seconds(60)) { () -> Bool in
-      await session.running.value
-      await reading.value
-      return true
-    }
-    #expect(stopped == true, "\(server.requests)")
+    try await body(
+      calls, client, try #require(URL(string: "https://call.example.org")), server)
     try? await repository.logout()
+  }
+
+  @Test
+  func theWidgetAddressCarriesTheThemeTextSizeAndLobbyChoice() async throws {
+    try await withCalls { calls, client, base, _ in
+      let session = try await calls.session(
+        roomId: Self.roomId, intent: .join,
+        presentation: CallPresentation(colorScheme: .dark, fontScale: 1.35, skipLobby: true),
+        client: client, base: base)
+      let fragment = try #require(session.url.fragment())
+      let parameters = fragment.split(separator: "&").map(String.init)
+      #expect(parameters.contains { $0.hasSuffix("theme=dark") })
+      #expect(parameters.contains { $0.hasSuffix("fontScale=1.35") })
+      #expect(parameters.contains { $0.hasSuffix("skipLobby=true") })
+      await session.end()
+    }
+  }
+
+  @Test
+  func aVoiceAnswerInADirectChatAsksForTheVoiceCall() async throws {
+    try await withCalls(isDirect: true) { calls, client, base, _ in
+      let session = try await calls.session(
+        roomId: Self.roomId, intent: .join,
+        presentation: CallPresentation(colorScheme: .light, skipLobby: true, isVoice: true),
+        client: client, base: base)
+      let fragment = try #require(session.url.fragment())
+      let parameters = fragment.split(separator: "&").map(String.init)
+      #expect(parameters.contains { $0.hasSuffix("intent=join_existing_dm_voice") })
+      #expect(parameters.contains { $0.hasSuffix("skipLobby=true") })
+      #expect(parameters.contains { $0.hasSuffix("theme=light") })
+      await session.end()
+    }
+  }
+
+  @Test
+  func endingACallStopsItsWidgetDriver() async throws {
+    try await withCalls { calls, client, base, server in
+      let session = try await calls.session(
+        roomId: Self.roomId, intent: .join, client: client, base: base)
+      let messages = await session.messagesToWidget()
+      let reading = Task { for await _ in messages {} }
+      await waitUntil { session.isAwaitingMessage }
+
+      await session.end()
+
+      let stopped = await waitForValue(within: .seconds(60)) { () -> Bool in
+        await session.running.value
+        await reading.value
+        return true
+      }
+      #expect(stopped == true, "\(server.requests)")
+    }
   }
 }

@@ -235,7 +235,8 @@ public actor NotificationContentProxy: NotificationContentRepository {
     else { return nil }
     return CallRing(
       roomId: roomId, eventId: eventId, roomName: roomName, isVoice: intent == .audio,
-      expiresAt: Date(timeIntervalSince1970: TimeInterval(expirationTs) / 1000))
+      expiresAt: Date(timeIntervalSince1970: TimeInterval(expirationTs) / 1000),
+      isKindKnown: intent != nil)
   }
 
   static func body(of content: MessageLikeEventContent) -> String? {

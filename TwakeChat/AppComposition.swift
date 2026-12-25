@@ -15,6 +15,7 @@ struct AppComposition: Sendable {
   let calls: AccountCallAvailability?
 
   @MainActor static let audioSession = AudioSessionCoordinator(session: SystemAudioSession())
+  @MainActor static let network = NetworkPathWatcher()
   @MainActor static let callSystem = CallKitReporter(
     provider: CallKitProvider(), audio: audioSession)
 
@@ -130,7 +131,8 @@ struct AppComposition: Sendable {
           }
           if Thread.isMainThread { return active() }
           return DispatchQueue.main.sync(execute: active)
-        }),
+        },
+        isPresencePaused: { await !Self.network.dataSaver.policy.pollsPresence }),
       roomSearch: RoomSearchProxy(authentication: repository, index: messageIndex),
       savedMessages: SavedMessagesProxy(authentication: repository),
       threadPrefs: ThreadPrefsProxy(authentication: repository, capabilities: capabilities),
@@ -168,7 +170,7 @@ struct AppComposition: Sendable {
       capabilities: capabilities, accountDeletion: devices,
       analytics: AnalyticsProxy(authentication: repository),
       knockRequests: KnockRequestsProxy(authentication: repository),
-      mediaPreviews: mediaPreviews,
+      mediaPreviews: mediaPreviews, dataSaver: Self.network.dataSaver,
       activitySharing: ActivitySharingProxy(authentication: repository), client: repository,
       messageIndex: messageIndex)
     root.lifecycle.badgeTotal = { [registry, badges] count in
@@ -221,10 +223,10 @@ struct RecordedRoomCalls: RoomCallRepository {
     await base.incomingRingSignals(roomId: roomId, ringEventId: ringEventId)
   }
 
-  func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
-    -> any CallWidgetSession
+  func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+    async throws(RoomCallError) -> any CallWidgetSession
   {
     guard await allows(roomId) else { throw .notEncrypted }
-    return try await base.open(roomId: roomId, intent: intent)
+    return try await base.open(roomId: roomId, intent: intent, presentation: presentation)
   }
 }
