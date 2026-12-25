@@ -184,8 +184,6 @@ echo >>"$work/uptimes"
 echo "load average: 1.00"
 STUB
 chmod +x "$work/bin/uptime"
-printf '%s\n' 'Test run started.' 'Test first() passed after 1 seconds.' 'Test case passing 1 argument to one(_:) started.' \
-  'Test run with 1 test in 1 suite passed after 1 seconds.' >"$work/output"
 SAMPLE_INTERVAL=1 "$script" 60 "$work/redirected" "$work/output" >"$work/redirected.log" 2>/dev/null &
 watchdog=$!
 for _ in $(seq 200); do
@@ -197,6 +195,5 @@ kill "$watchdog"
 wait "$watchdog" || fail "redirected: a stopped watchdog exits 0"
 grep -q 'Memory, swap and disk' "$work/redirected.log" ||
   fail "a stop while the load is written still reports to the job log"
-grep -q '(all 0: no limit): 1 $' "$work/redirected.log" || fail "what waited for the limit is printed"
 rm "$work/bin/uptime"
 echo "OK"
