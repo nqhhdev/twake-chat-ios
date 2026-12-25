@@ -148,7 +148,7 @@ struct E2ERest: Sendable {
     _ = try await Self.call("POST", "logout", token: token, [:])
   }
 
-  private static func call(
+  static func call(
     _ method: String, _ path: String, token: String?, _ body: [String: Any]?
   ) async throws -> [String: Any] {
     guard let url = URL(string: "\(E2EConfig.homeserver)/_matrix/client/v3/\(path)") else {

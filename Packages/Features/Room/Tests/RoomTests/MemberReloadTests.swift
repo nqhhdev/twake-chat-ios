@@ -65,6 +65,24 @@ struct MemberReloadTests {
     #expect(repository.detailsCalls > 1)
   }
 
+  @Test(.timeLimit(.minutes(1)))
+  func aBurstOfRoomChangesDuringAReloadReloadsOnceMoreWithoutWaiting() async {
+    let viewModel = await openDetails()
+    viewModel.reloadClock = clock
+    let (gate, open) = AsyncStream<Void>.makeStream()
+    repository.beforeDetails = { for await _ in gate {} }
+    let following = Task { await viewModel.followChanges() }
+    repository.roomChanges.continuation.yield(.info)
+    await until { repository.detailsCalls == 2 }
+    for _ in 1...4 { repository.roomChanges.continuation.yield(.info) }
+    await until { repository.changeReads == 6 }
+    open.finish()
+    repository.roomChanges.continuation.finish()
+    await following.value
+    #expect(repository.detailsCalls == 3)
+    #expect(clock.sleeperCount == 0)
+  }
+
   @Test func aBurstOfMemberChangesReloadsOnceWithoutASync() async {
     let viewModel = await openDetails()
     repository.members = [alice, bob]

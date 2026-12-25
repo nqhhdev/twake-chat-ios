@@ -206,7 +206,7 @@ public final class RoomDetailsViewModel {
   public func followChanges(settle: Duration = .milliseconds(300)) async {
     let (infoChanges, infoChanged) = AsyncStream<Void>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
-    async let info: Void = followInfo(infoChanges, settle: settle)
+    async let info: Void = followInfo(infoChanges)
     let memberReload = Debounce(settle: settle, clock: reloadClock)
     for await change in await repository.changes(roomId: roomId) {
       switch change {
@@ -221,10 +221,8 @@ public final class RoomDetailsViewModel {
     await memberReload.finish()
   }
 
-  private func followInfo(_ changes: AsyncStream<Void>, settle: Duration) async {
+  private func followInfo(_ changes: AsyncStream<Void>) async {
     for await _ in changes {
-      try? await reloadClock.sleep(for: settle)
-      if Task.isCancelled { return }
       guard case .loaded = state else { continue }
       await reloadDetails()
       if !isChangingChannel { await loadChannel() }
