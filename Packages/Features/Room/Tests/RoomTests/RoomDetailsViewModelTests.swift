@@ -37,6 +37,7 @@ struct RoomDetailsViewModelTests {
     let viewModel = RoomDetailsViewModel(
       roomId: "!r:example.org", repository: repository, onLeft: {})
     await viewModel.load()
+    viewModel.reloadClock = TestClock()
     let following = Task { await viewModel.followChanges(settle: .zero) }
     // Bob was removed from another device: the SDK reports the room changed.
     repository.members = [

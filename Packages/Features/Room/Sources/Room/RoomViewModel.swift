@@ -73,12 +73,14 @@ public final class RoomViewModel {
   public internal(set) var members: [RoomMember] = [] {
     didSet {
       guard members != oldValue else { return }
-      memberDirectory = MemberDirectory(members)
+      memberDirectory = nil
       updateMentionSuggestions()
     }
   }
   public internal(set) var mentionSuggestions: [RoomMember] = []
-  @ObservationIgnored var memberDirectory = MemberDirectory([])
+  @ObservationIgnored var memberDirectory: MemberDirectory?
+  @ObservationIgnored var hasAllMembers = false
+  @ObservationIgnored var reloadClock: any Clock<Duration> = ContinuousClock()
   @ObservationIgnored var memberLoads = LoadOrder()
   @ObservationIgnored var didLoadMembers = false
   public internal(set) var composerMode: ComposerMode = .new

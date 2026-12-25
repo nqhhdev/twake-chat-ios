@@ -50,7 +50,24 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
   /// Fed by tests to report a room change, as the SDK does on a sync.
   public let roomChanges = AsyncStream<RoomChange>.makeStream()
 
-  public func changes(roomId: String) async -> AsyncStream<RoomChange> { roomChanges.stream }
+  private var _changeReads = 0
+
+  public var changeReads: Int { lock.withLock { _changeReads } }
+
+  public func changes(roomId: String) async -> AsyncStream<RoomChange> {
+    let source = ChangeSource(roomChanges.stream)
+    return AsyncStream {
+      self.lock.withLock { self._changeReads += 1 }
+      return await source.next()
+    }
+  }
+
+  private var _membersFail = false
+
+  public var membersFail: Bool {
+    get { lock.withLock { _membersFail } }
+    set { lock.withLock { _membersFail = newValue } }
+  }
 
   public var detailsResult: Result<RoomDetails, RoomDetailsError> {
     get { lock.withLock { _details } }
@@ -103,6 +120,7 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
       return (_members, _beforeMembers)
     }
     await gate?()
+    if membersFail { throw .requestFailed }
     return read
   }
 
@@ -348,4 +366,14 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     lock.withLock { _presenceCalls.append(userId) }
     return presence
   }
+}
+
+private final class ChangeSource: @unchecked Sendable {
+  private var iterator: AsyncStream<RoomChange>.Iterator
+
+  init(_ stream: AsyncStream<RoomChange>) {
+    iterator = stream.makeAsyncIterator()
+  }
+
+  func next() async -> RoomChange? { await iterator.next() }
 }

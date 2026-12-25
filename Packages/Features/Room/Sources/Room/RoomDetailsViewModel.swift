@@ -30,12 +30,14 @@ public final class RoomDetailsViewModel {
   public private(set) var members: [RoomMember] = [] {
     didSet {
       guard members != oldValue else { return }
-      directory = MemberDirectory(members)
+      directory = nil
       filterMembers()
     }
   }
   public private(set) var filteredMembers: [RoomMember] = []
-  @ObservationIgnored private var directory = MemberDirectory([])
+  @ObservationIgnored private(set) var directory: MemberDirectory?
+  @ObservationIgnored private var hasAllMembers = false
+  @ObservationIgnored var reloadClock: any Clock<Duration> = ContinuousClock()
   @ObservationIgnored private var memberLoads = LoadOrder()
   @ObservationIgnored private var detailsLoads = LoadOrder()
   public private(set) var isLeaving = false
@@ -196,7 +198,7 @@ public final class RoomDetailsViewModel {
     let (infoChanges, infoChanged) = AsyncStream<Void>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
     async let info: Void = followInfo(infoChanges, settle: settle)
-    let memberReload = Debounce(settle: settle)
+    let memberReload = Debounce(settle: settle, clock: reloadClock)
     for await change in await repository.changes(roomId: roomId) {
       switch change {
       case .info:
@@ -212,7 +214,7 @@ public final class RoomDetailsViewModel {
 
   private func followInfo(_ changes: AsyncStream<Void>, settle: Duration) async {
     for await _ in changes {
-      try? await Task.sleep(for: settle)
+      try? await reloadClock.sleep(for: settle)
       if Task.isCancelled { return }
       guard case .loaded = state else { continue }
       await reloadDetails()
@@ -229,6 +231,7 @@ public final class RoomDetailsViewModel {
 
   private func reloadLiveMembers() async {
     guard case .loaded = state else { return }
+    guard hasAllMembers else { return await reloadMembers() }
     let load = memberLoads.start()
     guard let loaded = try? await repository.membersNoSync(roomId: roomId),
       memberLoads.accepts(load)
@@ -238,9 +241,9 @@ public final class RoomDetailsViewModel {
 
   private func reloadMembers() async {
     let load = memberLoads.start()
-    guard let loaded = try? await repository.members(roomId: roomId), memberLoads.accepts(load)
-    else { return }
-    members = loaded
+    guard let loaded = try? await repository.members(roomId: roomId) else { return }
+    hasAllMembers = true
+    if memberLoads.accepts(load) { members = loaded }
   }
 
   public func load() async {
@@ -283,7 +286,13 @@ public final class RoomDetailsViewModel {
 
   private func filterMembers() {
     let query = memberQuery.trimmingCharacters(in: .whitespaces)
-    filteredMembers = query.isEmpty ? members : directory.search(query)
+    guard !query.isEmpty else {
+      filteredMembers = members
+      return
+    }
+    let built = directory ?? MemberDirectory(members)
+    directory = built
+    filteredMembers = built.search(query)
   }
 
   /// The people banned from the room; `nil` until loaded.

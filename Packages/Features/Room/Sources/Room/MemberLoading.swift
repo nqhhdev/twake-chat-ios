@@ -17,31 +17,42 @@ struct LoadOrder {
 @MainActor
 final class Debounce {
   private let settle: Duration
-  private let longest: Duration
-  private var deadline: ContinuousClock.Instant?
+  private let clock: any Clock<Duration>
   private var waiting: Task<Void, Never>?
+  private var cap: Task<Void, Never>?
   private var running: Task<Void, Never>?
 
-  init(settle: Duration) {
+  init(settle: Duration, clock: any Clock<Duration>) {
     self.settle = settle
-    longest = settle * 10
+    self.clock = clock
   }
 
   func callAsFunction(_ action: @escaping @MainActor () async -> Void) {
-    let now = ContinuousClock.now
-    let latest = deadline ?? now.advanced(by: longest)
-    deadline = latest
-    let due = min(now.advanced(by: settle), latest)
     waiting?.cancel()
-    waiting = Task {
-      do { try await Task.sleep(until: due, clock: .continuous) } catch { return }
-      deadline = nil
+    waiting = fire(after: settle, action)
+    if cap == nil { cap = fire(after: settle * 10, action) }
+  }
+
+  private func fire(
+    after delay: Duration, _ action: @escaping @MainActor () async -> Void
+  ) -> Task<Void, Never> {
+    Task { [clock] in
+      do { try await clock.sleep(for: delay) } catch { return }
+      guard !Task.isCancelled else { return }
+      cancel()
       running = Task { await action() }
     }
   }
 
+  private func cancel() {
+    waiting?.cancel()
+    cap?.cancel()
+    waiting = nil
+    cap = nil
+  }
+
   func finish() async {
-    if Task.isCancelled { waiting?.cancel() }
+    if Task.isCancelled { cancel() }
     await waiting?.value
     await running?.value
   }
