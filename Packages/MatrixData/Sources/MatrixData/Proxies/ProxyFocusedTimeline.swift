@@ -13,14 +13,16 @@ final class FocusKeys: Sendable {
 
   private struct State {
     var used: Set<String> = []
-    var neighbours: [String: [String]] = [:]
+    var neighbours: [String: [String: Int]] = [:]
   }
 
   private let state = OSAllocatedUnfairLock(initialState: State())
 
   func claim(for target: String) -> String? {
     state.withLock { state in
-      let key = ([target] + (state.neighbours[target] ?? [])).first { !state.used.contains($0) }
+      let known = state.neighbours[target] ?? [:]
+      let near = known.sorted { ($0.value, $0.key) < ($1.value, $1.key) }
+      let key = ([target] + near.map(\.key)).first { !state.used.contains($0) }
       if let key { state.used.insert(key) }
       return key
     }
@@ -30,21 +32,29 @@ final class FocusKeys: Sendable {
     state.withLock { _ = $0.used.remove(key) }
   }
 
-  func note(_ items: [Domain.TimelineItem], around target: String) {
+  func miss(_ key: String, for target: String) {
+    state.withLock {
+      $0.used.remove(key)
+      $0.neighbours[target]?[key] = nil
+    }
+  }
+
+  func note(_ items: [Domain.TimelineItem]) {
     let messages: [TimelineMessage] = items.compactMap {
       if case .message(let message) = $0.kind, message.eventId != nil { message } else { nil }
     }
-    guard let centre = messages.firstIndex(where: { $0.eventId == target }) else { return }
-    var near: [String] = []
-    for distance in 1...Self.reach {
-      for index in [centre - distance, centre + distance] where messages.indices.contains(index) {
-        if messages[index].thread == nil, let eventId = messages[index].eventId {
-          near.append(eventId)
+    state.withLock { state in
+      for (index, message) in messages.enumerated() {
+        guard let eventId = message.eventId else { continue }
+        for distance in 1...Self.reach {
+          for near in [index - distance, index + distance] where messages.indices.contains(near) {
+            guard messages[near].thread == nil, let key = messages[near].eventId else { continue }
+            let known = state.neighbours[eventId]?[key] ?? distance
+            state.neighbours[eventId, default: [:]][key] = min(known, distance)
+          }
         }
       }
     }
-    let found = near
-    if !found.isEmpty { state.withLock { $0.neighbours[target] = found } }
   }
 }
 
@@ -54,17 +64,23 @@ final class ProxyFocusedTimeline: Domain.FocusedTimeline {
   let items: AsyncStream<[Domain.TimelineItem]>
   let source: any FocusSource
 
+  private let keys: FocusKeys
+  private let key: String
+  private let isSettled = OSAllocatedUnfairLock(initialState: false)
+
   private init(
     source: any FocusSource, raw: AsyncStream<[Domain.TimelineItem]>, keys: FocusKeys,
-    target: String
+    key: String
   ) {
     self.source = source
+    self.keys = keys
+    self.key = key
     let (items, continuation) = AsyncStream<[Domain.TimelineItem]>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
     self.items = items
     Task {
       for await list in raw {
-        keys.note(list, around: target)
+        keys.note(list)
         continuation.yield(list)
       }
       continuation.finish()
@@ -81,20 +97,25 @@ final class ProxyFocusedTimeline: Domain.FocusedTimeline {
       do {
         source = try await build(key)
       } catch {
-        if !(error is WaitTimeout) { keys.giveBack(key) }
+        keys.giveBack(key)
         throw error
       }
       if await source.isOutsideThreads(target) {
         do {
           let raw = try await source.items()
-          return ProxyFocusedTimeline(source: source, raw: raw, keys: keys, target: target)
+          return ProxyFocusedTimeline(source: source, raw: raw, keys: keys, key: key)
         } catch {
           await source.stop()
+          keys.giveBack(key)
           throw error
         }
       }
       await source.stop()
-      if key == target { return nil }
+      if key == target {
+        keys.giveBack(key)
+        return nil
+      }
+      keys.miss(key, for: target)
     }
     return nil
   }
@@ -107,7 +128,16 @@ final class ProxyFocusedTimeline: Domain.FocusedTimeline {
     try await paginate(forwards: true)
   }
 
+  func markShown() {
+    isSettled.withLock { $0 = true }
+  }
+
   func close() async {
+    let isUnshown: Bool = isSettled.withLock {
+      defer { $0 = true }
+      return !$0
+    }
+    if isUnshown { keys.giveBack(key) }
     await source.stop()
   }
 

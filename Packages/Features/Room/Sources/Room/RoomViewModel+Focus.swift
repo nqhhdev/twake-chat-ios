@@ -97,6 +97,7 @@ extension RoomViewModel {
 
   func reopenPlace() async {
     guard let current = place else { return }
+    let jump = jumpSequence
     let timeline = try? await repository.focusedTimeline(on: current.eventId)
     var list: [TimelineItem]?
     if let timeline { list = await firstList(of: timeline, holding: current.eventId) }
@@ -105,13 +106,14 @@ extension RoomViewModel {
       return
     }
     guard let timeline, let list else {
+      let left = leaveFocus()
+      await left?.close()
       await timeline?.close()
-      await returnToLive()
       return
     }
     place = FocusedPlace(timeline: timeline, eventId: current.eventId)
     follow(timeline, from: list)
-    flash(current.eventId)
+    if jump == jumpSequence { flash(current.eventId) }
   }
 
   func hideFocusedRows() {
@@ -183,6 +185,7 @@ extension RoomViewModel {
 
   private func follow(_ timeline: any FocusedTimeline, from list: [TimelineItem]) {
     placeFeed?.cancel()
+    timeline.markShown()
     showFocused(list)
     let items = timeline.items
     placeFeed = Task { [weak self] in

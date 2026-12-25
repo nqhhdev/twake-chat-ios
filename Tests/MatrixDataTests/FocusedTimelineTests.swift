@@ -75,6 +75,62 @@ struct FocusedTimelineTests {
     #expect(keys.claim(for: "$target") == "$target")
   }
 
+  @Test func aNeighbourThatWasAKeyCanStillBeOpened() async throws {
+    let keys = FocusKeys()
+    let asked = Asked()
+    let lists = [message("$a"), message("$target"), message("$b")]
+
+    for target in ["$target", "$target", "$a"] {
+      let focus = try await open(target, keys: keys, asked: asked, list: lists)
+      var shown = focus?.items.makeAsyncIterator()
+      _ = await shown?.next()
+      focus?.markShown()
+      #expect(focus != nil)
+    }
+
+    #expect(asked.keys == ["$target", "$a", "$b"])
+  }
+
+  @Test func aKeyOfWhichNothingWasShownIsNotUsedUp() async throws {
+    let keys = FocusKeys()
+    let asked = Asked()
+
+    let first = try await open("$target", keys: keys, asked: asked, list: [])
+    await first?.close()
+    let second = try await open("$target", keys: keys, asked: asked, list: [])
+
+    #expect(second != nil)
+    #expect(asked.keys == ["$target", "$target"])
+  }
+
+  @Test func aMissedNeighbourIsPassedOverAndStaysUsableForItself() async throws {
+    let keys = FocusKeys()
+    let asked = Asked()
+    let lists = [message("$a"), message("$target"), message("$b")]
+    let first = try await open("$target", keys: keys, asked: asked, list: lists)
+    var shown = first?.items.makeAsyncIterator()
+    _ = await shown?.next()
+    first?.markShown()
+
+    let second = try await ProxyFocusedTimeline.open(on: "$target", keys: keys) { key in
+      asked.note(key)
+      return FakeFocusSource(stops: Stops(), isOutsideThreads: key != "$a")
+    }
+
+    #expect(second != nil)
+    #expect(asked.keys == ["$target", "$a", "$b"])
+    #expect(keys.claim(for: "$a") == "$a")
+  }
+
+  private func open(
+    _ target: String, keys: FocusKeys, asked: Asked, list: [TimelineItem]
+  ) async throws -> ProxyFocusedTimeline? {
+    try await ProxyFocusedTimeline.open(on: target, keys: keys) { key in
+      asked.note(key)
+      return FakeFocusSource(stops: Stops(), list: list)
+    }
+  }
+
   private func message(_ eventId: String) -> TimelineItem {
     TimelineItem(
       id: eventId,

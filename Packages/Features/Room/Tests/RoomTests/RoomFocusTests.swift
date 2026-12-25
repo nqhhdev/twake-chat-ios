@@ -208,6 +208,7 @@ struct RoomFocusTests {
     await viewModel.jump(toEvent: "$1")
     await close(repository, task)
     #expect(first.closes == 1)
+    #expect(viewModel.state == .loading)
 
     let again = Task { await viewModel.start() }
     await waitUntil { viewModel.state == .loaded([item("$1"), item("$2")]) }
@@ -322,6 +323,47 @@ struct RoomFocusTests {
     #expect(memory.position(ofRoom: "!room:example.org") == nil)
     await close(repository, task)
     #expect(count(.markAsRead, repository) == marks)
+  }
+
+  @Test func aPendingJumpWinsOverAReopenThatFails() async {
+    let repository = FakeTimelineRepository()
+    repository.script(FakeFocusedTimeline([item("$1")]), on: "$1")
+    repository.script(FakeFocusedTimeline([item("$5")]), on: "$5")
+    let (viewModel, task) = await open(repository, showing: [item("$9")])
+    await viewModel.jump(toEvent: "$1")
+    await close(repository, task)
+    await viewModel.jump(toEvent: "$5")
+    let (reopening, releaseReopen) = AsyncStream<Void>.makeStream()
+    let (jumping, releaseJump) = AsyncStream<Void>.makeStream()
+    repository.hold(focusOn: "$1") { for await _ in reopening { return } }
+    repository.hold(focusOn: "$5") { for await _ in jumping { return } }
+
+    let again = Task { await viewModel.start() }
+    await waitUntil { repository.calls.filter { $0 == .open }.count == 2 }
+    await waitUntil { count(.focus("$1"), repository) == 2 }
+    #expect(viewModel.state == .loading)
+    repository.publish([item("$9")])
+    await waitForFocus("$5", repository)
+    releaseReopen.yield()
+    await waitUntil { !viewModel.isFocused }
+    releaseJump.yield()
+
+    await waitUntil { viewModel.state == .loaded([item("$5")]) }
+    #expect(viewModel.state == .loaded([item("$5")]))
+    #expect(viewModel.scrollTarget == "$5")
+    await close(repository, again)
+  }
+
+  @Test func leavingTheChatDropsAPendingJump() async {
+    let repository = FakeTimelineRepository()
+    let (viewModel, task) = await open(repository, showing: [item("$9")])
+    await close(repository, task)
+    await viewModel.jump(toEvent: "$1")
+    #expect(viewModel.pendingEventId == "$1")
+
+    viewModel.leaveChat()
+
+    #expect(viewModel.pendingEventId == nil)
   }
 
   @Test func leavingTheChatDropsTheFocusedTimelineWithoutAReceipt() async {
