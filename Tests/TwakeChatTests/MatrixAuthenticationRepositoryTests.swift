@@ -448,6 +448,9 @@ struct MatrixAuthenticationRepositoryTests {
       StoredSession(
         userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let data = storeDirectory.appending(path: "data", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: data.appending(path: "file"))
     let factory = RestoreFactory(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse")
     let repositories = NotificationRepositories()
@@ -572,6 +575,9 @@ struct MatrixAuthenticationRepositoryTests {
       StoredSession(
         userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let data = storeDirectory.appending(path: "data", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: data.appending(path: "file"))
     let factory = RestoreFactory(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse")
     let applied = AppliedPolicies()

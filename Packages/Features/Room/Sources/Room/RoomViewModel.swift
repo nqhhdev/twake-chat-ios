@@ -736,7 +736,9 @@ public final class RoomViewModel {
   }
 
   func scheduleMarkRead() {
-    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown else { return }
+    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached else {
+      return
+    }
     markReadTask?.cancel()
     let delay = markReadDelay
     markReadTask = Task { [weak self] in
@@ -763,7 +765,9 @@ public final class RoomViewModel {
     markReadTask?.cancel()
     markReadTask = nil
     await pending?.value
-    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown else { return }
+    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached else {
+      return
+    }
     sentReceipts = true
     await repository.markAsRead()
   }

@@ -174,6 +174,49 @@ struct AccountsCoordinatorTests {
     return (sweep, store)
   }
 
+  @Test
+  func aLaunchLeavesStoresAndSharedFilesOutOfBackups() throws {
+    defer { cleanUp() }
+    let shared = root.appending(path: "Inbox", directoryHint: .isDirectory)
+    let store = registry.storeDirectory(for: .legacy)
+    for directory in [store, shared] {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    _ = coordinator(Roots(inbox: inbox))
+
+    for directory in [store, shared] {
+      let values = try URL(filePath: directory.path(percentEncoded: false))
+        .resourceValues(forKeys: [.isExcludedFromBackupKey])
+      #expect(values.isExcludedFromBackup == true)
+    }
+  }
+
+  @Test
+  func aLaunchSweepsALeftOverSignOutStore() throws {
+    defer { cleanUp() }
+    let left = FileManager.default.temporaryDirectory.appending(
+      path: "twake-chat-sign-out-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: left, withIntermediateDirectories: true)
+
+    _ = coordinator(Roots(inbox: inbox))
+
+    #expect(!FileManager.default.fileExists(atPath: left.path(percentEncoded: false)))
+  }
+
+  @Test
+  func accountsWithoutTheirStoreAreNamedInOneNotice() async throws {
+    defer { cleanUp() }
+    let roots = Roots(inbox: inbox)
+    let (accounts, slot) = try await twoAccounts(roots)
+
+    await accounts.sessionChanged(.storeMissing(userId: "@bob:b"), in: slot)
+    await accounts.sessionChanged(.storeMissing(userId: "@bob:b"), in: slot)
+    await accounts.sessionChanged(.storeMissing(userId: "@alice:a"), in: .legacy)
+
+    #expect(accounts.notice == .signInAgain(["@bob:b", "@alice:a"]))
+  }
+
   @Test(arguments: [true, false])
   func aLaunchRemovesALeftoverStoreOnlyWhenTheListWasRead(hasList: Bool) async throws {
     defer { cleanUp() }
