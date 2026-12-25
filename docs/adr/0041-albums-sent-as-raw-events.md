@@ -39,10 +39,10 @@ So the app uploads album files itself: `POST /_matrix/media/v3/upload` with `URL
 file, with the session's access token. It follows no redirect. On 401 it makes one SDK request so the SDK refreshes
 the token. It tries up to three times on 429 and 503, and on 502, 504 and lost connections only while the body has not
 been sent whole, so a slow server does not get the file twice; it waits for an answer for five minutes. It honours
-`Retry-After` and `retry_after_ms` up to 30 seconds and fails the file beyond that. Sign-out and account switch cancel
-the upload. The room's encryption is read again after the upload, and a file uploaded in the clear for a room that has
-become encrypted is sealed and uploaded again. A single file keeps the SDK's send and is still held
-whole in memory. Files
+`Retry-After` and `retry_after_ms` up to 30 seconds and fails the file beyond that. Sign-out cancels the upload. After
+an account switch a running send goes on as other sends do, until the old account's client closes. The room's
+encryption is read again after the upload, and a file uploaded in the clear for a room that has become encrypted is
+sealed and uploaded again. A single file keeps the SDK's send and is still held whole in memory. Files
 waiting to be sent, clear and encrypted, live in the temporary `twake-chat/outgoing/<account slot>` folder, removed
 after the send and at that account's sign-out; leftovers are removed at launch. **Alternatives rejected.** `sendGallery`: no other client reads it. Editing each picture after
 sending to add the key: an edit does not change how clients group the original.
