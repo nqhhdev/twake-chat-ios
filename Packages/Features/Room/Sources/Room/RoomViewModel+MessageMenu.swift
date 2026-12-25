@@ -47,7 +47,7 @@ extension RoomViewModel {
   ) -> MessageActionContext {
     var context = MessageActionContext(isSent: message.eventId != nil, isOwn: message.isOwn)
     switch message.body {
-    case .text, .emote: context.isEditable = true
+    case .text, .emote: context.isEditable = message.meeting == nil
     default: break
     }
     context.canForward = !Self.forwardable(media).isEmpty

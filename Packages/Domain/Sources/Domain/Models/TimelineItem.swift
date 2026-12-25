@@ -195,6 +195,7 @@ public struct TimelineMessage: Sendable, Equatable {
   /// The call this message starts, `nil` for any other message.
   public let call: Call?
   public let voice: Voice?
+  public let meeting: MeetingCard?
 
   public init(
     eventId: String?, senderId: String, senderName: String, isOwn: Bool, date: Date, body: Body,
@@ -204,9 +205,11 @@ public struct TimelineMessage: Sendable, Equatable {
     replyToEventId: String? = nil, formatted: AttributedString? = nil,
     uploadProgress: Double? = nil, poll: Poll? = nil, thread: ThreadPreview? = nil,
     threadRootId: String? = nil, batchId: String? = nil, transactionId: String? = nil,
-    call: Call? = nil, voice: Voice? = nil, sendFailure: SendFailure? = nil
+    call: Call? = nil, voice: Voice? = nil, sendFailure: SendFailure? = nil,
+    meeting: MeetingCard? = nil
   ) {
     self.sendFailure = sendFailure
+    self.meeting = meeting
     self.call = call
     self.voice = voice
     self.transactionId = transactionId

@@ -103,4 +103,38 @@ struct EventMarksTests {
     #expect(map(body, reads: reads, marks: marks)?.call == .link(Self.link))
     #expect(reads.count == 2)
   }
+
+  private static func meetingJSON(_ title: String) -> String {
+    #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"📅 x","app.twake.chat.meeting":{"title":"\#(title)","start":"2026-03-03T09:00:00Z","end":"2026-03-03T10:00:00Z"}}}"#
+  }
+
+  @Test func aMeetingIsReadOncePerEvent() {
+    let reads = Reads(json: Self.meetingJSON("Sync"))
+    let marks = marks(reads)
+    for _ in 0..<10 {
+      #expect(map("📅 x", reads: reads, marks: marks)?.meeting?.title == "Sync")
+    }
+    #expect(reads.count == 1)
+  }
+
+  @Test func anEditedMeetingIsReadAgainOnlyWhenTheEditChanges() {
+    let reads = Reads(json: Self.meetingJSON("Sync"))
+    let edits = Reads(json: nil)
+    let marks = EventMarks(
+      originalJSON: { _ in reads.read() }, latestEditJSON: { _ in edits.read() })
+    #expect(map("📅 x", reads: reads, marks: marks)?.meeting?.title == "Sync")
+
+    edits.json =
+      #"{"content":{"m.new_content":{"msgtype":"m.text","body":"x","app.twake.chat.meeting":{"title":"Moved","start":0,"end":1}}}}"#
+    for _ in 0..<3 {
+      #expect(map("x", isEdited: true, reads: reads, marks: marks)?.meeting?.title == "Moved")
+    }
+    #expect(reads.count == 2)
+  }
+
+  @Test func aTextWithoutMeetingHintsIsNotAMeeting() {
+    let reads = Reads(json: Self.meetingJSON("Sync"))
+    #expect(map("hello", reads: reads, marks: marks(reads))?.meeting == nil)
+    #expect(reads.count == 0)
+  }
 }

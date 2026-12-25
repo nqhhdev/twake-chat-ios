@@ -9,6 +9,7 @@ public enum MessageTranslation: Equatable, Sendable {
 
 extension RoomViewModel {
   static func translationSource(of message: TimelineMessage) -> String? {
+    guard message.meeting == nil else { return nil }
     let text: String
     switch message.body {
     case .text(let plain), .notice(let plain), .emote(let plain):

@@ -44,7 +44,9 @@ extension RoomViewModel {
   var lastEditableMessage: TimelineMessage? {
     guard case .loaded(let items) = state else { return nil }
     for item in items.reversed() {
-      guard case .message(let message) = item.kind, message.isOwn, message.eventId != nil else {
+      guard case .message(let message) = item.kind, message.isOwn, message.eventId != nil,
+        message.meeting == nil
+      else {
         continue
       }
       switch message.body {
