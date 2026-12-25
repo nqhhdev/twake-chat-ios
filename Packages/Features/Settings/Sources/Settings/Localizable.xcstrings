@@ -1649,6 +1649,12 @@
         }
       }
     },
+    "Play next voice message": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Lire le message vocal suivant" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Phát tin nhắn thoại tiếp theo" } }
+      }
+    },
     "Events this app cannot show, listed by their type.": {
       "localizations": {
         "fr": {

@@ -53,6 +53,7 @@ public final class CallCenter {
     callSystem = system
     self.history = history
     self.now = now
+    voicePlayer.isRinging = { [weak self] in self?.incomingRings.isEmpty == false }
   }
 
   public func isInCall(roomId: String) -> Bool {
@@ -88,6 +89,7 @@ public final class CallCenter {
     ring: CallRing, watch: IncomingRingWatch, system: any CallSystemReporting
   ) async {
     incomingRings[ring.eventId] = watch
+    voicePlayer.pause()
     defer {
       incomingRings[ring.eventId] = nil
       watch.cancel()

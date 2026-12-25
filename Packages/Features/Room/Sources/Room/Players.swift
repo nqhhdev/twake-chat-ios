@@ -160,8 +160,7 @@ struct AudioMessageRow: View {
   private func toggle() {
     Task {
       let played = await player.toggle(
-        key, in: viewModel.roomId, rate: speedSetting.speed.rawValue
-      ) { await viewModel.file(of: message) }
+        viewModel.voiceTrack(of: message, id: key), rate: speedSetting.speed.rawValue)
       if !played { viewModel.showToast(localized("Voice messages are paused during a call")) }
     }
   }
