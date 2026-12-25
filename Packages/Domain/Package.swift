@@ -15,7 +15,7 @@ let package = Package(
     .target(
       name: "Domain",
       dependencies: [],
-      resources: [.process("Localizable.xcstrings")],
+      resources: [.process("Localizable.xcstrings"), .copy("Resources/Emoji")],
       swiftSettings: [.treatAllWarnings(as: .error)]
     ),
     .target(

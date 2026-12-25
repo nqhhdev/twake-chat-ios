@@ -104,7 +104,7 @@ struct MessageActionsOverlay: View {
       }
     }
     .sheet(isPresented: $isPickingReaction) {
-      MoreReactionsSheet { key in
+      MoreReactionsSheet(recents: viewModel.recentReactionKeys) { key in
         isPickingReaction = false
         Task { await viewModel.toggleReaction(key, on: message) }
         close()
@@ -411,52 +411,15 @@ struct ForwardItem: Identifiable {
   init(messages: [TimelineMessage]) { self.messages = messages }
 }
 
-/// Any emoji as a reaction, as iMessage's "+" offers: a grid of the common ones, grouped as the emoji keyboard is.
 struct MoreReactionsSheet: View {
+  let recents: @MainActor () async -> [String]
   let pick: (String) -> Void
-
-  static let groups: [(String, [String])] = [
-    (
-      localized("Smileys"),
-      [
-        "😀", "😃", "😄", "😁", "😆", "🥹", "😅", "🤣", "🙂", "😉", "😊", "😇", "🥰", "😍", "🤩", "😘",
-        "😋", "😜", "🤪", "🤔", "🤨", "😐", "🙄", "😏", "😮‍💨", "😌", "😴", "🤯", "🥳", "😎", "🤓", "😕",
-        "🙁", "😳", "🥺", "😭", "😤", "😡", "🤬", "😱", "😨", "🤗", "🤭", "🫡", "🤫", "😶", "🫠", "🤐",
-      ]
-    ),
-    (
-      localized("Gestures"),
-      ["👍", "👎", "👏", "🙌", "🫶", "🤝", "🙏", "✌️", "🤞", "🤟", "👌", "🤌", "👋", "💪", "👀", "🫡"]
-    ),
-    (
-      localized("Hearts"),
-      ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💔", "❤️‍🔥", "💯", "✨", "🔥", "⭐️", "🎉", "✅"]
-    ),
-  ]
 
   var body: some View {
     NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
-          ForEach(Self.groups, id: \.0) { group in
-            Text(group.0).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
-              ForEach(Array(group.1.enumerated()), id: \.offset) { _, key in
-                Button {
-                  pick(key)
-                } label: {
-                  Text(key).font(.system(size: 30)).frame(width: 44, height: 44)
-                }
-                .buttonStyle(PressScaleButtonStyle())
-                .accessibilityLabel(localized("React \(key)"))
-              }
-            }
-          }
-        }
-        .padding(16)
-      }
-      .navigationTitle(localized("Reactions"))
-      .navigationBarTitleDisplayMode(.inline)
+      EmojiPicker(recents: recents, pick: pick)
+        .navigationTitle(localized("Reactions"))
+        .navigationBarTitleDisplayMode(.inline)
     }
     .presentationDetents([.medium, .large])
   }
