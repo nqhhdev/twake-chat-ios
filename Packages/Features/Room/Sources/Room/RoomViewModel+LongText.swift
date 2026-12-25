@@ -60,12 +60,8 @@ extension RoomViewModel {
     parts: [MessageSplitter.Part], typed: String, mentions picked: [RoomMember],
     mode: ComposerMode
   ) async {
-    beginSend()
     sendingParts += 1
-    defer {
-      sendingParts -= 1
-      endSend()
-    }
+    defer { sendingParts -= 1 }
     await SendTurns.take(roomId)
     defer { SendTurns.release(roomId) }
     var saved = ""

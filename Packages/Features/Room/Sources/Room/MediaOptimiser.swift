@@ -225,17 +225,17 @@ extension MediaPreparer {
     guard let session = encoder(for: AVURLAsset(url: file)) else {
       throw CleaningError.unsupported
     }
-    let states = session.states(updateInterval: 0.2)
-    async let reported: Void = report(states, to: progress)
-    try await session.export(to: output, as: .mp4)
-    await reported
-  }
-
-  private static func report<States: AsyncSequence & Sendable>(
-    _ states: States, to progress: @Sendable (Double) -> Void
-  ) async where States.Element == AVAssetExportSession.State, States.Failure == Never {
-    for await state in states {
-      if case .exporting(let exported) = state { progress(exported.fractionCompleted) }
+    nonisolated(unsafe) let watched = session
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      group.addTask {
+        while true {
+          try await Task.sleep(for: .milliseconds(200))
+          progress(Double(watched.progress))
+        }
+      }
+      defer { group.cancelAll() }
+      try await session.export(to: output, as: .mp4)
     }
+    if !Task.isCancelled { progress(1) }
   }
 }

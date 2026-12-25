@@ -64,7 +64,9 @@ public final class RoomViewModel {
   @ObservationIgnored private var markReadTask: Task<Void, Never>?
   @ObservationIgnored private var rowsWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
   @ObservationIgnored var rowsClock: any Clock<Duration> = ContinuousClock()
-  public var draft = ""
+  public var draft = "" {
+    didSet { updateMentionSuggestions() }
+  }
   public internal(set) var partCount = 1
   @ObservationIgnored var sendingParts = 0
   @ObservationIgnored var isPreparingText = false
@@ -72,7 +74,18 @@ public final class RoomViewModel {
   /// The people picked from the @ suggestions, by the name the draft shows; sending turns each into a mention.
   public internal(set) var mentions: [RoomMember] = []
   /// The room's members, loaded the first time the user types "@".
-  public internal(set) var members: [RoomMember] = []
+  public internal(set) var members: [RoomMember] = [] {
+    didSet {
+      guard members != oldValue else { return }
+      memberDirectory = nil
+      updateMentionSuggestions()
+    }
+  }
+  public internal(set) var mentionSuggestions: [RoomMember] = []
+  @ObservationIgnored var memberDirectory: MemberDirectory?
+  @ObservationIgnored var hasAllMembers = false
+  @ObservationIgnored var reloadClock: any Clock<Duration> = ContinuousClock()
+  @ObservationIgnored var memberLoads = LoadOrder()
   @ObservationIgnored var didLoadMembers = false
   public internal(set) var composerMode: ComposerMode = .new
   public internal(set) var isLoadingOlder = false
@@ -799,7 +812,9 @@ public final class RoomViewModel {
   public internal(set) var presenceLine: String?
 
   /// The user may notify everyone in the room, so the mention list offers `@room`.
-  public private(set) var canNotifyRoom = false
+  public private(set) var canNotifyRoom = false {
+    didSet { updateMentionSuggestions() }
+  }
 
   var isDirect = false
   var isBroadcast = false

@@ -8,6 +8,8 @@ extension RoomViewModel {
   @discardableResult
   public func createPoll(_ draft: PollDraft) async -> Bool {
     guard draft.canSend else { return false }
+    beginSend()
+    defer { endSend() }
     errorMessage = nil
     do {
       await SendTurns.pass(roomId)

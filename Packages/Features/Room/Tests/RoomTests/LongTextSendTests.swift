@@ -118,6 +118,37 @@ struct LongTextSendTests {
     #expect(repository.draft == (sends ? nil : "quick"))
   }
 
+  @Test func aShortMessageStillStoppingTypingIsNotOvertakenOrLost() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    viewModel.typingClock = ManualTypingClock()
+    let screen = Task { await viewModel.start() }
+    while !repository.calls.contains(.open) { await Task.yield() }
+    viewModel.draft = "quick"
+    await viewModel.draftDidChange(from: "", to: "quick")
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    let (reached, reach) = AsyncStream.makeStream(of: Void.self)
+    repository.beforeTyping = {
+      reach.finish()
+      for await _ in gate {}
+    }
+    let quick = Task { await viewModel.send() }
+    for await _ in reached {}
+    viewModel.draft = long
+    let sending = Task { await viewModel.send() }
+    while !viewModel.draft.isEmpty { await Task.yield() }
+    repository.finish()
+    for _ in 0..<50 { await Task.yield() }
+    #expect(!repository.calls.contains(.close))
+    open.finish()
+    await quick.value
+    await sending.value
+    await screen.value
+    #expect(
+      repository.calls.filter { if case .send = $0 { true } else { false } }
+        == [.send("quick"), .send(first), .send(second + "\n" + third)])
+  }
+
   @Test func theUnsentTextDoesNotReplaceAnOpenEdit() async {
     let repository = FakeTimelineRepository()
     repository.failTexts([.success(()), .failure(.requestFailed)])
