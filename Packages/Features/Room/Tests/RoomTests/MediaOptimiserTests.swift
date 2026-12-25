@@ -2,6 +2,7 @@ import AVFoundation
 import Domain
 import Foundation
 import ImageIO
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
 
@@ -125,8 +126,15 @@ struct MediaOptimiserTests {
       .mov, marked: true, width: 2048, height: 1152, frames: 8)
     let original = try await prepare(file, kind: video, quality: .original)
     let before = leftovers().count
-    let optimised = try await prepare(file, kind: video, quality: .optimised)
+    let reports = Mutex<[Double]>([])
+    let optimised = try await prepare(file, kind: video, quality: .optimised) { fraction in
+      reports.withLock { $0.append(fraction) }
+    }
 
+    let reported = reports.withLock { $0 }
+    #expect(reported.first == 0)
+    #expect(reported.last == 1)
+    #expect(reported == reported.sorted())
     let facts = try await MediaPreparer.videoFacts(of: optimised.fileURL)
     #expect(max(facts.width, facts.height) <= 1920)
     #expect(min(facts.width, facts.height) <= 1080)
