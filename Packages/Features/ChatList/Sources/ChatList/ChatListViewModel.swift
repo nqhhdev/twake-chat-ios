@@ -248,23 +248,20 @@ public final class ChatListViewModel {
 
   public func searchOlderRooms(clock: some Clock<Duration> = ContinuousClock()) async {
     let term = searchTerm
-    await followRooms(named: term, clock: clock) { [weak self] found in
-      guard let self, term == self.searchTerm else { return }
-      self.searchedRooms = found
+    guard let older = await olderRooms(named: term, clock: clock) else { return }
+    for await found in older {
+      guard !Task.isCancelled, term == searchTerm else { return }
+      searchedRooms = found
     }
   }
 
-  public func followRooms(
-    named query: String, clock: some Clock<Duration> = ContinuousClock(),
-    onFound: @MainActor ([RoomSummary]) -> Void
-  ) async {
+  public func olderRooms(
+    named query: String, clock: some Clock<Duration> = ContinuousClock()
+  ) async -> AsyncStream<[RoomSummary]>? {
     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !term.isEmpty, mayHaveOlderRooms else { return }
-    guard (try? await clock.sleep(for: Self.olderRoomsDebounce)) != nil else { return }
-    for await found in await repository.rooms(matching: .named(term)) {
-      guard !Task.isCancelled else { return }
-      onFound(found)
-    }
+    guard !term.isEmpty, mayHaveOlderRooms else { return nil }
+    guard (try? await clock.sleep(for: Self.olderRoomsDebounce)) != nil else { return nil }
+    return await repository.rooms(matching: .named(term))
   }
 
   public var followsOlderUnread: Bool {

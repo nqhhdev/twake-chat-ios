@@ -51,9 +51,10 @@ public final class QuickSwitcherViewModel: Identifiable {
 
   public func searchOlderRooms(clock: some Clock<Duration> = ContinuousClock()) async {
     let searched = query
-    await list.followRooms(named: searched, clock: clock) { [weak self] rooms in
-      guard let self, searched == self.query else { return }
-      self.found = rooms
+    guard let older = await list.olderRooms(named: searched, clock: clock) else { return }
+    for await rooms in older {
+      guard !Task.isCancelled, searched == query else { return }
+      found = rooms
     }
   }
 

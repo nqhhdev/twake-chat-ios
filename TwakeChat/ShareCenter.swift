@@ -75,7 +75,7 @@ struct ShareTargetSheet: View {
   let rooms: [RoomSummary]
   let onPick: (RoomSummary) -> Void
   let onCancel: () -> Void
-  let search: @MainActor (String, @MainActor ([RoomSummary]) -> Void) async -> Void
+  let search: @MainActor (String) async -> AsyncStream<[RoomSummary]>?
   @State private var query = ""
   @State private var found: [RoomSummary] = []
 
@@ -102,7 +102,8 @@ struct ShareTargetSheet: View {
       .searchable(text: $query, prompt: "Search chats")
       .task(id: query) {
         found = []
-        await search(query) { found = $0 }
+        guard let older = await search(query) else { return }
+        for await rooms in older { found = rooms }
       }
       .navigationTitle("Send to")
       .navigationBarTitleDisplayMode(.inline)
