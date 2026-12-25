@@ -18,6 +18,7 @@ struct VoicePlaybackAccountTests {
     var duration: TimeInterval = 10
     var rate: Float = 1
     var onFinished: (@MainActor () -> Void)?
+    var onFailed: (@MainActor () -> Void)?
     func play() -> Bool { true }
     func pause() {}
     func stop() {}
@@ -96,22 +97,27 @@ struct VoicePlaybackAccountTests {
     #expect(!center.voicePlayer.isActive)
   }
 
-  @Test func turningAppLockOnHidesTheShownName() async throws {
+  @Test func theAppsCallCenterHidesTheShownNameWhenAppLockIsTurnedOn() async throws {
     let suite = "voice-331-\(UUID().uuidString)"
     defer { UserDefaults().removePersistentDomain(forName: suite) }
     let defaults = try #require(UserDefaults(suiteName: suite))
     defaults.set(false, forKey: AppLock.enabledKey)
     let lock = AppLock(check: Check(), defaults: defaults)
-    let center = CallCenter()
+    let center = AppComposition(
+      registry: AccountRegistry(containerURL: folder), accessGroup: "", appLock: lock,
+      badges: nil, calls: nil
+    ).callCenter()
     let screen = Screen()
     center.voicePlayer.nowPlaying = screen
+    center.voicePlayer.background = nil
+    center.voicePlayer.history = PlayedVoiceDefaults(suiteName: suite) { nil }
     center.voicePlayer.hidesDetails = { lock.isEnabled }
-    center.hideVoiceDetails(whenTurningOn: lock)
     await playing(center)
     #expect(screen.title == "Alice")
 
     #expect(await lock.setEnabled(true))
 
     #expect(screen.title != "Alice")
+    center.voicePlayer.stop()
   }
 }

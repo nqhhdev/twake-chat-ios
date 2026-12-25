@@ -10,7 +10,7 @@ public struct VoiceTrack {
   let load: @MainActor () async -> DownloadedMedia?
   var picture: @MainActor () async -> Data? = { nil }
   var playsOn: @MainActor () -> Bool = { false }
-  var isStillPlayable: @MainActor () async -> Bool = { true }
+  var canStillPlay: @MainActor () async -> VoicePlayability = { .playable }
   var next: @MainActor (_ isPlayed: (String) -> Bool) -> VoiceTrack? = { _ in nil }
 }
 

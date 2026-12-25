@@ -12,6 +12,7 @@ struct VoiceRingAndRoomStateTests {
     var duration: TimeInterval = 10
     var rate: Float = 1
     var onFinished: (@MainActor () -> Void)?
+    var onFailed: (@MainActor () -> Void)?
     func play() -> Bool { true }
     func pause() {}
     func stop() {}
@@ -77,5 +78,23 @@ struct VoiceRingAndRoomStateTests {
 
     #expect(playbacks.count == (forbidden == nil ? 2 : 1))
     #expect(player.isPlaying == (forbidden == nil))
+    #expect(repository.playbackChecks == ["$b"])
+  }
+
+  @Test(arguments: [true, false])
+  func theOpenChatAnswersFromItsOwnList(isDeleted: Bool) async {
+    let repository = FakeTimelineRepository()
+    let room = RoomViewModel(
+      roomId: "!a", roomName: "Team", repository: repository, media: FakeMediaRepository())
+    room.state = .loaded([message("$a"), message("$b")])
+    room.isOnScreen = true
+    guard case .loaded(let items) = room.state, case .message(let second) = items[1].kind else {
+      return
+    }
+    let track = room.voiceTrack(of: second, id: "$b")
+    if isDeleted { room.state = .loaded([message("$a")]) }
+
+    #expect(await track.canStillPlay() == (isDeleted ? .gone : .playable))
+    #expect(repository.playbackChecks.isEmpty)
   }
 }

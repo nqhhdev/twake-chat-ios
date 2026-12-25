@@ -60,7 +60,6 @@ final class AccountsCoordinator {
   @ObservationIgnored private var installChain: Task<Void, Never>?
   @ObservationIgnored private var offscreenDeclines: [AccountSlot: Task<Void, Never>] = [:]
   @ObservationIgnored private(set) var ringCheck: Task<Void, Never>?
-  @ObservationIgnored private var voiceHold: RingSyncHold?
   let callCenter: CallCenter
   @ObservationIgnored private let callSystem: CallKitReporter
   @ObservationIgnored private let clock: any Clock<Duration>
@@ -122,7 +121,6 @@ final class AccountsCoordinator {
     callCenter.onCallEnded = { [weak self] in
       Task { await self?.root.lifecycle.settleSync() }
     }
-    callCenter.voicePlayer.onActiveChanged = { [weak self] in self?.holdSync(forVoice: $0) }
     AppDelegate.push = root.push
     AppDelegate.accounts = self
     callSystem.onRinging = { [weak self] ring in
@@ -158,21 +156,6 @@ final class AccountsCoordinator {
   private func keepSyncWhileCalling(_ root: RootCoordinator) {
     root.lifecycle.isSyncNeeded = { [weak callCenter, weak callSystem] in
       callCenter?.call != nil || callSystem?.isAwaitingAnswer == true
-    }
-  }
-
-  private func holdSync(forVoice isActive: Bool) {
-    if isActive {
-      let hold = RingSyncHold(root.lifecycle)
-      voiceHold = hold
-      Task { await hold.take() }
-    } else if let hold = voiceHold {
-      voiceHold = nil
-      let finished = background.begin("Voice ended")
-      Task {
-        await hold.release()
-        finished()
-      }
     }
   }
 

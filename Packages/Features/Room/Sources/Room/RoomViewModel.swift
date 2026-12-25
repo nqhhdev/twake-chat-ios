@@ -233,6 +233,7 @@ public final class RoomViewModel {
   @ObservationIgnored var sentReceipts = false
   @ObservationIgnored var isTimelineShown = false
   @ObservationIgnored var isLeft = false
+  @ObservationIgnored var isOnScreen = false
   @ObservationIgnored var unreadVisit = 0
   @ObservationIgnored var now: () -> Date = { Date() }
   @ObservationIgnored var isHoldingForUnread = false

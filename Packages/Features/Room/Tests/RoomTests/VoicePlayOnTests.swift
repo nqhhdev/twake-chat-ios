@@ -13,6 +13,7 @@ struct VoicePlayOnTests {
     var duration: TimeInterval = 10
     var rate: Float = 1
     var onFinished: (@MainActor () -> Void)?
+    var onFailed: (@MainActor () -> Void)?
     private(set) var isPlaying = false
     func play() -> Bool {
       isPlaying = true
@@ -40,10 +41,12 @@ struct VoicePlayOnTests {
   @MainActor
   private final class Assertions: BackgroundAssertions {
     private(set) var openCount = 0
+    private(set) var beginCount = 0
     private var expiry: (@MainActor @Sendable () async -> Void)?
 
     func begin(_ name: String) -> @MainActor @Sendable () -> Void {
       openCount += 1
+      beginCount += 1
       return { self.openCount -= 1 }
     }
 
@@ -244,8 +247,6 @@ struct VoicePlayOnTests {
   func nothingStartsWhenItsDownloadIsOvertaken(cause: Cause) async {
     let harness = Harness()
     let download = HeldDownload()
-    var activity: [Bool] = []
-    harness.player.onActiveChanged = { activity.append($0) }
     _ = await harness.player.toggle(harness.track(["a", "b"], load: download.load), rate: 1)
     harness.playbacks.last?.onFinished?()
     let advancing = harness.player.advancing
@@ -277,23 +278,87 @@ struct VoicePlayOnTests {
     #expect(!harness.player.isActive)
     #expect(harness.screen.info == nil)
     #expect(harness.assertions.openCount == 0)
-    #expect(activity == [true, false])
   }
 
-  @Test func aMessageThatMayNoLongerPlayEndsPlayback() async {
-    let harness = Harness()
-    var track = harness.track(["a"])
-    track.next = { _ in
-      var following = harness.track(["b"])
-      following.isStillPlayable = { false }
-      return following
+  private func chain(_ harness: Harness, answers: [String: VoicePlayability], ids: [String])
+    -> VoiceTrack
+  {
+    var track = harness.track([ids[0]])
+    track.canStillPlay = { answers[ids[0]] ?? .playable }
+    track.next = { isPlayed in
+      let left = ids.dropFirst().drop(while: isPlayed)
+      return left.first.map { id in
+        var following = harness.track([id])
+        following.canStillPlay = { answers[id] ?? .playable }
+        return following
+      }
     }
+    return track
+  }
+
+  @Test func aMessageThatIsGoneIsSkippedWithinTheSameBackgroundTime() async {
+    let harness = Harness()
+    let track = chain(harness, answers: ["b": .gone], ids: ["a", "b", "c"])
+    _ = await harness.player.toggle(track, rate: 1)
+    let begun = harness.assertions.beginCount
+
+    await harness.finish()
+
+    #expect(harness.player.messageId == "c")
+    #expect(harness.player.isPlaying)
+    #expect(harness.assertions.beginCount == begun + 1)
+    #expect(harness.assertions.openCount == 0)
+  }
+
+  @Test func aMessageThatCannotBeCheckedEndsPlayback() async {
+    let harness = Harness()
+    let track = chain(harness, answers: ["b": .unreadable], ids: ["a", "b", "c"])
     _ = await harness.player.toggle(track, rate: 1)
 
     await harness.finish()
 
     #expect(harness.playbacks.count == 1)
     #expect(harness.screen.info == nil)
+    #expect(harness.screen.command == nil)
+  }
+
+  @Test func theFirstDownloadStopsWhenItsBackgroundTimeExpires() async {
+    let harness = Harness()
+    var waiting: CheckedContinuation<Void, Never>?
+    let track = harness.track(
+      ["a"],
+      load: {
+        await withCheckedContinuation { waiting = $0 }
+        return DownloadedMedia(url: URL(filePath: "/dev/null"))
+      })
+    let tapped = Task { await harness.player.toggle(track, rate: 1) }
+    while waiting == nil { await Task.yield() }
+
+    await harness.assertions.expire()
+    waiting?.resume()
+    _ = await tapped.value
+
+    #expect(harness.playbacks.isEmpty)
+    #expect(harness.player.loadingId == nil)
+    #expect(harness.assertions.openCount == 0)
+  }
+
+  @Test(arguments: [true, false])
+  func aDecodeErrorOrAMediaResetEndsPlayback(isDecodeError: Bool) async {
+    let harness = Harness()
+    await harness.play(["a", "b"])
+
+    if isDecodeError {
+      harness.playbacks.last?.onFailed?()
+    } else {
+      harness.notifications.post(
+        name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+    }
+
+    #expect(harness.player.messageId == nil)
+    #expect(harness.screen.info == nil)
+    #expect(harness.screen.command == nil)
+    #expect(!harness.session.isActive)
   }
 
   @Test func aPausedMessageIsDroppedAfterAWhile() async {

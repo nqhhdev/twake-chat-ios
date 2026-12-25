@@ -12,6 +12,7 @@ struct VoiceMessagePlayerTests {
     var duration: TimeInterval = 10
     var rate: Float = 1
     var onFinished: (@MainActor () -> Void)?
+    var onFailed: (@MainActor () -> Void)?
     private(set) var isPlaying = false
     private(set) var isStopped = false
     var refusesToPlay = false
