@@ -15,6 +15,7 @@ struct AppComposition: Sendable {
   let calls: AccountCallAvailability?
 
   @MainActor static let audioSession = AudioSessionCoordinator(session: SystemAudioSession())
+  @MainActor static let network = NetworkPathWatcher()
   @MainActor static let callSystem = CallKitReporter(
     provider: CallKitProvider(), audio: audioSession)
 
@@ -107,6 +108,7 @@ struct AppComposition: Sendable {
       publicRooms: PublicRoomsProxy(authentication: repository),
       spaces: spaces,
       folders: FoldersProxy(authentication: repository),
+      notificationSchedule: NotificationScheduleProxy(authentication: repository),
       linkPreviews: linkPreviews,
       makeTimeline: {
         TimelineProxy(
@@ -130,7 +132,8 @@ struct AppComposition: Sendable {
           }
           if Thread.isMainThread { return active() }
           return DispatchQueue.main.sync(execute: active)
-        }),
+        },
+        isPresencePaused: { await !Self.network.dataSaver.policy.pollsPresence }),
       roomSearch: RoomSearchProxy(authentication: repository, index: messageIndex),
       savedMessages: SavedMessagesProxy(authentication: repository),
       threadPrefs: ThreadPrefsProxy(authentication: repository, capabilities: capabilities),
@@ -168,7 +171,7 @@ struct AppComposition: Sendable {
       capabilities: capabilities, accountDeletion: devices,
       analytics: AnalyticsProxy(authentication: repository),
       knockRequests: KnockRequestsProxy(authentication: repository),
-      mediaPreviews: mediaPreviews,
+      mediaPreviews: mediaPreviews, dataSaver: Self.network.dataSaver,
       activitySharing: ActivitySharingProxy(authentication: repository), client: repository,
       messageIndex: messageIndex)
     root.lifecycle.badgeTotal = { [registry, badges] count in

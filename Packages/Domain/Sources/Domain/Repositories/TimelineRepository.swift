@@ -90,6 +90,8 @@ public protocol TimelineRepository: Sendable {
   /// Reports the message `eventId` to the server's moderators, with an optional reason.
   func report(eventId: String, reason: String?) async throws(TimelineError)
 
+  func canStillPlay(eventId: String, senderId: String) async -> VoicePlayability
+
   /// Hides everything from the user `userId` everywhere, as Matrix "ignore" does (the app calls it Block).
   func ignore(userId: String) async throws(TimelineError)
 
@@ -321,5 +323,11 @@ extension TimelineRepository {
     on eventId: String
   ) async throws(TimelineError) -> (any FocusedTimeline)? {
     throw .unavailable
+  }
+}
+
+extension TimelineRepository {
+  public func canStillPlay(eventId: String, senderId: String) async -> VoicePlayability {
+    .unreadable
   }
 }

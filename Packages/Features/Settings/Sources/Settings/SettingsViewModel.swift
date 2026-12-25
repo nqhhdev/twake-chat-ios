@@ -32,6 +32,12 @@ public final class SettingsViewModel {
   public var chatDisplay: ChatDisplaySettings {
     didSet { if chatDisplay != oldValue { chatDisplayStore?.save(chatDisplay) } }
   }
+  public var mediaAutoDownload: MediaAutoDownload? {
+    didSet {
+      if let mediaAutoDownload { dataSaver?.autoDownload = mediaAutoDownload }
+    }
+  }
+  @ObservationIgnored private let dataSaver: DataSaver?
   /// Face ID, Touch ID or the passcode when the app opens; `nil` hides it.
   @ObservationIgnored public let appLock: (any AppLockSettings)?
   /// Where the chat display settings are kept; `nil` hides the Chat page.
@@ -39,6 +45,7 @@ public final class SettingsViewModel {
 
   public var deleteAccount: DeleteAccountViewModel?
   public var help: HelpViewModel?
+  public var notificationSchedule: NotificationScheduleViewModel?
   public var usageAnalytics: UsageAnalyticsViewModel?
   public var appGrid: AppGridViewModel?
   @ObservationIgnored private let repository: any AccountSettingsRepository
@@ -49,10 +56,12 @@ public final class SettingsViewModel {
     media: (any MediaRepository)? = nil,
     verification: VerificationViewModel? = nil, devices: DevicesViewModel? = nil,
     chatDisplay: (any ChatDisplaySettingsStore)? = nil,
-    appLock: (any AppLockSettings)? = nil,
+    appLock: (any AppLockSettings)? = nil, dataSaver: DataSaver? = nil,
     logOut: @escaping @MainActor () async -> Bool
   ) {
     self.appLock = appLock
+    self.dataSaver = dataSaver
+    mediaAutoDownload = dataSaver?.autoDownload
     self.chatDisplayStore = chatDisplay
     self.chatDisplay = chatDisplay?.load() ?? ChatDisplaySettings()
     self.verification = verification

@@ -14,6 +14,18 @@ struct SettingsViewModelTests {
     SettingsViewModel(userId: "@alice:example.org", repository: repository) { logOut }
   }
 
+  @Test func theDownloadChoiceReachesTheDataSaver() {
+    let saver = DataSaver()
+    let viewModel = SettingsViewModel(
+      userId: "@alice:example.org", repository: FakeAccountSettingsRepository(), dataSaver: saver
+    ) { true }
+    #expect(viewModel.mediaAutoDownload == .wifiAndCellular)
+
+    viewModel.mediaAutoDownload = .wifiOnly
+
+    #expect(saver.autoDownload == .wifiOnly)
+  }
+
   @Test func loadsTheProfileRecoveryAndNotificationDefaults() async {
     let repository = FakeAccountSettingsRepository()
     repository.name = "Alice Martin"

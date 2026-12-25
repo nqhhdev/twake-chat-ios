@@ -13,6 +13,7 @@ public actor MediaProxy: MediaRepository {
   private let thumbnails = NSCache<NSString, NSData>()
   private let oversized = NSCache<NSString, NSNull>()
   private let memoryWarnings: MemoryWarnings
+  private var cachedFiles: Set<String> = []
 
   static let cachedMediaLimit = 20 * 1024 * 1024
 
@@ -216,11 +217,16 @@ public actor MediaProxy: MediaRepository {
         mimeType: media.mimeType ?? "application/octet-stream",
         useCache: Self.cachesFile(ofSize: media.size),
         tempDir: folder.path(percentEncoded: false))
+      if Self.cachesFile(ofSize: media.size) { cachedFiles.insert(media.source) }
       return DownloadedMedia(url: downloaded.url, retain: downloaded, cleanup: folder)
     } catch {
       try? FileManager.default.removeItem(at: folder)
       throw .downloadFailed
     }
+  }
+
+  public func hasFile(_ media: MediaReference) async -> Bool {
+    cachedFiles.contains(media.source)
   }
 
   /// The name a downloaded file gets: the last part of the one given, with the extension its MIME type calls for when

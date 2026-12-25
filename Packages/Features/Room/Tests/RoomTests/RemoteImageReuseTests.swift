@@ -80,6 +80,26 @@ struct RemoteImageReuseTests {
     return pixel[0] > 200 && pixel[1] < 60 && pixel[2] < 60
   }
 
+  @Test func onlyAPictureThatLoadedIsNoted() async {
+    let media = NamedMedia(picture: picture())
+    var noted: [String] = []
+    func noting(_ source: String) -> RemoteImage {
+      var shown = view(source, side: 100, media: media)
+      shown.onLoaded = { noted.append(source) }
+      return shown
+    }
+    let host = UIHostingController(rootView: noting("missing"))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    await until { media.requests.contains("missing") }
+
+    host.rootView = noting("red")
+    await until { noted.contains("red") }
+
+    #expect(!noted.contains("missing"))
+  }
+
   @Test func aViewReusedForAnotherPictureDoesNotKeepTheOldOne() async {
     let media = NamedMedia(picture: picture())
     let host = UIHostingController(rootView: view("red", side: 100, media: media))

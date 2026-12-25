@@ -459,6 +459,17 @@ public final class ChatListViewModel {
     }
   }
   public private(set) var showsInviteAvatars = true
+  @ObservationIgnored public var dataSaver: DataSaver?
+  private(set) var pausesPresence = false
+
+  func followNetwork() async {
+    guard let dataSaver else { return }
+    for await policy in dataSaver.changes() where policy.pollsPresence == pausesPresence {
+      pausesPresence = !policy.pollsPresence
+      presenceDots = [:]
+      presenceFetchedAt = [:]
+    }
+  }
 
   func avatar(of room: RoomSummary) -> MediaReference? {
     room.isInvite && !showsInviteAvatars ? nil : room.avatar
@@ -495,6 +506,10 @@ public final class ChatListViewModel {
       await self?.followMediaPreviews()
     }
     defer { previews.cancel() }
+    let network = Task { [weak self] in
+      await self?.followNetwork()
+    }
+    defer { network.cancel() }
     let typingUpdates = Task { [weak self, repository] in
       for await names in await repository.typing() {
         guard let self, self.startCount == thisStart else { return }

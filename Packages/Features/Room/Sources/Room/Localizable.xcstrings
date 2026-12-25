@@ -1,6 +1,43 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Double-tap to download": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Touchez deux fois pour télécharger"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhấn đúp để tải xuống"}}
+      }
+    },
+    "Download": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Télécharger"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tải xuống"}}
+      }
+    },
+    "Picture not downloaded": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Image non téléchargée"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ảnh chưa được tải xuống"}}
+      }
+    },
+    "Video not downloaded": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vidéo non téléchargée"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Video chưa được tải xuống"}}
+      }
+    },
+    "Sticker not downloaded": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Autocollant non téléchargé"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhãn dán chưa được tải xuống"}}
+      }
+    },
+    "%lld pictures not downloaded": {
+      "localizations": {
+        "en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld picture not downloaded"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld pictures not downloaded"}}}}},
+        "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld image non téléchargée"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld images non téléchargées"}}}}},
+        "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld ảnh chưa được tải xuống"}}}}}
+      }
+    },
     "Delete this message and send a smaller file.": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Supprimez ce message et envoyez un fichier plus petit." } },
@@ -481,6 +518,18 @@
             "value": "Tin nhắn mới"
           }
         }
+      }
+    },
+    "Voice message": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Message vocal" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn thoại" } }
+      }
+    },
+    "Playing next voice message from %@": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Lecture du message vocal suivant de %@" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang phát tin nhắn thoại tiếp theo từ %@" } }
       }
     },
     "Voice message not sent. It is deleted when you close the chat.": {

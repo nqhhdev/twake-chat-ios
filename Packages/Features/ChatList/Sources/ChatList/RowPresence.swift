@@ -2,6 +2,11 @@ import DesignSystem
 import Domain
 import SwiftUI
 
+struct PresenceRequest: Equatable {
+  let userId: String?
+  let isPaused: Bool
+}
+
 extension ChatListViewModel {
   static let presenceFreshness: Duration = .seconds(60)
 
