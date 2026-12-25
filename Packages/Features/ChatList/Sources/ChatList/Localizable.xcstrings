@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Call in progress": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc gọi đang diễn ra"}}
+      }
+    },
     "Checking before you leave": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Vérification avant de quitter" } },

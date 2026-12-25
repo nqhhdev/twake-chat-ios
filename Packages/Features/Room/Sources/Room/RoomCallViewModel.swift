@@ -154,13 +154,19 @@ public final class ActiveCall: Identifiable {
 @MainActor @Observable
 public final class RoomCallViewModel {
   public let roomId: String
-  public private(set) var isAvailable = false
+  public private(set) var isAvailable = false {
+    didSet { if isAvailable, !oldValue { loadFaces(faceIds) } }
+  }
   public private(set) var state = RoomCallState.idle
   public private(set) var isOpening = false
+  private var loadedFaces: [CallParticipant] = []
+  @ObservationIgnored private var faceLoad: (ids: [String], task: Task<Void, Never>)?
+  @ObservationIgnored private var availabilityCheck: Task<Void, Never>?
   public var errorMessage: String?
   private(set) var replaceCallPrompt: String?
 
   @ObservationIgnored private let repository: any RoomCallRepository
+  @ObservationIgnored private let answerRetry: Duration
   @ObservationIgnored private let system: (any CallSystemReporting)?
   @ObservationIgnored let center: CallCenter
   @ObservationIgnored private var pendingReplace: (title: String, joining: Bool)?
@@ -168,8 +174,10 @@ public final class RoomCallViewModel {
 
   public init(
     roomId: String, repository: any RoomCallRepository,
-    system: (any CallSystemReporting)? = nil, center: CallCenter
+    system: (any CallSystemReporting)? = nil, center: CallCenter,
+    answerRetry: Duration = .seconds(5)
   ) {
+    self.answerRetry = answerRetry
     self.roomId = roomId
     self.repository = repository
     self.system = system
@@ -180,7 +188,45 @@ public final class RoomCallViewModel {
     center.isInCall(roomId: roomId) ? center.call : nil
   }
 
-  public var participantCount: Int { state.participants.count }
+  public var participantCount: Int { state.people.count }
+
+  static let shownFaces = 3
+
+  public var isLive: Bool {
+    RoomCallState.isLive(hasRoomCall: state.isActive, isOwnCall: activeCall != nil)
+  }
+
+  private var faceIds: [String] { Array(state.people.prefix(Self.shownFaces)) }
+
+  var faces: [CallParticipant] {
+    loadedFaces.map(\.id) == faceIds ? loadedFaces : []
+  }
+
+  var hiddenCount: Int { max(0, participantCount - faces.count) }
+
+  var bannerAction: String {
+    activeCall == nil ? localized("Join") : localized("Return to call")
+  }
+
+  var bannerLabel: String {
+    "\(bannerSentence). \(bannerAction)"
+  }
+
+  private var bannerSentence: String {
+    let names = faces.prefix(2).map(\.name)
+    let others = participantCount - names.count
+    switch (names.count, others) {
+    case (1, 0): return localized("Call in progress with \(names[0])")
+    case (2, 0): return localized("Call in progress with \(names[0]) and \(names[1])")
+    case (2, 1...):
+      let rest = localized("\(others) others")
+      return localized("Call in progress with \(names[0]), \(names[1]) and \(rest)")
+    default:
+      guard participantCount > 0 else { return localized("Call in progress") }
+      let people = localized("\(participantCount) people")
+      return localized("Call in progress, \(people)")
+    }
+  }
 
   public var microphoneMuted: Bool { center.microphoneMuted }
 
@@ -195,9 +241,19 @@ public final class RoomCallViewModel {
   }
 
   public func joinIfAnswered(title: String) async {
+    guard center.pendingJoinRoomId == roomId else { return }
+    if !isAvailable { await load() }
     let isCallBack = center.isCallBack(roomId: roomId)
     guard isAvailable, center.takePendingJoin(roomId: roomId) else { return }
     await open(title: title, joining: !isCallBack)
+  }
+
+  func joinWhenAvailable(title: String) async {
+    await joinIfAnswered(title: title)
+    while center.pendingJoinRoomId == roomId {
+      do { try await Task.sleep(for: answerRetry) } catch { return }
+      await joinIfAnswered(title: title)
+    }
   }
 
   public func watch() async {
@@ -206,7 +262,36 @@ public final class RoomCallViewModel {
       state = next
       if wasActive && !next.isActive { system?.endIncoming(roomId: roomId) }
       wasActive = next.isActive
+      if next.isActive { checkAvailability() }
+      loadFaces(isAvailable ? faceIds : [])
     }
+  }
+
+  private func checkAvailability() {
+    guard !isAvailable, availabilityCheck == nil else { return }
+    availabilityCheck = Task { [weak self, repository] in
+      let available = await repository.passiveAvailability() == .available
+      if available { self?.isAvailable = true }
+      self?.availabilityCheck = nil
+    }
+  }
+
+  private func loadFaces(_ ids: [String]) {
+    guard ids != faceLoad?.ids else { return }
+    faceLoad?.task.cancel()
+    faceLoad = nil
+    if ids.isEmpty {
+      loadedFaces = []
+      return
+    }
+    guard ids != loadedFaces.map(\.id) || !loadedFaces.allSatisfy(\.isResolved) else { return }
+    let task = Task { [weak self, repository, roomId] in
+      let loaded = await repository.participants(roomId: roomId, userIds: ids)
+      guard !Task.isCancelled else { return }
+      self?.loadedFaces = loaded
+      self?.faceLoad = nil
+    }
+    faceLoad = (ids, task)
   }
 
   public func open(title: String, joining: Bool = false) async {

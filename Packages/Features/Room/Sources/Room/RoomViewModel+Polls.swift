@@ -11,6 +11,7 @@ extension RoomViewModel {
     errorMessage = nil
     do {
       try await repository.createPoll(draft)
+      returnToLiveForSend()
       sendCount += 1
       return true
     } catch {

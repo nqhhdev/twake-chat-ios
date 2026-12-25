@@ -18,7 +18,7 @@ struct TwakeChatApp: App {
       preconditionFailure("The app's entitlements give it no App Group or Keychain access group.")
     }
     let composition = AppComposition(
-      registry: registry, accessGroup: accessGroup, appLock: AppLock(),
+      registry: registry, accessGroup: accessGroup, appLock: AppLock(shared: .inAppGroup()),
       badges: AccountBadges.inAppGroup(), calls: AccountCallAvailability.inAppGroup())
     #if DEBUG
       E2EHarness.resetIfAsked(

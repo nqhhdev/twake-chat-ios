@@ -22,6 +22,8 @@ extension RoomViewModel {
     capturesReadPosition = true
     isLeft = true
     unreadVisit += 1
+    dropFocus()
+    pendingEventId = nil
     mediaGate.hideRevealed()
     discardUnsentVoice()
     openedThread?.discardUnsentVoice()

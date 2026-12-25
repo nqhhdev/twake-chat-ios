@@ -21,6 +21,7 @@ public actor TimelineProxy: TimelineRepository {
   private let sends: SendRegister
   let index: MessageIndex?
   var opened: Opened?
+  var focused: [WeakFocused] = []
   var knownEmotes: [String: String] = [:]
   var decryptRetry = DecryptRetryGate()
   var delayedEventsSupported: Bool?
@@ -488,6 +489,9 @@ public actor TimelineProxy: TimelineRepository {
     guard let timeline = try? openedTimeline() else { return }
     guard decryptRetry.claim() else { return }
     timeline.retryDecryption(sessionIds: sessionIds)
+    for other in focused.compactMap(\.value) {
+      other.timeline.retryDecryption(sessionIds: sessionIds)
+    }
   }
 
   public func allowDecryptionRetry() async {
@@ -495,6 +499,7 @@ public actor TimelineProxy: TimelineRepository {
   }
 
   public func close() async {
+    await closeFocused()
     for handle in typingHandles { handle.cancel() }
     typingHandles = []
     let feed = roomFeed
@@ -518,6 +523,19 @@ public actor TimelineProxy: TimelineRepository {
   func openedTimeline() throws(TimelineError) -> Timeline {
     guard let opened else { throw .unavailable }
     return opened.timeline
+  }
+
+  func eventTimeline(holding eventId: String) async throws(TimelineError) -> Timeline {
+    let live = try openedTimeline()
+    let others = focused.compactMap(\.value)
+    guard !others.isEmpty else { return live }
+    if (try? await live.getEventTimelineItemByEventId(eventId: eventId)) != nil { return live }
+    for other in others {
+      if (try? await other.timeline.getEventTimelineItemByEventId(eventId: eventId)) != nil {
+        return other.timeline
+      }
+    }
+    return live
   }
 
   static func failure(_ operation: String, _ error: any Error) -> TimelineError {

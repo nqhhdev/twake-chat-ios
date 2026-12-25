@@ -10,9 +10,16 @@ extension RoomViewModel {
   public func loadOlder() async -> Bool {
     guard !isLoadingOlder, !reachedStart else { return true }
     isLoadingOlder = true
-    defer { isLoadingOlder = false }
+    let epoch = timelineEpoch
+    defer { if epoch == timelineEpoch { isLoadingOlder = false } }
     do {
-      reachedStart = try await repository.loadOlder()
+      let reachesStart =
+        if let place {
+          try await place.timeline.loadOlder()
+        } else {
+          try await repository.loadOlder()
+        }
+      if epoch == timelineEpoch { reachedStart = reachesStart }
       return true
     } catch {
       // Scrolling up again tries once more.
@@ -110,52 +117,76 @@ extension RoomViewModel {
     }?.id
   }
 
-  /// How many older pages a jump loads looking for its message before giving up.
   public static let maxPagesToFind = 10
 
-  /// Scrolls to a message and flashes it, loading older messages first when it is not loaded yet, as far as
-  /// `maxPages` pages (a search result may be further back than a reply).
   public func jump(toEvent eventId: String, maxPages: Int = maxPagesToFind) async {
-    if isLeft {
+    if isLeft || isTimelineClosed {
       pendingEventId = eventId
       return
     }
     didRestoreScroll = true
     releaseUnreadHold()
+    jumpSequence += 1
+    isOpeningPlace = false
+    let jump = jumpSequence
+    let opened = startCount
+    if flash(eventId) { return }
+    if place != nil, Self.holds(live.items, eventId) {
+      let left = leaveFocus()
+      flash(eventId)
+      await left?.close()
+      return
+    }
+    let outcome = await showPlace(around: eventId, jump: jump)
+    if outcome == .shown {
+      flash(eventId)
+      return
+    }
+    guard jump == jumpSequence,
+      !keepsInterruptedJump(to: eventId, maxPages: maxPages, opened: opened)
+    else { return }
+    await leaveFocus()?.close()
+    guard jump == jumpSequence else { return }
+    let limit = outcome == .failed ? Self.maxFallbackPages : maxPages
+    await page(to: eventId, limit: limit, jump: jump, opened: opened)
+  }
+
+  private func page(to eventId: String, limit: Int, jump: Int, opened: Int) async {
     var pages = 0
     while rowId(containingEvent: eventId) == nil {
-      // Not loaded yet: load older pages, as far as `maxPagesToFind`, as the Flutter app does for a reply.
-      guard !reachedStart, pages < maxPages else {
-        showToast(localized("Could not find that message"))
-        return
-      }
+      guard !reachedStart, pages < limit else { break }
       let generation = rowsGeneration
-      guard await loadOlder() else {
-        showToast(localized("Could not find that message"))
-        return
-      }
+      let loaded = await loadOlder()
+      guard jump == jumpSequence else { return }
+      guard loaded else { break }
       pages += 1
-      if rowId(containingEvent: eventId) != nil { break }
-      if reachedStart {
-        showToast(localized("Could not find that message"))
-        return
-      }
+      if rowId(containingEvent: eventId) != nil || reachedStart { break }
       if rowsGeneration == generation {
         await waitForRows(after: generation, upTo: .seconds(1))
+        guard jump == jumpSequence else { return }
       }
     }
-    guard let id = rowId(containingEvent: eventId) else { return }
+    if flash(eventId) { return }
+    if keepsInterruptedJump(to: eventId, maxPages: limit, opened: opened) { return }
+    showToast(localized("Could not find that message"))
+  }
+
+  @discardableResult
+  func flash(_ eventId: String) -> Bool {
+    guard let id = rowId(containingEvent: eventId) else { return false }
     scrollTarget = id
     highlightedEventId = eventId
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(1.6))
       if self?.highlightedEventId == eventId { self?.highlightedEventId = nil }
     }
+    return true
   }
 
   /// Scrolls to the first message sent on `date`'s day or later, loading older pages until the timeline reaches that
   /// day (at most `maxPages`). Works in encrypted chats, since it reads the decrypted timeline.
   public func jump(toDate date: Date, calendar: Calendar = .current, maxPages: Int = 200) async {
+    await returnToLive()
     let day = calendar.startOfDay(for: date)
     var pages = 0
     while !reachedStart, pages < maxPages, oldestMessageDate.map({ $0 >= day }) ?? true {
@@ -168,7 +199,7 @@ extension RoomViewModel {
       showToast(localized("No messages from that day"))
       return
     }
-    await jump(toEvent: eventId, maxPages: 0)
+    await jump(toEvent: eventId)
   }
 
   /// Scrolls to the room's first message, loading older pages until the start of the room (web: "Jump to start").
@@ -198,7 +229,7 @@ extension RoomViewModel {
   /// Keeps where the chat is left: on the newest message, or the message at the top of the screen (the first one at
   /// or after `topRowId`, which may be a day divider). Nothing is kept for a thread.
   public func rememberScroll(isAtBottom: Bool, topRowId: String?) {
-    guard let scrollMemory, case .loaded = state else { return }
+    guard let scrollMemory, place == nil, case .loaded = state else { return }
     let position: TimelineScrollMemory.Position =
       if !isAtBottom, let topRowId, let eventId = firstEventId(atOrAfterRow: topRowId) {
         .message(eventId: eventId)

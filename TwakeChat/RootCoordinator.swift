@@ -184,6 +184,7 @@ final class RootCoordinator {
       previewTimeline: { [makeTimeline] roomId in makeTimeline(roomId, nil) },
       presence: presenceLookup(),
       folders: folders,
+      calls: roomCalls,
       logOut: { [weak signedIn, push, shareSuggestions] in
         guard let signedIn else { return false }
         await push.stop()

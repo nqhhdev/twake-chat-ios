@@ -104,6 +104,7 @@ extension RoomViewModel {
     if await refusesGif(mimeType: mimeType, fileURL: fileURL) { return false }
     errorMessage = nil
     uploadCount += 1
+    returnToLiveForSend()
     sendCount += 1
     let upload = UUID()
     currentUpload = upload
@@ -314,6 +315,7 @@ extension RoomViewModel {
     }
     let picked = mentions
     mentions = []
+    if case .edit = mode {} else { returnToLiveForSend() }
     sendCount += 1
     draft = ""
     await notices().stop()

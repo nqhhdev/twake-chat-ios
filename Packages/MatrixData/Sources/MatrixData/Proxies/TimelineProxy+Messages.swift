@@ -16,7 +16,7 @@ extension TimelineProxy {
 
   public func edit(eventId: String, text: String) async throws(TimelineError) {
     try await requireEncryption()
-    let timeline = try openedTimeline()
+    let timeline = try await eventTimeline(holding: eventId)
     do {
       try await timeline.edit(
         eventOrTransactionId: .eventId(eventId: eventId),
@@ -27,7 +27,7 @@ extension TimelineProxy {
   }
 
   public func redact(eventId: String) async throws(TimelineError) {
-    let timeline = try openedTimeline()
+    let timeline = try await eventTimeline(holding: eventId)
     do {
       try await timeline.redactEvent(eventOrTransactionId: .eventId(eventId: eventId), reason: nil)
     } catch {
@@ -37,7 +37,7 @@ extension TimelineProxy {
 
   public func toggleReaction(_ key: String, on eventId: String) async throws(TimelineError) {
     try await requireEncryption()
-    let timeline = try openedTimeline()
+    let timeline = try await eventTimeline(holding: eventId)
     do {
       _ = try await timeline.toggleReaction(itemId: .eventId(eventId: eventId), key: key)
     } catch {
@@ -58,7 +58,7 @@ extension TimelineProxy {
   }
 
   public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {
-    let timeline = try openedTimeline()
+    let timeline = try await eventTimeline(holding: eventId)
     do {
       let event = try await timeline.getEventTimelineItemByEventId(eventId: eventId)
       let info = event.lazyProvider.debugInfo()
