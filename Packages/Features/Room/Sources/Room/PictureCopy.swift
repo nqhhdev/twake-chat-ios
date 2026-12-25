@@ -1,15 +1,19 @@
 import Domain
 import Foundation
 import ImageIO
+import Observation
 import UIKit
 import UniformTypeIdentifiers
 
 @MainActor
 protocol PasteboardWriting {
+  var changeCount: Int { get }
   func write(_ data: Data, type: String)
 }
 
 struct SystemPasteboard: PasteboardWriting {
+  var changeCount: Int { UIPasteboard.general.changeCount }
+
   func write(_ data: Data, type: String) {
     UIPasteboard.general.setData(data, forPasteboardType: type)
   }
@@ -45,14 +49,52 @@ enum PictureCopy {
 
   @MainActor static func copy(
     _ media: MediaReference, from repository: any MediaRepository,
-    to pasteboard: any PasteboardWriting, sizeLimit: Int = PictureCopy.sizeLimit
-  ) async -> PictureCopyOutcome {
+    to pasteboard: any PasteboardWriting, sizeLimit: Int = PictureCopy.sizeLimit,
+    since changeCount: Int? = nil, stillAllowed: @MainActor () -> Bool = { true }
+  ) async -> PictureCopyOutcome? {
+    let changeCount = changeCount ?? pasteboard.changeCount
     guard media.size ?? 0 <= sizeLimit else { return .tooLarge }
-    guard let data = try? await repository.content(media) else { return .failed }
+    let data = try? await repository.content(media)
+    guard !Task.isCancelled, pasteboard.changeCount == changeCount, stillAllowed() else {
+      return nil
+    }
+    guard let data else { return .failed }
     guard data.count <= sizeLimit else { return .tooLarge }
     guard let type = type(of: data) else { return .failed }
     pasteboard.write(data, type: type)
     return .copied
+  }
+}
+
+@MainActor @Observable
+final class PictureCopier {
+  private(set) var isCopying = false
+  @ObservationIgnored private var task: Task<Void, Never>?
+
+  @discardableResult
+  func start(
+    _ media: MediaReference, from repository: any MediaRepository,
+    to pasteboard: any PasteboardWriting, stillAllowed: @escaping @MainActor () -> Bool,
+    finished: @escaping @MainActor (PictureCopyOutcome?) -> Void
+  ) -> Task<Void, Never>? {
+    guard !isCopying else { return nil }
+    isCopying = true
+    let changeCount = pasteboard.changeCount
+    let task = Task {
+      let outcome = await PictureCopy.copy(
+        media, from: repository, to: pasteboard, since: changeCount, stillAllowed: stillAllowed)
+      guard !Task.isCancelled else { return }
+      isCopying = false
+      finished(outcome)
+    }
+    self.task = task
+    return task
+  }
+
+  func cancel() {
+    task?.cancel()
+    task = nil
+    isCopying = false
   }
 }
 
@@ -64,27 +106,43 @@ extension RoomViewModel {
     return message
   }
 
+  func mayCopyPicture(_ message: TimelineMessage) -> Bool {
+    copyablePicture([presentMessage(message)]) != nil
+  }
+
   func menuContext(
     for message: TimelineMessage, media: [TimelineMessage]
   ) -> MessageActionContext {
     var context = actionContext(for: message, media: media)
-    context.canCopyPicture = copyablePicture(media) != nil
+    context.canCopyPicture = !isPreparingShare && copyablePicture(media) != nil
     return context
   }
 
-  func copyPicture(
+  @discardableResult
+  func startPictureCopy(
     _ messages: [TimelineMessage], to pasteboard: any PasteboardWriting = SystemPasteboard()
-  ) async {
+  ) -> Task<Void, Never>? {
     guard let message = copyablePicture(messages), let reference = message.media,
       !isPreparingShare
-    else { return }
+    else { return nil }
     isPreparingShare = true
-    defer { isPreparingShare = false }
-    let outcome = await PictureCopy.copy(reference, from: media, to: pasteboard)
-    if outcome == .copied {
-      showToast(outcome.text)
-    } else {
-      errorMessage = outcome.text
-    }
+    return pictureCopier.start(
+      reference, from: media, to: pasteboard,
+      stillAllowed: { [weak self] in self?.mayCopyPicture(message) == true },
+      finished: { [weak self] outcome in
+        guard let self else { return }
+        isPreparingShare = false
+        guard let outcome else { return }
+        if outcome == .copied {
+          showToast(outcome.text)
+        } else {
+          errorMessage = outcome.text
+        }
+      })
+  }
+
+  func cancelPictureCopy() {
+    if pictureCopier.isCopying { isPreparingShare = false }
+    pictureCopier.cancel()
   }
 }

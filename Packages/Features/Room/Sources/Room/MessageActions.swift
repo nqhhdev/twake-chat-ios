@@ -342,7 +342,7 @@ struct MessageActionsOverlay: View {
     case .reply: viewModel.reply(to: message)
     case .forward: onForward(RoomViewModel.forwardable(media))
     case .copy: UIPasteboard.general.string = RoomViewModel.text(of: message.body)
-    case .copyPicture: Task { await viewModel.copyPicture(media) }
+    case .copyPicture: viewModel.startPictureCopy(media)
     case .info: viewModel.infoMessage = message
     case .save, .unsave: Task { await viewModel.toggleSaved(message) }
     case .pin, .unpin: Task { await viewModel.togglePin(message) }

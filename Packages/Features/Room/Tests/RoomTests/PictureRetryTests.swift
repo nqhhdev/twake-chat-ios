@@ -1,7 +1,6 @@
 import Domain
 import DomainTestSupport
 import Foundation
-import Observation
 import SwiftUI
 import Synchronization
 import Testing
@@ -39,20 +38,17 @@ private final class FlakyMedia: MediaRepository, Sendable {
     return picture
   }
 
-  func content(_ media: MediaReference) async throws(MediaError) -> Data { throw .downloadFailed }
+  func content(_ media: MediaReference) async throws(MediaError) -> Data {
+    try await thumbnail(media, width: 0, height: 0)
+  }
 
   func file(_ media: MediaReference, filename: String) async throws(MediaError) -> DownloadedMedia {
     throw .downloadFailed
   }
 }
 
-@MainActor @Observable
-private final class RetryBox {
-  var retry = PictureRetry()
-}
-
 private struct RetryHost: View {
-  let box: RetryBox
+  let box: PictureRetryHolder
   let repository: any MediaRepository
   let images: DecodedImageCache
 
@@ -79,7 +75,7 @@ struct PictureRetryTests {
       }
   }
 
-  private func show(_ box: RetryBox, _ media: FlakyMedia) {
+  private func show(_ box: PictureRetryHolder, _ media: FlakyMedia) {
     window.rootViewController = UIHostingController(
       rootView: RetryHost(box: box, repository: media, images: cache))
     window.makeKeyAndVisible()
@@ -111,7 +107,7 @@ struct PictureRetryTests {
       guard call == 2 else { return }
       for await _ in gate.stream { break }
     }
-    let box = RetryBox()
+    let box = PictureRetryHolder()
     show(box, media)
     defer { window.isHidden = true }
     await waitUntil { box.retry.phase == .failed }
@@ -129,7 +125,7 @@ struct PictureRetryTests {
 
   @Test func aPictureGoneForGoodFailsAgainAndWaitsForTheNextTap() async {
     let media = FlakyMedia(failures: .max, picture: picture())
-    let box = RetryBox()
+    let box = PictureRetryHolder()
     show(box, media)
     defer { window.isHidden = true }
     await waitUntil { box.retry.phase == .failed }
@@ -137,5 +133,24 @@ struct PictureRetryTests {
     #expect(box.retry.tap() == .retry)
     await waitUntil { media.calls == 2 && box.retry.phase == .failed }
     #expect(box.retry.attempt == 1)
+  }
+
+  @Test func theViewerPageLoadsAgainWhenTapped() async {
+    let media = FlakyMedia(failures: 1, picture: picture())
+    let box = PictureRetryHolder()
+    var loaded = 0
+    window.rootViewController = UIHostingController(
+      rootView: ZoomablePicture(
+        media: MediaReference(source: "flaky"), repository: media, load: true,
+        memoryGeneration: 0, retries: box
+      ) { _ in loaded += 1 })
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    await waitUntil(within: .seconds(30)) { box.retry.hasFailed }
+
+    #expect(box.retry.tap() == .retry)
+    await waitUntil(within: .seconds(30)) { loaded == 1 }
+    #expect(media.calls == 2)
+    #expect(box.retry.phase == .loaded)
   }
 }

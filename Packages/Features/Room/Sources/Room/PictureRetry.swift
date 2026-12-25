@@ -1,3 +1,5 @@
+import Observation
+
 struct PictureRetry: Equatable {
   enum Phase: Equatable {
     case loading
@@ -37,4 +39,9 @@ struct PictureRetry: Equatable {
       return .open
     }
   }
+}
+
+@MainActor @Observable
+final class PictureRetryHolder {
+  var retry = PictureRetry()
 }

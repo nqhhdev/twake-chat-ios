@@ -1,8 +1,10 @@
 import Domain
 import DomainFakes
+import DomainTestSupport
 import Foundation
 import ImageIO
 import RoomTestSupport
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
 
@@ -11,9 +13,49 @@ import UniformTypeIdentifiers
 @MainActor
 private final class FakePasteboard: PasteboardWriting {
   private(set) var written: [(data: Data, type: String)] = []
+  private(set) var changeCount = 0
 
   func write(_ data: Data, type: String) {
     written.append((data, type))
+    changeCount += 1
+  }
+
+  func copiedElsewhere() {
+    changeCount += 1
+  }
+}
+
+private final class HeldMedia: MediaRepository, Sendable {
+  private let asked = Mutex(0)
+  private let gate = AsyncStream.makeStream(of: Void.self)
+  private let picture: Data
+  let outgoingDirectory = OutgoingFiles.directory(for: "test-copy")
+
+  init(_ picture: Data) {
+    self.picture = picture
+  }
+
+  var calls: Int { asked.withLock { $0 } }
+
+  func release() {
+    gate.continuation.finish()
+  }
+
+  func content(_ media: MediaReference) async throws(MediaError) -> Data {
+    asked.withLock { $0 += 1 }
+    await Task.detached { [stream = gate.stream] in
+      for await _ in stream {}
+    }.value
+    return picture
+  }
+
+  func thumbnail(_ media: MediaReference, width: Int, height: Int) async throws(MediaError) -> Data
+  {
+    throw .downloadFailed
+  }
+
+  func file(_ media: MediaReference, filename: String) async throws(MediaError) -> DownloadedMedia {
+    throw .downloadFailed
   }
 }
 
@@ -65,7 +107,8 @@ struct PictureCopyTests {
     media.result = .success(original)
     let viewModel = room()
 
-    await viewModel.copyPicture([message(mimeType: "application/octet-stream")], to: pasteboard)
+    let copied = message(mimeType: "application/octet-stream")
+    await viewModel.startPictureCopy([copied], to: pasteboard)?.value
 
     #expect(pasteboard.written.map(\.type) == [type.identifier])
     #expect(pasteboard.written.map(\.data) == [original])
@@ -77,7 +120,7 @@ struct PictureCopyTests {
   @Test func aFailedDownloadOrBytesThatAreNoPictureSaySo() async {
     let viewModel = room()
     media.result = .failure(.downloadFailed)
-    await viewModel.copyPicture([message()], to: pasteboard)
+    await viewModel.startPictureCopy([message()], to: pasteboard)?.value
     #expect(viewModel.errorMessage == PictureCopyOutcome.failed.text)
 
     media.result = .success(Data("text".utf8))
@@ -132,13 +175,13 @@ struct PictureCopyTests {
     let hidden = message()
 
     #expect(!actions([hidden], in: viewModel).contains(.copyPicture))
-    await viewModel.copyPicture([hidden], to: pasteboard)
+    await viewModel.startPictureCopy([hidden], to: pasteboard)?.value
     #expect(media.requestedSources.isEmpty)
     #expect(pasteboard.written.isEmpty)
 
     viewModel.mediaGate.reveal([hidden])
     #expect(actions([hidden], in: viewModel).contains(.copyPicture))
-    await viewModel.copyPicture([hidden], to: pasteboard)
+    await viewModel.startPictureCopy([hidden], to: pasteboard)?.value
     #expect(pasteboard.written.count == 1)
   }
 
@@ -148,8 +191,109 @@ struct PictureCopyTests {
     let gif = message(mimeType: "image/gif")
 
     #expect(!actions([gif], in: viewModel).contains(.copyPicture))
-    await viewModel.copyPicture([gif], to: pasteboard)
+    await viewModel.startPictureCopy([gif], to: pasteboard)?.value
     #expect(media.requestedSources.isEmpty)
     #expect(pasteboard.written.isEmpty)
+  }
+
+  private func held() async throws -> (
+    HeldMedia, RoomViewModel, Task<Void, Never>
+  ) {
+    let media = HeldMedia(try bytes(.png))
+    let viewModel = RoomViewModel(
+      roomId: "!r:example.org", roomName: "Team", repository: FakeTimelineRepository(),
+      media: media)
+    let task = try #require(viewModel.startPictureCopy([message()], to: pasteboard))
+    await waitUntil(within: .seconds(30)) { media.calls == 1 }
+    return (media, viewModel, task)
+  }
+
+  @Test func closingTheChatCancelsTheCopy() async throws {
+    let (media, viewModel, task) = try await held()
+
+    viewModel.cancelPictureCopy()
+    #expect(!viewModel.isPreparingShare)
+    media.release()
+    await task.value
+
+    #expect(pasteboard.written.isEmpty)
+    #expect(viewModel.toast == nil)
+    #expect(viewModel.errorMessage == nil)
+  }
+
+  @Test func closingTheViewerCancelsItsCopy() async throws {
+    let media = HeldMedia(try bytes(.png))
+    let copier = PictureCopier()
+    var outcomes = 0
+    let task = try #require(
+      copier.start(
+        MediaReference(source: "a"), from: media, to: pasteboard, stillAllowed: { true },
+        finished: { _ in outcomes += 1 }))
+    await waitUntil(within: .seconds(30)) { media.calls == 1 }
+
+    copier.cancel()
+    media.release()
+    await task.value
+
+    #expect(pasteboard.written.isEmpty)
+    #expect(outcomes == 0)
+    #expect(!copier.isCopying)
+  }
+
+  @Test func aLateDownloadLeavesWhatWasCopiedSince() async throws {
+    let (media, viewModel, task) = try await held()
+
+    pasteboard.copiedElsewhere()
+    media.release()
+    await task.value
+
+    #expect(pasteboard.written.isEmpty)
+    #expect(viewModel.toast == nil)
+    #expect(!viewModel.isPreparingShare)
+  }
+
+  @Test func aPictureDeletedWhileItDownloadsIsNotCopied() async throws {
+    let timeline = FakeTimelineRepository()
+    let media = HeldMedia(try bytes(.png))
+    let viewModel = RoomViewModel(
+      roomId: "!r:example.org", roomName: "Team", repository: timeline, media: media)
+    let started = Task { await viewModel.start() }
+    defer { started.cancel() }
+    await waitUntil(within: .seconds(30)) { timeline.calls.contains(.open) }
+    let task = try #require(viewModel.startPictureCopy([message()], to: pasteboard))
+    await waitUntil(within: .seconds(30)) { media.calls == 1 }
+
+    let deleted = message(.redacted)
+    timeline.publish([TimelineItem(id: "$a", kind: .message(deleted))])
+    await waitUntil(within: .seconds(30)) { !viewModel.mayCopyPicture(message()) }
+    media.release()
+    await task.value
+
+    #expect(pasteboard.written.isEmpty)
+  }
+
+  @Test func aPictureNoLongerShownWhenItArrivesIsNotCopied() async throws {
+    let media = HeldMedia(try bytes(.png))
+    let viewModel = RoomViewModel(
+      roomId: "!r:example.org", roomName: "Team", repository: FakeTimelineRepository(),
+      media: media,
+      mediaPreviews: FakeMediaPreviewRepository(MediaPreviewConfig(previews: .never)))
+    viewModel.mediaGate.reveal([message()])
+    let task = try #require(viewModel.startPictureCopy([message()], to: pasteboard))
+    await waitUntil(within: .seconds(30)) { media.calls == 1 }
+
+    viewModel.mediaGate.hideRevealed()
+    media.release()
+    await task.value
+
+    #expect(pasteboard.written.isEmpty)
+  }
+
+  @Test func copyPictureIsNotOfferedWhileAShareIsPreparing() {
+    let viewModel = room()
+    viewModel.isPreparingShare = true
+
+    #expect(!actions([message()], in: viewModel).contains(.copyPicture))
+    #expect(viewModel.startPictureCopy([message()], to: pasteboard) == nil)
   }
 }

@@ -261,7 +261,8 @@ struct RoomContentScreen: View {
       .fullScreenCover(item: $viewer) { opened in
         ImageViewer(
           pictures: opened.pictures, startIndex: opened.index, repository: viewModel.media,
-          title: viewModel.kind.title)
+          title: viewModel.kind.title,
+          mayCopy: { picture in viewModel.pictures.contains { $0.message.media == picture } })
       }
       .fullScreenCover(item: playedVideo) { file in VideoPlayerScreen(url: file.url) }
       .onChange(of: viewModel.mediaGate.showsByPolicy) { _, shows in
