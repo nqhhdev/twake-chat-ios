@@ -168,7 +168,7 @@ jobs:
       - name: Simulator tests (TwakeChat test plan)
         timeout-minutes: 30
         env:
-          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: "6"
+          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: "3"
         run: |
           mkdir -p build
           scripts/stop-hung-tests.sh 1500 build/hang build/test-output.log &
