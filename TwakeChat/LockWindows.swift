@@ -23,6 +23,7 @@ final class LockWindows: NSObject {
     var window: UIWindow?
     weak var keyWindow: UIWindow?
     weak var responder: UIView?
+    weak var frontmost: UIViewController?
     var silenced: [(window: Weak<UIWindow>, wasHidden: Bool)] = []
 
     init(scene: UIWindowScene) {
@@ -37,7 +38,7 @@ final class LockWindows: NSObject {
   private weak var lock: AppLock?
   private var covers: [SceneCover] = []
 
-  init(lock: AppLock) {
+  init(lock: AppLock, notifications: NotificationCenter) {
     self.lock = lock
     super.init()
     let center = NotificationCenter.default
@@ -46,13 +47,9 @@ final class LockWindows: NSObject {
     ] {
       center.addObserver(self, selector: #selector(refresh), name: name, object: nil)
     }
-    for name in [
-      UIWindow.didBecomeKeyNotification, UITextField.textDidBeginEditingNotification,
-      UITextView.textDidBeginEditingNotification,
-    ] {
-      center.addObserver(self, selector: #selector(refreshSoon), name: name, object: nil)
-    }
     center.addObserver(
+      self, selector: #selector(refreshSoon), name: UIWindow.didBecomeKeyNotification, object: nil)
+    notifications.addObserver(
       self, selector: #selector(sceneDisconnected(_:)),
       name: UIScene.didDisconnectNotification, object: nil)
   }
@@ -94,7 +91,9 @@ final class LockWindows: NSObject {
   }
 
   @objc private func sceneDisconnected(_ notification: Notification) {
-    covers.removeAll { $0.scene == nil || $0.scene === notification.object as? UIScene }
+    let scene = notification.object as? UIScene
+    for cover in covers where cover.scene === scene { hide(cover) }
+    covers.removeAll { $0.scene == nil || $0.scene === scene }
   }
 
   private func show(_ cover: SceneCover, in scene: UIWindowScene, lock: AppLock) {
@@ -107,7 +106,10 @@ final class LockWindows: NSObject {
       }
       app.accessibilityElementsHidden = true
       if let responder = app.firstResponderInside {
-        if isNew { cover.responder = responder }
+        if isNew {
+          cover.responder = responder
+          cover.frontmost = app.frontmostController
+        }
         app.endEditing(true)
       }
     }
@@ -141,11 +143,21 @@ final class LockWindows: NSObject {
     cover.window = nil
     if mayTakeKey, let previous = cover.responder?.window ?? cover.keyWindow ?? shownApp {
       previous.makeKey()
-      cover.responder?.becomeFirstResponder()
+      if previous.frontmostController === cover.frontmost {
+        cover.responder?.becomeFirstResponder()
+      }
     }
     cover.keyWindow = nil
     cover.responder = nil
     UIAccessibility.post(notification: .screenChanged, argument: nil)
+  }
+}
+
+extension UIWindow {
+  fileprivate var frontmostController: UIViewController? {
+    var controller = rootViewController
+    while let presented = controller?.presentedViewController { controller = presented }
+    return controller
   }
 }
 

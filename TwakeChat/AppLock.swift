@@ -64,7 +64,9 @@ final class AppLock: AppLockSettings {
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let shared: SharedAppLock?
   @ObservationIgnored var onChange: (@MainActor () -> Void)?
-  @ObservationIgnored private(set) lazy var windows = LockWindows(lock: self)
+  @ObservationIgnored private(set) lazy var windows = LockWindows(
+    lock: self, notifications: notifications)
+  @ObservationIgnored private let notifications: NotificationCenter
 
   init(
     check: any DeviceOwnerCheck = SystemDeviceOwnerCheck(), defaults: UserDefaults = .standard,
@@ -77,6 +79,7 @@ final class AppLock: AppLockSettings {
     self.check = check
     self.defaults = defaults
     self.shared = shared
+    self.notifications = notifications
     self.isProtectedDataAvailable = isProtectedDataAvailable
     let enabled =
       defaults.object(forKey: Self.enabledKey) == nil ? nil : defaults.bool(forKey: Self.enabledKey)

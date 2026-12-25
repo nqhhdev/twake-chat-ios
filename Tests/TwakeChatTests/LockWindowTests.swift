@@ -1,9 +1,15 @@
+import AppShared
+import Authentication
+import AuthenticationTestSupport
 import Domain
 import DomainTestSupport
 import Foundation
+import RoomTestSupport
+import SwiftUI
 import Testing
 import UIKit
 
+@testable import Room
 @testable import TwakeChat
 
 extension CallWindowTests {
@@ -20,6 +26,7 @@ extension CallWindowTests {
       let window: UIWindow
       let sheet: UIViewController
       let field: UITextField
+      let notifications: NotificationCenter
       let previousKey: UIWindow?
       let suite: String
 
@@ -38,8 +45,8 @@ extension CallWindowTests {
       let suite = "LockWindowTests-\(UUID().uuidString)"
       let defaults = try #require(UserDefaults(suiteName: suite))
       defaults.set(true, forKey: AppLock.enabledKey)
-      let lock = AppLock(
-        check: FakeCheck(), defaults: defaults, notifications: NotificationCenter())
+      let notifications = NotificationCenter()
+      let lock = AppLock(check: FakeCheck(), defaults: defaults, notifications: notifications)
       await lock.unlock()
 
       let previousKey = scene.keyWindow
@@ -63,7 +70,7 @@ extension CallWindowTests {
       #expect(lock.windows.window(in: scene) == nil)
       return Screen(
         scene: scene, lock: lock, window: window, sheet: sheet, field: field,
-        previousKey: previousKey, suite: suite)
+        notifications: notifications, previousKey: previousKey, suite: suite)
     }
 
     @Test func theCoverShowsWhenTheSceneMustNotBeSeen() {
@@ -77,14 +84,6 @@ extension CallWindowTests {
       #expect(shown(locked: true))
       #expect(shown(covered: true))
       #expect(!shown(enabled: false, background: true))
-    }
-
-    @Test func ofTwoScenesTheOneInTheBackgroundIsCovered() {
-      let covers = [false, true].map { isInBackground in
-        LockCover.isShown(
-          isEnabled: true, isLocked: false, isCovered: false, isSceneInBackground: isInBackground)
-      }
-      #expect(covers == [false, true])
     }
 
     @Test func theCoverTakesTheKeyboardFromTheAppButNotFromTheCall() {
@@ -163,9 +162,80 @@ extension CallWindowTests {
       screen.lock.phaseChanged(to: .background)
       let cover = try #require(screen.lock.windows.window(in: screen.scene))
 
-      screen.field.becomeFirstResponder()
+      #expect(screen.field.becomeFirstResponder())
 
       await waitUntil { !screen.field.isFirstResponder && cover.isKeyWindow }
+    }
+
+    @Test func aSheetPresentedWhileLockedKeepsTheKeyboardFromTheFieldUnderIt() async throws {
+      let screen = try await unlockedScreenWithASheet()
+      defer { screen.tearDown() }
+      screen.lock.phaseChanged(to: .inactive)
+      await withCheckedContinuation { continuation in
+        screen.sheet.present(UIViewController(), animated: false) { continuation.resume() }
+      }
+
+      screen.lock.phaseChanged(to: .active)
+
+      #expect(screen.lock.windows.window(in: screen.scene) == nil)
+      #expect(screen.window.isKeyWindow)
+      #expect(!screen.field.isFirstResponder)
+    }
+
+    @Test func aSceneThatDisconnectsLosesItsLockWindow() async throws {
+      let screen = try await unlockedScreenWithASheet()
+      defer { screen.tearDown() }
+      screen.lock.phaseChanged(to: .background)
+      let cover = try #require(screen.lock.windows.window(in: screen.scene))
+
+      screen.notifications.post(name: UIScene.didDisconnectNotification, object: screen.scene)
+
+      #expect(screen.lock.windows.window(in: screen.scene) == nil)
+      #expect(cover.isHidden)
+      #expect(cover.rootViewController == nil)
+      #expect(!screen.window.accessibilityElementsHidden)
+    }
+
+    @Test func theAppsRootViewGetsALockWindow() async throws {
+      let scene = try #require(
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+      let suite = "LockWindowTests-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: suite))
+      defaults.set(true, forKey: AppLock.enabledKey)
+      let lock = AppLock(
+        check: FakeCheck(), defaults: defaults, notifications: NotificationCenter())
+      let folder = FileManager.default.temporaryDirectory.appending(
+        path: suite, directoryHint: .isDirectory)
+      let inbox = SharedInbox(root: folder.appending(path: "Inbox", directoryHint: .isDirectory))
+      let accounts = AccountsCoordinator(
+        registry: AccountRegistry(containerURL: folder), legacyUserId: nil, inbox: inbox,
+        callCenter: CallCenter(),
+        callSystem: CallKitReporter(provider: FakeCallProvider(), clock: TestClock()),
+        temporaryFiles: TemporaryFiles(root: folder.appending(path: "Temporary")),
+        storedWebData: { [] }, removeWebData: { _ in }, messageTexts: MessageTextCache(),
+        makeRoot: { _, _ in
+          RootCoordinator(
+            repository: FakeAuthenticationRepository(), appLock: lock,
+            signInConfiguration: SignInConfiguration(
+              registrationURL: nil, workplaceHomeserver: nil, defaultHomeserver: nil,
+              privacyURL: URL(string: "https://twake.app/policy")!),
+            webAuthenticator: ClosedWebAuthenticator(), shares: ShareCenter(inbox: inbox))
+        })
+      let previousKey = scene.keyWindow
+      let window = UIWindow(windowScene: scene)
+      defer {
+        lock.windows.detach()
+        window.isHidden = true
+        previousKey?.makeKey()
+        UserDefaults().removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: folder)
+      }
+
+      window.rootViewController = UIHostingController(rootView: AccountsView(accounts: accounts))
+      window.isHidden = false
+      window.layoutIfNeeded()
+
+      await waitUntil { lock.windows.window(in: scene) != nil }
     }
 
     @Test func aCallWindowAboveKeepsTheKeyboardAndStaysReadable() async throws {
