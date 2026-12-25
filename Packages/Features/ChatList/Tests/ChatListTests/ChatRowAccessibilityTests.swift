@@ -9,7 +9,6 @@ import UIKit
 @testable import ChatList
 
 @MainActor
-@Suite(.serialized)
 struct ChatRowAccessibilityTests {
   private actor Folders: FoldersRepository {
     func load() async throws(FoldersError) -> FolderState {
@@ -20,14 +19,6 @@ struct ChatRowAccessibilityTests {
     }
     func save(_ shown: [Folder]) async throws(FoldersError) {}
     func apply(_ changes: [FolderTagChange]) async throws(FoldersError) {}
-  }
-
-  private func setAutomation(_ isOn: Bool) throws {
-    let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
-    let library = try #require(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_NOW))
-    let symbol = try #require(dlsym(library, "_AXSSetAutomationEnabled"))
-    typealias Setter = @convention(c) (Int32) -> Void
-    unsafeBitCast(symbol, to: Setter.self)(isOn ? 1 : 0)
   }
 
   private func element(
@@ -55,8 +46,7 @@ struct ChatRowAccessibilityTests {
   }
 
   private func actions(hasPreview: Bool = true) async throws -> [String] {
-    try setAutomation(true)
-    defer { try? setAutomation(false) }
+    try turnOnAccessibilityAutomation()
     let room = RoomSummary(
       id: "!a:x", name: "A", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil,
       mentionCount: 0, isMuted: false)
