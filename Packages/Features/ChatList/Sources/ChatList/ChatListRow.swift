@@ -61,7 +61,7 @@ struct ChatListRow: View {
         }
         HStack(alignment: .top) {
           Group {
-            if let typing = ChatListViewModel.typingLine(of: room) {
+            if let typing = viewModel.typingLine(of: room) {
               Text(typing).foregroundStyle(SysColors.primary)
             } else if let draft = room.draft, !room.isSpace {
               Text(
