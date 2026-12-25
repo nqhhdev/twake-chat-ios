@@ -223,8 +223,9 @@ struct RoomFocusTests {
     let focused = FakeFocusedTimeline([item("$1")])
     repository.script(focused, on: "$1")
     let (viewModel, task) = await open(repository, showing: [item("$9")])
-    viewModel.rowsClock = ImmediateRowsClock()
     await viewModel.jump(toEvent: "$1")
+    #expect(viewModel.isFocused)
+    viewModel.rowsClock = ImmediateRowsClock()
     focused.newerResults = [nil, nil, [item("$1"), item("$2")]]
 
     await viewModel.loadNewer()

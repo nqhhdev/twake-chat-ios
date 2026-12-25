@@ -222,7 +222,7 @@ struct RetiredSendTests {
     let second = repository()
     _ = try #require(try await second.restoreSession())
 
-    await waitUntil(within: .seconds(10)) { retiring.client == nil }
+    await waitUntil { retiring.client == nil }
     await second.close()
     await RetiringClients.end(at: storeDirectory)
   }

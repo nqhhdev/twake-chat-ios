@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import Observation
 import SwiftUI
@@ -35,16 +36,6 @@ struct CallWindowTests {
     }
   }
 
-  private func wait(
-    _ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation
-  ) async {
-    for _ in 0..<500 {
-      if condition() { return }
-      try? await Task.sleep(for: .milliseconds(10))
-    }
-    Issue.record("The condition never became true", sourceLocation: sourceLocation)
-  }
-
   private func webView(in view: UIView?) -> WKWebView? {
     guard let view else { return nil }
     if let webView = view as? WKWebView { return webView }
@@ -71,17 +62,17 @@ struct CallWindowTests {
 
     let call = ActiveCall(session: BlankSession(), title: "Room")
     await center.start(call, roomId: "!r", system: nil)
-    await wait { center.windowHost.window != nil }
+    await waitUntil { center.windowHost.window != nil }
     let window = try #require(center.windowHost.window)
 
     #expect(window.windowLevel > app.windowLevel)
     #expect(window.accessibilityViewIsModal)
     #expect(window.isKeyWindow)
-    await wait { webView(in: window) != nil }
+    await waitUntil { webView(in: window) != nil }
     let page = webView(in: window)
 
     center.minimize()
-    await wait { !window.accessibilityViewIsModal }
+    await waitUntil { !window.accessibilityViewIsModal }
     #expect(!window.isKeyWindow)
     window.layoutIfNeeded()
     let geometry = center.windowHost.model.geometry
@@ -91,15 +82,15 @@ struct CallWindowTests {
     #expect(webView(in: window) === page)
 
     center.restore()
-    await wait { window.accessibilityViewIsModal }
+    await waitUntil { window.accessibilityViewIsModal }
     #expect(window.point(inside: CGPoint(x: 1, y: mini.midY), with: nil))
     #expect(webView(in: window) === page)
 
     await center.end()
-    await wait { center.windowHost.window == nil }
+    await waitUntil { center.windowHost.window == nil }
     #expect(window.isHidden)
     #expect(!window.isKeyWindow)
-    await wait { call.deliverToWidget == nil }
+    await waitUntil { call.deliverToWidget == nil }
   }
 
   @Test func aCallStartedBeforeTheSceneAppearsGetsItsWindowThen() async throws {
@@ -113,7 +104,7 @@ struct CallWindowTests {
 
     #expect(center.windowHost.window != nil)
     await center.end()
-    await wait { center.windowHost.window == nil }
+    await waitUntil { center.windowHost.window == nil }
   }
 
   @Test func aPromptThatAppearsDuringTheCallMinimizesIt() async throws {
@@ -131,7 +122,7 @@ struct CallWindowTests {
     #expect(!center.isMinimized)
 
     prompts.shown = [true, false]
-    await wait { center.isMinimized }
+    await waitUntil { center.isMinimized }
 
     center.restore()
     prompts.shown = [false, false]
@@ -139,7 +130,7 @@ struct CallWindowTests {
     #expect(!center.isMinimized)
 
     prompts.shown = [false, true]
-    await wait { center.isMinimized }
+    await waitUntil { center.isMinimized }
     await center.end()
   }
 
@@ -152,12 +143,12 @@ struct CallWindowTests {
     if let strong = center { strong.windowHost.attach(anchor, center: strong) }
     await center?.start(
       ActiveCall(session: BlankSession(), title: "Room"), roomId: "!r", system: nil)
-    await wait { released?.windowHost.window != nil }
+    await waitUntil { released?.windowHost.window != nil }
     await center?.end()
-    await wait { released?.windowHost.window == nil }
+    await waitUntil { released?.windowHost.window == nil }
 
     center = nil
 
-    await wait { released == nil }
+    await waitUntil { released == nil }
   }
 }
