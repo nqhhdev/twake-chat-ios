@@ -170,6 +170,7 @@ struct AppComposition: Sendable {
       knockRequests: KnockRequestsProxy(authentication: repository),
       mediaPreviews: mediaPreviews, client: repository,
       messageIndex: messageIndex)
+    root.scrollMemory = .stored(in: ScrollPlaceStore.inAppGroup(), for: slot)
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }
       badges.record(count, for: slot)

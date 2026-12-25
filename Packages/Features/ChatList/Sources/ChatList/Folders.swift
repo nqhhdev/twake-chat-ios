@@ -27,6 +27,15 @@ extension ChatListViewModel {
     selectedFolderId = folder.id
   }
 
+  public func restoreSelection(filter name: String?, folderId: String?) {
+    if let folderId {
+      filter = .all
+      selectedFolderId = folderId
+    } else if let filter = name.flatMap(Filter.init(rawValue:)) {
+      select(filter)
+    }
+  }
+
   public func loadFolders() async {
     guard let foldersRepository, let state = try? await foldersRepository.load() else { return }
     withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { folderState = state }
