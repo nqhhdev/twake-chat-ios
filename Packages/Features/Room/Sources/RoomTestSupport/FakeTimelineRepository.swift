@@ -310,6 +310,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
 
   public var beforeTextSent: (@Sendable (String) async -> Void)?
+  public var beforeEditSent: (@Sendable () async -> Void)?
   private let textResults = OSAllocatedUnfairLock(initialState: [Result<Void, TimelineError>]())
 
   public func failTexts(_ results: [Result<Void, TimelineError>]) {
@@ -473,6 +474,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public func edit(eventId: String, content: EditedMessage) async throws(TimelineError) {
     record(.edit(eventId, content))
+    await beforeEditSent?()
     try actionResult.get()
   }
 

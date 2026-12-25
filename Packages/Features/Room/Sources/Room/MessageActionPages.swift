@@ -6,7 +6,8 @@ struct MessageActionContext: Equatable, Sendable {
   var hasText = false
   var hasCaption = false
   var canAddCaption = false
-  var canChangeCaption = false
+  var canEditCaption = false
+  var canRemoveCaption = false
   var canCopyPicture = false
   var hasSelectableText = false
   var hasMedia = false
@@ -104,8 +105,8 @@ enum MessageActionPages {
       translation,
       sent && context.isOwn && context.isEditable && context.canCompose ? .edit : nil,
       context.canAddCaption ? .addCaption : nil,
-      context.canChangeCaption ? .editCaption : nil,
-      context.canChangeCaption ? .removeCaption : nil,
+      context.canEditCaption ? .editCaption : nil,
+      context.canRemoveCaption ? .removeCaption : nil,
       sent && context.canOpenThreads && context.canCompose ? .replyInThread : nil,
       context.hasSelectableText ? .selectText : nil,
       sent ? .select : nil,

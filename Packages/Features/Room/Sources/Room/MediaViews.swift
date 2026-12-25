@@ -104,7 +104,14 @@ struct MessageMediaView: View {
 
   /// The user's own picture, sent in the last minutes. The SDK keeps what it uploaded, so the picture shows from that
   /// copy at once; the server's thumbnail of a new upload took over a minute on a slow server, with a blank tile.
-  static func accessibilityLabel(of body: TimelineMessage.Body) -> String {
+  static func accessibilityLabel(
+    of body: TimelineMessage.Body, formatted: AttributedString? = nil
+  ) -> String {
+    if let formatted, formatted.hasSpoiler, body.mediaCaption != nil {
+      let caption = MessageBody.spoken(formatted)
+      if case .video = body { return localized("Video: \(caption)") }
+      return caption
+    }
     switch body {
     case .image(let caption?) where !caption.trimmingCharacters(in: .whitespaces).isEmpty:
       caption
@@ -167,7 +174,8 @@ struct MessageMediaView: View {
     .buttonStyle(.plain)
     .accessibilityLabel(
       retriesPicture && retry.hasFailed
-        ? localized("Picture failed to load") : Self.accessibilityLabel(of: message.body)
+        ? localized("Picture failed to load")
+        : Self.accessibilityLabel(of: message.body, formatted: message.formatted)
     )
     .accessibilityHint(
       retriesPicture && retry.hasFailed ? localized("Double-tap to retry") : ""

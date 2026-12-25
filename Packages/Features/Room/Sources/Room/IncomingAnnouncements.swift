@@ -15,10 +15,7 @@ extension IncomingAnnouncement {
 
   private static func text(of message: TimelineMessage) -> String {
     if let formatted = message.formatted, formatted.hasSpoiler {
-      return formatted.runs.map { run in
-        run[SpoilerAttribute.self] == true
-          ? localized("Spoiler") : String(formatted[run.range].characters)
-      }.joined()
+      return MessageBody.spoken(formatted)
     }
     if let text = message.body.plainText, !text.isEmpty { return text }
     return switch message.body {

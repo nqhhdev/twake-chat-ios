@@ -58,7 +58,8 @@ extension RoomViewModel {
       && !(Self.isCaptionable(message) && message.body.mediaCaption != nil)
     if media.count <= 1, mayEditCaption(message) {
       context.canAddCaption = message.body.mediaCaption == nil
-      context.canChangeCaption = message.body.mediaCaption != nil
+      context.canRemoveCaption = message.body.mediaCaption != nil
+      context.canEditCaption = context.canRemoveCaption && !Self.hasSpoiler(message)
     }
     context.hasSelectableText =
       MessageBody.selectableText(of: message.body, formatted: message.formatted) != nil

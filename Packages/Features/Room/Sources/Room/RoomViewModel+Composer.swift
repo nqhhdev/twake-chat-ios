@@ -431,7 +431,7 @@ extension RoomViewModel {
       if !waits {
         draft = typed
       } else if mode.isEdit, !isEditing {
-        heldDraft = draft
+        heldDraft = Self.joined(heldDraft, draft)
         draft = typed
       } else {
         giveBack(unsent: typed)
@@ -495,8 +495,8 @@ extension RoomViewModel {
 
   private func startEditing(_ mode: ComposerMode, text: String) {
     if !isEditing {
-      heldDraft = draft
-      heldMentions = mentions
+      heldDraft = Self.joined(heldDraft, draft)
+      heldMentions += mentions.filter { !heldMentions.contains($0) }
     }
     mentions = []
     composerMode = mode
@@ -522,8 +522,18 @@ extension RoomViewModel {
     }
   }
 
+  static func shownCaption(of message: TimelineMessage) -> String? {
+    guard let caption = message.body.mediaCaption else { return nil }
+    guard let formatted = message.formatted, formatted.hasSpoiler else { return caption }
+    return MessageBody.spoken(formatted)
+  }
+
   static func caption(in media: [TimelineMessage]) -> String? {
-    media.filter(isCaptionable).compactMap(\.body.mediaCaption).last
+    media.filter(isCaptionable).compactMap(shownCaption).last
+  }
+
+  static func hasSpoiler(_ message: TimelineMessage) -> Bool {
+    message.formatted?.hasSpoiler == true
   }
 
   func mayEditCaption(_ message: TimelineMessage) -> Bool {
@@ -532,7 +542,9 @@ extension RoomViewModel {
   }
 
   public func editCaption(_ message: TimelineMessage) {
-    guard mayEditCaption(message), let eventId = message.eventId else { return }
+    guard mayEditCaption(message), !Self.hasSpoiler(message), let eventId = message.eventId else {
+      return
+    }
     startEditing(
       .editCaption(eventId: eventId, message: message), text: message.body.mediaCaption ?? "")
   }

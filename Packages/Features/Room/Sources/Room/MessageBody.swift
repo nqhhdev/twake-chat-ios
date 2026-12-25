@@ -41,6 +41,13 @@ struct MessageBody: View {
     return result
   }
 
+  nonisolated static func spoken(_ text: AttributedString) -> String {
+    text.runs.map { run in
+      run[SpoilerAttribute.self] == true
+        ? localized("Spoiler") : String(text[run.range].characters)
+    }.joined()
+  }
+
   /// A formatted text, its spoilers covered until the reader taps it.
   @ViewBuilder private func rich(_ text: AttributedString) -> some View {
     if text.hasSpoiler {
@@ -49,6 +56,9 @@ struct MessageBody: View {
         .onTapGesture {
           withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { revealsSpoilers.toggle() }
         }
+        .accessibilityLabel(
+          Text(revealsSpoilers ? String(text.characters) : Self.spoken(text))
+        )
         .accessibilityHint(
           revealsSpoilers ? localized("Hides the spoiler") : localized("Shows the spoiler")
         )

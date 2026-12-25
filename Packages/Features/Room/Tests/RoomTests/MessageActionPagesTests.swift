@@ -109,7 +109,8 @@ struct MessageActionPagesTests {
     own.canEndPoll = true
     own.hasCaption = true
     own.canAddCaption = true
-    own.canChangeCaption = true
+    own.canEditCaption = true
+    own.canRemoveCaption = true
     var received = receivedText()
     received.isSaved = true
     received.isPinned = true

@@ -99,12 +99,12 @@ extension RoomViewModel {
 
   var isEditing: Bool { composerMode.isEdit }
 
-  private static func joined(_ first: String, _ second: String) -> String {
+  static func joined(_ first: String, _ second: String) -> String {
     [first, second].filter { !$0.isEmpty }.joined(separator: "\n")
   }
 
   func draftToKeep(with unsent: String = "") -> String {
-    Self.joined(unsent, isEditing ? heldDraft : draft)
+    Self.joined(unsent, isEditing ? heldDraft : Self.joined(heldDraft, draft))
   }
 
   func giveBack(unsent: String) {

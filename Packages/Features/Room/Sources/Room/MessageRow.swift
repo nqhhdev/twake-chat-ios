@@ -247,12 +247,13 @@ struct MessageRow: View {
       }
       if let album {
         AlbumGrid(album: album, width: contentWidth, viewModel: viewModel)
-        if let caption = album.caption { captionText(AttributedString(caption)) }
+        if let message = album.captionMessage, let caption = Self.caption(of: message.body) {
+          captionText(caption, of: message)
+        }
       } else if let media = message.media {
         MessageMediaView(message: message, media: media, width: contentWidth, viewModel: viewModel)
         if message.voice == nil, let caption = Self.caption(of: message.body) {
-          captionText(message.formatted ?? AttributedString(caption))
-            .tint(SurfaceColors.accent)
+          captionText(caption, of: message)
         }
       } else if let poll = message.poll {
         PollView(poll: poll, message: message, viewModel: viewModel)
@@ -330,10 +331,18 @@ struct MessageRow: View {
     .sensoryFeedback(.impact(weight: .medium), trigger: heartBurst)
   }
 
-  private func captionText(_ caption: AttributedString) -> some View {
-    Text(caption)
-      .textStyle(TextStyleToken(size: 15, lineHeight: 20, weight: .regular, letterSpacing: 0))
-      .foregroundStyle(SysColors.onSurface)
+  static func captionBody(_ caption: String, of message: TimelineMessage) -> MessageBody {
+    MessageBody(
+      content: .text(caption), formatted: message.formatted ?? AttributedString(caption))
+  }
+
+  private func captionText(_ caption: String, of message: TimelineMessage) -> some View {
+    var text = Self.captionBody(caption, of: message)
+    text.emotes = viewModel
+    text.showsEmoteImages = viewModel.mediaGate.allows(message)
+    return
+      text
+      .tint(SurfaceColors.accent)
       .frame(maxWidth: .infinity, alignment: .leading)
   }
 

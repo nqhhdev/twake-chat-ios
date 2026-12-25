@@ -18,11 +18,12 @@ struct CaptionEditTests {
 
   private func message(
     _ body: TimelineMessage.Body, own: Bool = true, eventId: String? = "$1",
-    batchId: String? = nil, voice: TimelineMessage.Voice? = nil
+    batchId: String? = nil, voice: TimelineMessage.Voice? = nil,
+    formatted: AttributedString? = nil
   ) -> TimelineMessage {
     TimelineMessage(
       eventId: eventId, senderId: own ? "@me:example.org" : "@bob:example.org",
-      senderName: own ? "Me" : "Bob", isOwn: own, date: .now, body: body,
+      senderName: own ? "Me" : "Bob", isOwn: own, date: .now, body: body, formatted: formatted,
       batchId: batchId, voice: voice)
   }
 
@@ -181,6 +182,81 @@ struct CaptionEditTests {
     await viewModel.send()
     #expect(repository.calls.isEmpty)
     #expect(viewModel.errorMessage == "This caption is too long. Shorten it.")
+  }
+
+  private func spoilerCaption() -> TimelineMessage {
+    var secret = AttributedString("butler")
+    secret[SpoilerAttribute.self] = true
+    return message(
+      .image(caption: "It is the butler"), formatted: AttributedString("It is the ") + secret)
+  }
+
+  @Test(arguments: [
+    TimelineMessage.Body.text("hello"), .emote("waves"), .image(caption: "old"),
+  ])
+  func leavingDuringAnEditKeepsTheDraft(_ body: TimelineMessage.Body) async {
+    repository.draft = "half written"
+    let viewModel = viewModel()
+    let shown = Task { await viewModel.start() }
+    while viewModel.draft != "half written" { await Task.yield() }
+    viewModel.draft = "a whole thought"
+    if case .image = body {
+      viewModel.editCaption(message(body))
+    } else {
+      viewModel.edit(message(body))
+    }
+    repository.finish()
+    await shown.value
+    #expect(repository.draft == "a whole thought")
+  }
+
+  @Test func aSecondEditBeforeTheFirstReturnsKeepsTheDraft() async {
+    let viewModel = viewModel()
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    repository.beforeEditSent = { for await _ in gate {} }
+    viewModel.draft = "hello"
+    viewModel.editCaption(message(.image(caption: "a")))
+    let sending = Task { await viewModel.send() }
+    while repository.calls.isEmpty { await Task.yield() }
+    viewModel.editCaption(message(.image(caption: "b"), eventId: "$2"))
+    open.finish()
+    await sending.value
+    viewModel.cancelComposerMode()
+    #expect(viewModel.draft == "hello")
+  }
+
+  @Test func aFailedCaptionSendGivesTheTextBackAndKeepsTheHeldDraft() async {
+    repository.actionResult = .failure(.network)
+    let viewModel = viewModel()
+    viewModel.draft = "hello"
+    viewModel.editCaption(message(.image(caption: "old")))
+    viewModel.draft = "new"
+    await viewModel.send()
+    #expect(viewModel.draft == "new")
+    #expect(viewModel.composerMode.isEdit)
+    viewModel.cancelComposerMode()
+    #expect(viewModel.draft == "hello")
+  }
+
+  @Test func aCaptionWithASpoilerCanBeRemovedOrCopiedButNotEdited() {
+    let viewModel = viewModel()
+    let spoiled = spoilerCaption()
+    #expect(actions(spoiled, in: viewModel) == [.copyCaption, .removeCaption])
+    let named = NamedMessageAction.list(
+      for: viewModel.menuContext(for: spoiled, media: [spoiled]))
+    #expect(!named.contains(.menu(.editCaption)))
+    viewModel.editCaption(spoiled)
+    #expect(viewModel.composerMode == .new)
+  }
+
+  @Test func aSpoilerInACaptionIsNeitherShownCopiedNorSpoken() {
+    let spoiled = spoilerCaption()
+    let shown = MessageRow.captionBody("It is the butler", of: spoiled)
+    #expect(shown.formatted?.hasSpoiler == true)
+    #expect(RoomViewModel.caption(in: [spoiled]) == "It is the Spoiler")
+    #expect(
+      MessageMediaView.accessibilityLabel(of: spoiled.body, formatted: spoiled.formatted)
+        == "It is the Spoiler")
   }
 
   @Test func theRowShowsAFilesCaption() {
