@@ -1,0 +1,59 @@
+import Foundation
+import Testing
+
+@testable import AppShared
+
+struct ScrollPlaceStoreTests {
+  private let suiteName = "scroll-places-\(UUID().uuidString)"
+  private let slot = AccountSlot(id: "a")
+
+  private func makeStore() throws -> ScrollPlaceStore {
+    try #require(ScrollPlaceStore(suiteName: suiteName))
+  }
+
+  @Test func aPlaceAndTheBottomComeBack() throws {
+    let store = try makeStore()
+    store.record(ScrollPlace(roomId: "!a", eventId: "$1"), for: slot)
+    store.record(ScrollPlace(roomId: "!b", eventId: nil), for: slot)
+    #expect(
+      try makeStore().places(for: slot) == [
+        ScrollPlace(roomId: "!a", eventId: "$1"), ScrollPlace(roomId: "!b", eventId: nil),
+      ])
+    store.forget(slot)
+  }
+
+  @Test func theOldestRoomIsDroppedPastTheLimit() throws {
+    let store = try makeStore()
+    for number in 0..<ScrollPlaceStore.limit {
+      store.record(ScrollPlace(roomId: "!\(number)", eventId: nil), for: slot)
+    }
+    store.record(ScrollPlace(roomId: "!0", eventId: "$again"), for: slot)
+    store.record(ScrollPlace(roomId: "!new", eventId: nil), for: slot)
+    let rooms = store.places(for: slot).map(\.roomId)
+    #expect(rooms.count == ScrollPlaceStore.limit)
+    #expect(!rooms.contains("!1"))
+    #expect(rooms.suffix(2) == ["!0", "!new"])
+    store.forget(slot)
+  }
+
+  @Test func accountsAreSeparateAndForgettingOneKeepsTheOther() throws {
+    let store = try makeStore()
+    let other = AccountSlot(id: "b")
+    store.record(ScrollPlace(roomId: "!a", eventId: "$1"), for: slot)
+    store.record(ScrollPlace(roomId: "!a", eventId: "$2"), for: other)
+    store.forget(slot)
+    #expect(store.places(for: slot).isEmpty)
+    #expect(store.places(for: other) == [ScrollPlace(roomId: "!a", eventId: "$2")])
+    store.forget(other)
+  }
+
+  @Test func unreadableDataIsEmpty() throws {
+    let store = try makeStore()
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defaults.set("not places", forKey: ScrollPlaceStore.key(slot))
+    #expect(store.places(for: slot).isEmpty)
+    store.record(ScrollPlace(roomId: "!a", eventId: nil), for: slot)
+    #expect(store.places(for: slot) == [ScrollPlace(roomId: "!a", eventId: nil)])
+    store.forget(slot)
+  }
+}
