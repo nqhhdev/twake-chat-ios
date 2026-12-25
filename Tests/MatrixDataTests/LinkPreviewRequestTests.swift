@@ -37,15 +37,10 @@ struct LinkPreviewRequestTests {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
       guard let url = request.url else { return }
-      let (status, answers) = Self.state.withLock { state in
-        state.asked.append(url)
-        return (state.status, state.answers)
-      }
-      guard answers else {
-        Self.lock.withLock { Self.held.append(self) }
-        return
-      }
-      answer(status: status)
+      let (status, answers) = Self.state.withLock { ($0.status, $0.answers) }
+      if !answers { Self.lock.withLock { Self.held.append(self) } }
+      Self.state.withLock { $0.asked.append(url) }
+      if answers { answer(status: status) }
     }
 
     private func answer(status: Int) {
