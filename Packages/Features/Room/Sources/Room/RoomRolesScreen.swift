@@ -34,8 +34,10 @@ struct RoomRolesScreen: View {
           }
         }
         if viewModel.canEdit {
-          Button(localized("Save")) { Task { await viewModel.save() } }
-            .disabled(!viewModel.canSave)
+          ToolbarItem(placement: .topBarTrailing) {
+            Button(localized("Save")) { Task { await viewModel.save() } }
+              .disabled(!viewModel.canSave)
+          }
         }
       }
       .task { await viewModel.load() }
