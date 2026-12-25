@@ -28,6 +28,7 @@ extension RoomViewModel {
   }
 
   func returnToLiveForSend() {
+    reachedLatest()
     jumpSequence += 1
     isOpeningPlace = false
     guard let left = leaveFocus() else { return }
@@ -58,6 +59,7 @@ extension RoomViewModel {
 
   public func readerSettledAtBottom() async {
     if place?.reachedEnd == true { await returnToLive() }
+    if place == nil { reachedLatest() }
   }
 
   enum PlaceOutcome {
