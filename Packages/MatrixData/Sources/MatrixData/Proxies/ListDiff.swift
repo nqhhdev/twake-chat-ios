@@ -1,3 +1,4 @@
+import AppShared
 import Foundation
 import MatrixRustSDK
 
@@ -56,6 +57,20 @@ enum ListDiff<Element> {
       var mapped: [T] = []
       for value in values { mapped.append(await transform(value)) }
       return .reset(mapped)
+    }
+  }
+}
+
+extension ListDiff: Sendable where Element: Sendable {}
+
+extension ListDiff where Element: Sendable {
+  func map<T: Sendable>(
+    atMost limit: Int, _ transform: @escaping @Sendable (Element) async -> T
+  ) async -> ListDiff<T> {
+    switch self {
+    case .append(let values): .append(await values.concurrentMap(atMost: limit, transform))
+    case .reset(let values): .reset(await values.concurrentMap(atMost: limit, transform))
+    default: await map(transform)
     }
   }
 }

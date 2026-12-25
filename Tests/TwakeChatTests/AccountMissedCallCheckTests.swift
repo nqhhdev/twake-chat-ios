@@ -9,7 +9,7 @@ import Testing
 struct AccountMissedCallCheckTests {
   private let roomId = "!call:example.org"
 
-  private func check(_ server: FakeHomeserver) throws -> AccountMissedCallCheck {
+  private func check(_ answers: [String: (Int, String)]) throws -> AccountMissedCallCheck {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     let sessionStore = KeychainSessionStore(
@@ -17,32 +17,35 @@ struct AccountMissedCallCheckTests {
       items: InMemoryKeychainItems())
     try sessionStore.save(
       StoredSession(
-        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        userId: "@alice:example.org", deviceId: "DEVICE",
+        homeserverURL: try #require(URL(string: "https://matrix.example.org")),
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
-    return AccountMissedCallCheck { _ in
-      AccountCallDecliner.SessionLocation(
-        storeDirectory: FileManager.default.temporaryDirectory, sessionStore: sessionStore)
-    }
+    return AccountMissedCallCheck(
+      locate: { _ in
+        AccountCallDecliner.SessionLocation(
+          storeDirectory: FileManager.default.temporaryDirectory, sessionStore: sessionStore)
+      },
+      answer: { request in
+        let path = request.url?.path(percentEncoded: true) ?? ""
+        let answer = answers.first { path.hasSuffix($0.key) }?.value
+        return answer.map { ($0.0, Data($0.1.utf8)) }
+      })
   }
 
   private func server(
     state: String = "[]", relations: String = #"{"chunk":[]}"#,
-    pushRules: (status: String, body: String) = (status: "200 OK", body: #"{"global":{}}"#)
-  ) throws -> FakeHomeserver {
-    try FakeHomeserver(responses: [
-      "/event/%24ring": (
-        status: "200 OK",
-        body: #"{"sender":"@bob:example.org","origin_server_ts":1700000000000}"#
-      ),
-      "/state": (status: "200 OK", body: state),
-      "/m.reference": (status: "200 OK", body: relations),
+    pushRules: (Int, String) = (200, #"{"global":{}}"#)
+  ) -> [String: (Int, String)] {
+    [
+      "/event/%24ring": (200, #"{"sender":"@bob:example.org","origin_server_ts":1700000000000}"#),
+      "/state": (200, state),
+      "/m.reference": (200, relations),
       "/pushrules/": pushRules,
-    ])
+    ]
   }
 
-  private func start(_ server: FakeHomeserver) async throws -> Date? {
-    defer { server.stop() }
-    return try await check(server).missedRingStart(
+  private func start(_ answers: [String: (Int, String)]) async throws -> Date? {
+    try await check(answers).missedRingStart(
       roomId: roomId, eventId: "$ring", accountSlot: "b")
   }
 
@@ -61,7 +64,7 @@ struct AccountMissedCallCheckTests {
 
   @Test func anUnansweredQuestionIsNotAMissedCall() async throws {
     let start = try await start(
-      server(pushRules: (status: "500 Internal Server Error", body: "{}")))
+      server(pushRules: (500, "{}")))
 
     #expect(start == nil)
   }

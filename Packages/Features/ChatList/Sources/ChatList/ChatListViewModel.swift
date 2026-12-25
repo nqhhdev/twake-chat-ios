@@ -36,6 +36,7 @@ public final class ChatListViewModel {
       pageForSelectedFolder()
     }
   }
+  public private(set) var typing: [String: [String]] = [:]
   /// The search field's text; it filters the rooms by name.
   public var query = "" {
     didSet {
@@ -493,6 +494,7 @@ public final class ChatListViewModel {
     pagedRoomCount = 0
     let thisStart = startCount
     state = .loading
+    typing = [:]
     let rooms: AsyncStream<[RoomSummary]>
     do {
       rooms = try await repository.start()
@@ -508,6 +510,13 @@ public final class ChatListViewModel {
       await self?.followNetwork()
     }
     defer { network.cancel() }
+    let typingUpdates = Task { [weak self, repository] in
+      for await names in await repository.typing() {
+        guard let self, self.startCount == thisStart else { return }
+        self.typing = names
+      }
+    }
+    defer { typingUpdates.cancel() }
     checkCallAvailability()
     for await list in rooms where thisStart == startCount {
       state = list.isEmpty ? .empty : .loaded(list)
@@ -759,9 +768,9 @@ public final class ChatListViewModel {
 
   /// Who types in the room, in place of its last message: "typing…" in a direct chat, where only one person can, and
   /// the names in a group.
-  public static func typingLine(of room: RoomSummary) -> String? {
-    guard !room.typingNames.isEmpty else { return nil }
-    return room.isDirect ? localized("typing…") : TypingText.line(for: room.typingNames)
+  public func typingLine(of room: RoomSummary) -> String? {
+    guard let names = typing[room.id], !names.isEmpty else { return nil }
+    return room.isDirect ? localized("typing…") : TypingText.line(for: names)
   }
 
   /// The last message as the row names it: its text, or what it is when it has none to show (a picture without a

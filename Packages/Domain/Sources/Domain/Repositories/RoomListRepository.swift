@@ -18,6 +18,8 @@ public protocol RoomListRepository: LeaveCheckRepository {
   /// second `start()` finishes the stream of the first.
   func start() async throws(RoomListError) -> AsyncStream<[RoomSummary]>
 
+  func typing() async -> AsyncStream<[String: [String]]>
+
   /// Joins a room the user is invited to.
   func accept(roomId: String) async throws(RoomListError)
 
@@ -54,6 +56,10 @@ public protocol RoomListRepository: LeaveCheckRepository {
 }
 
 extension RoomListRepository {
+  public func typing() async -> AsyncStream<[String: [String]]> {
+    AsyncStream { $0.finish() }
+  }
+
   /// Repositories that keep no tags cannot set low priority.
   public func setLowPriority(_ lowPriority: Bool, roomId: String) async throws(RoomListError) {
     throw .requestFailed

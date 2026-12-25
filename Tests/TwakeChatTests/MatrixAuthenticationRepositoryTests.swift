@@ -526,6 +526,52 @@ struct MatrixAuthenticationRepositoryTests {
   }
 }
 
+struct FakeHomeserverOrderTests {
+  @Test func aRequestReadLateStillCountsFromWhenItsConnectionOpened() async throws {
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    let early = try connection(to: server)
+    let logout = try connection(to: server)
+    defer {
+      close(early)
+      close(logout)
+    }
+
+    post("/logout", on: logout)
+    await server.waitUntil { $0.count == 1 }
+    post("/sync", on: early)
+    await server.waitUntil { $0.count == 2 }
+    #expect(server.connectedAfterLast(endingWith: "/logout") == [])
+
+    let next = try connection(to: server)
+    defer { close(next) }
+    post("/sync", on: next)
+    await server.waitUntil { $0.count == 3 }
+    #expect(server.connectedAfterLast(endingWith: "/logout") == ["POST /sync"])
+  }
+
+  private func connection(to server: FakeHomeserver) throws -> Int32 {
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_port = UInt16(try #require(server.url.port)).bigEndian
+    address.sin_addr.s_addr = inet_addr("127.0.0.1")
+    let connected = withUnsafePointer(to: &address) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+      }
+    }
+    try #require(connected)
+    return fd
+  }
+
+  private func post(_ path: String, on fd: Int32) {
+    let request = "POST \(path) HTTP/1.1\r\nContent-Length: 0\r\n\r\n"
+    _ = Data(request.utf8).withUnsafeBytes { write(fd, $0.baseAddress, request.utf8.count) }
+  }
+}
+
 /// A homeserver on the loopback interface for the tests above: `GET …/versions` advertises native sliding sync,
 /// `…/logout` fails with `400 M_UNKNOWN`, anything else is `404 M_UNRECOGNIZED`. `responses` replaces the answer for
 /// a path suffix (for example `/login`). It records each request line and body.
@@ -537,11 +583,18 @@ final class FakeHomeserver: @unchecked Sendable {
   private var responses: [String: (status: String, body: String)]
   private let lock = NSLock()
   private var recorded: [String] = []
+  private var connections: [Int] = []
   private var recordedBodies: [(request: String, body: String)] = []
   private var stopped = false
   private var held: [(client: Int32, pos: String)] = []
 
   var requests: [String] { lock.withLock { recorded } }
+
+  func connectedAfterLast(endingWith suffix: String) -> [String]? {
+    let all = lock.withLock { Array(zip(connections, recorded)) }
+    guard let last = all.filter({ $0.1.hasSuffix(suffix) }).map(\.0).max() else { return nil }
+    return all.filter { $0.0 > last }.map(\.1)
+  }
 
   func waitUntil(
     sourceLocation: SourceLocation = #_sourceLocation, _ predicate: @Sendable ([String]) -> Bool
@@ -640,6 +693,7 @@ final class FakeHomeserver: @unchecked Sendable {
 
   private func acceptLoop() {
     defer { close(listening) }
+    var connection = 0
     while !isStopped {
       var waiting = pollfd(fd: listening, events: Int16(POLLIN), revents: 0)
       guard poll(&waiting, 1, 100) > 0 else { continue }
@@ -647,11 +701,12 @@ final class FakeHomeserver: @unchecked Sendable {
       guard client >= 0 else { continue }
       var on: Int32 = 1
       setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-      Thread.detachNewThread { [self] in serve(client) }
+      connection += 1
+      Thread.detachNewThread { [self, connection] in serve(client, connection: connection) }
     }
   }
 
-  private func serve(_ client: Int32) {
+  private func serve(_ client: Int32, connection: Int) {
     var buffer = Data()
     var chunk = [UInt8](repeating: 0, count: 65_536)
     while true {
@@ -672,7 +727,7 @@ final class FakeHomeserver: @unchecked Sendable {
       let body = String(
         decoding: buffer[headerEnd.upperBound..<(headerEnd.upperBound + contentLength)],
         as: UTF8.self)
-      let response = respond(to: head, body: body)
+      let response = respond(to: head, body: body, connection: connection)
       let target = head.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst()
         .first
       if !hold(client, askingAfter: target.map(String.init) ?? "") {
@@ -682,13 +737,14 @@ final class FakeHomeserver: @unchecked Sendable {
     }
   }
 
-  private func respond(to head: String, body requestBody: String) -> String {
+  private func respond(to head: String, body requestBody: String, connection: Int) -> String {
     let requestLine = head.components(separatedBy: "\r\n").first ?? ""
     let parts = requestLine.split(separator: " ")
     let method = parts.first.map(String.init) ?? ""
     let path = parts.count > 1 ? String(parts[1].split(separator: "?").first ?? "") : ""
     lock.withLock {
       recorded.append("\(method) \(path)")
+      connections.append(connection)
       recordedBodies.append(("\(method) \(path)", requestBody))
     }
     let (status, body): (String, String)

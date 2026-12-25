@@ -64,11 +64,28 @@ public final class RoomViewModel {
   @ObservationIgnored private var markReadTask: Task<Void, Never>?
   @ObservationIgnored private var rowsWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
   @ObservationIgnored var rowsClock: any Clock<Duration> = ContinuousClock()
-  public var draft = ""
+  public var draft = "" {
+    didSet { updateMentionSuggestions() }
+  }
+  public internal(set) var partCount = 1
+  @ObservationIgnored var sendingParts = 0
+  @ObservationIgnored var isPreparingText = false
+  @ObservationIgnored var heldDraft = ""
   /// The people picked from the @ suggestions, by the name the draft shows; sending turns each into a mention.
   public internal(set) var mentions: [RoomMember] = []
   /// The room's members, loaded the first time the user types "@".
-  public internal(set) var members: [RoomMember] = []
+  public internal(set) var members: [RoomMember] = [] {
+    didSet {
+      guard members != oldValue else { return }
+      memberDirectory = nil
+      updateMentionSuggestions()
+    }
+  }
+  public internal(set) var mentionSuggestions: [RoomMember] = []
+  @ObservationIgnored var memberDirectory: MemberDirectory?
+  @ObservationIgnored var hasAllMembers = false
+  @ObservationIgnored var reloadClock: any Clock<Duration> = ContinuousClock()
+  @ObservationIgnored var memberLoads = LoadOrder()
   @ObservationIgnored var didLoadMembers = false
   public internal(set) var composerMode: ComposerMode = .new
   public internal(set) var isLoadingOlder = false
@@ -503,7 +520,13 @@ public final class RoomViewModel {
     }
     defer { pins.cancel() }
     // The draft left in this room, here or on another device, comes back in the composer.
-    if draft.isEmpty, let saved = await repository.loadDraft() { draft = saved }
+    var restoring: Task<Void, Never>?
+    if SendTurns.isBusy(roomId) {
+      restoring = Task { [weak self] in await self?.restoreSavedDraft(afterSending: true) }
+    } else {
+      await restoreSavedDraft(afterSending: false)
+    }
+    defer { restoring?.cancel() }
     // What decorates the room loads beside the timeline, so the messages show without waiting for it (one of these
     // asks the server).
     let extras = Task { [weak self] in
@@ -543,7 +566,7 @@ public final class RoomViewModel {
       // An edit in progress is not a draft; a new message or a reply is kept for the next visit.
       let isEditing = if case .edit = composerMode { true } else { false }
       let left = draft
-      if !isEditing { await repository.saveDraft(left) }
+      if !isEditing, !left.isEmpty || sendingParts == 0 { await repository.saveDraft(left) }
       await sendsToFinish()
       guard thisStart == startCount else { return }
       if !isEditing, draft != left, (await repository.loadDraft() ?? "").isEmpty {
@@ -793,7 +816,9 @@ public final class RoomViewModel {
   public internal(set) var presenceLine: String?
 
   /// The user may notify everyone in the room, so the mention list offers `@room`.
-  public private(set) var canNotifyRoom = false
+  public private(set) var canNotifyRoom = false {
+    didSet { updateMentionSuggestions() }
+  }
 
   var isDirect = false
   var isBroadcast = false

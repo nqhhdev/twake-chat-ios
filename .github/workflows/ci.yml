@@ -165,20 +165,39 @@ jobs:
           swift test --package-path Packages/Domain --enable-code-coverage
           swift test --package-path Packages/AppShared --enable-code-coverage
 
+      - name: Boot the simulator and stop unused services
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          udid="$(scripts/quiet-simulator.sh "$SIMULATOR_DESTINATION")"
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+
       - name: Simulator tests (TwakeChat test plan)
         timeout-minutes: 30
         run: |
           mkdir -p build
           scripts/stop-hung-tests.sh 1500 build/hang build/test-output.log &
           trap "kill $! 2>/dev/null || true" EXIT
+          destination="$SIMULATOR_DESTINATION"
+          [[ -z "${SIMULATOR_UDID:-}" ]] || destination="platform=iOS Simulator,id=$SIMULATOR_UDID"
           xcodebuild test \
             -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan TwakeChat \
             -derivedDataPath build/DerivedData \
             -clonedSourcePackagesDirPath build/SourcePackages \
-            -destination "$SIMULATOR_DESTINATION" \
+            -destination "$destination" \
             -resultBundlePath build/TestResults.xcresult \
             | tee build/test-output.log \
             | xcbeautify --renderer github-actions
+
+      - name: Simulators used by the tests
+        if: success() || failure()
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          echo "Booted before the tests: ${SIMULATOR_UDID:-none}"
+          xcrun simctl list devices booted
+          echo "Test clones:"
+          xcrun simctl --set testing list devices
 
       - name: Coverage report (#351)
         if: success() || failure()

@@ -2,8 +2,10 @@ import AppShared
 import Domain
 import DomainTestSupport
 import Foundation
-import MatrixData
 import Testing
+import os
+
+@testable import MatrixData
 
 /// Tester (TWAK-66): `RoomListProxy` without a real homeserver. The session is kept in memory and the store is
 /// temporary. The signed-in case uses
@@ -72,10 +74,8 @@ struct RoomListProxyTests {
 
     try await repository.logout()
 
-    let requests = server.requests
-    let logoutIndex = try #require(
-      requests.lastIndex { $0.hasPrefix("POST ") && $0.hasSuffix("/logout") })
-    let syncAfterLogout = requests[(logoutIndex + 1)...].filter { $0.contains("/sync") }
+    let afterLogout = try #require(server.connectedAfterLast(endingWith: "/logout"))
+    let syncAfterLogout = afterLogout.filter { $0.contains("/sync") }
     #expect(syncAfterLogout.isEmpty, "sync requests after logout: \(syncAfterLogout)")
     #expect(!FileManager.default.fileExists(atPath: storeDirectory.path(percentEncoded: false)))
     #expect(try sessionStore.load() == nil)
@@ -83,6 +83,40 @@ struct RoomListProxyTests {
     // What the app does next: the chat list screen goes away and its view model stops the room list.
     await roomList.stop()
     await #expect(throws: RoomListError.notSignedIn) { _ = try await roomList.start() }
+  }
+
+  @Test
+  func logoutWaitsForALateSyncStopBeforeTheStoreIsRemoved() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver(responses: ["/logout": (status: "200 OK", body: "{}")])
+    defer { server.stop() }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let repository = repository()
+    _ = try #require(try await repository.restoreSession())
+    let roomList = RoomListProxy(authentication: repository)
+    do {
+      _ = try await roomList.start()
+    } catch {
+      #expect(error == .syncUnavailable)
+    }
+    let storeAtStop = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+    let store = storeDirectory.path(percentEncoded: false)
+
+    try await repository.logout(
+      stopLimit: .milliseconds(50),
+      finalStopLimit: TestLimits.slowRunner,
+      delayingStop: {
+        await server.waitUntil { $0.contains { $0.hasSuffix("/logout") } }
+        let exists = FileManager.default.fileExists(atPath: store)
+        storeAtStop.withLock { $0 = exists }
+      })
+
+    #expect(storeAtStop.withLock { $0 } == true)
+    #expect(!FileManager.default.fileExists(atPath: store))
+    await roomList.stop()
   }
 
   /// On an iPhone the chat list goes away when a chat opens over it, and its view model stops the room list. Sync must

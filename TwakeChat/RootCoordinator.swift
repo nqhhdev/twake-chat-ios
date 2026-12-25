@@ -76,6 +76,7 @@ final class RootCoordinator {
   @ObservationIgnored private let knockRequests: (any KnockRequestsRepository)?
   @ObservationIgnored private let mediaPreviews: (any MediaPreviewRepository)?
   @ObservationIgnored private let dataSaver: DataSaver?
+  @ObservationIgnored private let activitySharing: (any ActivitySharingRepository)?
 
   init(
     repository: any AuthenticationRepository, roomList: (any RoomListRepository)? = nil,
@@ -117,6 +118,7 @@ final class RootCoordinator {
     analytics: (any AnalyticsRepository)? = nil,
     knockRequests: (any KnockRequestsRepository)? = nil,
     mediaPreviews: (any MediaPreviewRepository)? = nil, dataSaver: DataSaver? = nil,
+    activitySharing: (any ActivitySharingRepository)? = nil,
     shares: ShareCenter = ShareCenter(), client: (any Closable)? = nil,
     messageIndex: (any Closable)? = nil
   ) {
@@ -165,6 +167,7 @@ final class RootCoordinator {
     self.knockRequests = knockRequests
     self.mediaPreviews = mediaPreviews
     self.dataSaver = dataSaver
+    self.activitySharing = activitySharing
     self.links = LinkRouter(rooms: roomLinks, openDirectChat: openDirectChat())
     pushCenter.startSession = { [weak self] in await self?.start() }
   }
@@ -407,6 +410,7 @@ final class RootCoordinator {
       return signedIn.errorMessage == nil
     }
     viewModel.mediaPreviews = mediaPreviews
+    viewModel.activitySharing = activitySharing
     viewModel.isInCall = { [weak lifecycle] in lifecycle?.isSyncNeeded() ?? false }
     viewModel.personalQR.openLink = { [weak self] url in _ = self?.links.handle(url) }
     if let capabilities {

@@ -235,6 +235,13 @@ struct ChatShell: View {
       .environment(
         \.openURL, OpenURLAction { url in links.handle(url) ? .handled : .systemAction }
       )
+      .minimizesCall(
+        callCenter,
+        when: [
+          settings.verification?.isPresentingRequest == true, shares.pending != nil,
+          links.joining != nil, links.errorMessage != nil,
+        ]
+      )
       .twakeTabBarMinimizesOnScroll()
       .tint(SysColors.primary)
       .modifier(
@@ -430,5 +437,13 @@ private struct StopsVoiceOnLeavingRoom: ViewModifier {
         if let closed { player.stop(roomId: closed) }
       }
       .onDisappear { player.stop() }
+  }
+}
+
+extension View {
+  func minimizesCall(_ center: CallCenter, when prompts: [Bool]) -> some View {
+    onChange(of: prompts) { old, new in
+      if zip(old, new).contains(where: { !$0 && $1 }) { center.minimize() }
+    }
   }
 }

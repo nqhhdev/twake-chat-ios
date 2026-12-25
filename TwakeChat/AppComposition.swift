@@ -170,7 +170,8 @@ struct AppComposition: Sendable {
       capabilities: capabilities, accountDeletion: devices,
       analytics: AnalyticsProxy(authentication: repository),
       knockRequests: KnockRequestsProxy(authentication: repository),
-      mediaPreviews: mediaPreviews, dataSaver: Self.network.dataSaver, client: repository,
+      mediaPreviews: mediaPreviews, dataSaver: Self.network.dataSaver,
+      activitySharing: ActivitySharingProxy(authentication: repository), client: repository,
       messageIndex: messageIndex)
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }

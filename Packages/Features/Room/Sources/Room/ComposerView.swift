@@ -78,6 +78,10 @@ struct ComposerView: View {
         unsentVoiceRow(recording)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
+      if viewModel.partCount > 1, !recorder.isRecording {
+        longTextHint
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
       HStack(alignment: .bottom, spacing: 8) {
         if recorder.isRecording {
           recordingBar
@@ -108,6 +112,7 @@ struct ComposerView: View {
     .animation(.spring(response: 0.3, dampingFraction: 0.8), value: viewModel.typingText)
     .animation(.easeInOut(duration: 0.2), value: viewModel.uploadCount)
     .animation(.easeInOut(duration: 0.2), value: selectedRange == nil)
+    .task { await viewModel.followMemberChanges() }
     .onChange(of: viewModel.draft) { old, new in
       Task {
         await viewModel.draftDidChange(from: old, to: new)
@@ -117,6 +122,9 @@ struct ComposerView: View {
     .animation(.spring(response: 0.3, dampingFraction: 0.85), value: viewModel.mentionSuggestions)
     .animation(.spring(response: 0.3, dampingFraction: 0.85), value: viewModel.commandSuggestions)
     .animation(.spring(response: 0.3, dampingFraction: 0.85), value: viewModel.emojiSuggestions)
+    .task(id: HintKey(draft: viewModel.draft, mode: viewModel.composerMode)) {
+      await viewModel.updateSendHint()
+    }
     .onChange(of: viewModel.composerMode) { _, mode in
       if mode != .new { isFocused = true }
     }
@@ -190,6 +198,22 @@ struct ComposerView: View {
     } else {
       ProgressView(localized("Sending…"))
     }
+  }
+
+  private var longTextHint: some View {
+    HStack(spacing: 8) {
+      Text(localized("Will be sent as \(viewModel.partCount) messages"))
+        .foregroundStyle(SysColors.textSecondary)
+      Spacer()
+      if viewModel.offersTextFile {
+        Button(localized("Send as a .txt file")) {
+          Task { await viewModel.sendDraftAsTextFile() }
+        }
+      }
+    }
+    .textStyle(TextStyles.bodySmall)
+    .padding(.horizontal, RoomMetrics.gutter)
+    .padding(.top, 4)
   }
 
   private var field: some View {
@@ -507,4 +531,9 @@ struct CommandSuggestions: View {
     }
     .background(.bar)
   }
+}
+
+private struct HintKey: Equatable {
+  let draft: String
+  let mode: RoomViewModel.ComposerMode
 }

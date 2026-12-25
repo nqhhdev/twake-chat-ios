@@ -49,8 +49,6 @@ public struct RoomSummary: Sendable, Equatable, Identifiable {
   public let isBroadcast: Bool
   /// The room is end-to-end encrypted; the row shows a lock, as the Flutter chat list does.
   public let isEncrypted: Bool
-  /// Who is typing in the room, other than the user; the row shows it in place of the last message.
-  public var typingNames: [String]
   public let directUserId: String?
   public let isPublic: Bool
   public var spaceDescendantIds: [String]
@@ -75,11 +73,10 @@ public struct RoomSummary: Sendable, Equatable, Identifiable {
     isFavourite: Bool = false, isDirect: Bool = false, isMuted: Bool = false,
     isArchived: Bool = false, isSpace: Bool = false, isLowPriority: Bool = false,
     draft: String? = nil, isBroadcast: Bool = false, isEncrypted: Bool = false,
-    typingNames: [String] = [], directUserId: String? = nil, isPublic: Bool = false,
+    directUserId: String? = nil, isPublic: Bool = false,
     spaceDescendantIds: [String] = [], hasActiveCall: Bool = false
   ) {
     self.hasActiveCall = hasActiveCall
-    self.typingNames = typingNames
     self.directUserId = directUserId
     self.isPublic = isPublic
     self.spaceDescendantIds = spaceDescendantIds

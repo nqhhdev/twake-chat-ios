@@ -440,6 +440,7 @@ enum TimelineItemMapper {
     case .crossVerificationRequired: .verifyThisDevice
     case .expiredAccessToken: .sessionExpired
     case .missingMediaContent, .invalidMimeType: .invalidMedia
+    case .genericApiError(let message) where message.contains("M_TOO_LARGE"): .tooLong
     case .genericApiError(let message): isRecoverable ? .network : .server(message)
     }
   }
