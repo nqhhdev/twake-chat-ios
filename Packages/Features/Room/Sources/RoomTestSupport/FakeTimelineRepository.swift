@@ -302,8 +302,11 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     return stream
   }
 
+  public var beforeOlderAnswers: (@Sendable () async -> Void)?
+
   public func loadOlder() async throws(TimelineError) -> Bool {
     record(.loadOlder)
+    await beforeOlderAnswers?()
     let delay = lock.withLock { loadOlderDelay }
     if delay > .zero { try? await Task.sleep(for: delay) }
     return reachesStart
