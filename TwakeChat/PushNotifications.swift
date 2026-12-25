@@ -87,6 +87,8 @@ final class PushCenter {
 
   func handle(_ action: NotificationAction) async {
     switch action.kind {
+    case .callBack:
+      break
     case .open:
       pendingThreadId = action.threadId
       if !action.title.isEmpty { pendingRoomName = action.title }
@@ -119,6 +121,7 @@ struct NotificationAction: Sendable, Equatable {
     case open
     case reply(String)
     case markAsRead
+    case callBack
   }
 
   let kind: Kind
@@ -140,7 +143,9 @@ struct NotificationAction: Sendable, Equatable {
       kind = .reply(text)
     case PushPayload.markAsReadAction:
       kind = .markAsRead
-    case UNNotificationDefaultActionIdentifier:
+    case MissedCall.callBackAction:
+      kind = .callBack
+    case UNNotificationDefaultActionIdentifier, MissedCall.messageAction:
       kind = .open
     default:
       return nil
@@ -165,7 +170,8 @@ struct NotificationAction: Sendable, Equatable {
     return [
       UNNotificationCategory(
         identifier: PushPayload.messageCategory, actions: [reply, markAsRead],
-        intentIdentifiers: [], options: [])
+        intentIdentifiers: [], options: []),
+      MissedCall.notificationCategory,
     ]
   }
 
@@ -349,7 +355,11 @@ enum ApnsEnvironment {
   }
 }
 
-private struct SystemDeliveredNotifications: DeliveredNotifications {
+struct SystemDeliveredNotifications: MissedCallNotifications {
+  func add(_ request: UNNotificationRequest) async throws {
+    try await UNUserNotificationCenter.current().add(request)
+  }
+
   func delivered() async -> [ShownNotification] {
     await UNUserNotificationCenter.current().deliveredNotifications().map {
       ShownNotification(

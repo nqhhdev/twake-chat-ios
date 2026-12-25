@@ -65,6 +65,38 @@
         }
       }
     },
+    "Call back": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rappeler"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gọi lại"
+          }
+        }
+      }
+    },
+    "Call not started": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel non lancé"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa bắt đầu cuộc gọi"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "fr": {
@@ -241,6 +273,22 @@
         }
       }
     },
+    "Hang up the current call, then call back.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raccrochez l’appel en cours, puis rappelez."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy kết thúc cuộc gọi hiện tại rồi gọi lại."
+          }
+        }
+      }
+    },
     "Join": {
       "localizations": {
         "fr": {
@@ -301,6 +349,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tin nhắn"
+          }
+        }
+      }
+    },
+    "Missed call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel manqué"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc gọi nhỡ"
+          }
+        }
+      }
+    },
+    "Missed video call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel vidéo manqué"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc gọi video nhỡ"
+          }
+        }
+      }
+    },
+    "Missed voice call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel audio manqué"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc gọi thoại nhỡ"
           }
         }
       }

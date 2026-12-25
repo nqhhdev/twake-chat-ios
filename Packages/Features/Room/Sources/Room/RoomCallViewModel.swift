@@ -195,8 +195,9 @@ public final class RoomCallViewModel {
   }
 
   public func joinIfAnswered(title: String) async {
+    let isCallBack = center.isCallBack(roomId: roomId)
     guard isAvailable, center.takePendingJoin(roomId: roomId) else { return }
-    await open(title: title, joining: true)
+    await open(title: title, joining: !isCallBack)
   }
 
   public func watch() async {

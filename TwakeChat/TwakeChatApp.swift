@@ -32,6 +32,7 @@ struct TwakeChatApp: App {
         badges: composition.badges, calls: composition.calls,
         callAvailability: composition.callAvailability(),
         callDeclining: composition.callDecliner(),
+        missedCalls: composition.missedCallCheck(),
         callCenter: CallCenter(
           audio: AppComposition.audioSession, system: AppComposition.callSystem,
           history: CallHistoryFileStore.standard),
