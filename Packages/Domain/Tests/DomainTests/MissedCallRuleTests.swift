@@ -47,6 +47,15 @@ struct MissedCallRuleTests {
     #expect(!isMissed(own: own(declinedBy: ["@me:x"])))
   }
 
+  @Test(arguments: [(-10.0, false), (-60.0, true)])
+  func aMembershipLeftSinceTheRingMeansItWasTaken(sentAt: TimeInterval, missed: Bool) {
+    var left = own()
+    left.members = [
+      CallMemberEvent(sender: "@me:x", contentJSON: "{}", sentAt: now.addingTimeInterval(sentAt))
+    ]
+    #expect(isMissed(own: left) == missed)
+  }
+
   @Test func aMutedRoomHasNoMissedCall() {
     #expect(!isMissed(override: ["rule_id": roomId, "enabled": true, "actions": [Any]()]))
     #expect(!isMissed(override: ["rule_id": roomId, "actions": ["dont_notify"]]))

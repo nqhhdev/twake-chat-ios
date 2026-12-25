@@ -81,6 +81,22 @@
         }
       }
     },
+    "Call not started": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel non lancé"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa bắt đầu cuộc gọi"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "fr": {
@@ -253,6 +269,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nhập khóa khôi phục để đọc các tin nhắn mã hóa được gửi trước khi bạn đăng nhập ở đây."
+          }
+        }
+      }
+    },
+    "Hang up the current call, then call back.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raccrochez l’appel en cours, puis rappelez."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy kết thúc cuộc gọi hiện tại rồi gọi lại."
           }
         }
       }

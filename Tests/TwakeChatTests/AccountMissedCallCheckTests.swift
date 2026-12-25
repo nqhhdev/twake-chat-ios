@@ -25,35 +25,65 @@ struct AccountMissedCallCheckTests {
     }
   }
 
-  private func server(pushRules: (status: String, body: String)) throws -> FakeHomeserver {
+  private func server(
+    state: String = "[]", relations: String = #"{"chunk":[]}"#,
+    pushRules: (status: String, body: String) = (status: "200 OK", body: #"{"global":{}}"#)
+  ) throws -> FakeHomeserver {
     try FakeHomeserver(responses: [
       "/event/%24ring": (
         status: "200 OK",
         body: #"{"sender":"@bob:example.org","origin_server_ts":1700000000000}"#
       ),
-      "/state": (status: "200 OK", body: "[]"),
-      "/m.reference": (status: "200 OK", body: #"{"chunk":[]}"#),
+      "/state": (status: "200 OK", body: state),
+      "/m.reference": (status: "200 OK", body: relations),
       "/pushrules/": pushRules,
     ])
   }
 
-  @Test func aRingTheServerKnowsNothingElseAboutIsMissed() async throws {
-    let server = try server(pushRules: (status: "200 OK", body: #"{"global":{}}"#))
+  private func start(_ server: FakeHomeserver) async throws -> Date? {
     defer { server.stop() }
-
-    let isMissed = try await check(server).isMissed(
+    return try await check(server).missedRingStart(
       roomId: roomId, eventId: "$ring", accountSlot: "b")
+  }
 
-    #expect(isMissed)
+  private func member(content: String, sentAt: Int) -> String {
+    """
+    [{"type":"org.matrix.msc3401.call.member","sender":"@alice:example.org",\
+    "origin_server_ts":\(sentAt),"content":\(content)}]
+    """
+  }
+
+  @Test func aRingTheServerKnowsNothingElseAboutIsMissedSinceItWasSent() async throws {
+    let start = try await start(server())
+
+    #expect(start == Date(timeIntervalSince1970: 1_700_000_000))
   }
 
   @Test func anUnansweredQuestionIsNotAMissedCall() async throws {
-    let server = try server(pushRules: (status: "500 Internal Server Error", body: "{}"))
-    defer { server.stop() }
+    let start = try await start(
+      server(pushRules: (status: "500 Internal Server Error", body: "{}")))
 
-    let isMissed = try await check(server).isMissed(
-      roomId: roomId, eventId: "$ring", accountSlot: "b")
+    #expect(start == nil)
+  }
 
-    #expect(!isMissed)
+  @Test func aMembershipOfAnotherOwnDeviceMeansItWasAnswered() async throws {
+    let now = Int(Date().timeIntervalSince1970 * 1000)
+    let start = try await start(
+      server(state: member(content: #"{"device_id":"LAPTOP"}"#, sentAt: now)))
+
+    #expect(start == nil)
+  }
+
+  @Test func aMembershipLeftAfterTheRingMeansItWasAnswered() async throws {
+    let start = try await start(server(state: member(content: "{}", sentAt: 1_700_000_005_000)))
+
+    #expect(start == nil)
+  }
+
+  @Test func anOwnDeclineIsNotAMissedCall() async throws {
+    let start = try await start(
+      server(relations: #"{"chunk":[{"sender":"@alice:example.org"}]}"#))
+
+    #expect(start == nil)
   }
 }

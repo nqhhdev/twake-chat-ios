@@ -11,9 +11,11 @@ public struct AccountMissedCallCheck: MissedCallChecking {
     self.locate = locate
   }
 
-  public func isMissed(roomId: String, eventId: String, accountSlot: String) async -> Bool {
+  public func missedRingStart(roomId: String, eventId: String, accountSlot: String) async
+    -> Date?
+  {
     guard let location = locate(accountSlot), let stored = try? location.sessionStore.load() else {
-      return false
+      return nil
     }
     let room = "rooms/\(ClientServerRequest.encode(roomId))"
     let ring = ClientServerRequest.encode(eventId)
@@ -27,13 +29,14 @@ public struct AccountMissedCallCheck: MissedCallChecking {
       let members = await state as? [[String: Any]],
       let related = (await relations as? [String: Any])?["chunk"] as? [[String: Any]],
       let pushRules = await rules as? [String: Any]
-    else { return false }
+    else { return nil }
     var own = OwnDeviceRingRule(userId: stored.userId, deviceId: stored.deviceId)
     own.ringSentAt = sentAt
     own.members = members.compactMap(Self.callMember)
     own.declinedBy = related.compactMap { $0["sender"] as? String }
-    return MissedCallRule.isMissed(
+    let isMissed = MissedCallRule.isMissed(
       ringSender: sender, own: own, pushRules: pushRules, roomId: roomId, now: Date())
+    return isMissed ? sentAt : nil
   }
 
   private static func json(

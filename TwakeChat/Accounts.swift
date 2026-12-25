@@ -13,11 +13,13 @@ final class AccountsCoordinator {
     case alreadyAdded(String)
     case full
     case cacheNotCleared
+    case callInProgress
 
     var title: String {
       switch self {
       case .alreadyAdded, .full: String(localized: "Account not added")
       case .cacheNotCleared: String(localized: "Cache not cleared")
+      case .callInProgress: String(localized: "Call not started")
       }
     }
 
@@ -28,6 +30,7 @@ final class AccountsCoordinator {
       case .full: String(localized: "You can add up to \(AccountList.maximum) accounts.")
       case .cacheNotCleared:
         String(localized: "The cache could not be cleared completely. Please try again.")
+      case .callInProgress: String(localized: "Hang up the current call, then call back.")
       }
     }
   }
@@ -53,6 +56,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private let missedCalls: (any MissedCallChecking)?
   @ObservationIgnored private let notifications: any MissedCallNotifications
   @ObservationIgnored private(set) var missedCallPost: Task<Void, Never>?
+  @ObservationIgnored private(set) var callBackAfterUnlock: Task<Void, Never>?
   @ObservationIgnored private var installChain: Task<Void, Never>?
   @ObservationIgnored private var offscreenDeclines: [AccountSlot: Task<Void, Never>] = [:]
   @ObservationIgnored private(set) var ringCheck: Task<Void, Never>?
@@ -197,23 +201,40 @@ final class AccountsCoordinator {
       await answer(ring)
       return
     }
+    if action.kind == .callBack {
+      await callBack(action)
+      return
+    }
     if let userId = action.userId, userId != activeUserId, list.account(userId: userId) != nil {
       await switchTo(userId: userId)
-    }
-    if action.kind == .callBack {
-      callBack(action)
-      return
     }
     await root.push.handle(action)
   }
 
-  private func callBack(_ action: NotificationAction) {
-    if let userId = action.userId, userId != activeUserId { return }
+  private func callBack(_ action: NotificationAction) async {
+    guard let lock = root.appLock, lock.isLocked else { return await startCallBack(action) }
+    lock.afterUnlock { [weak self] unlocked in
+      guard unlocked else { return }
+      self?.callBackAfterUnlock = Task { await self?.startCallBack(action) }
+    }
+  }
+
+  private func startCallBack(_ action: NotificationAction) async {
+    if let userId = action.userId, userId != activeUserId {
+      guard list.account(userId: userId) != nil else { return }
+      guard callCenter.call == nil else {
+        notice = .callInProgress
+        return
+      }
+      await switchTo(userId: userId)
+      guard userId == activeUserId else { return }
+    }
     callCenter.requestCallBack(roomId: action.roomId)
     if !action.title.isEmpty { root.push.pendingRoomName = action.title }
     root.push.pendingRoomId = action.roomId
     joinExpiry?.cancel()
     joinExpiry = clock.after(CallKitReporter.answerTimeout) { [weak callCenter] in
+      guard callCenter?.isCallBack(roomId: action.roomId) == true else { return }
       _ = callCenter?.takePendingJoin(roomId: action.roomId)
     }
   }
@@ -320,15 +341,15 @@ final class AccountsCoordinator {
 
   private func postMissedCall(_ ring: CallRing) {
     guard let missedCalls, let userId = ring.accountUserId ?? activeUserId,
-      let slot = list.account(userId: userId)?.slot, !hasJoined(ring)
+      let slot = list.account(userId: userId)?.slot
     else { return }
     let finished = background.begin("Missed call")
     missedCallPost = Task {
       defer { finished() }
       guard
-        await missedCalls.isMissed(
+        let start = await missedCalls.missedRingStart(
           roomId: ring.roomId, eventId: ring.eventId, accountSlot: slot.id),
-        list.account(userId: userId) != nil, !hasJoined(ring)
+        list.account(userId: userId) != nil, !hasJoined(roomId: ring.roomId, since: start)
       else { return }
       await NotificationCleanup.apply(.event(ring.eventId), to: notifications)
       try? await notifications.add(
@@ -337,13 +358,12 @@ final class AccountsCoordinator {
     }
   }
 
-  private func hasJoined(_ ring: CallRing) -> Bool {
-    let earliest = ring.expiresAt.addingTimeInterval(-CallRing.maximumRingTime)
-    return callCenter.isInCall(roomId: ring.roomId)
-      || callCenter.pendingJoinRoomId == ring.roomId
+  private func hasJoined(roomId: String, since start: Date) -> Bool {
+    callCenter.isInCall(roomId: roomId)
+      || callCenter.pendingJoinRoomId == roomId
       || callCenter.recentCalls().contains {
-        $0.roomId == ring.roomId && $0.outcome != .missed && $0.outcome != .declined
-          && $0.endedAt >= earliest
+        $0.roomId == roomId && $0.outcome != .missed && $0.outcome != .declined
+          && $0.endedAt >= start
       }
   }
 

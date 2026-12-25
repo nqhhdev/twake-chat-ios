@@ -4,8 +4,13 @@ public enum MissedCallRule {
   public static func isMissed(
     ringSender: String, own: OwnDeviceRingRule, pushRules: [String: Any], roomId: String, now: Date
   ) -> Bool {
-    ringSender != own.userId && own.signal(now: now) == nil
+    ringSender != own.userId && own.signal(now: now) == nil && !changedMembership(own)
       && !silences(pushRules, roomId: roomId)
+  }
+
+  private static func changedMembership(_ own: OwnDeviceRingRule) -> Bool {
+    guard let ringSentAt = own.ringSentAt else { return false }
+    return own.members.contains { $0.sender == own.userId && $0.sentAt >= ringSentAt }
   }
 
   private static func silences(_ pushRules: [String: Any], roomId: String) -> Bool {

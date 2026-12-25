@@ -33,17 +33,32 @@ private final class RecordingNotifications: MissedCallNotifications, @unchecked 
 
 private final class ScriptedCheck: MissedCallChecking, @unchecked Sendable {
   private let lock = NSLock()
-  private let answer: Bool
+  private let start: Date?
   private var checked: [String] = []
 
-  init(_ answer: Bool = true) { self.answer = answer }
+  init(_ start: Date? = Date().addingTimeInterval(-30)) { self.start = start }
 
   var slots: [String] { lock.withLock { checked } }
 
-  func isMissed(roomId: String, eventId: String, accountSlot: String) async -> Bool {
+  func missedRingStart(roomId: String, eventId: String, accountSlot: String) async -> Date? {
     lock.withLock { checked.append(accountSlot) }
-    return answer
+    return start
   }
+}
+
+private final class OwnerCheck: DeviceOwnerCheck, @unchecked Sendable {
+  private let passes: Bool
+
+  init(passes: Bool) { self.passes = passes }
+
+  func method() -> DeviceUnlockMethod? { .faceID }
+  func authenticate(reason: String) async -> Bool { passes }
+}
+
+private final class SilentSession: CallWidgetSession, @unchecked Sendable {
+  func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
+  func receiveFromWidget(_ message: String) async {}
+  func end() async {}
 }
 
 private final class MissedHistory: CallHistoryStoring, @unchecked Sendable {
@@ -79,7 +94,9 @@ struct MissedCallTests {
     try? FileManager.default.removeItem(at: root)
   }
 
-  private func coordinator(_ check: ScriptedCheck) -> AccountsCoordinator {
+  private func coordinator(_ check: ScriptedCheck, appLock: AppLock? = nil)
+    -> AccountsCoordinator
+  {
     let inbox = SharedInbox(root: root.appending(path: "Inbox", directoryHint: .isDirectory))
     return AccountsCoordinator(
       registry: registry, legacyUserId: "@alice:a", inbox: inbox, missedCalls: check,
@@ -88,7 +105,7 @@ struct MissedCallTests {
       storedWebData: { [] }, removeWebData: { _ in }, messageTexts: MessageTextCache(),
       makeRoot: { _, _ in
         RootCoordinator(
-          repository: FakeAuthenticationRepository(),
+          repository: FakeAuthenticationRepository(), appLock: appLock,
           signInConfiguration: SignInConfiguration(
             registrationURL: nil, workplaceHomeserver: nil, defaultHomeserver: nil,
             privacyURL: URL(string: "https://twake.app/policy")!),
@@ -178,7 +195,7 @@ struct MissedCallTests {
 
   @Test func theServerSayingNoLeavesNothing() async {
     defer { cleanUp() }
-    let accounts = coordinator(ScriptedCheck(false))
+    let accounts = coordinator(ScriptedCheck(nil))
     _ = await reporter.reportIncoming(ring(endsIn: -10))
     await accounts.missedCallPost?.value
 
@@ -229,6 +246,91 @@ struct MissedCallTests {
     #expect(accounts.root.push.pendingRoomId == "!room:a")
     #expect(center.pendingJoinRoomId == "!room:a")
     #expect(center.isCallBack(roomId: "!room:a"))
+  }
+
+  private func callBackAction() throws -> NotificationAction {
+    let request = MissedCall.request(ring(), userId: "@alice:a", accountLabel: nil)
+    return try #require(
+      NotificationAction(
+        actionIdentifier: MissedCall.callBackAction, userText: nil,
+        userInfo: request.content.userInfo, title: request.content.title))
+  }
+
+  @Test(arguments: [(-20.0, false), (-40.0, true)])
+  func aCallThatEndedBeforeTheRingBeganHidesNothing(endedAt: TimeInterval, missed: Bool) async {
+    defer { cleanUp() }
+    let accounts = coordinator(ScriptedCheck(Date().addingTimeInterval(-30)))
+    let ended = Date().addingTimeInterval(endedAt)
+    history.remember(
+      CallHistoryRecord(
+        id: UUID(), roomId: "!room:a", title: "Team", startedAt: ended, endedAt: ended,
+        outcome: .outgoing, hasVideo: true))
+    _ = await reporter.reportIncoming(ring(endsIn: -10))
+    await accounts.missedCallPost?.value
+
+    #expect(notifications.added.count == (missed ? 1 : 0))
+  }
+
+  @Test func aRoomBeingJoinedHasNoMissedCall() async {
+    defer { cleanUp() }
+    let accounts = coordinator(ScriptedCheck())
+    center.pendingJoinRoomId = "!room:a"
+    _ = await reporter.reportIncoming(ring(endsIn: -10))
+    await accounts.missedCallPost?.value
+
+    #expect(notifications.added.isEmpty)
+  }
+
+  @Test(arguments: [true, false])
+  func callBackWaitsForTheAppLock(passes: Bool) async throws {
+    let suite = "MissedCallTests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer {
+      defaults.removePersistentDomain(forName: suite)
+      cleanUp()
+    }
+    defaults.set(true, forKey: AppLock.enabledKey)
+    let lock = AppLock(check: OwnerCheck(passes: passes), defaults: defaults)
+    let accounts = coordinator(ScriptedCheck(), appLock: lock)
+    try await accounts.handle(callBackAction())
+    #expect(center.pendingJoinRoomId == nil)
+
+    await lock.unlock()
+    await accounts.callBackAfterUnlock?.value
+
+    #expect(center.isCallBack(roomId: "!room:a") == passes)
+    if !passes {
+      lock.phaseChanged(to: .background)
+      #expect(center.pendingJoinRoomId == nil)
+    }
+  }
+
+  @Test func callBackToAnotherAccountNeverEndsARunningCall() async throws {
+    defer { cleanUp() }
+    let accounts = coordinator(ScriptedCheck())
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    await center.start(
+      ActiveCall(session: SilentSession(), title: "Other"), roomId: "!other:b", system: nil)
+
+    try await accounts.handle(callBackAction())
+
+    #expect(accounts.activeUserId == "@bob:b")
+    #expect(center.isInCall(roomId: "!other:b"))
+    #expect(center.pendingJoinRoomId == nil)
+    #expect(accounts.notice == .callInProgress)
+  }
+
+  @Test func anAnswerReplacesAPendingCallBack() async throws {
+    defer { cleanUp() }
+    let accounts = coordinator(ScriptedCheck())
+    try await accounts.handle(callBackAction())
+
+    await accounts.answer(ring())
+
+    #expect(center.pendingJoinRoomId == "!room:a")
+    #expect(!center.isCallBack(roomId: "!room:a"))
   }
 
   @Test(arguments: [MissedCall.messageAction, UNNotificationDefaultActionIdentifier])

@@ -1,3 +1,5 @@
+import Foundation
+
 public protocol MissedCallChecking: Sendable {
-  func isMissed(roomId: String, eventId: String, accountSlot: String) async -> Bool
+  func missedRingStart(roomId: String, eventId: String, accountSlot: String) async -> Date?
 }
