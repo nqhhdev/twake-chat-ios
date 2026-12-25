@@ -3,6 +3,20 @@ import Testing
 @testable import MatrixData
 
 struct NotificationContentProxyTests {
+  @Test func aMeetingNotificationNamesTitleAndTimeAndABrokenOneKeepsItsBody() {
+    let raw =
+      #"{"content":{"msgtype":"m.text","app.twake.chat.meeting":{"title":"Sync","start":"2026-03-03","end":"2026-03-04","all_day":true}}}"#
+    let body = NotificationContentProxy.body(
+      of: .text(content: .init(body: "📅 long links", formatted: nil)), rawEvent: raw)
+
+    #expect(body.hasPrefix("📅 Sync\n"))
+    #expect(!body.contains("long links"))
+    #expect(
+      NotificationContentProxy.body(
+        of: .text(content: .init(body: "📅 long links", formatted: nil)), rawEvent: "{}")
+        == "📅 long links")
+  }
+
   @Test func aDirectChatIsTitledWithTheSender() {
     let content = NotificationContentProxy.content(
       sender: "Alice", room: "Alice", isDirect: true, body: "Hi")

@@ -490,7 +490,7 @@ extension RoomViewModel {
   }
 
   public func edit(_ message: TimelineMessage) {
-    guard message.isOwn, let eventId = message.eventId else { return }
+    guard message.isOwn, message.meeting == nil, let eventId = message.eventId else { return }
     switch message.body {
     case .text(let text): startEditing(.edit(eventId: eventId), text: text)
     case .emote(let text): startEditing(.edit(eventId: eventId, isEmote: true), text: text)

@@ -54,7 +54,7 @@ struct EventMarksTests {
   }
 
   private func marks(_ reads: Reads) -> EventMarks {
-    EventMarks(originalJSON: { _ in reads.read() })
+    EventMarks(originalJSON: { _ in reads.read() }, latestEditJSON: { _ in nil })
   }
 
   @Test(arguments: [
@@ -102,5 +102,44 @@ struct EventMarksTests {
     reads.json = Self.json(body, extra: #""call_url":"\#(Self.link)""#)
     #expect(map(body, reads: reads, marks: marks)?.call == .link(Self.link))
     #expect(reads.count == 2)
+  }
+
+  private static func meetingJSON(_ title: String) -> String {
+    #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"📅 x","app.twake.chat.meeting":{"title":"\#(title)","start":"2026-03-03T09:00:00Z","end":"2026-03-03T10:00:00Z"}}}"#
+  }
+
+  @Test func aMeetingIsReadOncePerEvent() {
+    let reads = Reads(json: Self.meetingJSON("Sync"))
+    let marks = marks(reads)
+    for _ in 0..<10 {
+      #expect(map("📅 standup", reads: reads, marks: marks)?.meeting?.title == "Sync")
+    }
+    #expect(reads.count == 1)
+  }
+
+  @Test func anEditedMeetingIsReadAgainOnlyWhenTheEditChanges() {
+    let reads = Reads(json: Self.meetingJSON("Sync"))
+    let edits = Reads(json: nil)
+    let marks = EventMarks(
+      originalJSON: { _ in reads.read() }, latestEditJSON: { _ in edits.read() })
+    #expect(map("📅 standup", reads: reads, marks: marks)?.meeting?.title == "Sync")
+
+    edits.json =
+      #"{"content":{"m.new_content":{"msgtype":"m.text","body":"x","app.twake.chat.meeting":{"title":"Moved","start":"2026-03-03","end":"2026-03-04"}}}}"#
+    let edited = {
+      self.map("moved now", isEdited: true, reads: reads, marks: marks)?.meeting?.title
+    }
+    #expect(edited() == "Moved")
+    let readsAfterTheEdit = reads.count
+    for _ in 0..<3 {
+      #expect(edited() == "Moved")
+    }
+    #expect(reads.count == readsAfterTheEdit)
+  }
+
+  @Test func aTextWithoutTheCalendarMarkReadsNoMeeting() {
+    let reads = Reads(json: Self.meetingJSON("Sync"))
+    #expect(map("see https://x.test/e", reads: reads, marks: marks(reads))?.meeting == nil)
+    #expect(reads.count == 0)
   }
 }

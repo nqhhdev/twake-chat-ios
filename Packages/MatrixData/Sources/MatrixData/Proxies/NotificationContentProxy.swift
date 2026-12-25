@@ -145,7 +145,7 @@ public actor NotificationContentProxy: NotificationContentRepository {
       if Self.isSilent(content, rawEvent: item.rawEvent) {
         return .hide(Self.clearance(of: content, rawEvent: item.rawEvent))
       }
-      guard let body = Self.body(of: content) else { return .generic }
+      guard let body = Self.body(of: content, rawEvent: item.rawEvent) else { return .generic }
       let ring = Self.ring(
         of: content, roomId: roomId, eventId: event.eventId(), roomName: item.roomInfo.displayName)
       return .show(
@@ -237,6 +237,18 @@ public actor NotificationContentProxy: NotificationContentRepository {
       roomId: roomId, eventId: eventId, roomName: roomName, isVoice: intent == .audio,
       expiresAt: Date(timeIntervalSince1970: TimeInterval(expirationTs) / 1000),
       isKindKnown: intent != nil)
+  }
+
+  static func body(of content: MessageLikeEventContent, rawEvent: String) -> String? {
+    if case .roomMessage(let type, _) = content { return body(of: type, rawEvent: rawEvent) }
+    return body(of: content)
+  }
+
+  static func body(of type: MessageType, rawEvent: String) -> String {
+    if case .text = type, let meeting = MeetingCard.read(originalJSON: rawEvent) {
+      return "📅 \(meeting.title)\n\(meeting.whenText())"
+    }
+    return body(of: type)
   }
 
   static func body(of content: MessageLikeEventContent) -> String? {

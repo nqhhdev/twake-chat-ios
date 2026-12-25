@@ -151,7 +151,8 @@ enum TimelineItemMapper {
       thread: content.threadSummary.map(thread), threadRootId: content.threadRoot,
       batchId: batchId(body, event, marks), transactionId: transactionId,
       call: call(body, isEdited: isEdited, event, marks),
-      voice: voice(content.kind), sendFailure: sendFailure(event.localSendState))
+      voice: voice(content.kind), sendFailure: sendFailure(event.localSendState),
+      meeting: meeting(body, isEdited: isEdited, event, marks))
   }
 
   static func voice(_ kind: MsgLikeKind) -> TimelineMessage.Voice? {
