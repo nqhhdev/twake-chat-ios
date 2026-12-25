@@ -383,6 +383,7 @@ public struct RoomScreen: View {
     .onChange(of: callCenter.pendingJoinRoomId) { _, pending in
       if pending == viewModel.roomId { details = nil }
     }
+    .modifier(OpensRequestedSearch(viewModel: viewModel, search: $search))
     .navigationDestination(item: $search) { search in
       RoomSearchScreen(viewModel: search) { eventId in
         self.search = nil
@@ -467,6 +468,19 @@ public struct RoomScreen: View {
         columnWidth: RoomMetrics.columnWidth(screenWidth: screenWidth)
       )
       .id(viewModel.timelineEpoch)
+    }
+  }
+}
+
+private struct OpensRequestedSearch: ViewModifier {
+  let viewModel: RoomViewModel
+  @Binding var search: RoomSearchViewModel?
+
+  func body(content: Content) -> some View {
+    content.onChange(of: viewModel.isSearchRequested, initial: true) { _, requested in
+      guard requested else { return }
+      viewModel.isSearchRequested = false
+      if search == nil { search = viewModel.makeSearch() }
     }
   }
 }

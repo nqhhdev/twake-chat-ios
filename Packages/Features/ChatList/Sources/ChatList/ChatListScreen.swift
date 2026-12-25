@@ -60,6 +60,7 @@ public struct ChatListScreen: View {
         text: $viewModel.query, placement: .navigationBarDrawer(displayMode: .always),
         prompt: localized("Search chats and messages")
       )
+      .modifier(FocusesRequestedSearch(viewModel: viewModel))
       .task(id: viewModel.query) { await viewModel.searchMessages() }
       .task(id: viewModel.query) { await viewModel.searchOlderRooms() }
       .task { await connectivity.watch() }
@@ -559,6 +560,21 @@ public struct ChatListScreen: View {
     ) {
       Task { await viewModel.setFavourite(!room.isFavourite, room: room) }
     }
+  }
+}
+
+private struct FocusesRequestedSearch: ViewModifier {
+  let viewModel: ChatListViewModel
+  @FocusState private var isSearchFocused: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .searchFocused($isSearchFocused)
+      .onChange(of: viewModel.isSearchRequested, initial: true) { _, requested in
+        guard requested else { return }
+        viewModel.isSearchRequested = false
+        Task { @MainActor in isSearchFocused = true }
+      }
   }
 }
 

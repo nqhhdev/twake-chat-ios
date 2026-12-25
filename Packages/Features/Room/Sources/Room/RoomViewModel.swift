@@ -447,6 +447,8 @@ public final class RoomViewModel {
     linkPreviews?.noteCardHeight(Double(height), of: url, inRoom: roomId, width: Double(width))
   }
 
+  public var isSearchRequested = false
+
   /// Whether the app gave a way to search inside the room.
   public var canSearch: Bool { search != nil || contentTimeline != nil }
 

@@ -68,9 +68,11 @@ struct ChatShell: View {
   @State private var isFixingSession = false
   @State private var sessionPrompt = SessionPrompt()
   @State private var quickSwitcher: QuickSwitcherViewModel?
+  @State private var chatIdsAtOpen: [String] = []
   @Environment(\.scenePhase) private var scenePhase
   @Environment(CallCenter.self) private var callCenter
   @Environment(\.personCaller) private var personCaller
+  @Environment(\.isAppLocked) private var isAppLocked
   @Environment(AccountsCoordinator.self) private var accounts: AccountsCoordinator?
   @Environment(SceneRestoration.self) private var restoration: SceneRestoration?
   @SceneStorage("restoration.place") private var storedPlace = ""
@@ -193,13 +195,11 @@ struct ChatShell: View {
         Task { await openWhenKnown(opening.roomId, name: "…", at: opening.eventId) }
       }
       .sheet(item: $links.joining) { joining in JoinRoomSheet(joining: joining, router: links) }
-      .quickSwitcher($quickSwitcher) {
-        QuickSwitcherViewModel(list: chatList) { summary in
-          quickSwitcher = nil
-          destination = .chats
-          open(summary)
-        }
-      }
+      .quickSwitcher($quickSwitcher)
+      .sheet(item: $newChat) { search in NewChatScreen(viewModel: search) }
+      .modifier(
+        OffersChatShortcuts(items: shortcutItems(shortcutContext(isTwoColumn: layout.isTwoColumn)))
+      )
       .task { await sessionPrompt.start(checking: checkSession) }
       .sheet(
         isPresented: $isFixingSession,
@@ -428,7 +428,6 @@ struct ChatShell: View {
           warning: warning, onFix: { isFixingSession = true }, onLater: { sessionPrompt.dismiss() })
       }
     }
-    .sheet(item: $newChat) { search in NewChatScreen(viewModel: search) }
   }
 
   /// The compose button in the chat list's navigation bar: the new chat sheet, which opens the chat it finds or makes.
@@ -468,10 +467,9 @@ struct ChatShell: View {
       if let eventId { Task { await room.jump(toEvent: eventId, maxPages: 50) } }
     } else {
       let made = makeRoom(summary) { [room = $room, pushed = $isRoomPushed] in
-        pushed.wrappedValue = false
-        room.wrappedValue?.leaveChat()
-        room.wrappedValue = nil
+        Self.close(room, pushed: pushed)
       }
+      chatIdsAtOpen = chatList.shownChatIds
       made.pendingEventId = eventId
       made.onFixSession = { [fixing = $isFixingSession] in fixing.wrappedValue = true }
       made.personVerification = settings.verification
@@ -479,6 +477,91 @@ struct ChatShell: View {
       room = made
     }
     isRoomPushed = true
+  }
+
+  private static func close(_ room: Binding<RoomViewModel?>, pushed: Binding<Bool>) {
+    pushed.wrappedValue = false
+    room.wrappedValue?.leaveChat()
+    room.wrappedValue = nil
+  }
+
+  private func shortcutContext(isTwoColumn: Bool) -> ChatShortcutContext {
+    ChatShortcutContext(
+      isLocked: isLocked || isAppLocked,
+      isCallFullScreen: callCenter.call != nil && !callCenter.isMinimized,
+      isAnsweringPrompt: isAnsweringPrompt,
+      destination: destination, isTwoColumn: isTwoColumn, isRoomPushed: isRoomPushed,
+      roomId: room?.roomId,
+      canSearchRoom: room?.canSearch == true && room?.openedThread == nil,
+      chatIds: chatList.shownChatIds, chatIdsAtOpen: chatIdsAtOpen,
+      listCount: chatList.listTitles.count)
+  }
+
+  private var isAnsweringPrompt: Bool {
+    let prompts: [Bool] = [
+      newChat != nil, draftChat != nil, quickSwitcher != nil, isFixingSession,
+      shares.pending != nil, links.joining != nil, links.person != nil, links.errorMessage != nil,
+      settings.verification?.isPresentingRequest == true,
+    ]
+    return prompts.contains(true)
+  }
+
+  private func shortcutItems(_ context: ChatShortcutContext) -> [ChatShortcutItem] {
+    ChatShortcut.all.compactMap { shortcut in
+      guard let action = context.action(for: shortcut) else { return nil }
+      return ChatShortcutItem(shortcut: shortcut, title: title(of: shortcut)) { perform(action) }
+    }
+  }
+
+  private func title(of shortcut: ChatShortcut) -> String {
+    switch shortcut {
+    case .newChat: String(localized: "New chat")
+    case .quickSwitcher: String(localized: "Open a chat")
+    case .searchChats: String(localized: "Search chats")
+    case .searchMessages: String(localized: "Search messages")
+    case .previousChat: String(localized: "Previous chat")
+    case .nextChat: String(localized: "Next chat")
+    case .list(let index): chatList.listTitles[index]
+    case .settings: String(localized: "Settings")
+    case .closeChat: String(localized: "Close chat")
+    }
+  }
+
+  private func perform(_ action: ChatShortcutAction) {
+    guard !Self.isSomethingPresented else { return }
+    restoration?.cancel()
+    switch action {
+    case .startNewChat: startNewChat()
+    case .openQuickSwitcher:
+      quickSwitcher = QuickSwitcherViewModel(list: chatList) { summary in
+        quickSwitcher = nil
+        destination = .chats
+        open(summary)
+      }
+    case .searchChats:
+      destination = .chats
+      chatList.isSearchRequested = true
+    case .searchOpenChat: room?.isSearchRequested = true
+    case .openChat(let roomId):
+      guard let summary = chatList.loadedRooms.first(where: { $0.id == roomId }) else { return }
+      destination = .chats
+      open(summary)
+    case .selectList(let index):
+      destination = .chats
+      chatList.selectList(at: index)
+    case .showSettings: destination = .settings
+    case .closeChat: Self.close($room, pushed: $isRoomPushed)
+    }
+  }
+
+  private static var isSomethingPresented: Bool {
+    UIApplication.shared.connectedScenes.contains { scene in
+      let window = (scene as? UIWindowScene)?.keyWindow
+      guard let presented = window?.rootViewController?.presentedViewController else {
+        return false
+      }
+      return !(presented is UISearchController)
+    }
   }
 }
 
