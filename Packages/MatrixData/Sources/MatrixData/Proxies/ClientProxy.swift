@@ -147,6 +147,10 @@ public final class ClientProxy: Sendable {
     }
   }
 
+  func hasJoinedRoom(id: String, timeout: Duration) async throws -> Bool {
+    try await room(id: id, timeout: timeout)?.membership() == .joined
+  }
+
   func roomIdsOnceLoaded() async -> Set<String>? {
     guard let service = await sync.current(),
       let list = try? await service.roomListService().allRooms(),

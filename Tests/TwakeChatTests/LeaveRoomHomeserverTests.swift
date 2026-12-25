@@ -89,7 +89,7 @@ struct LeaveRoomHomeserverTests {
     _ = try #require(try await repository.restoreSession())
     let client = try #require(await repository.clientProxy)
     _ = try await client.startSync()
-    _ = try await client.room(id: Self.roomId)
+    try await client.waitForJoinedRoom(id: Self.roomId)
     let timeline = TimelineProxy(roomId: Self.roomId, authentication: repository)
     for await items in try await timeline.open() {
       let shown = items.compactMap { item -> String? in
