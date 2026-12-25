@@ -1,4 +1,3 @@
-import MatrixRustSDK
 import Testing
 import os
 
@@ -13,10 +12,13 @@ struct QueuedUploadWatchTests {
     return watch
   }
 
-  private func upload(_ transactionId: String, _ current: UInt64) -> RoomSendQueueUpdate {
-    .mediaUpload(
-      relatedTo: transactionId, file: nil, index: 0,
-      progress: AbstractProgress(current: current, total: 4))
+  private func upload(
+    _ transactionId: String, _ current: UInt64, to watch: QueuedUploadWatch
+  ) {
+    watch.onUpdate(
+      update: .mediaUpload(
+        relatedTo: transactionId, file: nil, index: 0,
+        progress: .init(current: current, total: 4)))
   }
 
   private var fractions: [Double] { reported.withLock { $0 } }
@@ -25,8 +27,8 @@ struct QueuedUploadWatchTests {
     let watch = watching()
     watch.onUpdate(update: .newLocalEvent(transactionId: "text"))
     watch.onUpdate(update: .newLocalEvent(transactionId: "video"))
-    watch.onUpdate(update: upload("video", 1))
-    watch.onUpdate(update: upload("video", 4))
+    upload("video", 1, to: watch)
+    upload("video", 4, to: watch)
     #expect(fractions == [0.25, 1])
   }
 
@@ -34,7 +36,7 @@ struct QueuedUploadWatchTests {
     let watch = QueuedUploadWatch { fraction in reported.withLock { $0.append(fraction) } }
     watch.onUpdate(update: .newLocalEvent(transactionId: "earlier"))
     watch.replayEnded(holding: nil)
-    watch.onUpdate(update: upload("earlier", 2))
+    upload("earlier", 2, to: watch)
     #expect(fractions.isEmpty)
   }
 
@@ -42,19 +44,19 @@ struct QueuedUploadWatchTests {
     let watch = watching()
     watch.onUpdate(update: .newLocalEvent(transactionId: "text"))
     watch.onUpdate(update: .newLocalEvent(transactionId: "video"))
-    watch.onUpdate(update: upload("video", 2))
+    upload("video", 2, to: watch)
     watch.onUpdate(update: .sentEvent(transactionId: "text", eventId: "$1"))
     #expect(!watch.isStopped)
     watch.onUpdate(update: .sentEvent(transactionId: "video", eventId: "$2"))
     #expect(watch.isStopped)
-    watch.onUpdate(update: upload("video", 3))
+    upload("video", 3, to: watch)
     #expect(fractions == [0.5])
   }
 
   @Test func aDeletedUploadStopsTheWatch() {
     let watch = watching()
     watch.onUpdate(update: .newLocalEvent(transactionId: "video"))
-    watch.onUpdate(update: upload("video", 2))
+    upload("video", 2, to: watch)
     watch.onUpdate(update: .cancelledLocalEvent(transactionId: "video"))
     #expect(watch.isStopped)
   }
