@@ -22,6 +22,7 @@ case "$1 $*" in
   api*security-advisories*) [ -f "$CASE/advisories.json" ] || exit 1; printf '[%s]' "$(cat "$CASE/advisories.json")" ;;
   api*issues*) printf '[%s]' "$(cat "$CASE/issues.json")" ;;
   issue*)
+    if [ -f "$CASE/fail-once" ]; then rm "$CASE/fail-once"; exit 1; fi
     echo "$2" >> "$CASE/calls"
     while [ $# -gt 0 ]; do
       [ "$1" = --body ] && printf '%s' "$2" > "$CASE/body"
@@ -46,8 +47,9 @@ tree() {  # tree <case> <components in the pin file> <release>
   : > "$CASE/calls"
 }
 
-advisory() {  # advisory <range> [crate] [severity]
-  printf '{"ghsa_id":"GHSA-aaaa-bbbb-cccc","severity":"%s","published_at":"2026-01-01T10:00:00Z",' "${3:-high}"
+advisory() {  # advisory <range> [crate] [severity] [id suffix]
+  printf '{"ghsa_id":"GHSA-aaaa-bbbb-%s","severity":"%s","published_at":"2026-01-01T10:00:00Z",' \
+    "${4:-cccc}" "${3:-high}"
   printf '"summary":"$(touch pwned) @someone",'
   printf '"vulnerabilities":[{"package":{"name":"%s"},"vulnerable_version_range":"%s"}]}' "${2:-matrix-sdk}" "$1"
 }
@@ -123,10 +125,35 @@ undecided bad-range "[$(advisory '< 0.21.0-rc1')]"
 undecided no-range "[$(advisory '')]"
 undecided unknown-crate "[$(advisory '< 1.0' ruma)]"
 undecided no-crates '[{"ghsa_id":"GHSA-aaaa-bbbb-cccc","vulnerabilities":[]}]'
-undecided no-severity "[$(advisory '< 1.0' matrix-sdk unknown)]"
+for spec in '>= 0.22.0' '>= 0.21.1, < 0.22.1' '> 0.20.1' '0.22.0' '= 0.20.2'; do
+  undecided later-range "[$(advisory "$spec")]"
+  expect "later '$spec'" "names the reason" grep -q "starts above sdk_release" <<< "$out"
+done
 undecided no-advisories '[]'
 undecided not-json 'oops'
 undecided stale-pin-file "[$(advisory '< 1.0')]" 25.1.1
+
+expect stale-pin-file "gives the steps" grep -q "Steps: in .*matrix-rust-sdk.json set components" <<< "$out"
+
+tree no-severity 26.1.1 0.20.1
+echo "[$(advisory '< 1.0' matrix-sdk unknown)]" > "$CASE/advisories.json"
+run
+expect no-severity "exits 2" test "$status" -eq 2
+expect no-severity "still opens the issue" calls 'create '
+expect no-severity "takes the strictest date" grep -q "Fix merged by: 2026-01-08" "$CASE/body"
+
+tree odd-entry 26.1.1 0.20.1
+echo "[7,$(advisory '< 1.0')]" > "$CASE/advisories.json"
+run
+expect odd-entry "exits 2" test "$status" -eq 2
+expect odd-entry "still opens the readable one" calls 'create '
+
+tree write-fails 26.1.1 0.20.1
+echo "[$(advisory '< 1.0'),$(advisory '< 1.0' matrix-sdk critical dddd)]" > "$CASE/advisories.json"
+: > "$CASE/fail-once"
+run
+expect write-fails "exits 2" test "$status" -eq 2
+expect write-fails "still opens the next one" calls 'create '
 
 tree unreachable 26.1.1 0.20.1
 run
@@ -141,8 +168,12 @@ expect mixed "still opens the decidable one" calls 'create '
 out="$(python3 -I -c '
 import runpy, sys
 script = runpy.run_path(sys.argv[1])
-print(script["load_pin"](sys.argv[2])["components"])' "$repo/scripts/check-sdk-advisories.py" "$repo" 2>&1)"
+try:
+    script["load_pin"](sys.argv[2])
+except script["Undecided"] as error:
+    sys.exit(str(error))' "$repo/scripts/check-sdk-advisories.py" "$repo" 2>&1)"
 status=$?
+[ "$status" -eq 0 ] || echo "$out"
 expect repository "the pin file matches the pinned package" test "$status" -eq 0
 
 if [ "$failures" -ne 0 ]; then

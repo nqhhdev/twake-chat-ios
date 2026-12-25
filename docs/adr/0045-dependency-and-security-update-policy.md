@@ -29,12 +29,14 @@ exact and an upgrade remains its own pull request. ADR 0015 and ADR 0043 are alr
    `.github/dependabot.yml`: Dependabot, weekly, for `github-actions` (one grouped pull request) and for `swift` in
    `Packages/MatrixData`. Actions are pinned by commit SHA (so far only in the advisory workflow).
    An SDK pull request is labelled `area:sdk` and is never merged automatically: it needs the server checks: sign-in,
-   restore, extension decryption. The weekly rhythm, the SHA pinning and these limits were not put to the owner.
+   restore, extension decryption. The weekly rhythm, the SHA pinning and
+   these limits were not put to the owner: they are **Proposed**, and the first two are built as proposed.
 2. **Advisory watch.** **Accepted by the owner, 2026-12-25:** the SDK is checked for advisories daily. **Built** in
    `.github/workflows/sdk-advisories.yml` and `scripts/check-sdk-advisories.py`. It compares each advisory with the
    release named in `Packages/MatrixData/matrix-rust-sdk.json`, the newest matrix-rust-sdk release contained in the
-   pinned commit, and keeps one issue per advisory that affects it. It fails when it cannot decide, also when that file
-   does not describe the pinned package. A fix that the pinned commit holds but no release contained in it does is
+   pinned commit, and keeps one issue per advisory that affects it. It reports every advisory that affects the pin, then fails
+   when it cannot decide: among others when a range starts above that release, since the pinned commit can already hold
+   that code, or when that file does not describe the pinned package. A fix that the pinned commit holds but no release contained in it does is
    still reported.
 3. **Deadlines.** **Accepted by the owner, 2026-12-25:** severe holes are fixed in 7 days, others in 30. Counted from
    publication to a merged upgrade (the advisory issue names the date): 7 days for high and critical, 30 days for the rest. If no Swift release carries the

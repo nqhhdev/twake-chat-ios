@@ -15,6 +15,12 @@ LABELS = "area:sdk,area:security"
 DEADLINE_DAYS = {"critical": 7, "high": 7, "medium": 30, "low": 30}
 START = "<!-- sdk-advisory:{} -->"
 END = "<!-- /sdk-advisory -->"
+UPDATE_STEPS = (
+    f"Steps: in {PIN} set components to the pinned version, sdk_commit to the matrix-rust-sdk commit named in "
+    f"https://github.com/matrix-org/{PACKAGE}/releases for that version, and sdk_release to the newest "
+    f"matrix-sdk-X.Y.Z tag that commit contains (`gh api repos/{SDK}/compare/matrix-sdk-X.Y.Z...<commit> "
+    "--jq .behind_by` prints 0). Then run scripts/check-sdk-advisories.py --dry-run"
+)
 
 
 class Undecided(Exception):
@@ -30,6 +36,7 @@ def version(text):
 
 def in_range(release, text):
     matches = True
+    starts_later = False
     for constraint in text.split(","):
         found = re.fullmatch(r"\s*(<=|>=|<|>|=)?\s*([0-9.]+)\s*", constraint)
         if not found:
@@ -42,6 +49,14 @@ def in_range(release, text):
             ">=": release >= bound,
             "=": release == bound,
         }[operator]
+        starts_later |= (
+            (operator == ">" and release <= bound) or (operator in (">=", "=") and release < bound)
+        )
+    if starts_later:
+        raise Undecided(
+            "has a range that starts above sdk_release, and the pinned commit can already hold that code: "
+            "check the commit by hand"
+        )
     return matches
 
 
@@ -63,8 +78,8 @@ def load_pin(root):
             raise Undecided(f"{MANIFEST} and {RESOLVED} do not pin the same exact version")
         if pin["components"] != manifest.group(1):
             raise Undecided(
-                f"{PIN} describes components {pin['components']}, the pin is {manifest.group(1)}: "
-                "update its components, sdk_commit and sdk_release"
+                f"{PIN} describes components {pin['components']}, but the pinned package is {manifest.group(1)}. "
+                + UPDATE_STEPS
             )
         if not re.fullmatch(r"[0-9a-f]{40}", pin["sdk_commit"]) or not pin["crates"]:
             raise Undecided(f"{PIN} needs a full sdk_commit and a list of crates")
@@ -111,19 +126,18 @@ def assess(advisory, pin):
         if problems or not advisory.get("vulnerabilities"):
             raise Undecided(f"{ghsa}: {problems[0] if problems else 'lists no vulnerable crate'}")
         return None
+    found = {"ghsa": ghsa, "crates": sorted(set(crates)), "doubt": None}
     severity = advisory.get("severity")
+    if severity not in list(DEADLINE_DAYS):
+        severity = "unknown"
+        found["doubt"] = f"{ghsa}: affects the pin, but its severity is unreadable"
     try:
         published = datetime.datetime.strptime(advisory["published_at"], "%Y-%m-%dT%H:%M:%SZ").date()
-        days = DEADLINE_DAYS[severity]
+        due = published + datetime.timedelta(days=DEADLINE_DAYS.get(severity, min(DEADLINE_DAYS.values())))
     except (KeyError, TypeError, ValueError):
-        raise Undecided(f"{ghsa}: affects the pin, but its severity or publication date is unreadable")
-    return {
-        "ghsa": ghsa,
-        "severity": severity,
-        "published": published,
-        "due": published + datetime.timedelta(days=days),
-        "crates": sorted(set(crates)),
-    }
+        published = due = "unknown"
+        found["doubt"] = f"{ghsa}: affects the pin, but its publication date is unreadable"
+    return {**found, "severity": severity, "published": published, "due": due}
 
 
 def title(found):
@@ -196,8 +210,13 @@ def main(arguments):
             except Undecided as error:
                 problems.append(str(error))
                 continue
+            except (AttributeError, KeyError, TypeError):
+                problems.append("an advisory is not in the expected shape")
+                continue
             if found:
                 affecting.append(found)
+                if found["doubt"]:
+                    problems.append(found["doubt"])
         print(
             f"Read {len(advisories)} advisories against matrix-rust-sdk {pin['sdk_release']} "
             f"({PACKAGE} {pin['components']}): {len(affecting)} affect the pin."
@@ -205,7 +224,10 @@ def main(arguments):
         for found in affecting:
             print(f"{found['ghsa']}: {found['severity']}, fix by {found['due']}")
             if not dry_run:
-                report(found, pin, repository)
+                try:
+                    report(found, pin, repository)
+                except Undecided as error:
+                    problems.append(f"{found['ghsa']}: {error}")
     except Undecided as error:
         problems.append(str(error))
     for problem in problems:

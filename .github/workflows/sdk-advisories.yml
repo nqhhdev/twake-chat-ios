@@ -30,13 +30,13 @@ jobs:
       - name: Advisory script tests
         run: scripts/tests/check_sdk_advisories_test.sh
       - name: Current advisories, read only
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/check-sdk-advisories.py --dry-run
 
   watch:
     name: advisory watch
-    needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
