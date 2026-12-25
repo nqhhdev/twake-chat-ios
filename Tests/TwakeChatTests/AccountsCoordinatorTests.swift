@@ -145,7 +145,8 @@ struct AccountsCoordinatorTests {
     background: any BackgroundAssertions = RecordingAssertions(),
     calls: AccountCallAvailability? = nil, scrollPlaces: ScrollPlaceStore? = nil,
     callAvailability: (any CallAvailabilitySource)? = nil,
-    callDeclining: (any CallDeclining)? = nil, leftovers: LeftoverStoreSweep? = nil
+    callDeclining: (any CallDeclining)? = nil, leftovers: LeftoverStoreSweep? = nil,
+    stopRemoteNotifications: @escaping @MainActor () -> Void = {}
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
@@ -158,7 +159,7 @@ struct AccountsCoordinatorTests {
       removeWebData: { removed.identifiers.append($0) },
       messageTexts: messageTexts ?? MessageTextCache(), images: images ?? DecodedImageCache(),
       background: background, leftovers: leftovers,
-      makeRoot: roots.make)
+      stopRemoteNotifications: stopRemoteNotifications, makeRoot: roots.make)
   }
 
   private func leftoverStore(_ slot: AccountSlot) throws -> (LeftoverStoreSweep, URL) {
@@ -268,6 +269,21 @@ struct AccountsCoordinatorTests {
     }
     #expect(accounts.list.accounts.isEmpty)
     #expect(accounts.notice == .serverNotInformed)
+  }
+
+  @Test func remoteNotificationsStopOnlyOnceNoAccountIsLeft() async throws {
+    defer { cleanUp() }
+    let roots = Roots(inbox: inbox)
+    var stops = 0
+    let accounts = coordinator(roots, stopRemoteNotifications: { stops += 1 })
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+
+    await accounts.sessionChanged(.signedOut(userId: "@bob:b"), in: slot)
+    #expect(stops == 0)
+    await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
+    #expect(stops == 1)
   }
 
   @Test(arguments: [true, false])

@@ -3,6 +3,7 @@ import Domain
 import DomainTestSupport
 import Foundation
 import Testing
+import os
 
 @testable import MatrixData
 
@@ -275,6 +276,51 @@ struct MatrixAuthenticationRepositoryTests {
     """
   )
   private static let logoutAnswer = (status: "200 OK", body: "{}")
+
+  @Test(arguments: [true, false])
+  func aLogoutWithoutAnAnswerEndsAndItsLateAnswerLeavesTheNextSignInAlone(
+    isSilent: Bool
+  ) async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver(responses: [
+      "/login": Self.loginAnswer,
+      "/logout": (status: "500 Internal Server Error", body: "{}"),
+    ])
+    defer { server.stop() }
+    if isSilent { server.leaveUnanswered(pathEndingWith: "/logout") }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let changes = OSAllocatedUnfairLock<[SessionChange]>(initialState: [])
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
+      onSessionChange: { change in changes.withLock { $0.append(change) } })
+
+    await #expect(throws: AuthenticationError.serverNotInformed) {
+      try await repository.logout(
+        stopLimit: TestLimits.slowRunner, answerLimit: .seconds(2), delayingStop: {})
+    }
+
+    #expect(!storeDirectoryExists)
+    #expect(try sessionStore.load() == nil)
+    _ = try await repository.login(homeserver: server.url, username: "alice", password: "password")
+    let signedIn = try #require(try sessionStore.load())
+    let logouts = server.requests.filter { $0.hasSuffix("/logout") }.count
+
+    server.answer(pathEndingWith: "/logout", with: "{}")
+    if !isSilent {
+      await server.waitUntil { $0.filter { $0.hasSuffix("/logout") }.count > logouts }
+    }
+
+    #expect(try sessionStore.load() == signedIn)
+    #expect(storeDirectoryExists)
+    #expect(await repository.clientProxy != nil)
+    #expect(
+      changes.withLock { $0 } == [
+        .signedOut(userId: "@alice:example.org"), .signedIn(userId: "@alice:example.org"),
+      ])
+  }
 
   /// Card: a plain username and a full `@user:server` are both sent to the server unchanged as the user identifier
   /// (login.dart), and login returns and saves the session, sliding sync version included, and keeps the client.
@@ -584,6 +630,8 @@ final class FakeHomeserver: @unchecked Sendable {
   private var recordedBodies: [(request: String, body: String)] = []
   private var stopped = false
   private var held: [(client: Int32, pos: String)] = []
+  private var silentPaths: [String] = []
+  private var unanswered: [(client: Int32, path: String)] = []
 
   var requests: [String] { lock.withLock { recorded } }
 
@@ -647,13 +695,36 @@ final class FakeHomeserver: @unchecked Sendable {
   func stop() {
     let waiting = lock.withLock {
       stopped = true
-      defer { held = [] }
-      return held
+      defer {
+        held = []
+        unanswered = []
+      }
+      return held.map(\.client) + unanswered.map(\.client)
     }
-    for waiter in waiting { close(waiter.client) }
+    for client in waiting { close(client) }
+  }
+
+  func leaveUnanswered(pathEndingWith suffix: String) {
+    lock.withLock { silentPaths.append(suffix) }
+  }
+
+  private func isLeftUnanswered(_ client: Int32, asking target: String) -> Bool {
+    let path = URLComponents(string: target)?.path ?? ""
+    return lock.withLock {
+      guard !stopped, silentPaths.contains(where: { path.hasSuffix($0) }) else { return false }
+      unanswered.append((client, path))
+      return true
+    }
   }
 
   func answer(pathEndingWith suffix: String, with body: String) {
+    let waiting = lock.withLock {
+      silentPaths.removeAll { $0 == suffix }
+      let waiting = unanswered.filter { $0.path.hasSuffix(suffix) }
+      unanswered.removeAll { $0.path.hasSuffix(suffix) }
+      return waiting
+    }
+    for waiter in waiting { send(Self.response("200 OK", body), to: waiter.client) }
     let position = Self.position(of: body)
     let released = lock.withLock {
       responses[suffix] = (status: "200 OK", body: body)
@@ -727,7 +798,8 @@ final class FakeHomeserver: @unchecked Sendable {
       let response = respond(to: head, body: body, connection: connection)
       let target = head.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst()
         .first
-      if !hold(client, askingAfter: target.map(String.init) ?? "") {
+      let asked = target.map(String.init) ?? ""
+      if !hold(client, askingAfter: asked), !isLeftUnanswered(client, asking: asked) {
         send(response, to: client)
       }
       return

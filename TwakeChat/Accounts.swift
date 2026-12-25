@@ -6,6 +6,7 @@ import MatrixData
 import Observation
 import Room
 import SwiftUI
+import UIKit
 
 @MainActor @Observable
 final class AccountsCoordinator {
@@ -83,6 +84,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private(set) var webDataSweep: Task<Void, Never>?
   @ObservationIgnored private(set) var leftoverSweep: Task<Void, Never>?
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
+  @ObservationIgnored private let stopRemoteNotifications: @MainActor () -> Void
   @ObservationIgnored private let isAccountListLost: Bool
   @ObservationIgnored private let messageTexts: MessageTextCache
   @ObservationIgnored private let background: any BackgroundAssertions
@@ -103,9 +105,13 @@ final class AccountsCoordinator {
     messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
     background: any BackgroundAssertions = SystemBackgroundAssertions(),
     leftovers: LeftoverStoreSweep? = nil,
+    stopRemoteNotifications: @escaping @MainActor () -> Void = {
+      UIApplication.shared.unregisterForRemoteNotifications()
+    },
     makeRoot: @escaping MakeRoot
   ) {
     self.removeWebData = removeWebData
+    self.stopRemoteNotifications = stopRemoteNotifications
     self.messageTexts = messageTexts
     self.background = background
     self.images = images
@@ -491,6 +497,7 @@ final class AccountsCoordinator {
       calls?.forget(slot)
       scrollPlaces?.forget(slot)
       reloadList()
+      if list.accounts.isEmpty { stopRemoteNotifications() }
       if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {
         PlayedVoiceDefaults.forget(userId: userId)
