@@ -480,6 +480,69 @@ struct MatrixAuthenticationRepositoryTests {
     #expect(await repository.clientProxy === proxy)
   }
 
+  @Test func twoPushesAtOnceForOneSlotUseOneClient() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let data = storeDirectory.appending(path: "data", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: data.appending(path: "file"))
+    let factory = RestoreFactory(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse")
+    let repositories = NotificationRepositories()
+    let push: @Sendable () async throws -> MatrixAuthenticationRepository = {
+      [storeDirectory, sessionStore] in
+      let repository = repositories.repository(for: "slot") {
+        MatrixAuthenticationRepository(
+          storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse",
+          restoreClient: { stored in try await factory.restore(stored) })
+      }
+      _ = try await repository.restoreSession()
+      return repository
+    }
+
+    async let first = push()
+    async let second = push()
+    let used = try await (first, second)
+
+    #expect(used.0 === used.1)
+    #expect(factory.calls == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aRestoreInTheAppDoesNotWaitForTheSlidingSyncDiscovery() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "none"))
+    let factory = RestoreFactory(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app")
+    let (asked, continuation) = AsyncStream<URL>.makeStream()
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app",
+      applyMediaPolicy: { _, _ in },
+      serverVersions: { url in
+        continuation.yield(url)
+        try? await Task.sleep(for: .seconds(3600))
+        return nil
+      },
+      restoreClient: { stored in try await factory.restore(stored) })
+
+    let restored = try await repository.restoreSession()
+
+    #expect(restored?.userId == "@alice:example.org")
+    var urls = asked.makeAsyncIterator()
+    let url = await urls.next()
+    #expect(url?.path == "/_matrix/client/versions")
+  }
+
   @Test(.timeLimit(.minutes(5)))
   func twoConcurrentRestoresKeepSyncStatesAndEnableQueuesOnce() async throws {
     defer { cleanUp() }

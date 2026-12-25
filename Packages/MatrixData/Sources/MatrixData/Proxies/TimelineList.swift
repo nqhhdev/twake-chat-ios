@@ -1,4 +1,5 @@
 import Domain
+import OSLog
 
 struct TimelineList {
   struct Update {
@@ -7,11 +8,15 @@ struct TimelineList {
   }
 
   private static let replaceLimit = 8
+  private static let signposter = OSSignposter(
+    subsystem: "app.twake.ios.chat", category: "Performance")
 
   private var mapped: [Domain.TimelineItem?] = []
   private var published: [Domain.TimelineItem] = []
 
   mutating func apply(_ batch: [ListDiff<Domain.TimelineItem?>]) -> Update {
+    let interval = Self.signposter.beginInterval("TimelineApply")
+    defer { Self.signposter.endInterval("TimelineApply", interval) }
     var isDirty = false
     var replaced: [Int] = []
     var isShifted = false

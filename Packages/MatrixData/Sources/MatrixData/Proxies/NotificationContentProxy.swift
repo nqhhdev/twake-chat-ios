@@ -77,7 +77,10 @@ public actor NotificationContentProxy: NotificationContentRepository {
     }
   }
 
-  static func loadsAvatars(of event: NotificationEvent, showsInviteAvatars: Bool) -> Bool {
+  static func loadsAvatars(
+    of event: NotificationEvent, showsInviteAvatars: Bool, availableMemory: Int
+  ) -> Bool {
+    if ProcessMemory.isLow(available: availableMemory) { return false }
     if case .invite = event { return showsInviteAvatars }
     return true
   }
@@ -90,7 +93,9 @@ public actor NotificationContentProxy: NotificationContentRepository {
     client: Client
   ) async -> NotificationOutcome {
     guard case .show(var content) = outcome, case .event(let item)? = status,
-      loadsAvatars(of: item.event, showsInviteAvatars: showsInviteAvatars)
+      loadsAvatars(
+        of: item.event, showsInviteAvatars: showsInviteAvatars,
+        availableMemory: ProcessMemory.available())
     else {
       return outcome
     }
