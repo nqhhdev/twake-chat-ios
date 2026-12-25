@@ -67,6 +67,16 @@ struct UserSessionMapperTests {
     #expect(try UserSessionMapper.userSession(from: sdkSession).authenticationIssuer == nil)
   }
 
+  @Test(arguments: [#"{"client_id":"oauth-client"}"#, nil])
+  func oauthDataIsKept(oauthData: String?) throws {
+    var session = UserSessionMapper.sdkSession(
+      from: stored(refreshToken: "refresh-token", slidingSyncVersion: "native"))
+    session.oauthData = oauthData
+    let record = try UserSessionMapper.storedSession(from: session)
+    #expect(record.oauthData == oauthData)
+    #expect(UserSessionMapper.sdkSession(from: record).oauthData == oauthData)
+  }
+
   @Test func sessionWithoutAUsableHomeserverURLIsRejected() {
     var session = UserSessionMapper.sdkSession(
       from: stored(refreshToken: nil, slidingSyncVersion: "native"))

@@ -7,13 +7,15 @@ public struct RoomSearchResult: Sendable, Equatable, Identifiable {
   public let senderName: String
   public let date: Date
   public let text: String
+  public let matchText: String
   /// The room of the message, for a search across every room.
   public let roomId: String?
 
   public init(
     eventId: String, senderId: String, senderName: String, date: Date, text: String,
-    roomId: String? = nil
+    roomId: String? = nil, matchText: String? = nil
   ) {
+    self.matchText = matchText ?? text
     self.roomId = roomId
     self.eventId = eventId
     self.senderId = senderId

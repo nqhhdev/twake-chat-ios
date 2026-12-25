@@ -187,15 +187,15 @@ public final class RoomSearchViewModel {
       else { return nil }
       return RoomSearchResult(
         eventId: eventId, senderId: message.senderId, senderName: message.senderName,
-        date: message.date, text: text)
+        date: message.date, text: message.readableText ?? text, matchText: text)
     }
     let shown = Set(loaded.map(\.eventId))
     let indexed = indexHits.filter {
-      !shown.contains($0.eventId) && Self.matches($0.text, words: words)
+      !shown.contains($0.eventId) && Self.matches($0.matchText, words: words)
     }.map {
       RoomSearchResult(
         eventId: $0.eventId, senderId: $0.senderId, senderName: $0.senderName, date: $0.date,
-        text: $0.text)
+        text: $0.text, matchText: $0.matchText)
     }
     results = indexed.isEmpty ? loaded : (loaded + indexed).sorted { $0.date > $1.date }
   }

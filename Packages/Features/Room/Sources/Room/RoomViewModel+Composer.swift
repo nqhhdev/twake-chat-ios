@@ -508,7 +508,7 @@ extension RoomViewModel {
     guard let eventId = message.eventId else { return }
     if isEditing { cancelComposerMode() }
     composerMode = .reply(
-      eventId: eventId, to: .init(senderName: message.senderName, text: Self.text(of: message.body))
+      eventId: eventId, to: .init(senderName: message.senderName, text: message.readableText)
     )
   }
 

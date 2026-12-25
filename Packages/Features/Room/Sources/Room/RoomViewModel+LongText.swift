@@ -127,7 +127,7 @@ extension RoomViewModel {
   func restoreSavedDraft(afterSending: Bool) async {
     await SendTurns.pass(roomId)
     guard !Task.isCancelled, afterSending || draft.isEmpty,
-      let saved = await repository.loadDraft(), saved != draft
+      let saved = await repository.loadDraft(), saved != draftToKeep()
     else { return }
     giveBack(unsent: saved)
   }
