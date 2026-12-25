@@ -35,6 +35,9 @@
          <TestPlanReference
             reference = "container:E2E.xctestplan">
          </TestPlanReference>
+         <TestPlanReference
+            reference = "container:Performance.xctestplan">
+         </TestPlanReference>
       </TestPlans>
    </TestAction>
    <LaunchAction

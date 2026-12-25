@@ -36,6 +36,9 @@
       }
     },
     {
+      "skippedTests" : [
+        "ChatListSectionsPerformanceTests"
+      ],
       "target" : {
         "containerPath" : "container:Packages\/Features\/ChatList",
         "identifier" : "ChatListTests",
@@ -43,6 +46,11 @@
       }
     },
     {
+      "skippedTests" : [
+        "ImageDownsamplePerformanceTests",
+        "MentionSuggestionsPerformanceTests",
+        "TimelineRowsPerformanceTests"
+      ],
       "target" : {
         "containerPath" : "container:Packages\/Features\/Room",
         "identifier" : "RoomTests",
@@ -64,6 +72,9 @@
       }
     },
     {
+      "skippedTests" : [
+        "MessageIndexPerformanceTests"
+      ],
       "target" : {
         "containerPath" : "container:TwakeChat.xcodeproj",
         "identifier" : "A10000000000000000000077",
