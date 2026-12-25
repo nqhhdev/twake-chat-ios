@@ -22,14 +22,20 @@ public struct ChatListScreen: View {
   @State private var folderEditor: FolderEditorViewModel?
   @State private var deletingFolder: Folder?
   @State private var connectivity: Connectivity
+  @Binding var searchRequest: Bool
+  @Binding var isPageOverList: Bool
   @Environment(\.scenePhase) private var scenePhase
 
   public init(
     viewModel: ChatListViewModel, selectedRoomId: String? = nil,
     onSelect: @escaping (RoomSummary) -> Void = { _ in }, onCompose: (() -> Void)? = nil,
     isBesideChat: Bool = false,
-    syncStates: @escaping @Sendable () -> AsyncStream<SyncState> = { AsyncStream { $0.finish() } }
+    syncStates: @escaping @Sendable () -> AsyncStream<SyncState> = { AsyncStream { $0.finish() } },
+    searchRequest: Binding<Bool> = .constant(false),
+    isPageOverList: Binding<Bool> = .constant(false)
   ) {
+    _searchRequest = searchRequest
+    _isPageOverList = isPageOverList
     self.isBesideChat = isBesideChat
     self.viewModel = viewModel
     self.selectedRoomId = selectedRoomId
@@ -55,11 +61,14 @@ public struct ChatListScreen: View {
       .navigationDestination(item: $openedSpace) { space in
         SpaceScreen(viewModel: space)
           .ignoresSafeArea(.container, edges: isBesideChat ? .trailing : [])
+          .onAppear { isPageOverList = true }
       }
       .searchable(
         text: $viewModel.query, placement: .navigationBarDrawer(displayMode: .always),
         prompt: localized("Search chats and messages")
       )
+      .modifier(FocusesRequestedSearch(isRequested: $searchRequest))
+      .onAppear { isPageOverList = false }
       .task(id: viewModel.query) { await viewModel.searchMessages() }
       .task(id: viewModel.query) { await viewModel.searchOlderRooms() }
       .task { await connectivity.watch() }
@@ -82,6 +91,7 @@ public struct ChatListScreen: View {
             NavigationLink {
               ActivityScreen(viewModel: viewModel, onSelect: onSelect)
                 .ignoresSafeArea(.container, edges: isBesideChat ? .trailing : [])
+                .onAppear { isPageOverList = true }
             } label: {
               Image(systemName: viewModel.hasActivity ? "bell.badge.fill" : "bell")
                 .symbolEffect(.bounce, value: viewModel.mentionTotal)
@@ -398,6 +408,7 @@ public struct ChatListScreen: View {
           NavigationLink {
             PublicRoomsScreen(viewModel: publicRooms, list: viewModel)
               .ignoresSafeArea(.container, edges: isBesideChat ? .trailing : [])
+              .onAppear { isPageOverList = true }
           } label: {
             Label(localized("Public groups"), systemImage: "person.3")
               .foregroundStyle(SysColors.textSecondary)
@@ -407,6 +418,7 @@ public struct ChatListScreen: View {
           NavigationLink {
             SavedMessagesScreen(repository: saved)
               .ignoresSafeArea(.container, edges: isBesideChat ? .trailing : [])
+              .onAppear { isPageOverList = true }
           } label: {
             Label(localized("Saved messages"), systemImage: "bookmark")
               .foregroundStyle(SysColors.textSecondary)
@@ -416,6 +428,7 @@ public struct ChatListScreen: View {
           NavigationLink {
             ArchivedChatsScreen(viewModel: archive, list: viewModel, onSelect: onSelect)
               .ignoresSafeArea(.container, edges: isBesideChat ? .trailing : [])
+              .onAppear { isPageOverList = true }
           } label: {
             Label(localized("Archived chats"), systemImage: "archivebox")
               .foregroundStyle(SysColors.textSecondary)
@@ -559,6 +572,21 @@ public struct ChatListScreen: View {
     ) {
       Task { await viewModel.setFavourite(!room.isFavourite, room: room) }
     }
+  }
+}
+
+private struct FocusesRequestedSearch: ViewModifier {
+  @Binding var isRequested: Bool
+  @FocusState private var isSearchFocused: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .searchFocused($isSearchFocused)
+      .onChange(of: isRequested, initial: true) { _, requested in
+        guard requested else { return }
+        isRequested = false
+        Task { @MainActor in isSearchFocused = true }
+      }
   }
 }
 

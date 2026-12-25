@@ -223,11 +223,11 @@ public final class RoomDetailsViewModel {
 
   private func followInfo(_ changes: AsyncStream<Void>, settle: Duration) async {
     for await _ in changes {
-      try? await reloadClock.sleep(for: settle)
-      if Task.isCancelled { return }
       guard case .loaded = state else { continue }
       await reloadDetails()
       if !isChangingChannel { await loadChannel() }
+      try? await reloadClock.sleep(for: settle)
+      if Task.isCancelled { return }
     }
   }
 
