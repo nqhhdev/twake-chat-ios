@@ -130,16 +130,19 @@ extension RoomViewModel {
       }
     }
     await timelineToOpen()
+    let follow: UploadProgress = { @Sendable [weak self] fraction in
+      Task { @MainActor [weak self] in
+        self?.report(upload, didReach: fraction, to: continued)
+      }
+    }
     do {
       try await repository.sendAttachment(
         OutgoingAttachment(
           kind: kind, fileURL: fileURL, mimeType: mimeType, size: size, caption: caption,
           replyTo: replyTo, batchId: batchId),
-        progress: { [weak self] fraction in
-          Task { @MainActor in self?.report(upload, didReach: fraction, to: continued) }
-        },
+        progress: follow,
         uploaded: continued.map { send -> UploadProgress in
-          { fraction in Task { @MainActor in send.uploaded(fraction) } }
+          { @Sendable fraction in Task { @MainActor in send.uploaded(fraction) } }
         })
       return true
     } catch {
