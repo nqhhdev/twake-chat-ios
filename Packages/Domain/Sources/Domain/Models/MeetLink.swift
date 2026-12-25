@@ -84,13 +84,23 @@ public enum MeetLink {
     case load
     case loadInPlace
     case openOutside
+    case drop
+  }
+
+  private static let webSchemes: Set<String> = ["https", "http", "about", "blob", "data"]
+  private static let outsideSchemes: Set<String> = ["mailto", "tel"]
+
+  public static func isWeb(_ url: URL) -> Bool {
+    webSchemes.contains(url.scheme?.lowercased() ?? "")
   }
 
   public static func navigation(
     to url: URL, from page: URL?, base: URL, isLinkTap: Bool, opensNewWindow: Bool
   ) -> Navigation {
-    let isWeb = ["https", "http", "about", "blob", "data"].contains(url.scheme?.lowercased())
-    if !isWeb { return .openOutside }
+    if !isWeb(url) {
+      let isNeeded = outsideSchemes.contains(url.scheme?.lowercased() ?? "")
+      return isLinkTap && isNeeded ? .openOutside : .drop
+    }
     let isOnMeet = page.map { isSameOrigin($0, base: base) } ?? true
     if opensNewWindow {
       return isOnMeet && !isSameOrigin(url, base: base) ? .openOutside : .loadInPlace

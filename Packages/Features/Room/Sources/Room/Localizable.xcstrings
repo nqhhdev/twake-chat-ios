@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Unmute": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Réactiver le micro"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bật micro"}}
+      }
+    },
+    "Microphone muted": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Micro coupé"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Micro đang tắt"}}
+      }
+    },
     "Delete this message?": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Supprimer ce message ?"}},

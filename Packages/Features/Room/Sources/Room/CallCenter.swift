@@ -252,6 +252,19 @@ public final class CallCenter {
     muteCheck = nil
   }
 
+  var showsMutedMicrophone: Bool {
+    guard let call else { return false }
+    return MeetMicrophone.showsMuted(
+      isMeetCall: call.meetBase != nil, isMutedBySystem: microphoneMuted,
+      capture: call.microphoneCapture)
+  }
+
+  func unmuteMicrophone() {
+    guard showsMutedMicrophone else { return }
+    setMicrophoneMuted(false)
+    system?.reportMicrophoneMuted(false)
+  }
+
   func setOutputRoute(_ route: CallOutputRoute) {
     guard call != nil, outputRoute != route else { return }
     outputRoute = route

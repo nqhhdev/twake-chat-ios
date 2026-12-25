@@ -159,7 +159,9 @@ Safari. It also applies to such a card on a server that has Element Call.
 - A page that fails to load or is refused (status 400 or more) shows an error with Retry and "Open in Safari". "Open in
   Safari" is also offered while the window is away from Meet. It opens the link and ends the call in the app.
 - The call ends on Leave, on CallKit's end, when the page closes itself, or when it moves to another page of Meet.
-- A system mute mutes the web view's microphone.
+- A system mute mutes the web view's microphone. While it is muted the call window says so and offers Unmute, which
+  also unmutes CallKit; nothing is shown when the capture state is not `muted`.
+- Of the links that are not web pages, only `mailto:` and `tel:` open outside, after a tap; the others are dropped.
 
 **Consequences.** The user signs in to Meet once in the app, apart from Safari. An "open Meet calls in the browser" setting is not
 built. Not read, as neither client reads it: MSC4143's `/rtc/transports` endpoint.

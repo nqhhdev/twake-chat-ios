@@ -199,6 +199,7 @@ public final class ActiveCall: Identifiable {
   @ObservationIgnored let session: any CallWidgetSession
   let meetBase: URL?
   private(set) var participantCount = 0
+  var microphoneCapture = MeetMicrophone.Capture.none
   @ObservationIgnored private let states: (@Sendable () async -> AsyncStream<RoomCallState>)?
 
   init(
