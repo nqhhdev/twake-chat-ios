@@ -64,6 +64,7 @@ public final class RoomViewModel {
   @ObservationIgnored private var markReadTask: Task<Void, Never>?
   @ObservationIgnored private var rowsWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
   @ObservationIgnored var rowsClock: any Clock<Duration> = ContinuousClock()
+  public internal(set) var typedEdits = 0
   public var draft = "" {
     didSet { updateMentionSuggestions() }
   }

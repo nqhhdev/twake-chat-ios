@@ -310,7 +310,7 @@ struct MessageActionsOverlay: View {
     case .report(let message): onReport(message)
     case .block(let message): onBlock(message)
     case .selectText: isSelectingText = true
-    case .react, nil: break
+    case .react, .delete, nil: break
     }
   }
 

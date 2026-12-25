@@ -16,6 +16,35 @@ enum NamedMessageAction: Hashable {
     }
     return list
   }
+
+  static func isOffered(
+    voiceOver: Bool, switchControl: Bool, isPreview: Bool, isSelecting: Bool, isFocused: Bool
+  ) -> Bool {
+    (voiceOver || switchControl) && !isPreview && !isSelecting && !isFocused
+  }
+}
+
+extension RoomViewModel {
+  var composerText: String {
+    get { draft }
+    set {
+      if newValue != draft { typedEdits += 1 }
+      draft = newValue
+    }
+  }
+
+  func perform(
+    named action: NamedMessageAction, on message: TimelineMessage, album: AlbumRowModel?
+  ) {
+    let present = presentMessage(message)
+    switch action {
+    case .react: actionRequest = .react(present)
+    case .menu(.delete): actionRequest = .delete(present)
+    case .menu(let kind):
+      let media = presentMedia(of: message, album: album)
+      if let request = perform(kind, on: present, media: media) { actionRequest = request }
+    }
+  }
 }
 
 struct MessageSpokenDetail: Equatable {
@@ -77,6 +106,13 @@ struct MessageRowAccessibility: ViewModifier {
   let viewModel: RoomViewModel
   let showActions: () -> Void
   @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverRunning
+  @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlRunning
+
+  private var offersNamedActions: Bool {
+    NamedMessageAction.isOffered(
+      voiceOver: isVoiceOverRunning, switchControl: isSwitchControlRunning, isPreview: isPreview,
+      isSelecting: viewModel.isSelectingMessages, isFocused: viewModel.focus != nil)
+  }
 
   func body(content: Content) -> some View {
     let details =
@@ -84,9 +120,11 @@ struct MessageRowAccessibility: ViewModifier {
       ? MessageSpokenDetail.list(for: message, isRead: isRead) : []
     content
       .accessibilityActions {
-        if isVoiceOverRunning, !isPreview, !viewModel.isSelectingMessages, viewModel.focus == nil {
+        if offersNamedActions {
           ForEach(NamedMessageAction.list(for: context), id: \.self) { action in
-            Button(title(action)) { run(action) }
+            Button(title(action)) {
+              viewModel.perform(named: action, on: message, album: album)
+            }
           }
         }
         Button(localized("Message actions")) { showActions() }
@@ -110,18 +148,6 @@ struct MessageRowAccessibility: ViewModifier {
     switch action {
     case .react: localized("React…")
     case .menu(let kind): viewModel.actionTitle(kind, of: message)
-    }
-  }
-
-  private func run(_ action: NamedMessageAction) {
-    let present = viewModel.presentMessage(message)
-    switch action {
-    case .react: viewModel.actionRequest = .react(present)
-    case .menu(let kind):
-      let media = viewModel.presentMedia(of: message, album: album)
-      if let request = viewModel.perform(kind, on: present, media: media) {
-        viewModel.actionRequest = request
-      }
     }
   }
 }

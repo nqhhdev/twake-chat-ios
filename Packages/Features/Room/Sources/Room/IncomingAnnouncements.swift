@@ -48,17 +48,12 @@ struct IncomingAnnouncements: ViewModifier {
   }
 }
 
-private final class AnnouncementGate {
-  var isActive = false
-  var isLocked = false
-}
-
 private struct IncomingAnnouncementObserver: View {
   let viewModel: RoomViewModel
   let callCenter: CallCenter
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.isAppLocked) private var isLocked
-  @State private var gate = AnnouncementGate()
+  @State private var gate: AnnouncementGate?
   @State private var announcer: IncomingAnnouncer?
 
   private struct Feed: Equatable {
@@ -73,37 +68,49 @@ private struct IncomingAnnouncementObserver: View {
   }
 
   var body: some View {
-    Color.clear
-      .accessibilityHidden(true)
-      .onAppear {
-        gate.isActive = scenePhase == ScenePhase.active
-        gate.isLocked = isLocked
-        announcer = makeAnnouncer()
-        observe(feed)
+    Group {
+      if let gate {
+        ChatSurfaceProbe(surface: gate.surface)
+      } else {
+        Color.clear
       }
-      .onDisappear {
-        announcer?.stop()
-        announcer = nil
-      }
-      .onChange(of: feed) { _, feed in observe(feed) }
-      .onChange(of: viewModel.draft) { announcer?.userTyped() }
-      .onChange(of: scenePhase) { _, phase in gate.isActive = phase == ScenePhase.active }
-      .onChange(of: isLocked) { _, isLocked in gate.isLocked = isLocked }
+    }
+    .accessibilityHidden(true)
+    .allowsHitTesting(false)
+    .onAppear { start() }
+    .onDisappear { stop() }
+    .onChange(of: feed) { _, feed in observe(feed) }
+    .onChange(of: viewModel.typedEdits) { announcer?.userTyped() }
+    .onChange(of: viewModel.sendCount) { announcer?.messageSent() }
+    .onChange(of: scenePhase) { _, phase in gate?.isActive = phase == ScenePhase.active }
+    .onChange(of: isLocked) { _, isLocked in gate?.isLocked = isLocked }
+  }
+
+  private func start() {
+    let viewModel = viewModel
+    let gate = AnnouncementGate(
+      chat: "\(viewModel.roomId) \(viewModel.threadRootId ?? "")",
+      audio: callCenter.audio, voicePlayer: callCenter.voicePlayer,
+      isShowingActions: { viewModel.focus != nil })
+    gate.isActive = scenePhase == ScenePhase.active
+    gate.isLocked = isLocked
+    gate.join()
+    self.gate = gate
+    announcer = IncomingAnnouncer(
+      canSpeak: { gate.canSpeak },
+      speak: { AccessibilityNotification.Announcement($0.spoken).post() })
+    observe(feed)
+  }
+
+  private func stop() {
+    gate?.leave()
+    gate = nil
+    announcer?.stop()
+    announcer = nil
   }
 
   private func observe(_ feed: Feed) {
     guard let items = feed.items else { return }
     announcer?.observe(items, isLive: feed.isLive)
-  }
-
-  private func makeAnnouncer() -> IncomingAnnouncer {
-    let gate = gate
-    let callCenter = callCenter
-    return IncomingAnnouncer(
-      canSpeak: {
-        gate.isActive && !gate.isLocked && callCenter.call == nil && !callCenter.audio.isInCall
-          && !callCenter.audio.isRecording && !callCenter.voicePlayer.isActive
-      },
-      speak: { AccessibilityNotification.Announcement($0.spoken).post() })
   }
 }

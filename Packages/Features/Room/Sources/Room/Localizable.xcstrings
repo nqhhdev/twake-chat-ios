@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Delete this message?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Supprimer ce message ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xoá tin nhắn này?"}}
+      }
+    },
     "Time": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Heure"}},

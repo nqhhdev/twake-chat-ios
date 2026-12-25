@@ -48,6 +48,10 @@ public final class IncomingAnnouncer {
     typedAt = now()
   }
 
+  public func messageSent() {
+    typedAt = nil
+  }
+
   public func stop() {
     pacing?.cancel()
     pacing = nil
@@ -64,7 +68,9 @@ public final class IncomingAnnouncer {
     guard pacing == nil else { return }
     pacing = Task { [weak self, clock] in
       while !Task.isCancelled {
-        try? await clock.sleep(for: Self.window)
+        repeat {
+          try? await clock.sleep(for: Self.window)
+        } while !Task.isCancelled && self?.isTyping == true
         guard !Task.isCancelled, self?.flush() == true else { break }
         try? await clock.sleep(for: Self.spacing)
         guard !Task.isCancelled, self?.waiting.isEmpty == false else { break }
@@ -76,7 +82,7 @@ public final class IncomingAnnouncer {
   private func flush() -> Bool {
     let ids = Set(waiting)
     waiting = []
-    guard !isTyping, canSpeak() else { return false }
+    guard canSpeak() else { return false }
     let messages = latest.compactMap { item -> TimelineMessage? in
       guard case .message(let message) = item.kind, let id = message.eventId, ids.contains(id),
         IncomingArrivals.isReadable(message.body)

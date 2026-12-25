@@ -8,6 +8,7 @@ enum MessageActionRequest: Equatable {
   case block(TimelineMessage)
   case selectText(TimelineMessage)
   case react(TimelineMessage)
+  case delete(TimelineMessage)
 }
 
 extension RoomViewModel {

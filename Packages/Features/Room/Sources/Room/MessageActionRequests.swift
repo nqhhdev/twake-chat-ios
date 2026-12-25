@@ -7,6 +7,7 @@ struct MessageActionRequests: ViewModifier {
   let report: (TimelineMessage) -> Void
   let block: (TimelineMessage) -> Void
   @State private var sheet: Sheet?
+  @State private var deleting: TimelineMessage?
 
   private enum Sheet: Identifiable {
     case selectText(AttributedString)
@@ -27,6 +28,17 @@ struct MessageActionRequests: ViewModifier {
         viewModel.actionRequest = nil
         handle(request)
       }
+      .alert(
+        deleting?.eventId == nil
+          ? localized("Delete this message?") : localized("Delete this message for everyone?"),
+        isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+        presenting: deleting
+      ) { message in
+        Button(localized("Cancel"), role: .cancel) {}
+        Button(localized("Delete"), role: .destructive) {
+          Task { await viewModel.delete(message) }
+        }
+      }
       .sheet(item: $sheet) { sheet in
         switch sheet {
         case .selectText(let text): SelectTextSheet(text: text)
@@ -44,6 +56,7 @@ struct MessageActionRequests: ViewModifier {
     case .forward(let messages): forward(messages)
     case .report(let message): report(message)
     case .block(let message): block(message)
+    case .delete(let message): deleting = message
     case .react(let message): sheet = .react(message)
     case .selectText(let message):
       sheet = MessageBody.selectableText(of: message.body, formatted: message.formatted)

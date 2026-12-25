@@ -192,16 +192,29 @@ struct IncomingAnnouncerTests {
     #expect(spokenIds() == [])
   }
 
-  @Test func nothingIsSaidWhileTheUserTypes() async {
+  @Test func messagesThatComeWhileTheUserTypesAreSummedUpOnceTheyStop() async {
+    let announcer = announcer()
+    var items = [message("$1")]
+    announcer.observe(items, isLive: true)
+    for index in 2...3 {
+      announcer.userTyped()
+      items.append(message("$\(index)", at: TimeInterval(index)))
+      announcer.observe(items, isLive: true)
+      await clock.advance(seconds: 3)
+    }
+    #expect(spokenIds() == [])
+    await clock.advance(seconds: 5)
+    #expect(spokenIds() == ["2"])
+  }
+
+  @Test func sendingEndsTheTypingSoTheAnswerIsSaidAtOnce() async {
     let announcer = announcer()
     announcer.observe([message("$1")], isLive: true)
     announcer.userTyped()
-    announcer.observe([message("$1"), message("$2", at: 1)], isLive: true)
-    await clock.advance(seconds: 10)
-    #expect(spokenIds() == [])
-    announcer.observe([message("$1"), message("$2", at: 1), message("$3", at: 2)], isLive: true)
-    await clock.advance(seconds: 2)
-    #expect(spokenIds() == ["$3"])
+    announcer.messageSent()
+    announcer.observe([message("$1"), message("$2", at: 2)], isLive: true)
+    await clock.advance(seconds: 1)
+    #expect(spokenIds() == ["$2"])
   }
 
   @Test func aMessageDeletedBeforeItIsSaidIsLeftOut() async {
