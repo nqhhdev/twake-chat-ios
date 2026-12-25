@@ -229,6 +229,12 @@ public final class ChatListViewModel {
   @ObservationIgnored private var searchedRooms: [RoomSummary] = [] {
     didSet { if searchedRooms != oldValue { rebuildSections(refreshFolds: false) } }
   }
+  @ObservationIgnored private var unloadedUnread: [RoomSummary] = [] {
+    didSet { if unloadedUnread != oldValue { rebuildSections(refreshFolds: true) } }
+  }
+  @ObservationIgnored private var unloadedFavourites: [RoomSummary] = [] {
+    didSet { if unloadedFavourites != oldValue { rebuildSections(refreshFolds: false) } }
+  }
   @ObservationIgnored private var resolvedRooms: [String: RoomSummary] = [:]
   @ObservationIgnored private var stateListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
   @ObservationIgnored private var pagedRoomCount = 0
@@ -242,13 +248,50 @@ public final class ChatListViewModel {
 
   public func searchOlderRooms(clock: some Clock<Duration> = ContinuousClock()) async {
     let term = searchTerm
+    await followRooms(named: term, clock: clock) { [weak self] found in
+      guard let self, term == self.searchTerm else { return }
+      self.searchedRooms = found
+    }
+  }
+
+  public func followRooms(
+    named query: String, clock: some Clock<Duration> = ContinuousClock(),
+    onFound: @MainActor ([RoomSummary]) -> Void
+  ) async {
+    let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !term.isEmpty, mayHaveOlderRooms else { return }
-    guard (try? await clock.sleep(for: Self.olderRoomsDebounce)) != nil, term == searchTerm else {
+    guard (try? await clock.sleep(for: Self.olderRoomsDebounce)) != nil else { return }
+    for await found in await repository.rooms(matching: .named(term)) {
+      guard !Task.isCancelled else { return }
+      onFound(found)
+    }
+  }
+
+  public var followsOlderUnread: Bool {
+    mayHaveOlderRooms && (filter == .unread || loadedRooms.contains(where: \.isSpace))
+  }
+
+  public var followsOlderFavourites: Bool { mayHaveOlderRooms && filter == .favourites }
+
+  public func followOlderUnread() async {
+    guard followsOlderUnread else {
+      unloadedUnread = []
       return
     }
-    for await found in await repository.rooms(named: term) {
-      guard !Task.isCancelled, term == searchTerm else { return }
-      searchedRooms = found
+    for await found in await repository.rooms(matching: .unread) {
+      guard !Task.isCancelled else { return }
+      unloadedUnread = found
+    }
+  }
+
+  public func followOlderFavourites() async {
+    guard followsOlderFavourites else {
+      unloadedFavourites = []
+      return
+    }
+    for await found in await repository.rooms(matching: .favourites) {
+      guard !Task.isCancelled else { return }
+      unloadedFavourites = found
     }
   }
 
@@ -571,13 +614,18 @@ public final class ChatListViewModel {
 
   private func rebuildSections(refreshFolds: Bool) {
     sectionBuilds += 1
-    if refreshFolds { roomIndex = ChatListSections.RoomIndex.make(state: state) }
+    if refreshFolds {
+      roomIndex = ChatListSections.RoomIndex.make(state: state, unloadedUnread: unloadedUnread)
+    }
     var rooms = roomIndex.rooms
     var foldedNames = roomIndex.foldedNames
     var older: [RoomSummary] = []
-    if !searchTerm.isEmpty, !searchedRooms.isEmpty {
-      let loaded = Set(rooms.map(\.id))
-      older = searchedRooms.filter { !loaded.contains($0.id) }
+    var extra = searchTerm.isEmpty ? [] : searchedRooms
+    if filter == .unread { extra += unloadedUnread }
+    if filter == .favourites { extra += unloadedFavourites }
+    if !extra.isEmpty {
+      var seen = Set(rooms.map(\.id))
+      older = extra.filter { seen.insert($0.id).inserted }
       rooms += older
       foldedNames += older.map { ChatListSections.FoldedName(name: $0.name) }
     }
@@ -736,6 +784,7 @@ public final class ChatListViewModel {
     stateListeners[id] = continuation
     defer { stateListeners[id] = nil }
     if let found = await knownSummary(roomId) { return found }
+    if await repository.stay(roomId: roomId) == .gone { return nil }
     let found = try? await withTimeout(limit, clock: clock) { [weak self] () -> RoomSummary? in
       for await _ in changes {
         if let found = await self?.knownSummary(roomId) { return found }

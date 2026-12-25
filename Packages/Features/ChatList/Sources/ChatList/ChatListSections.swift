@@ -30,7 +30,9 @@ struct ChatListSections: Equatable {
     var spaceUnreadById: [String: SpaceUnread] = [:]
     var foldedNames: [FoldedName] = []
 
-    static func make(state: ChatListViewModel.State) -> RoomIndex {
+    static func make(state: ChatListViewModel.State, unloadedUnread: [RoomSummary] = [])
+      -> RoomIndex
+    {
       guard case .loaded(let rooms) = state else { return RoomIndex() }
       var index = RoomIndex()
       index.rooms = rooms
@@ -44,8 +46,10 @@ struct ChatListSections: Equatable {
         }
         index.foldedNames.append(FoldedName(name: room.name))
       }
-      for room in index.allJoinedRooms where room.isSpace && !room.isInvite {
-        index.spaceUnreadById[room.id] = SpaceUnread.of(room, in: index.allJoinedRooms)
+      let unloaded = unloadedUnread.filter { index.roomsById[$0.id] == nil }
+      let counted = index.allJoinedRooms + unloaded
+      for room in index.allJoinedRooms where room.isSpace {
+        index.spaceUnreadById[room.id] = SpaceUnread.of(room, in: counted)
       }
       return index
     }

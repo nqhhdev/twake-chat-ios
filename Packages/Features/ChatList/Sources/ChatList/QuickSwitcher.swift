@@ -23,10 +23,12 @@ public final class QuickSwitcherViewModel: Identifiable {
     didSet {
       guard query != oldValue else { return }
       highlighted = 0
+      found = []
       if term.count >= PublicRoomsViewModel.minimumSearchLength { publicRooms?.query = term }
     }
   }
   public private(set) var highlighted = 0
+  private var found: [RoomSummary] = []
 
   public let list: ChatListViewModel
   @ObservationIgnored let publicRooms: PublicRoomsViewModel?
@@ -40,14 +42,27 @@ public final class QuickSwitcherViewModel: Identifiable {
 
   private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-  public var chats: [RoomSummary] { Self.rank(list.allJoinedRooms, query: query) }
+  private var candidates: [RoomSummary] {
+    var seen = Set(list.allJoinedRooms.map(\.id))
+    return list.allJoinedRooms + found.filter { seen.insert($0.id).inserted }
+  }
+
+  public var chats: [RoomSummary] { Self.rank(candidates, query: query) }
+
+  public func searchOlderRooms(clock: some Clock<Duration> = ContinuousClock()) async {
+    let searched = query
+    await list.followRooms(named: searched, clock: clock) { [weak self] rooms in
+      guard let self, searched == self.query else { return }
+      self.found = rooms
+    }
+  }
 
   public var groups: [PublicRoom] {
     guard term.count >= PublicRoomsViewModel.minimumSearchLength,
-      let found = publicRooms?.rooms
+      let listed = publicRooms?.rooms
     else { return [] }
-    let joined = Set(list.allJoinedRooms.map(\.id))
-    return found.filter { !joined.contains($0.id) }
+    let joined = Set(candidates.map(\.id))
+    return listed.filter { !joined.contains($0.id) }
   }
 
   public var options: [Option] { chats.map(Option.chat) + groups.map(Option.group) }
@@ -176,6 +191,7 @@ public struct QuickSwitcherScreen: View {
       }
     }
     .onAppear { isFieldFocused = true }
+    .task(id: viewModel.query) { await viewModel.searchOlderRooms() }
     .onDisappear { viewModel.stop() }
   }
 

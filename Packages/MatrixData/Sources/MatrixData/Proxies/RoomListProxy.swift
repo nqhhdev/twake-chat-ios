@@ -249,7 +249,7 @@ public actor RoomListProxy: RoomListRepository {
     pages?.addOnePage()
   }
 
-  public func rooms(named query: String) async -> AsyncStream<[RoomSummary]> {
+  public func rooms(matching scope: RoomListScope) async -> AsyncStream<[RoomSummary]> {
     let (rooms, roomsContinuation) = AsyncStream<[RoomSummary]>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
     guard let client = subscription?.client,
@@ -262,7 +262,7 @@ public actor RoomListProxy: RoomListRepository {
     let result = list.entriesWithDynamicAdapters(
       pageSize: Self.pageSize, listener: EntriesListener(updatesContinuation))
     let controller = result.controller()
-    _ = controller.setFilter(kind: Self.nameFilter(query))
+    _ = controller.setFilter(kind: Self.filter(scope))
     let objects = SyncBoundObjects(
       entries: result.entriesStream(), objects: [list, controller, result])
     guard await client.keepWhileSyncing(objects) else {
@@ -291,6 +291,14 @@ public actor RoomListProxy: RoomListRepository {
       Task { await client.release(id) }
     }
     return rooms
+  }
+
+  static func filter(_ scope: RoomListScope) -> RoomListEntriesDynamicFilterKind {
+    switch scope {
+    case .named(let query): nameFilter(query)
+    case .unread: .all(filters: [.nonLeft, .readReceipts(expect: .messages)])
+    case .favourites: .all(filters: [.nonLeft, .favourite])
+    }
   }
 
   static func nameFilter(_ query: String) -> RoomListEntriesDynamicFilterKind {

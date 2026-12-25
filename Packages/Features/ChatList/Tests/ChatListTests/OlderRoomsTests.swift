@@ -144,6 +144,80 @@ struct OlderRoomsTests {
     await stop(repository, task)
   }
 
+  @Test func theQuickSwitcherFindsARoomBeyondTheLoadedPage() async {
+    let (viewModel, repository, task) = await started()
+    let switcher = QuickSwitcherViewModel(list: viewModel) { _ in }
+    switcher.query = "harbour"
+    #expect(switcher.chats.isEmpty)
+    let search = Task { await switcher.searchOlderRooms(clock: elapsed()) }
+    await waitUntil { !switcher.chats.isEmpty }
+    #expect(switcher.chats.map(\.id) == [all[900].id])
+    search.cancel()
+    switcher.query = "Room 1"
+    #expect(!switcher.chats.contains { $0.id == all[900].id })
+    await stop(repository, task)
+  }
+
+  @Test func aSpaceBadgeCountsUnreadRoomsBeyondTheLoadedPage() async {
+    let repository = FakeRoomListRepository()
+    let space = RoomSummary(
+      id: "!space:example.org", name: "Team", lastMessageText: nil, lastMessageSender: nil,
+      lastActivity: nil, isSpace: true, spaceDescendantIds: [all[0].id, all[900].id])
+    repository.known = [room(0, unread: 2), room(900, unread: 3)]
+    let viewModel = ChatListViewModel(repository: repository, logOut: { true })
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.isStarted }
+    repository.send([space, room(0, unread: 2)] + all[1..<RoomListPage.size])
+    await waitUntil { viewModel.followsOlderUnread }
+    #expect(viewModel.spaceUnread(of: space)?.unread == 2)
+    let follow = Task { await viewModel.followOlderUnread() }
+    await waitUntil { viewModel.spaceUnread(of: space)?.unread == 5 }
+    #expect(!viewModel.visibleRooms.contains { $0.id == all[900].id })
+    follow.cancel()
+    await stop(repository, task)
+  }
+
+  @Test func theUnreadFilterShowsUnreadRoomsBeyondTheLoadedPage() async {
+    let (viewModel, repository, task) = await started()
+    repository.known = [room(900, unread: 1)]
+    #expect(!viewModel.followsOlderUnread)
+    viewModel.filter = .unread
+    #expect(viewModel.followsOlderUnread)
+    let follow = Task { await viewModel.followOlderUnread() }
+    await waitUntil { !viewModel.otherRooms.isEmpty }
+    #expect(viewModel.otherRooms.map(\.id) == [all[900].id])
+    viewModel.filter = .all
+    #expect(viewModel.otherRooms.count == RoomListPage.size)
+    #expect(repository.scopes == [.unread])
+    follow.cancel()
+    await stop(repository, task)
+  }
+
+  @Test func theFavouritesFilterShowsFavouritesBeyondTheLoadedPage() async {
+    let (viewModel, repository, task) = await started()
+    let favourite = RoomSummary(
+      id: all[900].id, name: "Old Harbour", lastMessageText: nil, lastMessageSender: nil,
+      lastActivity: nil, isFavourite: true)
+    repository.known = [favourite]
+    viewModel.filter = .favourites
+    let follow = Task { await viewModel.followOlderFavourites() }
+    await waitUntil { !viewModel.favouriteRooms.isEmpty }
+    #expect(viewModel.favouriteRooms == [favourite])
+    viewModel.filter = .all
+    #expect(viewModel.favouriteRooms.isEmpty)
+    follow.cancel()
+    await stop(repository, task)
+  }
+
+  @Test func aLeftRoomIsAnsweredAtOnce() async {
+    let (viewModel, repository, task) = await started(loaded: 5)
+    repository.stays = ["!left:example.org": .gone]
+    let clock = ManualClock()
+    #expect(await viewModel.summary(for: "!left:example.org", clock: clock) == nil)
+    #expect(clock.sleeps == 0)
+    await stop(repository, task)
+  }
+
   @Test func openingAnUnloadedRoomResolvesAtOnce() async {
     let (viewModel, repository, task) = await started()
     let found = await viewModel.summary(for: all[900].id, clock: ManualClock())

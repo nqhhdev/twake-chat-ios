@@ -75,7 +75,9 @@ struct ShareTargetSheet: View {
   let rooms: [RoomSummary]
   let onPick: (RoomSummary) -> Void
   let onCancel: () -> Void
+  let search: @MainActor (String, @MainActor ([RoomSummary]) -> Void) async -> Void
   @State private var query = ""
+  @State private var found: [RoomSummary] = []
 
   var body: some View {
     NavigationStack {
@@ -98,6 +100,10 @@ struct ShareTargetSheet: View {
         }
       }
       .searchable(text: $query, prompt: "Search chats")
+      .task(id: query) {
+        found = []
+        await search(query) { found = $0 }
+      }
       .navigationTitle("Send to")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -109,10 +115,16 @@ struct ShareTargetSheet: View {
     }
   }
 
-  private var filtered: [RoomSummary] {
+  private var filtered: [RoomSummary] { Self.targets(rooms, found: found, query: query) }
+
+  static func targets(_ rooms: [RoomSummary], found: [RoomSummary], query: String)
+    -> [RoomSummary]
+  {
     let text = query.trimmingCharacters(in: .whitespaces)
     guard !text.isEmpty else { return rooms }
-    return rooms.filter { TextMatch.contains($0.name, query: text) }
+    var seen = Set(rooms.map(\.id))
+    let older = found.filter { !$0.isInvite && seen.insert($0.id).inserted }
+    return (rooms + older).filter { TextMatch.contains($0.name, query: text) }
   }
 
   /// "2 pictures, 1 file" and the start of the text.
