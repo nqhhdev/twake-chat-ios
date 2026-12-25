@@ -108,6 +108,7 @@ struct AppComposition: Sendable {
       publicRooms: PublicRoomsProxy(authentication: repository),
       spaces: spaces,
       folders: FoldersProxy(authentication: repository),
+      notificationSchedule: NotificationScheduleProxy(authentication: repository),
       linkPreviews: linkPreviews,
       makeTimeline: {
         TimelineProxy(

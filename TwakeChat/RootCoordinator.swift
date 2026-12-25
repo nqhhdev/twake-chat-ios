@@ -37,6 +37,7 @@ final class RootCoordinator {
   @ObservationIgnored private let publicRooms: (any PublicRoomsRepository)?
   @ObservationIgnored private let spaces: (any SpacesRepository)?
   @ObservationIgnored private let folders: (any FoldersRepository)?
+  @ObservationIgnored private let notificationSchedule: (any NotificationScheduleRepository)?
   @ObservationIgnored private let linkPreviews: (any LinkPreviewRepository)?
   @ObservationIgnored private let makeTimeline: (String, RoomContentKind?) -> any TimelineRepository
   @ObservationIgnored private let makeThreadTimeline: (String, String) -> any TimelineRepository
@@ -84,6 +85,7 @@ final class RootCoordinator {
     publicRooms: (any PublicRoomsRepository)? = nil,
     spaces: (any SpacesRepository)? = nil,
     folders: (any FoldersRepository)? = nil,
+    notificationSchedule: (any NotificationScheduleRepository)? = nil,
     linkPreviews: (any LinkPreviewRepository)? = nil,
     makeTimeline: @escaping (String, RoomContentKind?) -> any TimelineRepository = { _, _ in
       UnavailableTimeline()
@@ -148,6 +150,7 @@ final class RootCoordinator {
     self.publicRooms = publicRooms
     self.spaces = spaces
     self.folders = folders
+    self.notificationSchedule = notificationSchedule
     self.linkPreviews = linkPreviews
     self.makeTimeline = makeTimeline
     self.makeThreadTimeline = makeThreadTimeline
@@ -413,6 +416,10 @@ final class RootCoordinator {
     viewModel.activitySharing = activitySharing
     viewModel.isInCall = { [weak lifecycle] in lifecycle?.isSyncNeeded() ?? false }
     viewModel.personalQR.openLink = { [weak self] url in _ = self?.links.handle(url) }
+    if let capabilities, let notificationSchedule {
+      viewModel.notificationSchedule = NotificationScheduleViewModel(
+        userId: signedIn.userId, capabilities: capabilities, repository: notificationSchedule)
+    }
     if let capabilities {
       viewModel.appGrid = AppGridViewModel(capabilities: capabilities)
       viewModel.help = HelpViewModel(capabilities: capabilities, openDirectChat: openDirectChat())

@@ -45,6 +45,7 @@ public final class SettingsViewModel {
 
   public var deleteAccount: DeleteAccountViewModel?
   public var help: HelpViewModel?
+  public var notificationSchedule: NotificationScheduleViewModel?
   public var usageAnalytics: UsageAnalyticsViewModel?
   public var appGrid: AppGridViewModel?
   @ObservationIgnored private let repository: any AccountSettingsRepository

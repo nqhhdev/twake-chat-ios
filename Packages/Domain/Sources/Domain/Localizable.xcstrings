@@ -662,6 +662,70 @@
           }
         }
       }
+    },
+    "Notifications pause at %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications s’arrêtent à %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thông báo tạm dừng lúc %@"
+          }
+        }
+      }
+    },
+    "Notifications resume at %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications reprennent à %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thông báo tiếp tục lúc %@"
+          }
+        }
+      }
+    },
+    "Notifications pause %@ at %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications s’arrêtent %1$@ à %2$@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thông báo tạm dừng %1$@ lúc %2$@"
+          }
+        }
+      }
+    },
+    "Notifications resume %@ at %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications reprennent %1$@ à %2$@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thông báo tiếp tục %1$@ lúc %2$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
