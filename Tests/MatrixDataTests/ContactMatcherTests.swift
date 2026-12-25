@@ -164,6 +164,56 @@ struct ContactMatcherTests {
     #expect(cache.record(of: "@me:example.org")?.pepper == "p2")
   }
 
+  @Test func aNewPepperDropsTheCacheEvenWhenTheLookupThenFails() async throws {
+    server.know(alice, as: "@alice:example.org")
+    let matcher = server.matcher(cache)
+    _ = try await match(matcher, [alice])
+    server.pepper = "p2"
+    server.reset()
+    server.failingBatch = 2
+    await #expect(throws: IdentityError.requestFailed) {
+      try await match(matcher, [alice, bob])
+    }
+    #expect(cache.record(of: "@me:example.org") == nil)
+  }
+
+  @Test func aHashAlgorithmThatIsNoLongerOfferedDropsTheCache() async throws {
+    let shared = cache
+    let matcher = server.matcher(shared)
+    _ = try await match(matcher, [alice])
+    server.advance(hours: 24)
+    let endpoint = ContactMatcher.Server(
+      id: "https://id.example.org",
+      pepper: { () async throws(IdentityError) in throw .unavailable },
+      lookup: { _, _ in .mappings([:]) })
+    await #expect(throws: IdentityError.unavailable) {
+      try await matcher.match(request([alice]), server: endpoint, onPage: { _ in })
+    }
+    #expect(shared.record(of: "@me:example.org") == nil)
+  }
+
+  @Test func twoThousandContactsCostNothingOnTheSecondVisit() async throws {
+    let addresses = (0..<2000).flatMap { index in
+      [
+        ContactAddress.email("u\(index)@example.org")!,
+        ContactAddress.phone("+336\(10_000_000 + index)", regionCode: nil)!,
+      ]
+    }
+    let shared = cache
+    let matcher = server.matcher(shared)
+    _ = try await match(matcher, addresses)
+    #expect(server.hashed.count == 4000)
+    #expect(server.sent.map(\.count) == Array(repeating: 500, count: 8))
+    server.reset()
+    #expect(await matcher.cached(request(addresses)).answered.count == 4000)
+    _ = try await match(matcher, addresses)
+    #expect(server.requests == 0)
+    #expect(server.hashed.isEmpty)
+    _ = try await match(server.matcher(shared), addresses)
+    #expect(server.requests == 0)
+    #expect(server.hashed.count == 4000)
+  }
+
   @Test func anotherIdentityServerIsAskedEverything() async throws {
     let matcher = server.matcher(cache)
     _ = try await match(matcher, [alice, bob])
@@ -273,6 +323,20 @@ struct ContactMatcherTests {
     #expect(shared.record(of: "@you:example.org") != nil)
     shared.sessionChanged(.signedOut(userId: "@you:example.org"))
     #expect(shared.record(of: "@you:example.org") == nil)
+  }
+
+  @Test func termsThatAreNotAcceptedEmptyThatAccountOnly() async throws {
+    let shared = cache
+    for userId in ["@me:example.org", "@you:example.org"] {
+      _ = try await match(server.matcher(shared, userId: userId), [alice])
+    }
+    shared.termsChecked(.ready, of: "@me:example.org")
+    shared.termsChecked(.unavailable, of: "@me:example.org")
+    #expect(shared.record(of: "@me:example.org") != nil)
+    shared.termsChecked(
+      .needsConsent(server: "id.example.org", policies: []), of: "@me:example.org")
+    #expect(shared.record(of: "@me:example.org") == nil)
+    #expect(shared.record(of: "@you:example.org") != nil)
   }
 
   @Test func theFileHoldsNoAddressAndStaysOutOfBackups() async throws {
