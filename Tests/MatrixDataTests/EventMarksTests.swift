@@ -54,7 +54,7 @@ struct EventMarksTests {
   }
 
   private func marks(_ reads: Reads) -> EventMarks {
-    EventMarks(originalJSON: { _ in reads.read() })
+    EventMarks(originalJSON: { _ in reads.read() }, latestEditJSON: { _ in nil })
   }
 
   @Test(arguments: [
