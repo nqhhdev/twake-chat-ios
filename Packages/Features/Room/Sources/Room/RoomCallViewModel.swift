@@ -320,6 +320,7 @@ public final class RoomCallViewModel {
     }
     if center.call != nil, answer == nil {
       pendingReplace = (title, joining)
+      center.minimize()
       replaceCallPrompt = localized("End the current call?")
       return
     }

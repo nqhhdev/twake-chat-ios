@@ -223,6 +223,7 @@ final class AccountsCoordinator {
     if let userId = action.userId, userId != activeUserId {
       guard list.account(userId: userId) != nil else { return }
       guard callCenter.call == nil else {
+        callCenter.minimize()
         notice = .callInProgress
         return
       }
