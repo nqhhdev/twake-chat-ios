@@ -34,6 +34,7 @@ public final class CallCenter {
   @ObservationIgnored private var startedAt: Date?
   @ObservationIgnored private var outcome = CallHistoryOutcome.outgoing
   @ObservationIgnored private var hasVideo = true
+  @ObservationIgnored private var camera = VoiceCameraGate(isVoice: false)
   @ObservationIgnored private var connected = false
   @ObservationIgnored private var incomingRings: [String: IncomingRingWatch] = [:]
   @ObservationIgnored private let clock: any Clock<Duration>
@@ -154,6 +155,7 @@ public final class CallCenter {
     let joined = await call.fromWidget(message)
     guard self.call?.id == callId else { return }
     if joined {
+      camera.joined()
       connected = true
       system?.reportConnected(callId)
     }
@@ -164,8 +166,12 @@ public final class CallCenter {
         system?.reportMicrophoneMuted(muted)
       }
     }
-    if CallWidgetAction.videoEnabled(message, api: "fromWidget") == true {
-      system?.reportCameraOn()
+    if let enabled = CallWidgetAction.videoEnabled(message, api: "fromWidget") {
+      switch camera.camera(enabled: enabled) {
+      case .turnOff: call.postToWidget(CallWidgetAction.cameraOff(answering: message))
+      case .follow: system?.reportCameraOn(callId)
+      case .ignore: break
+      }
     }
     guard call.hasEnded, !call.isDeclined else { return }
     await serialized {
@@ -217,6 +223,7 @@ public final class CallCenter {
     self.system = system
     self.outcome = outcome
     self.hasVideo = hasVideo
+    camera = VoiceCameraGate(isVoice: !hasVideo)
     connected = false
     startedAt = now()
     microphoneMuted = false

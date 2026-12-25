@@ -19,13 +19,17 @@ struct VoiceCallTests {
   private actor Calls: RoomCallRepository {
     let available: Bool
     let active: Bool
+    let runningKind: Bool?
     private(set) var opened: [CallIntent] = []
     private(set) var presentations: [CallPresentation] = []
 
-    init(available: Bool = true, active: Bool = false) {
+    init(available: Bool = true, active: Bool = false, runningKind: Bool? = nil) {
       self.available = available
       self.active = active
+      self.runningKind = runningKind
     }
+
+    func runningCallIsVoice(roomId: String) async -> Bool? { runningKind }
 
     func isAvailable() async -> Bool { available }
 
@@ -79,14 +83,36 @@ struct VoiceCallTests {
       }
     }
 
+    var updatedWithVideo: [Bool] {
+      provider.actions.compactMap {
+        if case .updated(_, let update) = $0 { update.hasVideo } else { nil }
+      }
+    }
+
     func startFromSystem() {
       reporter.providerStarted(video: startedWithVideo.last ?? true)
     }
 
-    func widget(_ data: String) async {
+    var posted: [String] { center.call?.postedToWidget ?? [] }
+
+    func widget(_ data: String, action: String = "io.element.device_mute") async {
       guard let id = center.call?.id else { return }
-      await center.fromWidget(
-        #"{"api":"fromWidget","action":"io.element.device_mute","data":\#(data)}"#, callId: id)
+      let head = #"{"api":"fromWidget","widgetId":"w1","action":"\#(action)""#
+      await center.fromWidget(head + #","data":\#(data)}"#, callId: id)
+    }
+
+    func join() async {
+      await widget("{}", action: "io.element.join")
+    }
+
+    func camera(_ enabled: Bool) async {
+      await widget(#"{"audio_enabled":true,"video_enabled":\#(enabled)}"#)
+    }
+
+    var cameraOffCount: Int {
+      posted.filter {
+        $0.contains(#""video_enabled":false"#) && $0.contains(#""widgetId":"w1""#)
+      }.count
     }
 
     func answerRing(isVoice: Bool) async throws {
@@ -155,18 +181,53 @@ struct VoiceCallTests {
     #expect(harness.startedWithVideo == [!isVoice])
   }
 
-  @Test func theCameraMovesAVoiceCallToTheVideoRouteOnce() async {
+  @Test func aCameraOnBeforeTheJoinOfAVoiceCallIsTurnedOffWithoutARouteChange() async {
     let harness = await Harness()
     await harness.model.open(title: "Alice", isVoice: true)
     harness.startFromSystem()
-    await harness.widget(#"{"audio_enabled":true,"video_enabled":false}"#)
+    let changes = harness.session.categoryChanges
+    await harness.camera(false)
+    #expect(harness.cameraOffCount == 0)
+    await harness.camera(true)
+    await harness.camera(true)
+    #expect(harness.cameraOffCount == 1)
+    #expect(harness.session.categoryChanges == changes)
     #expect(harness.session.mode == .voiceChat)
-    await harness.widget(#"{"audio_enabled":true,"video_enabled":true}"#)
+    await harness.camera(false)
+    await harness.camera(true)
+    #expect(harness.cameraOffCount == 1)
+    #expect(harness.session.mode == .videoChat)
+  }
+
+  @Test func aTappedVoiceRingTurnsTheLobbyCameraOff() async {
+    let harness = await Harness()
+    harness.center.requestAnswer(roomId: "!a", isVoice: true)
+    await harness.model.joinIfAnswered(title: "Alice")
+    await harness.camera(true)
+    #expect(harness.cameraOffCount == 1)
+  }
+
+  @Test func aVideoCallLeavesTheCameraAlone() async {
+    let harness = await Harness()
+    await harness.model.open(title: "Alice")
+    await harness.camera(true)
+    #expect(harness.cameraOffCount == 0)
+  }
+
+  @Test func theCameraTurnedOnAfterTheJoinMovesTheRouteAndTheSystemCallOnce() async {
+    let harness = await Harness()
+    await harness.model.open(title: "Alice", isVoice: true)
+    harness.startFromSystem()
+    await harness.join()
+    await harness.camera(true)
+    #expect(harness.cameraOffCount == 0)
     #expect(harness.session.mode == .videoChat)
     #expect(harness.session.categoryOptions.contains(.defaultToSpeaker))
+    #expect(harness.updatedWithVideo == [false, true])
     let changes = harness.session.categoryChanges
-    await harness.widget(#"{"audio_enabled":false,"video_enabled":true}"#)
+    await harness.camera(true)
     #expect(harness.session.categoryChanges == changes)
+    #expect(harness.updatedWithVideo == [false, true])
     await harness.center.end()
     #expect(harness.history.stored.map(\.hasVideo) == [false])
   }
@@ -175,7 +236,41 @@ struct VoiceCallTests {
     let harness = await Harness()
     try await harness.answerRing(isVoice: true)
     #expect(harness.session.mode == .voiceChat)
-    await harness.widget(#"{"video_enabled":true}"#)
+    await harness.join()
+    await harness.camera(true)
     #expect(harness.session.mode == .videoChat)
+    #expect(harness.updatedWithVideo.last == true)
+  }
+
+  @Test func theCameraOfTheRunningCallDoesNotRouteAnAnsweredRing() async {
+    let harness = await Harness()
+    await harness.model.open(title: "Alice", isVoice: true)
+    harness.startFromSystem()
+    await harness.join()
+    let ring = CallRing(
+      roomId: "!b", eventId: "$other", roomName: "Bob", isVoice: true,
+      expiresAt: Date().addingTimeInterval(60))
+    #expect(await harness.reporter.reportIncoming(ring) == .ringing)
+    harness.provider.answer(harness.provider.incomingIds.last ?? UUID())
+    let changes = harness.session.categoryChanges
+    await harness.camera(true)
+    #expect(harness.session.categoryChanges == changes)
+    #expect(harness.session.mode == .voiceChat)
+  }
+
+  @Test(arguments: [
+    (Bool?.some(true), Bool?.none, false), (false, nil, true), (nil, Bool?.some(false), true),
+  ])
+  func joiningARunningCallFollowsItsKind(
+    kind: Bool?, skipLobby: Bool?, hasVideo: Bool
+  ) async {
+    let harness = await Harness(calls: Calls(active: true, runningKind: kind))
+    await harness.model.watch()
+    await harness.model.open(title: "Alice")
+    #expect(await harness.calls.opened == [.join])
+    #expect(
+      await harness.calls.presentations
+        == [CallPresentation(skipLobby: skipLobby, isVoice: kind == true)])
+    #expect(harness.startedWithVideo == [hasVideo])
   }
 }

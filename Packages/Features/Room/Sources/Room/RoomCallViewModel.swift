@@ -38,7 +38,7 @@ public protocol CallSystemReporting: AnyObject {
   var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)? { get set }
   var onAudioActivated: (@MainActor () -> Void)? { get set }
   func reportStarted(_ id: UUID, roomId: String, title: String, hasVideo: Bool) async
-  func reportCameraOn()
+  func reportCameraOn(_ id: UUID)
   func reportConnected(_ id: UUID)
   func reportEnded(_ id: UUID) async
   func endIncoming(roomId: String)
@@ -55,7 +55,7 @@ extension CallSystemReporting {
   public func endIncoming(roomId: String) {}
   public func endIncoming(eventId: String, as reason: CallRingEnd) {}
   public func reportMicrophoneMuted(_ muted: Bool) {}
-  public func reportCameraOn() {}
+  public func reportCameraOn(_ id: UUID) {}
   public func applyOutputRoute(_ route: CallOutputRoute) {}
   public func currentOutputRoute() -> CallOutputRoute { .speaker }
   public var latestAnswer: Int { 0 }
@@ -92,10 +92,19 @@ enum CallWidgetAction {
     toWidget("io.element.device_mute", data: ["audio_enabled": audioEnabled])
   }
 
-  private static func toWidget(_ action: String, data: [String: Any]) -> String {
-    let object: [String: Any] = [
+  static func cameraOff(answering message: String) -> String {
+    toWidget(
+      "io.element.device_mute", data: ["video_enabled": false],
+      widgetId: parse(message)?["widgetId"] as? String)
+  }
+
+  private static func toWidget(
+    _ action: String, data: [String: Any], widgetId: String? = nil
+  ) -> String {
+    var object: [String: Any] = [
       "api": "toWidget", "action": action, "requestId": UUID().uuidString, "data": data,
     ]
+    object["widgetId"] = widgetId
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
       let text = String(data: data, encoding: .utf8)
     else { return "" }
@@ -120,6 +129,43 @@ enum CallWidgetAction {
 
   private static func parse(_ message: String) -> [String: Any]? {
     (try? JSONSerialization.jsonObject(with: Data(message.utf8))) as? [String: Any]
+  }
+}
+
+struct VoiceCameraGate {
+  enum Reaction: Equatable {
+    case turnOff
+    case follow
+    case ignore
+  }
+
+  private enum State {
+    case armed
+    case turningOff
+    case open
+  }
+
+  private var state: State
+
+  init(isVoice: Bool) {
+    state = isVoice ? .armed : .open
+  }
+
+  mutating func joined() {
+    state = .open
+  }
+
+  mutating func camera(enabled: Bool) -> Reaction {
+    switch (state, enabled) {
+    case (.armed, true):
+      state = .turningOff
+      return .turnOff
+    case (.turningOff, false):
+      state = .open
+      return .ignore
+    case (.open, true): return .follow
+    default: return .ignore
+    }
   }
 }
 
@@ -183,11 +229,11 @@ enum CallHeaderButton: Equatable {
 struct CallRequest: Equatable {
   let title: String
   let joining: Bool
-  let isVoice: Bool?
+  var isVoice: Bool?
 
-  func skipLobby(answeredBySystem: Bool) -> Bool? {
-    if joining && isVoice == nil { return false }
-    return answeredBySystem ? true : nil
+  func skipLobby(answeredBySystem: Bool, joinsRunningCall: Bool = false) -> Bool? {
+    if isVoice == nil && (joining || joinsRunningCall) { return false }
+    return answeredBySystem && isVoice != true ? true : nil
   }
 }
 
@@ -399,15 +445,22 @@ public final class RoomCallViewModel {
   }
 
   private func attemptOpen(_ request: CallRequest, answer: UUID?) async {
+    var request = request
     let joining = request.joining
+    let intent: CallIntent = joining || state.isActive ? .join : .start
+    let joinsRunningCall = !joining && intent == .join
     errorMessage = nil
     let latestAnswer = system?.latestAnswer
+    if joinsRunningCall, request.isVoice == nil {
+      request.isVoice = await repository.runningCallIsVoice(roomId: roomId)
+    }
     do {
       let session = try await repository.open(
-        roomId: roomId, intent: joining || state.isActive ? .join : .start,
+        roomId: roomId, intent: intent,
         presentation: CallPresentation(
           colorScheme: colorScheme, fontScale: textSize.fontScale,
-          skipLobby: request.skipLobby(answeredBySystem: answer != nil),
+          skipLobby: request.skipLobby(
+            answeredBySystem: answer != nil, joinsRunningCall: joinsRunningCall),
           isVoice: request.isVoice == true))
       let repository = repository
       let roomId = roomId

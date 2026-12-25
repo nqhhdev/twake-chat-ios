@@ -99,6 +99,13 @@ public actor ElementCallProxy: RoomCallRepository {
     return stream
   }
 
+  public func runningCallIsVoice(roomId: String) async -> Bool? {
+    guard let client = await clientProxy(), let room = try? client.client.getRoom(roomId: roomId),
+      await room.isDirect()
+    else { return nil }
+    return RunningCallKind.isVoice(members: await Self.callMembers(of: room), now: Date())
+  }
+
   public func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
     let room = await clientProxy().flatMap { try? $0.client.getRoom(roomId: roomId) }
     var people: [CallParticipant] = []

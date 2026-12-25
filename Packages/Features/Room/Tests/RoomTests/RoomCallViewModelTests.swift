@@ -404,7 +404,9 @@ struct RoomCallViewModelTests {
       roomId: "!r", repository: calls, system: system, center: center)
     await room.load()
     await room.joinIfAnswered(title: "Room")
-    #expect(await calls.presentations == [CallPresentation(skipLobby: true, isVoice: isVoice)])
+    #expect(
+      await calls.presentations
+        == [CallPresentation(skipLobby: isVoice ? nil : true, isVoice: isVoice)])
   }
 
   @Test(arguments: [false, true])
