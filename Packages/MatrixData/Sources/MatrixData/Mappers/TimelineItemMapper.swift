@@ -99,8 +99,6 @@ enum TimelineItemMapper {
         }
       }
       return .init(id: id, kind: .stateNotice(unknown(eventType)), visibility: .unknown)
-    default:
-      return nil
     }
   }
 
