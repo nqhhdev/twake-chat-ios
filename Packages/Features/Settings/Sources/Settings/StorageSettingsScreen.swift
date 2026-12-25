@@ -109,7 +109,7 @@ struct StorageSettingsScreen: View {
         } footer: {
           Text(
             localized(
-              "Optimised sends smaller photos and videos, and is always the choice in Low Data Mode. Location is removed either way."
+              "Optimised sends smaller photos and videos. In Low Data Mode, sending starts with Optimised. Location is removed either way."
             ))
         }
       }

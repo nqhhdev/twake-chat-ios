@@ -19,10 +19,10 @@
         "vi": {"stringUnit": {"state": "translated", "value": "Bản gốc"}}
       }
     },
-    "Optimised sends smaller photos and videos, and is always the choice in Low Data Mode. Location is removed either way.": {
+    "Optimised sends smaller photos and videos. In Low Data Mode, sending starts with Optimised. Location is removed either way.": {
       "localizations": {
-        "fr": {"stringUnit": {"state": "translated", "value": "« Optimisée » envoie des photos et des vidéos plus légères, et elle est toujours choisie en mode Économie de données. La position est supprimée dans les deux cas."}},
-        "vi": {"stringUnit": {"state": "translated", "value": "“Tối ưu” gửi ảnh và video nhẹ hơn, và luôn được chọn trong Chế độ dữ liệu thấp. Vị trí bị xoá trong cả hai trường hợp."}}
+        "fr": {"stringUnit": {"state": "translated", "value": "« Optimisée » envoie des photos et des vidéos plus légères. En mode Économie de données, l’envoi commence avec « Optimisée ». La position est supprimée dans les deux cas."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "“Tối ưu” gửi ảnh và video nhẹ hơn. Trong Chế độ dữ liệu thấp, việc gửi bắt đầu với “Tối ưu”. Vị trí bị xoá trong cả hai trường hợp."}}
       }
     },
     "Download media automatically": {

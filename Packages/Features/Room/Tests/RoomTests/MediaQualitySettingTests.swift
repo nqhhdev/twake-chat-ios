@@ -22,10 +22,15 @@ struct MediaQualitySettingTests {
   private let saver = DataSaver()
   private let repository = FakeTimelineRepository()
 
-  private func room() -> RoomViewModel {
-    RoomViewModel(
-      roomId: "!r:example.org", roomName: "Team", repository: repository,
-      media: FakeMediaRepository(), dataSaver: saver)
+  private func room(uploadLimit: Int? = nil, drive: FakeDrive? = nil) -> RoomViewModel {
+    let media = FakeMediaRepository()
+    media.uploadLimit = uploadLimit
+    let access = drive.map {
+      DriveAccess(repository: $0) { _ throws(DriveError) in throw .cancelled }
+    }
+    return RoomViewModel(
+      roomId: "!r:example.org", roomName: "Team", repository: repository, media: media,
+      drive: access, dataSaver: saver)
   }
 
   private func locatedPicture() throws -> URL {
@@ -89,5 +94,50 @@ struct MediaQualitySettingTests {
     for text in [TestMedia.place, TestMedia.coordinates, "GPSL"] {
       #expect(data.range(of: Data(text.utf8)) == nil, "\(text)")
     }
+  }
+
+  @Test(arguments: [(-1, 4096), (0, 4400)])
+  func aSharedPhotoOverTheUploadLimitIsSentOptimised(spare: Int, width: Int) async throws {
+    saver.mediaQuality = .original
+    let file = try locatedPicture()
+    let size = try #require(try file.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+    let sent = keepSentFiles()
+
+    await room(uploadLimit: size + spare).apply(IncomingShare(text: nil, files: [file]))
+
+    #expect(sent.files.map(\.width) == [width])
+    #expect(saver.mediaQuality == .original)
+  }
+
+  @Test func theFailureOfOneSharedFileStaysAfterTheNextWasSent() async throws {
+    repository.actionResult = .failure(.network)
+    repository.beforeAttachmentSent = { [repository] in
+      if repository.calls.count == 2 { repository.actionResult = .success(()) }
+    }
+    let files = [
+      try TestMedia.file(Data("a".utf8), named: "a.pdf"),
+      try TestMedia.file(Data("b".utf8), named: "b.pdf"),
+    ]
+    let room = room()
+
+    await room.apply(IncomingShare(text: nil, files: files))
+
+    #expect(repository.calls.count == 2)
+    #expect(room.errorMessage == RoomViewModel.attachmentFailureMessage(.network))
+  }
+
+  @Test(arguments: [(MediaQuality.optimised, 4096), (.original, 4400)])
+  func aDrivePhotoFollowsTheSetting(quality: MediaQuality, width: Int) async throws {
+    saver.mediaQuality = quality
+    let drive = FakeDrive()
+    drive.content = try TestMedia.noisePicture(.jpeg, width: 4400, height: 1500)
+    let document = DriveDocument(
+      id: "a", name: "large.jpg", size: 1, mimeType: "image/jpeg", sharingLink: nil,
+      downloadLink: URL(string: "https://d.example.org/a"))
+    let sent = keepSentFiles()
+
+    await room(drive: drive).finishDrivePick(.picked([document]))
+
+    #expect(sent.files.map(\.width) == [width])
   }
 }
