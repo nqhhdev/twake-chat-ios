@@ -102,7 +102,7 @@ private struct IncomingAnnouncementObserver: View {
     return IncomingAnnouncer(
       canSpeak: {
         gate.isActive && !gate.isLocked && callCenter.call == nil && !callCenter.audio.isInCall
-          && !callCenter.audio.isRecording && !callCenter.voicePlayer.isPlaying
+          && !callCenter.audio.isRecording && !callCenter.voicePlayer.isActive
       },
       speak: { AccessibilityNotification.Announcement($0.spoken).post() })
   }
