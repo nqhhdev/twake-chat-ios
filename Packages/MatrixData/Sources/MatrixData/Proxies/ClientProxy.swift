@@ -286,15 +286,18 @@ public final class ClientProxy: Sendable {
     return room.isSendQueueEnabled()
   }
 
-  /// Stops sync for good, then signs this device out on the server. Removing the local store is the caller's job, so it
-  /// happens even when this throws; sync is stopped first, and cannot start again on this client, so nothing writes to
-  /// the store while it is removed.
-  func logout() async throws {
+  func logout(
+    stopLimit: Duration = ClientProxy.syncStopLimit,
+    delayingStop: @escaping @Sendable () async -> Void = {}
+  ) async throws {
     sendQueues?.stop()
     await client.enableAllSendQueues(enable: false)
     await uploadPendingRoomKeys()
-    await sync.close()
-    try await client.logout()
+    let stopped = await sync.close(within: stopLimit, delayedBy: delayingStop)
+    var failure: (any Error)?
+    do { try await client.logout() } catch { failure = error }
+    if !stopped { await sync.close() }
+    if let failure { throw failure }
   }
 
   /// How long a logout waits for the keys of recent messages to reach the chat backup.
@@ -486,6 +489,8 @@ private actor RestartHook {
 /// Stopping first releases the objects kept with `keep(_:)`. Once closed (logout), it stops and never starts again.
 private actor SyncServiceHolder {
   private var running: Task<SyncService, any Error>?
+  private var starting: Task<Void, Never>?
+  private var stopping: Task<Void, Never>?
   private var kept: [SyncBoundObjects] = []
   private var isClosed = false
   private var acceptsRecovery = true
@@ -508,7 +513,7 @@ private actor SyncServiceHolder {
   }
 
   func keep(_ objects: SyncBoundObjects) -> Bool {
-    guard running != nil else { return false }
+    guard !isClosed, running != nil else { return false }
     kept.append(objects)
     return true
   }
@@ -579,7 +584,14 @@ private actor SyncServiceHolder {
 
   private func restartRunning() async {
     guard acceptsRecovery, let task = running, let service = try? await task.value else { return }
-    await service.start()
+    guard acceptsRecovery else { return }
+    await startAgain(service).value
+  }
+
+  private func startAgain(_ service: SyncService) -> Task<Void, Never> {
+    let task = Task { await service.start() }
+    starting = task
+    return task
   }
 
   /// The running sync service, if any, for `Client.clearCaches(syncService:)`.
@@ -622,10 +634,16 @@ private actor SyncServiceHolder {
     guard !isClosed else { return }
     acceptsRecovery = true
     guard let task = running, let service = try? await task.value else { return }
-    _ = await Self.finishes(within: ClientProxy.syncStopLimit) { await service.start() }
+    guard acceptsRecovery else { return }
+    let started = startAgain(service)
+    _ = await Self.finishes(within: ClientProxy.syncStopLimit) { await started.value }
   }
 
-  func stop() async {
+  @discardableResult
+  func stop(
+    within limit: Duration = ClientProxy.syncStopLimit,
+    delayedBy delay: @escaping @Sendable () async -> Void = {}
+  ) async -> Bool {
     acceptsRecovery = false
     await recovery.cancelPending()
     stateHandle?.cancel()
@@ -636,16 +654,27 @@ private actor SyncServiceHolder {
     let released = kept
     kept = []
     for objects in released { await objects.cancelEntries() }
-    guard let task = running else { return }
-    running = nil
-    guard let service = try? await task.value else { return }
-    _ = await Self.finishes(within: ClientProxy.syncStopLimit) { await service.stop() }
+    if let task = running {
+      running = nil
+      let started = starting
+      stopping = Task {
+        guard let service = try? await task.value else { return }
+        await started?.value
+        await delay()
+        await service.stop()
+      }
+    }
+    guard let stopping else { return true }
+    return await Self.finishes(within: limit) { await stopping.value }
   }
 
-  /// Stops sync and refuses every later `start`, so no sync service is built while the store is being removed.
-  func close() async {
+  @discardableResult
+  func close(
+    within limit: Duration = ClientProxy.syncStopLimit,
+    delayedBy delay: @escaping @Sendable () async -> Void = {}
+  ) async -> Bool {
     isClosed = true
-    await stop()
+    return await stop(within: limit, delayedBy: delay)
   }
 }
 
