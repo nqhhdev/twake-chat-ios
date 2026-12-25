@@ -53,4 +53,16 @@ struct EmojiLibraryTests {
     #expect(Emoji.SkinTone.standard.sample == "✋")
     #expect(Emoji.SkinTone.medium.sample == "✋\u{1F3FD}")
   }
+
+  @Test func anOldStarIsOneRecentWithTheNewOne() async {
+    let bar = RoomViewModel.reactionBar(recents: ["\u{2B50}\u{FE0F}", "\u{2B50}"])
+    #expect(bar.filter { $0.unicodeScalars.first == "\u{2B50}" } == ["\u{2B50}"])
+  }
+
+  @Test func aTonedEmojiIsSpokenWithItsTone() {
+    #expect(EmojiPicker.spokenName("thumbs up", of: "👍") == "thumbs up")
+    #expect(
+      EmojiPicker.spokenName("thumbs up", of: "👍\u{1F3FD}")
+        == "thumbs up, \(Emoji.SkinTone.medium.title)")
+  }
 }

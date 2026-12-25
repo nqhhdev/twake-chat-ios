@@ -81,6 +81,57 @@ import Testing
     #expect(probed == ["d", "c"])
   }
 
+  @Test(arguments: ["heart", "up", "s", "car", "ma"])
+  func everyOwnNameComesBeforeTheCatalogInItsOldOrder(query: String) throws {
+    let catalog = try EmojiCatalog.load(language: "en")
+    let own = EmojiShortcode.matching(query)
+    let both = EmojiShortcode.matching(query, in: catalog)
+    let exact = both.first?.shortcode == query && own.first?.shortcode != query ? 1 : 0
+    #expect(Array(both.dropFirst(exact).prefix(own.count)) == Array(own.prefix(both.count - exact)))
+  }
+
+  @Test func theColouredHeartsStayWithTheCatalog() throws {
+    let catalog = try EmojiCatalog.load(language: "en")
+    #expect(
+      EmojiShortcode.matching("heart", in: catalog).map(\.shortcode) == [
+        "heart", "heart_eyes", "heart_hands", "kissing_heart", "orange_heart", "yellow_heart",
+        "green_heart", "blue_heart",
+      ])
+    #expect(EmojiShortcode.matching("up", in: catalog).map(\.shortcode).contains("point_up"))
+  }
+
+  @Test(arguments: [
+    ("coeur", "cœur"), ("oeil", "œil"), ("soeur", "sœur"), ("boeuf", "bœuf"), ("COEUR", "Cœur"),
+    ("d'", "d’"),
+  ])
+  func aPlainSpellingFindsWhatTheFrenchOneFinds(plain: String, french: String) throws {
+    let catalog = try EmojiCatalog.load(language: "fr")
+    #expect(!catalog.search(plain).isEmpty)
+    #expect(catalog.search(plain) == catalog.search(french))
+  }
+
+  @Test func ligaturesAndApostrophesMatchEitherWay() {
+    #expect(TextMatch.contains("Sœur Lætitia", query: "soeur laetitia"))
+    #expect(TextMatch.contains("Soeur", query: "sœur"))
+    #expect(TextMatch.contains("L’ŒUVRE", query: "l'oeuvre"))
+    #expect(TextMatch.contains("l'eau", query: "l’eau"))
+  }
+
+  @Test func anOldRecentTakesTheCatalogForm() throws {
+    let catalog = try EmojiCatalog.load(language: "en")
+    let star = try #require(catalog.emoji(for: "⭐")?.character)
+    #expect(Emoji.canonicalKey("\u{2B50}\u{FE0F}") == star)
+    #expect(Emoji.canonicalKey("\u{2764}\u{FE0F}") == "\u{2764}\u{FE0F}")
+    #expect(Emoji.canonicalKey("👍") == "👍")
+    #expect(Emoji.canonicalKey("+1") == "+1")
+  }
+
+  @Test func theSkinToneIsReadFromAKey() {
+    #expect(Emoji.skinTone(of: "👍") == .standard)
+    #expect(Emoji.skinTone(of: "👍\u{1F3FB}") == .light)
+    #expect(Emoji.skinTone(of: "👍\u{1F3FF}") == .dark)
+  }
+
   @Test func shortcodesReadTheCatalogAfterTheOwnNames() throws {
     let catalog = try EmojiCatalog.load(language: "en")
     #expect(EmojiShortcode.matching("fox", in: catalog).first?.emoji == "🦊")

@@ -26,20 +26,24 @@ public struct EmojiShortcode: Sendable, Equatable, Identifiable {
   ) -> [EmojiShortcode] {
     let wanted = query.lowercased()
     guard !wanted.isEmpty else { return [] }
-    var found = all.filter { $0.shortcode.contains(wanted) }
-    if let catalog {
-      found += added(by: catalog, matching: wanted)
-    }
-    let exact = found.filter { $0.shortcode == wanted }
-    let starting = found.filter { $0.shortcode != wanted && $0.shortcode.hasPrefix(wanted) }
-    let holding = found.filter { !$0.shortcode.hasPrefix(wanted) }
-    return Array((exact + starting + holding).prefix(limit))
+    let own = ranked(all.filter { $0.shortcode.contains(wanted) }, by: wanted)
+    let others = ranked(catalog.map { added(by: $0, matching: wanted) } ?? [], by: wanted)
+    let exact = (own + others).filter { $0.shortcode == wanted }
+    let rest = (own + others).filter { $0.shortcode != wanted }
+    return Array((exact + rest).prefix(limit))
   }
 
   public static func suggestions(
     for text: String, in catalog: EmojiCatalog? = nil
   ) -> [EmojiShortcode] {
     query(in: text).map { matching($0, in: catalog) } ?? []
+  }
+
+  private static func ranked(
+    _ found: [EmojiShortcode], by wanted: String
+  ) -> [EmojiShortcode] {
+    found.filter { $0.shortcode.hasPrefix(wanted) }
+      + found.filter { !$0.shortcode.hasPrefix(wanted) }
   }
 
   private static func added(

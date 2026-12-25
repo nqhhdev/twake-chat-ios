@@ -36,6 +36,18 @@ public struct Emoji: Sendable, Equatable, Identifiable {
     searchText = TextMatch.fold(([name, shortcode] + typed + keywords).joined(separator: "\n"))
   }
 
+  public static func canonicalKey(_ key: String) -> String {
+    let scalars = Array(key.unicodeScalars)
+    guard scalars.count == 2, scalars[1] == "\u{FE0F}", scalars[0].properties.isEmojiPresentation
+    else { return key }
+    return String(Character(scalars[0]))
+  }
+
+  public static func skinTone(of key: String) -> SkinTone {
+    let modifier = key.unicodeScalars.first { (0x1F3FB...0x1F3FF).contains($0.value) }
+    return modifier.flatMap { SkinTone(rawValue: Int($0.value) - 0x1F3FA) } ?? .standard
+  }
+
   public func character(in tone: SkinTone) -> String {
     let index = tone.rawValue - 1
     return toned.indices.contains(index) ? toned[index] : character

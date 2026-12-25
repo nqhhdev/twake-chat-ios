@@ -82,6 +82,11 @@ struct EmojiPicker: View {
       .accessibilityAddTraits(.isHeader)
   }
 
+  static func spokenName(_ name: String, of key: String) -> String {
+    let tone = Emoji.skinTone(of: key)
+    return tone == .standard ? name : "\(name), \(tone.title)"
+  }
+
   private func button(_ key: String, name: String) -> some View {
     Button {
       pick(key)
@@ -89,7 +94,7 @@ struct EmojiPicker: View {
       Text(key).font(.system(size: cell * 0.68)).frame(width: cell, height: cell)
     }
     .buttonStyle(PressScaleButtonStyle())
-    .accessibilityLabel(localized("React \(name)"))
+    .accessibilityLabel(localized("React \(Self.spokenName(name, of: key))"))
   }
 
   private func categoryBar(

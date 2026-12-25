@@ -104,7 +104,7 @@ struct MessageActionsOverlay: View {
       }
     }
     .sheet(isPresented: $isPickingReaction) {
-      MoreReactionsSheet(recents: { await viewModel.repository.recentReactions() }) { key in
+      MoreReactionsSheet(recents: viewModel.recentReactionKeys) { key in
         isPickingReaction = false
         Task { await viewModel.toggleReaction(key, on: message) }
         close()
