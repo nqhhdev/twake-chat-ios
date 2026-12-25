@@ -9,6 +9,7 @@ status: draft
 
 **Status:** Proposed, 2026-11-25 (#191, parity epic #112). Decided without the owner, on the owner's standing direction
 of 2026-11-25 to carry on without asking; the owner reviews it afterwards.
+Of this file, the owner has accepted only the decisions D1 to D8 of the last amendment (2026-12-25).
 
 ## Context
 The web client calls in the app (`twake-space-chat` `DECISION.md` D25, D30, D106): MatrixRTC membership
@@ -202,3 +203,125 @@ A retired account's client is closed only once its send queue is empty and no ca
 
 ## When to revisit
 When the SDK gains a native call API, when Twake hosts Element Call, or when the push work above is planned.
+
+## Amendment, 2026-12-24: corrections and calls roadmap decisions D1 to D8 (#304)
+The owner accepted D1 to D8 on 2026-12-25. Each keeps the options that were considered, then the decision and what is
+not built yet. The rest of this ADR was not put to the owner and stays Proposed.
+
+### Corrections to the text above
+- **Camera in picture in picture.** "Left for later" item 2 says an iPhone needs
+  `com.apple.developer.avfoundation.multitasking-camera-access`. It does not: Apple documents
+  [`isMultitaskingCameraAccessSupported`](https://developer.apple.com/documentation/avfoundation/avcapturesession/ismultitaskingcameraaccesssupported)
+  as true when the app links against iOS 18 or later and declares the `voip` background mode, which this app does.
+  What is open is whether the camera that WebKit opens for Element Call keeps running in picture in picture: the capture
+  session belongs to WebKit, and no Apple documentation confirming either answer was found. It stays a device check.
+- **The ring as it is now.** Built (#222, #265), with the filtering entitlement still not in the extension. Since #271
+  (#435), while the app process runs, a ring also stops when the user joins or declines on another device, and an
+  outgoing one-to-one ring that is declined shows "Declined" and closes. The watched session is synced under a
+  background assertion for that. This replaces "A locked or suspended app is not syncing" above: the limit is a
+  suspended or killed process, which sees nothing until it runs again. A ring of an account that is not on screen is
+  still not watched (amendment on several accounts).
+- **Built since this ADR was written:** system mute, the system audio route picker, a local list of past calls (#272),
+  calls in the system's Recents, and Meet in the call window.
+
+### D1: Where Element Call is served from
+Today: the server's `element.json` if it has one, otherwise `https://call.element.io`.
+
+| Option | Cost |
+|---|---|
+| A. Keep the fallback | None. A third party serves the code that holds the call's media keys. |
+| B. Twake hosts Element Call and announces it in `element.json` | Server work and upkeep. No app change. |
+| C. Ship Element Call's build in the app | Element Call is [AGPL-3.0 or a commercial licence](https://github.com/element-hq/element-call#-copyright--license) (ADR 0016, #101). Bigger app; a fix needs a release. |
+
+**Accepted by the owner, 2026-12-25:** B, Twake hosts Element Call itself.
+**Not built:** no Twake deployment is announced. The app already reads the key and still falls back to
+`call.element.io`.
+
+### D2: Calls in the timeline
+When this was asked, the list of past calls was kept on the device only. In the timeline, call membership events show as "left the
+call" and the SDK's ring notification item is not shown.
+
+| Option | Cost |
+|---|---|
+| A. Keep it so | None. No shared history; the membership rows do not say what happened. |
+| B. Show the ring item ("started a call", declined, Join) and hide membership rows | A small change in the mapper and timeline, with tests. |
+
+**Accepted by the owner, 2026-12-25:** B, the timeline shows a call as started, declined, with Join, and the
+"left the call" lines are hidden. **Not built** (#272).
+
+### D3: Ring stop rules and background limits
+Built as described above. A suspended app rings until the ring expires (90 s at most).
+
+| Option | Cost |
+|---|---|
+| A. Accept the limits | A ring handled elsewhere can go on for up to 90 s. |
+| B. Have a server send a push that stops the ring | Server work outside this app. |
+
+MSC4310 is closed and folded into
+[MSC4075](https://github.com/matrix-org/matrix-spec-proposals/pull/4075). Its text now says an ignored invite "will
+remain active until either the user accepts or declines the invite on another device or its `lifetime` has elapsed",
+and it defines default push rules for invites only, none for declines. It renames the events to `m.rtc.invite` and
+`m.rtc.decline`; the unstable names the app uses stay.
+
+**Accepted by the owner, 2026-12-25:** A, a sleeping phone may ring up to 90 s after the call was answered
+elsewhere. Nothing to build; the two-device check of #271 is still to be run.
+
+### D4: Voice calls
+The pinned SDK (26.12.21) has `startCallDmVoice` and `joinExistingDmVoice`, and no voice intent for a room that is not
+a direct chat. When this was asked, the app passed only video intents to Element Call.
+
+| Option | Cost |
+|---|---|
+| A. Video only | None. An incoming voice ring rings as voice but joins with the video intent. |
+| B. A voice call button and voice join, in direct chats | App change and tests; no SDK upgrade needed for it (#276). |
+
+**Accepted by the owner, 2026-12-25:** B, voice calls in direct chats. **Built** (#503).
+
+### D5: System mute and audio routing
+System mute is passed to the widget both ways. The app sets `controlledAudioDevices` and offers the system route picker.
+
+| Option | Cost |
+|---|---|
+| A. Keep the system picker | None. Behaviour with Bluetooth and CarPlay still to be checked on a device. |
+| B. The app lists devices and drives Element Call | More code and a second source of truth for the route. |
+
+**Accepted by the owner, 2026-12-25:** A, keep Apple's route picker. Nothing to build; the device check stays.
+
+### D6: Calls in the system's Recents
+Today `includesCallsInRecents` is true, with the room id as handle and the room name as caller name. Apple documents
+only that the call [appears in Recents](https://developer.apple.com/documentation/callkit/cxproviderconfiguration/includescallsinrecents).
+[Reporting from 2016](https://www.macworld.com/article/3142400/apple-saves-iphone-call-history-to-icloud-but-barely-mentions-it.html)
+says Recents, including CallKit calls, sync through iCloud; current behaviour could not be confirmed in Apple's
+documentation. The app does not handle `INStartCallIntent`, so it cannot start a call from a Recents row (#274).
+
+| Option | Cost |
+|---|---|
+| A. Keep it on | Room names and call times enter the system's call history, and may sync to the user's iCloud. |
+| B. Turn it off | No trace outside the app; no system history or redial. |
+| C. A setting | Another setting, string set and test path. |
+
+**Accepted by the owner, 2026-12-25:** A, calls stay in the iPhone's call history with the room name. **Built.**
+Starting a call from that history (#274) was not part of the question and is not built.
+
+### D7: Meet inside the app
+Built as in the amendment "Meet in the call window" above (#278).
+
+| Option | Cost |
+|---|---|
+| A. Keep it | The user signs in to Meet once more, inside the app. |
+| B. Open Meet in Safari again | No minimized window, CallKit or history for Meet calls. |
+
+**Accepted by the owner, 2026-12-25:** A, Twake Meet stays in the app. **Built** (#421, #512).
+
+### D8: Token for the Meet extras on an Element Call call
+Recording, captions and transcription are not built (#261). The LiveKit token is held inside the Element Call web view.
+
+| Option | Cost |
+|---|---|
+| A. The app asks the call's token service for its own token, with an OpenID token of the same user and device | A small client. That Meet accepts such a token is not verified: the first step is a spike. |
+| B. Read the token out of the widget | A script that depends on Element Call's internals and can break at any of its releases. |
+| C. Do not offer the extras | None. Less than the web client. |
+
+**Accepted by the owner, 2026-12-25:** A, try a token of the app's own to get Meet recording and captions.
+**Not built** (#261), and that Meet accepts such a token is still to be tried. Transcription was not named in the
+question.
