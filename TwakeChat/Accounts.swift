@@ -14,12 +14,14 @@ final class AccountsCoordinator {
     case full
     case cacheNotCleared
     case callInProgress
+    case signInAgain([String])
 
     var title: String {
       switch self {
       case .alreadyAdded, .full: String(localized: "Account not added")
       case .cacheNotCleared: String(localized: "Cache not cleared")
       case .callInProgress: String(localized: "Call not started")
+      case .signInAgain: String(localized: "You were signed out")
       }
     }
 
@@ -31,6 +33,11 @@ final class AccountsCoordinator {
       case .cacheNotCleared:
         String(localized: "The cache could not be cleared completely. Please try again.")
       case .callInProgress: String(localized: "Hang up the current call, then call back.")
+      case .signInAgain(let userIds):
+        String(
+          localized:
+            "The messages of \(userIds.joined(separator: ", ")) are no longer on this device. Sign in again, then use your recovery key or another device to read older messages."
+        )
       }
     }
   }
@@ -99,6 +106,9 @@ final class AccountsCoordinator {
     self.isAccountListLost = isAccountListLost
     let storedList = registry.load()
     let list = registry.migrate(legacyUserId: legacyUserId)
+    registry.excludeStoresFromBackup()
+    ScratchStores.sweep()
+    inbox?.excludeFromBackup()
     let slot = list.active?.slot ?? list.slotForSignIn()
     let relay = SessionRelay()
     self.registry = registry
@@ -466,6 +476,10 @@ final class AccountsCoordinator {
       }
       guard slot == rootSlot, let next = list.active, next.slot != slot else { return }
       await install(makeRoot(next.slot, relay.forward(next.slot)), slot: next.slot)
+    case .storeMissing(let userId):
+      var userIds: [String] = []
+      if case .signInAgain(let known) = notice { userIds = known }
+      if !userIds.contains(userId) { notice = .signInAgain(userIds + [userId]) }
     case .storeCleared(let failed):
       if failed { notice = .cacheNotCleared }
       if slot == rootSlot { await rebuild(slot) }

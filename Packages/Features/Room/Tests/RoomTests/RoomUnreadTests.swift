@@ -205,21 +205,18 @@ struct RoomUnreadTests {
     memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
     let viewModel = viewModel(repository, memory: memory)
     viewModel.waitForMarkRead = { _ in }
+    viewModel.rowsClock = ImmediateClock()
     let task = await open(viewModel, repository)
-
-    repository.publish([item("$8"), item("$9")])
-    await waitUntil { repository.calls.contains(.loadOlder) }
-    #expect(viewModel.heldItems != nil)
-    #expect(!repository.calls.contains(.markAsRead))
 
     repository.publish([item("$1"), item("$2"), item("$8"), item("$9")])
     await waitUntil { viewModel.restoreTarget != nil }
 
     #expect(viewModel.restoreTarget == divider)
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 3)
     await close(repository, task)
   }
 
-  @Test func aRememberedMessageThatPagingLoadsStillLeavesTheNewMessagesFirst() async {
+  @Test func aRememberedMessageThatPagingLoadsWins() async {
     let repository = unread()
     let memory = TimelineScrollMemory()
     memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
@@ -227,28 +224,180 @@ struct RoomUnreadTests {
     let task = await open(viewModel, repository)
 
     repository.publish([item("$9")])
-    await waitUntil { viewModel.heldItems != nil }
+    await waitUntil { repository.calls.contains(.loadOlder) }
+    #expect(viewModel.state == .loading)
+    #expect(!repository.calls.contains(.markAsRead))
     repository.publish([item("$0"), item("$1"), item("$2"), item("$9")])
     await waitUntil { viewModel.restoreTarget != nil }
 
-    #expect(viewModel.restoreTarget == divider)
+    #expect(viewModel.restoreTarget == "$0")
     await close(repository, task)
   }
 
-  @Test func aRememberedMessageThatIsNotLoadedOpensOnTheNewestWhenAllIsRead() async {
+  @Test(arguments: [true, false])
+  func aRememberedMessageOlderThanTheFirstPageIsPagedToWhenAllIsRead(hasReadPosition: Bool) async {
     let repository = FakeTimelineRepository()
-    repository.position = position("$9", isAllRead: true)
+    repository.position = hasReadPosition ? position("$9", isAllRead: true) : nil
     let memory = TimelineScrollMemory()
     memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
     let viewModel = viewModel(repository, memory: memory)
     let task = await open(viewModel, repository)
 
     repository.publish([item("$8"), item("$9")])
+    await waitUntil { repository.calls.contains(.loadOlder) }
+    #expect(viewModel.state == .loading)
+    repository.publish([item("$0"), item("$8"), item("$9")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == "$0")
+    await close(repository, task)
+  }
+
+  @Test func aRememberedMessageOutOfReachOpensOnTheNewestWhenAllIsRead() async {
+    let repository = FakeTimelineRepository()
+    repository.position = position("$9", isAllRead: true)
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    viewModel.rowsClock = ImmediateClock()
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$8"), item("$9")])
     await waitUntil { viewModel.state != .loading }
 
     #expect(viewModel.restoreTarget == nil)
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 3)
+    await close(repository, task)
+  }
+
+  @Test func aMessageLinkDoesNotPageForTheRememberedMessage() async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    viewModel.pendingEventId = "$3"
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$1"), item("$2"), item("$3")])
+    await waitUntil { viewModel.scrollTarget != nil }
+
+    #expect(viewModel.scrollTarget == "$3")
     #expect(!repository.calls.contains(.loadOlder))
     await close(repository, task)
+  }
+
+  @Test func anEmptyFirstListKeepsTheSpinnerAndPagesOnce() async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    let task = await open(viewModel, repository)
+
+    repository.publish([])
+    await waitUntil { viewModel.heldItems != nil }
+    #expect(viewModel.state == .loading)
+    #expect(!repository.calls.contains(.loadOlder))
+    repository.publish([item("$9")])
+    await waitUntil { repository.calls.contains(.loadOlder) }
+    repository.publish([item("$0"), item("$9")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == "$0")
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
+    await close(repository, task)
+  }
+
+  @Test(arguments: [true, false])
+  func theRememberedPlaceSurvivesMessagesThatComeAfterTheLimit(holdsItAtOnce: Bool) async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    viewModel.waitForMarkRead = { _ in }
+    let (gate, expire) = AsyncStream<Void>.makeStream()
+    viewModel.waitForUnreadLimit = { _ in for await _ in gate { return } }
+    let task = await open(viewModel, repository)
+    repository.publish([])
+    await waitUntil { viewModel.heldItems != nil }
+    expire.yield()
+    await waitUntil { viewModel.state == .loaded([]) }
+
+    if !holdsItAtOnce {
+      repository.publish([item("$9")])
+      await waitUntil { viewModel.heldItems != nil }
+    }
+    repository.publish([item("$0"), item("$1"), item("$2"), item("$9")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == "$0")
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!repository.calls.contains(.markAsRead))
+    await close(repository, task)
+  }
+
+  @Test func theBottomReleasesTheReceiptOnlyAfterThePlaceIsRestored() async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    viewModel.waitForMarkRead = { _ in }
+    let task = await open(viewModel, repository)
+    repository.publish([item("$0"), item("$1"), item("$2")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    viewModel.isFollowingLive = false
+    viewModel.isFollowingLive = true
+    viewModel.restoreSettled(isAtBottom: false)
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!repository.calls.contains(.markAsRead))
+
+    viewModel.restoreSettled(isAtBottom: true)
+    await waitUntil { repository.calls.contains(.markAsRead) }
+
+    #expect(viewModel.unreachedCount == 0)
+    await close(repository, task)
+  }
+
+  @Test(arguments: [true, false])
+  func aRememberedPlaceAboveNewMessagesSendsNoReceiptUntilTheyAreReached(isPagedTo: Bool) async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    viewModel.waitForMarkRead = { _ in }
+    let task = await open(viewModel, repository)
+
+    if isPagedTo {
+      repository.publish([item("$9")])
+      await waitUntil { repository.calls.contains(.loadOlder) }
+    }
+    repository.publish([item("$0"), item("$1"), item("$2"), item("$9")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == "$0")
+    #expect(viewModel.unreachedCount == 2)
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!repository.calls.contains(.markAsRead))
+
+    await viewModel.readerSettledAtBottom()
+    await waitUntil { repository.calls.contains(.markAsRead) }
+
+    #expect(viewModel.unreachedCount == 0)
+    await close(repository, task)
+  }
+
+  @Test func closingAboveNewMessagesSendsNoReceipt() async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$0"), item("$1"), item("$2")])
+    await waitUntil { viewModel.restoreTarget != nil }
+    await close(repository, task)
+
+    #expect(!repository.calls.contains(.markAsRead))
   }
 
   @Test func aMessageLinkWins() async {

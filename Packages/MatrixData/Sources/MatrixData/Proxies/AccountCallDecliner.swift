@@ -41,7 +41,7 @@ public actor AccountCallDecliner: CallDeclining {
 
   public func decline(roomId: String, eventId: String, accountSlot: String) async {
     guard let location = locate(accountSlot), let stored = try? location.sessionStore.load(),
-      FileManager.default.fileExists(atPath: location.storeDirectory.path(percentEncoded: false))
+      StorePresence.of(location.storeDirectory) == .present
     else { return }
     await RetiringClients.end(at: location.storeDirectory)
     do {

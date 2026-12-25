@@ -250,6 +250,7 @@ extension RoomViewModel {
     guard pendingEventId == nil else { return }
     if let saved = unread.savedEventId, let row = rowId(containingEvent: saved) {
       restoreTarget = row
+      holdReadReceiptForNewMessages()
     } else if unread.position?.isAllRead != true,
       rows.contains(where: { $0.id == Self.unreadDividerId })
     {

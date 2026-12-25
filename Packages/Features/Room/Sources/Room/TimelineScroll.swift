@@ -45,7 +45,8 @@ struct TimelineScroll: View {
 
   var body: some View {
     let rows = viewModel.rows
-    let newCount = ChatRow.incomingCount(after: lastSeenRowId, in: rows)
+    let newCount = max(
+      ChatRow.incomingCount(after: lastSeenRowId, in: rows), viewModel.unreachedCount)
     let animatesAppend =
       !viewModel.isFocused
       && RoomMetrics.animatesAppend(previousLastId: shownLastRowId, rowIds: rows.map(\.id))
@@ -109,6 +110,11 @@ struct TimelineScroll: View {
         position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
       }
       viewModel.restoreTarget = nil
+      Task {
+        try? await Task.sleep(for: .milliseconds(100))
+        guard visibleRows.ids.contains(target) else { return }
+        viewModel.restoreSettled(isAtBottom: isAtBottom)
+      }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
       visibleRows.ids = Set(ids)
@@ -219,7 +225,10 @@ struct TimelineScroll: View {
     .overlay(alignment: .bottom) {
       if viewModel.isFocused {
         Button {
-          Task { await viewModel.returnToLive() }
+          Task {
+            await viewModel.returnToLive()
+            viewModel.reachedLatest()
+          }
         } label: {
           Label(localized("Jump to latest"), systemImage: "arrow.down.to.line")
             .font(.subheadline.weight(.semibold))
@@ -236,6 +245,7 @@ struct TimelineScroll: View {
     .overlay(alignment: .bottomTrailing) {
       if !isAtBottom, !viewModel.isFocused {
         Button {
+          viewModel.reachedLatest()
           withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
             position.scrollTo(edge: .bottom)
           }
