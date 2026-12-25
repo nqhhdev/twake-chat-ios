@@ -78,8 +78,21 @@ struct RoomListProxyTests {
 
     _ = try await roomList.start()
 
-    try await repository.logout(stopLimit: TestLimits.slowRunner, delayingStop: {})
+    let logoutWaitedForStop = OSAllocatedUnfairLock<Bool?>(initialState: nil)
 
+    try await repository.logout(
+      stopLimit: TestLimits.slowRunner,
+      delayingStop: {
+        let window = ContinuousClock.now + .seconds(5)
+        var isLoggedOut = false
+        while !isLoggedOut, ContinuousClock.now < window {
+          try? await Task.sleep(for: .milliseconds(10))
+          isLoggedOut = server.requests.contains { $0.hasSuffix("/logout") }
+        }
+        logoutWaitedForStop.withLock { [isLoggedOut] in $0 = !isLoggedOut }
+      })
+
+    #expect(logoutWaitedForStop.withLock { $0 } == true, "/logout did not wait for sync to stop")
     let afterLogout = try #require(server.connectedAfterLast(endingWith: "/logout"))
     let syncAfterLogout = afterLogout.filter { $0.contains("/sync") }
     #expect(syncAfterLogout.isEmpty, "sync requests after logout: \(syncAfterLogout)")
