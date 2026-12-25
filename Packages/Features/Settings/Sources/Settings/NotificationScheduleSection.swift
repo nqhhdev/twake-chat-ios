@@ -56,9 +56,7 @@ struct NotificationScheduleSection: View {
           Text(short[day % 7])
             .frame(maxWidth: .infinity, minHeight: 36)
             .foregroundStyle(isSelected ? SysColors.primary : SysColors.textSecondary)
-            .background(
-              isSelected ? SysColors.secondaryContainer : Color.clear, in: Capsule()
-            )
+            .background(Capsule().fill(SysColors.secondaryContainer).opacity(isSelected ? 1 : 0))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
