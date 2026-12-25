@@ -25,6 +25,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public var onRinging: (@MainActor (CallRing) -> Void)? {
     didSet { deliverHeldRinging() }
   }
+  public var onRingShown: (@MainActor () -> Void)?
   public var onIncomingEnded: (@MainActor (CallRing, CallRingEnd?) -> Void)?
   public var onAnswerEnded: (@MainActor (CallRing, CallAnswerEnd) -> Void)?
   private let provider: any CallProviding
@@ -76,6 +77,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public func reportIncoming(_ ring: CallRing) async -> CallRingDelivery {
     let delivery = await rings.reportIncoming(ring)
     if delivery == .ringing {
+      onRingShown?()
       if let onRinging {
         onRinging(ring)
       } else {

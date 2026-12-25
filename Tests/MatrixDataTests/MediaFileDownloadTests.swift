@@ -61,6 +61,19 @@ struct MediaFileDownloadTests {
     #expect(files.tempDirs.allSatisfy { $0?.hasPrefix(slot) == true })
   }
 
+  @Test func onlyAFileTheSDKCachedCountsAsOnTheDevice() async throws {
+    let proxy = MediaProxy(files: RecordingMediaFiles())
+    let voice = MediaReference(source: "mxc://example.org/voice", size: 40_000)
+    let unsized = MediaReference(source: "mxc://example.org/unsized")
+    #expect(await !proxy.hasFile(voice))
+
+    _ = try await proxy.file(voice, filename: "audio")
+    _ = try await proxy.file(unsized, filename: "audio")
+
+    #expect(await proxy.hasFile(voice))
+    #expect(await !proxy.hasFile(unsized))
+  }
+
   @Test func aDecryptedFileLivesUnderTheAccountAndDiscardRemovesIt() async throws {
     let root = FileManager.default.temporaryDirectory.appending(
       path: "MediaFileDownloadTests-\(UUID().uuidString)", directoryHint: .isDirectory)

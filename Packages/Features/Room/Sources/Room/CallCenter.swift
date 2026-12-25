@@ -54,6 +54,8 @@ public final class CallCenter {
     callSystem = system
     self.history = history
     self.now = now
+    voicePlayer.isRinging = { [weak self] in self?.callSystem?.ringingRings.isEmpty == false }
+    callSystem?.onRingShown = { [weak self] in self?.voicePlayer.pause() }
   }
 
   public func isInCall(roomId: String) -> Bool {

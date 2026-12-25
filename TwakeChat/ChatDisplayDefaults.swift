@@ -7,6 +7,8 @@ struct ChatDisplayDefaults: ChatDisplaySettingsStore {
   static let unimportantKey = "app.twake.ios.chat.display.hidesUnimportantEvents"
   static let unknownKey = "app.twake.ios.chat.display.hidesUnknownEvents"
 
+  static let playsNextVoiceKey = "app.twake.ios.chat.display.playsNextVoiceMessage"
+
   /// `nil` is the app's standard defaults; tests pass a suite of their own.
   let suiteName: String?
 
@@ -22,12 +24,14 @@ struct ChatDisplayDefaults: ChatDisplaySettingsStore {
     let defaults = defaults
     return ChatDisplaySettings(
       hidesUnimportantEvents: defaults.object(forKey: Self.unimportantKey) as? Bool ?? true,
-      hidesUnknownEvents: defaults.object(forKey: Self.unknownKey) as? Bool ?? true)
+      hidesUnknownEvents: defaults.object(forKey: Self.unknownKey) as? Bool ?? true,
+      playsNextVoiceMessage: defaults.object(forKey: Self.playsNextVoiceKey) as? Bool ?? true)
   }
 
   func save(_ settings: ChatDisplaySettings) {
     let defaults = defaults
     defaults.set(settings.hidesUnimportantEvents, forKey: Self.unimportantKey)
     defaults.set(settings.hidesUnknownEvents, forKey: Self.unknownKey)
+    defaults.set(settings.playsNextVoiceMessage, forKey: Self.playsNextVoiceKey)
   }
 }

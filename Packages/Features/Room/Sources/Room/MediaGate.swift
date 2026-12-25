@@ -35,6 +35,8 @@ final class MediaGate {
     }
   }
 
+  var downloadsNow: Bool { (dataSaver?.policy ?? network).downloadsMedia }
+
   var showsByPolicy: Bool {
     settings?.previews.showsMedia(inPrivateRoom: isPrivateRoom) ?? false
   }

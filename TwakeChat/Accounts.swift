@@ -444,6 +444,7 @@ final class AccountsCoordinator {
         messageTexts.close()
         images.close()
         root.forgetActivity()
+        callCenter.voicePlayer.stop()
         await callCenter.end()
         await root.messageIndex?.close()
       }
@@ -453,6 +454,7 @@ final class AccountsCoordinator {
       reloadList()
       if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {
+        PlayedVoiceDefaults.forget(userId: userId)
         await NotificationCleanup.apply(.account(userId), to: notifications)
         let identifier = MeetWebData.identifier(userId: userId)
         Task { await removeWebData(identifier) }
@@ -495,6 +497,7 @@ final class AccountsCoordinator {
     if endsCall { await callCenter.end() }
     let old = root
     guard old !== newRoot else { return }
+    callCenter.voicePlayer.stop()
     let carriesShare = old.shares.pending != nil || old.shares.suggested != nil
     root = newRoot
     rootSlot = slot
