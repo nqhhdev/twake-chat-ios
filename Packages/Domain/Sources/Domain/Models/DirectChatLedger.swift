@@ -3,7 +3,7 @@ import Foundation
 public struct DirectChatSteps: Sendable {
   let find: @Sendable () async -> String?
   let create: @Sendable () async throws(PeopleError) -> String
-  let isLeft: @Sendable (String) async -> Bool
+  public let isLeft: @Sendable (String) async -> Bool
 
   public init(
     find: @escaping @Sendable () async -> String?,
