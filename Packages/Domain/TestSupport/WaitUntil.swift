@@ -2,16 +2,34 @@ import Foundation
 import Testing
 import os
 
+public struct RunningTime: Sendable {
+  public static let longestStep: Duration = .seconds(1)
+
+  public private(set) var elapsed: Duration = .zero
+  private var last: ContinuousClock.Instant
+
+  public init(from start: ContinuousClock.Instant) {
+    last = start
+  }
+
+  public mutating func advance(to now: ContinuousClock.Instant) {
+    elapsed += min(now - last, Self.longestStep)
+    last = now
+  }
+}
+
 public func waitUntil(
   within limit: Duration = .seconds(240), isolation: isolated (any Actor)? = #isolation,
-  ignoringCancellation: Bool = false, sourceLocation: SourceLocation = #_sourceLocation,
-  _ condition: () async -> Bool
+  ignoringCancellation: Bool = false,
+  now: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
+  sourceLocation: SourceLocation = #_sourceLocation, _ condition: () async -> Bool
 ) async {
-  let deadline = ContinuousClock.now + limit
+  var waited = RunningTime(from: now())
   var checks = 0
   while true {
     let isCancelled = Task.isCancelled && !ignoringCancellation
-    let isOver = isCancelled || ContinuousClock.now >= deadline
+    waited.advance(to: now())
+    let isOver = isCancelled || waited.elapsed >= limit
     if await condition() { return }
     if isOver {
       Issue.record(

@@ -36,6 +36,12 @@ public struct ReportSheet: View {
             }
             .disabled(flow.isSent || flow.isWorking)
           }
+          if !flow.shownLeaveNotes.isEmpty {
+            Section {
+              Text(flow.shownLeaveNotes.joined(separator: "\n"))
+                .foregroundStyle(SysColors.textSecondary)
+            }
+          }
           Section {
             if let message = flow.errorMessage {
               Text(message).foregroundStyle(SysColors.error)

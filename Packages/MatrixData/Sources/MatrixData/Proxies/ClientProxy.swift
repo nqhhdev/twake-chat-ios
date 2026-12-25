@@ -269,8 +269,11 @@ public final class ClientProxy: Sendable {
     await sync.close()
   }
 
-  func isSendQueueEnabled(roomId: String) -> Bool? {
-    (try? client.getRoom(roomId: roomId))?.isSendQueueEnabled()
+  func isSendQueueEnabled(roomId: String) async -> Bool? {
+    guard let room = try? client.getRoom(roomId: roomId), await SendQueues.prepare(room) else {
+      return nil
+    }
+    return room.isSendQueueEnabled()
   }
 
   /// Stops sync for good, then signs this device out on the server. Removing the local store is the caller's job, so it

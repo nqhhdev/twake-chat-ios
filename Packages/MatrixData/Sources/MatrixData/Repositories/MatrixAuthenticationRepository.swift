@@ -44,6 +44,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private(set) var sendQueueEnableCount = 0
   private let background: (any BackgroundAssertions)?
   private let retireLimit: Duration
+  private let retireClock: any Clock<Duration>
   let retentionSettings: MediaRetentionSettings
   nonisolated let sends = SendRegister()
   private var isClearing = false
@@ -81,6 +82,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     background: (any BackgroundAssertions)? = nil, retireLimit: Duration = .seconds(30),
     preferences: UserDefaults = .standard,
     applyMediaPolicy: @escaping MediaPolicyApplier = MatrixAuthenticationRepository.applyToClient,
+    retireClock: any Clock<Duration> = ContinuousClock(),
     restoreClient: (@Sendable (StoredSession) async throws -> ClientProxy)?
   ) {
     self.onSessionChange = onSessionChange
@@ -94,6 +96,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.outgoingDirectory = outgoingDirectory
     self.background = background
     self.retireLimit = retireLimit
+    self.retireClock = retireClock
     retentionSettings = MediaRetentionSettings(defaults: preferences)
     self.applyMediaPolicy = applyMediaPolicy
     self.restoreClient =
@@ -250,11 +253,12 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     guard await closing.hasPendingWork() || sends.active > 0 else { return await closing.close() }
     let store = storeDirectory
     let limit = retireLimit
+    let clock = retireClock
     let finished = await background?.begin("Send before closing") {
       await RetiringClients.end(at: store)
     }
     let waiting = Task {
-      _ = await ContinuousClock().whenReady(within: limit) {
+      _ = await clock.whenReady(within: limit) {
         await closing.hasPendingWork() || sends.active > 0 ? nil : true
       }
       await closing.close()

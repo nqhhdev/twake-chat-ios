@@ -113,6 +113,39 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     lock.withLock { _mode = mode.map { ($0, false) } ?? (.allMessages, true) }
   }
 
+  private var _standings: [String: LeaveStanding] = [:]
+  private var _unsent: [String: LeaveUnsent] = [:]
+  private var _checkedRooms: [String] = []
+
+  public var standings: [String: LeaveStanding] {
+    get { lock.withLock { _standings } }
+    set { lock.withLock { _standings = newValue } }
+  }
+
+  public var unsent: [String: LeaveUnsent] {
+    get { lock.withLock { _unsent } }
+    set { lock.withLock { _unsent = newValue } }
+  }
+
+  public var checkedRooms: [String] { lock.withLock { _checkedRooms } }
+
+  public func leaveStanding(roomId: String) async -> LeaveStanding? {
+    lock.withLock { _checkedRooms.append(roomId) }
+    await standingGate?()
+    return standings[roomId]
+  }
+
+  private var _standingGate: (@Sendable () async -> Void)?
+
+  public var standingGate: (@Sendable () async -> Void)? {
+    get { lock.withLock { _standingGate } }
+    set { lock.withLock { _standingGate = newValue } }
+  }
+
+  public func unsentInRooms(_ roomIds: [String]) async -> [String: LeaveUnsent]? { unsent }
+
+  public func scheduledCounts(in roomIds: [String]) async -> [String: Int]? { [:] }
+
   public func leave(roomId: String) async throws(RoomDetailsError) {
     lock.withLock { _leftRooms.append(roomId) }
     try leaveResult.get()
@@ -248,6 +281,7 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
   private var _presence: Presence?
   private var _presenceCalls: [String] = []
   private var _presenceStore: PresenceStore?
+  private var _presenceInstant: ContinuousClock.Instant?
 
   /// What `presence(of:)` answers.
   public var presence: Presence? {
@@ -263,9 +297,14 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     set { lock.withLock { _presenceStore = newValue } }
   }
 
+  public var presenceInstant: ContinuousClock.Instant? {
+    get { lock.withLock { _presenceInstant } }
+    set { lock.withLock { _presenceInstant = newValue } }
+  }
+
   public func presence(of userId: String) async -> Presence? {
     if let store = lock.withLock({ _presenceStore }) {
-      return await store.presence(of: userId)
+      return await store.presence(of: userId, now: presenceInstant ?? .now)
     }
     lock.withLock { _presenceCalls.append(userId) }
     return presence

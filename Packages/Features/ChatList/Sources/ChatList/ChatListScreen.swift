@@ -15,9 +15,7 @@ public struct ChatListScreen: View {
   /// The list sits beside the open chat: a page pushed over it drops the trailing inset the list drops too.
   let isBesideChat: Bool
   @State private var showsInvites = false
-  @State private var leaving: RoomSummary?
   @State private var isSelecting = false
-  @State private var isConfirmingLeaveSelection = false
   /// The space opened from the list, pushed over it.
   @State private var openedSpace: SpaceViewModel?
   @State private var newSpace: NewSpaceViewModel?
@@ -42,6 +40,10 @@ public struct ChatListScreen: View {
 
   public var body: some View {
     content
+      .modifier(CheckingBeforeLeave(isChecking: viewModel.isCheckingLeave))
+      .onChange(of: selectedRoomId) { viewModel.cancelLeaveCheck() }
+      .onChange(of: isSelecting) { viewModel.cancelLeaveCheck() }
+      .onDisappear { viewModel.cancelLeaveCheck() }
       .background(SysColors.background)
       .navigationTitle(
         isSelecting
@@ -121,15 +123,20 @@ public struct ChatListScreen: View {
         }
       }
       .confirmationDialog(
-        leaving.map { localized("Leave \($0.name)?") } ?? "",
-        isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
-        titleVisibility: .visible
-      ) {
+        viewModel.leaveRequest?.title ?? "",
+        isPresented: Binding(
+          get: { viewModel.leaveRequest != nil },
+          set: { if !$0 { viewModel.leaveRequest = nil } }),
+        titleVisibility: .visible, presenting: viewModel.leaveRequest
+      ) { request in
         Button(localized("Leave"), role: .destructive) {
-          if let room = leaving { Task { await viewModel.leave(room) } }
+          Task {
+            await viewModel.confirmLeave(request)
+            if isSelecting { endSelecting() }
+          }
         }
-      } message: {
-        Text(localized("You will no longer receive its messages."))
+      } message: { request in
+        Text(request.warning.message)
       }
       .task { await viewModel.start() }
       .task(id: viewModel.invites.map(\.id)) {
@@ -291,18 +298,7 @@ public struct ChatListScreen: View {
       Button(
         localized("Leave"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive
       ) {
-        isConfirmingLeaveSelection = true
-      }
-      .confirmationDialog(
-        localized("Leave \(count == 1 ? "this chat" : "\(count) chats")?"),
-        isPresented: $isConfirmingLeaveSelection, titleVisibility: .visible
-      ) {
-        Button(localized("Leave"), role: .destructive) {
-          Task {
-            await viewModel.leaveSelection()
-            endSelecting()
-          }
-        }
+        Task { await viewModel.askToLeaveSelection() }
       }
     }
     .labelStyle(StackedLabelStyle())
@@ -473,7 +469,7 @@ public struct ChatListScreen: View {
       Button(
         localized("Leave"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive
       ) {
-        leaving = room
+        Task { await viewModel.askToLeave([room]) }
       }
       favouriteButton(room).tint(.orange)
       muteButton(room).tint(.indigo)
@@ -512,7 +508,7 @@ public struct ChatListScreen: View {
           localized("Leave"), systemImage: "rectangle.portrait.and.arrow.right",
           isDestructive: true, isSwipeAction: true
         ) {
-          leaving = room
+          Task { await viewModel.askToLeave([room]) }
         }
       ],
     ]
@@ -563,5 +559,26 @@ public struct ChatListScreen: View {
     ) {
       Task { await viewModel.setFavourite(!room.isFavourite, room: room) }
     }
+  }
+}
+
+private struct CheckingBeforeLeave: ViewModifier {
+  let isChecking: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .disabled(isChecking)
+      .overlay {
+        if isChecking {
+          ProgressView(localized("Checking before you leave"))
+            .padding()
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        }
+      }
+      .onChange(of: isChecking) { _, started in
+        if started {
+          AccessibilityNotification.Announcement(localized("Checking before you leave")).post()
+        }
+      }
   }
 }

@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Checking before you leave": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérification avant de quitter" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang kiểm tra trước khi bạn rời đi" } }
+      }
+    },
+    "Choose another owner": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Choisir un autre propriétaire" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chọn chủ sở hữu khác" } }
+      }
+    },
     "Show": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Afficher"}}, "vi": {"stringUnit": {"state": "translated", "value": "Hiện"}}}},
     "Double-tap to show": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Touchez deux fois pour afficher"}}, "vi": {"stringUnit": {"state": "translated", "value": "Chạm hai lần để hiện"}}}},
     "Hidden picture": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Image masquée"}}, "vi": {"stringUnit": {"state": "translated", "value": "Ảnh đang ẩn"}}}},

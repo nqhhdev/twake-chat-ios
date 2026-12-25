@@ -2,6 +2,7 @@ import AppShared
 import Domain
 import DomainTestSupport
 import Foundation
+import RoomTestSupport
 import Testing
 
 @testable import MatrixData
@@ -60,10 +61,12 @@ struct RetiredSendTests {
     return server
   }
 
-  private func repository(limit: Duration = .seconds(3600)) -> MatrixAuthenticationRepository {
+  private func repository(
+    limit: Duration = .seconds(3600), clock: any Clock<Duration> = ContinuousClock()
+  ) -> MatrixAuthenticationRepository {
     MatrixAuthenticationRepository(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
-      retireLimit: limit)
+      retireLimit: limit, retireClock: clock, restoreClient: nil)
   }
 
   private func signIn(_ repository: MatrixAuthenticationRepository) async throws -> Retiring {
@@ -119,14 +122,19 @@ struct RetiredSendTests {
   func anUnansweredSendIsGivenUpAfterTheLimit() async throws {
     defer { cleanUp() }
     let server = try homeserver()
-    let repository = repository(limit: .seconds(3))
+    let clock = TestClock()
+    let repository = repository(limit: .seconds(3), clock: clock)
     let retiring = try await signIn(repository)
     try await queueMessage(in: repository, of: retiring)
     server.stop()
 
     await repository.close()
 
+    await waitUntil { clock.sleeperCount > 0 }
+    clock.advance(by: .milliseconds(2900))
+    await waitUntil { clock.sleeperCount > 0 }
     #expect(retiring.client != nil)
+    clock.advance(by: .milliseconds(7100))
     await waitUntil(within: .seconds(60)) { retiring.client == nil }
   }
 
@@ -143,11 +151,11 @@ struct RetiredSendTests {
     await server.waitUntil { requests in
       requests.contains { $0.contains("/send/m.room.message/") }
     }
-    #expect(client.isSendQueueEnabled(roomId: Self.roomId) == true)
+    #expect(await client.isSendQueueEnabled(roomId: Self.roomId) == true)
 
     await client.close()
 
-    #expect(client.isSendQueueEnabled(roomId: Self.roomId) == false)
+    #expect(await client.isSendQueueEnabled(roomId: Self.roomId) == false)
     await repository.close()
     await RetiringClients.end(at: storeDirectory)
   }
