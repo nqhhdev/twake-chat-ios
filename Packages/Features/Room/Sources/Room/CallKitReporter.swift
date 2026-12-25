@@ -41,6 +41,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   private var answerSequence = 0
   private var standingAnswers: [UUID: Int] = [:]
   private var callId: UUID?
+  private var routesAsVoice = false
 
   public var latestAnswer: Int { standingAnswers.values.max() ?? 0 }
 
@@ -119,13 +120,13 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     rings.end(eventId: eventId, reason: reason)
   }
 
-  public func reportStarted(_ id: UUID, roomId: String, title: String) async {
+  public func reportStarted(_ id: UUID, roomId: String, title: String, hasVideo: Bool) async {
     callId = id
     if let systemId = lifecycle.join(id, roomId: roomId) {
       cancelExpiry(systemId)
       return
     }
-    let update = CallProviderUpdate(handle: roomId, title: title, hasVideo: true)
+    let update = CallProviderUpdate(handle: roomId, title: title, hasVideo: hasVideo)
     try? await provider.requestStart(id, update: update)
     provider.reportUpdated(id, update: update)
     provider.reportStartedConnecting(id)
@@ -165,6 +166,18 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   public func currentOutputRoute() -> CallOutputRoute {
     audio.outputRoute
+  }
+
+  public func reportCameraOn() {
+    guard routesAsVoice else { return }
+    configureAudio(video: true)
+    if let preferredRoute { audio.useRoute(preferredRoute) }
+    publishCurrentRoute()
+  }
+
+  private func configureAudio(video: Bool) {
+    routesAsVoice = !video
+    audio.configureSystemCall(video: video)
   }
 
   private func releaseAudioIfIdle() {
@@ -210,7 +223,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 extension CallKitReporter: CallProviderEvents {
   public func providerStarted(video: Bool) {
     guard callId != nil else { return }
-    audio.configureSystemCall(video: video)
+    configureAudio(video: video)
   }
 
   public func providerActivatedAudio() {
@@ -231,7 +244,7 @@ extension CallKitReporter: CallProviderEvents {
       provider.reportEnded(id, reason: .failed)
       return
     }
-    audio.configureSystemCall(video: plan.video)
+    configureAudio(video: plan.video)
     lifecycle.answer(id, ring: ring)
     answerSequence += 1
     standingAnswers[id] = answerSequence
@@ -276,6 +289,7 @@ extension CallKitReporter: CallProviderEvents {
     heldRinging.removeAll()
     endingFromApp.removeAll()
     preferredRoute = nil
+    routesAsVoice = false
     rings.reset()
     audio.systemDeactivated()
     audio.releaseSystemCall()

@@ -77,7 +77,7 @@ struct CallCenterTests {
     var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)?
     private(set) var started: [String] = []
 
-    func reportStarted(_ id: UUID, roomId: String, title: String) async {
+    func reportStarted(_ id: UUID, roomId: String, title: String, hasVideo: Bool) async {
       started.append(roomId)
     }
     func reportConnected(_ id: UUID) {}

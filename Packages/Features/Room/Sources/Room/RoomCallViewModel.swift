@@ -37,7 +37,8 @@ public protocol CallSystemReporting: AnyObject {
   var onMicrophoneMuted: (@MainActor (Bool) -> Void)? { get set }
   var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)? { get set }
   var onAudioActivated: (@MainActor () -> Void)? { get set }
-  func reportStarted(_ id: UUID, roomId: String, title: String) async
+  func reportStarted(_ id: UUID, roomId: String, title: String, hasVideo: Bool) async
+  func reportCameraOn()
   func reportConnected(_ id: UUID)
   func reportEnded(_ id: UUID) async
   func endIncoming(roomId: String)
@@ -54,6 +55,7 @@ extension CallSystemReporting {
   public func endIncoming(roomId: String) {}
   public func endIncoming(eventId: String, as reason: CallRingEnd) {}
   public func reportMicrophoneMuted(_ muted: Bool) {}
+  public func reportCameraOn() {}
   public func applyOutputRoute(_ route: CallOutputRoute) {}
   public func currentOutputRoute() -> CallOutputRoute { .speaker }
   public var latestAnswer: Int { 0 }
@@ -101,11 +103,19 @@ enum CallWidgetAction {
   }
 
   static func audioEnabled(_ message: String, api: String) -> Bool? {
+    deviceState("audio_enabled", in: message, api: api)
+  }
+
+  static func videoEnabled(_ message: String, api: String) -> Bool? {
+    deviceState("video_enabled", in: message, api: api)
+  }
+
+  private static func deviceState(_ key: String, in message: String, api: String) -> Bool? {
     guard let object = parse(message), object["api"] as? String == api, object["response"] == nil,
       object["action"] as? String == "io.element.device_mute",
       let data = object["data"] as? [String: Any]
     else { return nil }
-    return data["audio_enabled"] as? Bool
+    return data[key] as? Bool
   }
 
   private static func parse(_ message: String) -> [String: Any]? {
@@ -162,6 +172,12 @@ public final class ActiveCall: Identifiable {
   func markEnded() { hasEnded = true }
 
   func markDeclined() { isDeclined = true }
+}
+
+enum CallHeaderButton: Equatable {
+  case join
+  case voice
+  case video
 }
 
 struct CallRequest: Equatable {
@@ -259,7 +275,13 @@ public final class RoomCallViewModel {
   public var outputRoute: CallOutputRoute { center.outputRoute }
 
   public var actionTitle: String {
-    state.isActive ? localized("Join call") : localized("Start call")
+    state.isActive ? localized("Join call") : localized("Video call")
+  }
+
+  func headerButtons(isDirect: Bool) -> [CallHeaderButton] {
+    guard isAvailable else { return [] }
+    if state.isActive { return [.join] }
+    return isDirect ? [.voice, .video] : [.video]
   }
 
   public func load() async {
@@ -394,7 +416,8 @@ public final class RoomCallViewModel {
         states: { await repository.callStates(roomId: roomId) })
       await center.start(
         call, roomId: roomId, system: system,
-        outcome: joining ? .incoming : .outgoing, answering: answer, latestAnswer: latestAnswer)
+        outcome: joining ? .incoming : .outgoing, hasVideo: request.isVoice != true,
+        answering: answer, latestAnswer: latestAnswer)
     } catch RoomCallError.notAllowed {
       failAnswer(answer)
       errorMessage = localized("You may not join a call in this chat.")

@@ -73,7 +73,7 @@ struct RoomCallViewModelTests {
 
     func pendingAnswer(roomId: String) -> UUID? { answer }
 
-    func reportStarted(_ id: UUID, roomId: String, title: String) async {
+    func reportStarted(_ id: UUID, roomId: String, title: String, hasVideo: Bool) async {
       events.append("started \(title)")
     }
     func reportConnected(_ id: UUID) { events.append("connected") }
@@ -108,7 +108,7 @@ struct RoomCallViewModelTests {
     let viewModel = RoomCallViewModel(
       roomId: "!r", repository: calls, system: system, center: CallCenter())
     await viewModel.load()
-    #expect(viewModel.actionTitle == "Start call")
+    #expect(viewModel.actionTitle == "Video call")
     await viewModel.open(title: "Room")
     #expect(await calls.opened == [.start])
     #expect(viewModel.activeCall?.url.absoluteString == "https://call.example.org/room")

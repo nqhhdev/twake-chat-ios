@@ -117,6 +117,20 @@ struct ElementCallReleaseTests {
   }
 
   @Test
+  func aVoiceStartLeavesTheLobbyToTheElementCallServer() async throws {
+    try await withCalls(isDirect: true) { calls, client, base, _ in
+      let session = try await calls.session(
+        roomId: Self.roomId, intent: .start, presentation: CallPresentation(isVoice: true),
+        client: client, base: base)
+      let fragment = try #require(session.url.fragment())
+      let parameters = fragment.split(separator: "&").map(String.init)
+      #expect(parameters.contains { $0.hasSuffix("intent=start_call_dm_voice") })
+      #expect(!parameters.contains { $0.contains("skipLobby") })
+      await session.end()
+    }
+  }
+
+  @Test
   func endingACallStopsItsWidgetDriver() async throws {
     try await withCalls { calls, client, base, server in
       let session = try await calls.session(

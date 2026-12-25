@@ -126,12 +126,12 @@ public final class CallCenter {
     pendingJoin?.roomId == roomId ? pendingJoin?.isVoice : nil
   }
 
-  public func requestCallBack(roomId: String) {
-    pendingJoin = PendingJoin(roomId: roomId, isCallBack: true)
+  public func requestCallBack(roomId: String, isVoice: Bool? = nil) {
+    pendingJoin = PendingJoin(roomId: roomId, isCallBack: true, isVoice: isVoice)
   }
 
   public func isCallBack(roomId: String) -> Bool {
-    pendingJoin == PendingJoin(roomId: roomId, isCallBack: true)
+    pendingJoin?.roomId == roomId && pendingJoin?.isCallBack == true
   }
 
   public func takePendingJoin(roomId: String) -> Bool {
@@ -163,6 +163,9 @@ public final class CallCenter {
         microphoneMuted = muted
         system?.reportMicrophoneMuted(muted)
       }
+    }
+    if CallWidgetAction.videoEnabled(message, api: "fromWidget") == true {
+      system?.reportCameraOn()
     }
     guard call.hasEnded, !call.isDeclined else { return }
     await serialized {
@@ -222,7 +225,7 @@ public final class CallCenter {
     outputRoute = system?.currentOutputRoute() ?? .speaker
     let id = call.id
     watchPeer(of: call)
-    await system?.reportStarted(id, roomId: roomId, title: call.title)
+    await system?.reportStarted(id, roomId: roomId, title: call.title, hasVideo: hasVideo)
     if self.call?.id == id {
       outputRoute = system?.currentOutputRoute() ?? outputRoute
     }

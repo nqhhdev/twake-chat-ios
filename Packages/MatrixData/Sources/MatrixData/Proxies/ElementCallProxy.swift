@@ -289,7 +289,7 @@ public actor ElementCallProxy: RoomCallRepository {
     switch (intent, isDirect) {
     case (.start, false): .startCall
     case (.join, false): .joinExisting
-    case (.start, true): .startCallDm
+    case (.start, true): isVoice ? .startCallDmVoice : .startCallDm
     case (.join, true): isVoice ? .joinExistingDmVoice : .joinExistingDm
     }
   }

@@ -250,6 +250,23 @@ struct MissedCallTests {
     #expect(center.isCallBack(roomId: "!room:a"))
   }
 
+  @Test(arguments: [(false, true, false), (true, true, true), (false, false, nil)])
+  func callBackKeepsTheKindOfTheMissedCall(isVoice: Bool, isKindKnown: Bool, expected: Bool?)
+    throws
+  {
+    defer { cleanUp() }
+    let missed = CallRing(
+      roomId: "!room:a", eventId: "$ring", roomName: "Team", isVoice: isVoice,
+      expiresAt: Date(), accountUserId: "@alice:a", isKindKnown: isKindKnown)
+    let request = MissedCall.request(missed, userId: "@alice:a", accountLabel: nil)
+    let action = try #require(
+      NotificationAction(
+        actionIdentifier: MissedCall.callBackAction, userText: nil,
+        userInfo: request.content.userInfo, title: request.content.title))
+    #expect(action.isVoice == expected)
+    #expect(action.ring == nil)
+  }
+
   private func callBackAction() throws -> NotificationAction {
     let request = MissedCall.request(ring(), userId: "@alice:a", accountLabel: nil)
     return try #require(
