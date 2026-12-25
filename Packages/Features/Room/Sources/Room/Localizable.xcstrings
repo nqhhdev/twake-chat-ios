@@ -9125,6 +9125,18 @@
         "fr": {"stringUnit": {"state": "translated", "value": "Elles peuvent toujours supprimer leurs propres messages."}},
         "vi": {"stringUnit": {"state": "translated", "value": "Họ vẫn có thể xóa tin nhắn của chính mình."}}
       }
+    },
+    "Could not start the chat. Please try again.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de démarrer la discussion. Veuillez réessayer."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể bắt đầu cuộc trò chuyện. Vui lòng thử lại."}}
+      }
+    },
+    "Message": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Message"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhắn tin"}}
+      }
     }
   },
   "version": "1.0"

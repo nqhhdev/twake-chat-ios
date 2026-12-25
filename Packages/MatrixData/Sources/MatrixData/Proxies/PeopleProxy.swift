@@ -51,23 +51,68 @@ public actor PeopleProxy: PeopleRepository {
     return people
   }
 
+  private static let chats = DirectChatLedger()
+  static let newChatReadiness: Duration = .seconds(15)
+
   public func directChat(with userId: String) async throws(PeopleError) -> String {
     let client = try await client()
-    if let existing = try? client.client.getDmRoom(userId: userId) { return existing.id() }
-    do {
-      return try await client.client.createRoom(
-        request: CreateRoomParameters(
-          name: nil, isEncrypted: true, isDirect: true, visibility: .private,
-          preset: .trustedPrivateChat,
-          invite: [userId]))
-    } catch {
-      throw .requestFailed
-    }
+    return try await Self.chats.directChat(
+      account: Self.account(client), userId: userId, steps: Self.steps(client, userId: userId))
+  }
+
+  public func callableDirectChat(with userId: String) async throws(PeopleError) -> String {
+    let client = try await client()
+    return try await Self.chats.callableChat(
+      account: Self.account(client), userId: userId, steps: Self.steps(client, userId: userId),
+      waitUntilReady: { await Self.waitUntilReadyForCall(client, roomId: $0) })
   }
 
   public func existingDirectChat(with userId: String) async -> String? {
     guard let client = try? await client() else { return nil }
+    if let made = await Self.chats.createdChat(
+      account: Self.account(client), userId: userId,
+      isLeft: Self.steps(client, userId: userId).isLeft)
+    {
+      return made
+    }
     return (try? client.client.getDmRoom(userId: userId))?.id()
+  }
+
+  private static func account(_ client: ClientProxy) -> String {
+    (try? client.userId) ?? ""
+  }
+
+  private static func steps(_ client: ClientProxy, userId: String) -> DirectChatSteps {
+    DirectChatSteps(
+      find: { (try? client.client.getDmRoom(userId: userId))?.id() },
+      create: { () async throws(PeopleError) -> String in
+        do {
+          return try await client.client.createRoom(
+            request: CreateRoomParameters(
+              name: nil, isEncrypted: true, isDirect: true, visibility: .private,
+              preset: .trustedPrivateChat,
+              invite: [userId]))
+        } catch {
+          throw .requestFailed
+        }
+      },
+      isLeft: { roomId in
+        guard let room = try? client.client.getRoom(roomId: roomId) else { return false }
+        return room.membership() != .joined
+      })
+  }
+
+  private static func waitUntilReadyForCall(_ client: ClientProxy, roomId: String) async -> Bool {
+    guard let room = try? await client.room(id: roomId, timeout: newChatReadiness) else {
+      return false
+    }
+    return await ContinuousClock().whenReady(
+      within: newChatReadiness, { await isReadyForCall(room) ? true : nil }) != nil
+  }
+
+  private static func isReadyForCall(_ room: Room) async -> Bool {
+    guard room.membership() == .joined, await room.isDirect() else { return false }
+    return await room.isEncrypted()
   }
 
   public func startDirectChat(with userId: String, firstMessage: String) async throws(PeopleError)

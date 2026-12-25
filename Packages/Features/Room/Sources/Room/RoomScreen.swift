@@ -380,6 +380,9 @@ public struct RoomScreen: View {
       RoomScreen(viewModel: thread, meetCalls: meetCalls, callCenter: callCenter)
     }
     .navigationDestination(item: $details) { details in RoomDetailsScreen(viewModel: details) }
+    .onChange(of: callCenter.pendingJoinRoomId) { _, pending in
+      if pending == viewModel.roomId { details = nil }
+    }
     .navigationDestination(item: $search) { search in
       RoomSearchScreen(viewModel: search) { eventId in
         self.search = nil

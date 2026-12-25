@@ -66,6 +66,7 @@ public final class PeopleSearchViewModel {
     (@MainActor ([ContactAddress]) async -> [ContactAddress])?
   private var identityStatus: IdentityServerStatus?
   @ObservationIgnored private var addressAfterConsent: ContactAddress?
+  @ObservationIgnored private var personCall: Task<Void, Never>?
 
   /// - Parameter onOpen: Opens the chat that was found or created, with its name.
   public init(
@@ -279,6 +280,28 @@ public final class PeopleSearchViewModel {
         draftChat = person
       }
     }
+  }
+
+  public func call(_ person: Person, isVoice: Bool, with caller: PersonCaller) async {
+    guard !isCreating else { return }
+    isCreating = true
+    defer { isCreating = false }
+    errorMessage = nil
+    let task = Task {
+      do {
+        try await caller.call(person, isVoice: isVoice)
+      } catch {
+        if !Task.isCancelled {
+          errorMessage = localized("Could not start the chat. Please try again.")
+        }
+      }
+    }
+    personCall = task
+    await task.value
+  }
+
+  public func cancelCall() {
+    personCall?.cancel()
   }
 
   /// Starts a draft chat with someone picked elsewhere (a member's profile, the chat list search).

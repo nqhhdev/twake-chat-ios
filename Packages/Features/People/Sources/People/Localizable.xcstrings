@@ -113,6 +113,22 @@
         }
       }
     },
+    "Actions for %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actions pour %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thao tác cho %@"
+          }
+        }
+      }
+    },
     "Add": {
       "localizations": {
         "fr": {
@@ -1041,6 +1057,22 @@
         }
       }
     },
+    "Message": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhắn tin"
+          }
+        }
+      }
+    },
     "My contacts": {
       "localizations": {
         "fr": {
@@ -1581,6 +1613,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nhập tin nhắn"
+          }
+        }
+      }
+    },
+    "Video call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel vidéo"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gọi video"
+          }
+        }
+      }
+    },
+    "Voice call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel vocal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gọi thoại"
           }
         }
       }
