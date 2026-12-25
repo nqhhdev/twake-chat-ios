@@ -39,9 +39,7 @@ struct CallWindowGeometryTests {
       safeArea: .init(top: 0, leading: 47, bottom: 21, trailing: 47), keyboardOverlap: 180)
     let frame = geometry.frame(at: corner)
 
-    #expect(frame.height < CallWindowGeometry.preferredSize.height)
-    #expect(frame.height >= CallWindowGeometry.minimumHeight)
-    #expect(frame.width / frame.height == 120.0 / 180.0)
+    #expect(frame.size == CGSize(width: 44, height: CallWindowGeometry.minimumHeight))
     #expect(frame.maxY <= 390 - 180 - CallWindowGeometry.composerHeight)
     #expect(frame.minY >= 0)
     #expect(frame.minX >= 47)
