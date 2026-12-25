@@ -10,7 +10,7 @@ extension RoomViewModel {
   }
 
   public var headerSubtitle: String? {
-    if let presenceLine { return presenceLine }
+    if mediaGate.network.pollsPresence, let presenceLine { return presenceLine }
     guard let memberCount, memberCount > 0 else { return nil }
     return localized("\(memberCount) members")
   }

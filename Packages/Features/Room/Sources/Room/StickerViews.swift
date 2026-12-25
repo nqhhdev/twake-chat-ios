@@ -54,6 +54,7 @@ struct StickerPickerSheet: View {
 struct StickerImage: View {
   let media: MediaReference
   let repository: any MediaRepository
+  var onLoaded: () -> Void = {}
   @State private var data: Data?
 
   var body: some View {
@@ -61,7 +62,10 @@ struct StickerImage: View {
       if data == nil { ProgressView() }
       AnimatedImagePlayerRepresentable(data: data, contentMode: .scaleAspectFit)
     }
-    .task(id: media) { data = await StickerMedia.bytes(media, repository: repository) }
+    .task(id: media) {
+      data = await StickerMedia.bytes(media, repository: repository)
+      if data != nil { onLoaded() }
+    }
   }
 }
 
@@ -71,6 +75,7 @@ struct StickerMessage: View {
   let repository: any MediaRepository
   var access = MessageMediaAccess.shown
   var show: () -> Void = {}
+  var shown: () -> Void = {}
 
   static let side: CGFloat = 160
 
@@ -94,8 +99,18 @@ struct StickerMessage: View {
             .clipShape(.rect(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+      } else if access == .needsDownload {
+        Button(action: show) {
+          HiddenMediaView(
+            media: media, label: HiddenMediaView.downloadLabel(of: message.body),
+            downloadSize: RoomViewModel.sizeText(media.size), isDownload: true
+          )
+          .frame(width: size.width, height: size.height)
+          .clipShape(.rect(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
       } else {
-        StickerImage(media: media, repository: repository)
+        StickerImage(media: media, repository: repository, onLoaded: shown)
           .frame(width: size.width, height: size.height)
           .accessibilityElement()
           .accessibilityLabel(Text(localized("Sticker \(Self.text(of: message))")))

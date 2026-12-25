@@ -39,7 +39,7 @@ extension RoomViewModel {
   }
 
   func shareable(_ media: [TimelineMessage]) -> [TimelineMessage] {
-    media.filter { mediaAccess(to: $0) == .shown }
+    media.filter { mediaAccess(to: $0).isPermitted }
   }
 
   func actionContext(

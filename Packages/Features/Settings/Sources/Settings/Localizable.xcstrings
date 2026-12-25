@@ -1,6 +1,30 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Download media automatically": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Télécharger les médias automatiquement"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tự động tải phương tiện"}}
+      }
+    },
+    "Wi-Fi only": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Wi-Fi uniquement"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chỉ Wi-Fi"}}
+      }
+    },
+    "Wi-Fi and cellular": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Wi-Fi et données mobiles"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Wi-Fi và dữ liệu di động"}}
+      }
+    },
+    "Pictures, videos, stickers and link previews follow this choice and are not downloaded automatically in Low Data Mode. Profile pictures and emotes always are. Tap a picture to download it.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les images, les vidéos, les autocollants et les aperçus de liens suivent ce choix et ne sont pas téléchargés automatiquement en mode Économie de données. Les photos de profil et les émoticônes le sont toujours. Touchez une image pour la télécharger."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ảnh, video, nhãn dán và bản xem trước liên kết tuân theo lựa chọn này và không được tự động tải xuống ở Chế độ dữ liệu thấp. Ảnh đại diện và biểu tượng cảm xúc luôn được tải xuống. Chạm vào ảnh để tải xuống."}}
+      }
+    },
     "Unavailable": {
       "localizations": {
         "fr": {

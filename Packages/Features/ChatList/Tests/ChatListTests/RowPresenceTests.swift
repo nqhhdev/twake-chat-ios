@@ -1,5 +1,6 @@
 import ChatListTestSupport
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -26,6 +27,29 @@ struct RowPresenceTests {
         return await MainActor.run { lookups.answer }
       },
       logOut: { true })
+  }
+
+  @Test func lowDataModeDropsTheDotsOnScreen() async {
+    let lookups = Lookups()
+    let viewModel = viewModel(lookups)
+    let saver = DataSaver()
+    viewModel.dataSaver = saver
+    let room = Self.direct("@bob:example.org")
+    let following = Task { await viewModel.followNetwork() }
+    defer { following.cancel() }
+    await viewModel.refreshPresence(of: room)
+    #expect(viewModel.presenceDot(of: room) == .online)
+
+    saver.update(NetworkConditions(isConstrained: true))
+    await waitUntil { viewModel.pausesPresence }
+
+    #expect(viewModel.presenceDot(of: room) == nil)
+
+    saver.update(NetworkConditions())
+    await waitUntil { !viewModel.pausesPresence }
+    await viewModel.refreshPresence(of: room)
+
+    #expect(viewModel.presenceDot(of: room) == .online)
   }
 
   @Test func aDirectChatShowsTheOtherPersonsPresence() async {
