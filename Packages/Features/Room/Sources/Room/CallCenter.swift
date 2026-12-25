@@ -20,6 +20,7 @@ public final class CallCenter {
     set { pendingJoin = newValue.map { PendingJoin(roomId: $0, isCallBack: false) } }
   }
   @ObservationIgnored public var onCallEnded: (@MainActor () -> Void)?
+  @ObservationIgnored let windowHost = CallWindowHost()
 
   @ObservationIgnored public let callSystem: (any CallSystemReporting)?
   @ObservationIgnored public let audio: AudioSessionCoordinator

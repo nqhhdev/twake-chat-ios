@@ -522,7 +522,7 @@ struct AccountsView: View {
   var body: some View {
     RootView(coordinator: accounts.root)
       .id(ObjectIdentifier(accounts.root))
-      .overlay { CallOverlay(center: accounts.callCenter) }
+      .callWindow(accounts.callCenter)
       .environment(accounts)
       .environment(accounts.callCenter)
       .sheet(isPresented: isAdding) {

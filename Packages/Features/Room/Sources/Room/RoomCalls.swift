@@ -106,37 +106,35 @@ private struct CallFaces: View {
   }
 }
 
-public struct CallOverlay: View {
-  static let minimizedSize = CGSize(width: 120, height: 180)
-
+struct CallOverlay: View {
   let center: CallCenter
+  let model: CallWindowModel
 
-  public init(center: CallCenter) {
-    self.center = center
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @GestureState private var drag = CGSize.zero
+
+  private struct Placement: Equatable {
+    let minimized: Bool
+    let corner: CallWindowCorner
+    let geometry: CallWindowGeometry
+    let isDragging: Bool
   }
 
-  public var body: some View {
+  var body: some View {
     if let call = center.call {
       let minimized = center.isMinimized
+      let frame = model.geometry.frame(at: model.corner)
       page(of: call)
         .id(call.id)
         .background(Color.black)
         .accessibilityHidden(minimized)
         .frame(
-          width: minimized ? Self.minimizedSize.width : nil,
-          height: minimized ? Self.minimizedSize.height : nil
+          width: minimized ? frame.width : nil,
+          height: minimized ? frame.height : nil
         )
         .clipShape(RoundedRectangle(cornerRadius: minimized ? 12 : 0))
         .overlay {
-          if minimized {
-            Color.clear
-              .contentShape(Rectangle())
-              .onTapGesture { center.restore() }
-              .accessibilityElement()
-              .accessibilityLabel(localized("Return to call"))
-              .accessibilityAddTraits(.isButton)
-              .accessibilityAction { center.restore() }
-          }
+          if minimized { miniWindow(of: call, frame: frame) }
         }
         .overlay {
           if call.isDeclined { DeclinedNotice() }
@@ -145,15 +143,50 @@ public struct CallOverlay: View {
           if !minimized { controls }
         }
         .shadow(radius: minimized ? 8 : 0)
-        .padding(.trailing, minimized ? 16 : 0)
-        .padding(.bottom, minimized ? 96 : 0)
+        .offset(
+          x: minimized ? frame.minX + drag.width : 0,
+          y: minimized ? frame.minY + drag.height : 0
+        )
         .frame(
           maxWidth: .infinity, maxHeight: .infinity,
-          alignment: minimized ? .bottomTrailing : .center
+          alignment: minimized ? .topLeading : .center
         )
-        .ignoresSafeArea(edges: minimized ? [] : .all)
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: minimized)
+        .ignoresSafeArea()
+        .animation(
+          reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85),
+          value: Placement(
+            minimized: minimized, corner: model.corner, geometry: model.geometry,
+            isDragging: drag != .zero)
+        )
+        .accessibilityAddTraits(minimized ? [] : .isModal)
+        .task(id: call.id) { await call.watchPeople() }
     }
+  }
+
+  private func miniWindow(of call: ActiveCall, frame: CGRect) -> some View {
+    Color.clear
+      .contentShape(Rectangle())
+      .onTapGesture { center.restore() }
+      .gesture(
+        DragGesture(coordinateSpace: .global)
+          .updating($drag) { value, drag, _ in drag = value.translation }
+          .onEnded { value in
+            model.corner = model.geometry.corner(
+              nearest: CGPoint(
+                x: frame.midX + value.predictedEndTranslation.width,
+                y: frame.midY + value.predictedEndTranslation.height))
+          }
+      )
+      .accessibilityElement()
+      .accessibilityLabel(localized("Return to call"))
+      .accessibilityValue(
+        call.participantCount > 0 ? localized("\(call.participantCount) people") : ""
+      )
+      .accessibilityAddTraits(.isButton)
+      .accessibilityAction { center.restore() }
+      .accessibilityAction(named: Text(localized("Leave call"))) {
+        Task { await center.end() }
+      }
   }
 
   @ViewBuilder
