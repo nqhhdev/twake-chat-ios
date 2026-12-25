@@ -63,7 +63,12 @@ extension TimelineProxy {
   }
 
   public func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError) {
-    let server = try pinnedServer ?? livePinnedServer()
+    let server: PinnedServer
+    if let pinnedServer {
+      server = pinnedServer
+    } else {
+      server = try livePinnedServer()
+    }
     let feed = roomFeed?.pinned
     let result = await PinnedWrites.shared.run(roomId) { () -> Result<Void, TimelineError> in
       guard let current = await server.read() else { return .failure(.requestFailed) }
@@ -78,7 +83,7 @@ extension TimelineProxy {
       feed?.wrote(next)
       return .success(())
     }
-    try result.get()
+    if case .failure(let error) = result { throw error }
   }
 
   func substitute(pinnedServer: PinnedServer) {
