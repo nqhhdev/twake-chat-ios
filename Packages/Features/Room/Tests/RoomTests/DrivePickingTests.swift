@@ -60,6 +60,7 @@ final class FakeDrive: TwakeDriveRepository, @unchecked Sendable {
   }
 
   var beforeDownload: (@Sendable () async -> Void)?
+  var content: Data?
 
   func download(_ document: DriveDocument, maxBytes: Int?) async throws(DriveError) -> URL {
     record("download \(document.id)")
@@ -68,7 +69,8 @@ final class FakeDrive: TwakeDriveRepository, @unchecked Sendable {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let file = folder.appending(path: document.name)
-    try? (document.mimeType == "image/png" ? TestMedia.png : Data("x".utf8)).write(to: file)
+    let stub = document.mimeType == "image/png" ? TestMedia.png : Data("x".utf8)
+    try? (content ?? stub).write(to: file)
     return file
   }
 

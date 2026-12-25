@@ -26,6 +26,18 @@ struct SettingsViewModelTests {
     #expect(saver.autoDownload == .wifiOnly)
   }
 
+  @Test func theMediaQualityChoiceReachesTheDataSaver() {
+    let saver = DataSaver()
+    let viewModel = SettingsViewModel(
+      userId: "@alice:example.org", repository: FakeAccountSettingsRepository(), dataSaver: saver
+    ) { true }
+    #expect(viewModel.mediaQuality == .optimised)
+
+    viewModel.mediaQuality = .original
+
+    #expect(saver.mediaQuality == .original)
+  }
+
   @Test func loadsTheProfileRecoveryAndNotificationDefaults() async {
     let repository = FakeAccountSettingsRepository()
     repository.name = "Alice Martin"

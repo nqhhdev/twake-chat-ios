@@ -37,6 +37,11 @@ public final class SettingsViewModel {
       if let mediaAutoDownload { dataSaver?.autoDownload = mediaAutoDownload }
     }
   }
+  public var mediaQuality: MediaQuality? {
+    didSet {
+      if let mediaQuality { dataSaver?.mediaQuality = mediaQuality }
+    }
+  }
   @ObservationIgnored private let dataSaver: DataSaver?
   /// Face ID, Touch ID or the passcode when the app opens; `nil` hides it.
   @ObservationIgnored public let appLock: (any AppLockSettings)?
@@ -62,6 +67,7 @@ public final class SettingsViewModel {
     self.appLock = appLock
     self.dataSaver = dataSaver
     mediaAutoDownload = dataSaver?.autoDownload
+    mediaQuality = dataSaver?.mediaQuality
     self.chatDisplayStore = chatDisplay
     self.chatDisplay = chatDisplay?.load() ?? ChatDisplaySettings()
     self.verification = verification
