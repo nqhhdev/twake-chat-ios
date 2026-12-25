@@ -15,6 +15,7 @@ final class AccountsCoordinator {
     case cacheNotCleared
     case callInProgress
     case signInAgain([String])
+    case serverNotInformed
 
     var title: String {
       switch self {
@@ -22,6 +23,7 @@ final class AccountsCoordinator {
       case .cacheNotCleared: String(localized: "Cache not cleared")
       case .callInProgress: String(localized: "Call not started")
       case .signInAgain: String(localized: "You were signed out")
+      case .serverNotInformed: String(localized: "Signed out")
       }
     }
 
@@ -38,6 +40,10 @@ final class AccountsCoordinator {
           localized:
             "The messages of \(userIds.joined(separator: ", ")) are no longer on this device. Sign in again, then use your recovery key or another device to read older messages."
         )
+      case .serverNotInformed:
+        String(
+          localized:
+            "The server could not be told. This device may still be listed under your devices.")
       }
     }
   }
@@ -50,6 +56,7 @@ final class AccountsCoordinator {
   private(set) var list: AccountList
   private(set) var adding: RootCoordinator?
   var notice: Notice?
+  @ObservationIgnored private var isServerNoticePending = false
 
   @ObservationIgnored private(set) var addingSlot: AccountSlot?
   @ObservationIgnored private let registry: AccountRegistry
@@ -114,7 +121,9 @@ final class AccountsCoordinator {
     self.registry = registry
     let claimingRoot: MakeRoot = { slot, onChange in
       leftovers?.claim(slot)
-      return makeRoot(slot, onChange)
+      let root = makeRoot(slot, onChange)
+      root.onServerNotInformed = { relay.target?.serverNotInformed() }
+      return root
     }
     self.makeRoot = claimingRoot
     self.relay = relay
@@ -177,6 +186,21 @@ final class AccountsCoordinator {
     root.lifecycle.isSyncNeeded = { [weak callCenter, weak callSystem] in
       callCenter?.call != nil || callSystem?.isAwaitingAnswer == true
     }
+  }
+
+  private func serverNotInformed() {
+    if notice == nil {
+      notice = .serverNotInformed
+    } else if notice != .serverNotInformed {
+      isServerNoticePending = true
+    }
+  }
+
+  func dismissNotice() {
+    notice = nil
+    guard isServerNoticePending else { return }
+    isServerNoticePending = false
+    Task { serverNotInformed() }
   }
 
   var canAddAccount: Bool { !list.isFull && adding == nil }
@@ -479,6 +503,7 @@ final class AccountsCoordinator {
     case .storeMissing(let userId):
       var userIds: [String] = []
       if case .signInAgain(let known) = notice { userIds = known }
+      if notice == .serverNotInformed { isServerNoticePending = true }
       if !userIds.contains(userId) { notice = .signInAgain(userIds + [userId]) }
     case .storeCleared(let failed):
       if failed { notice = .cacheNotCleared }
@@ -585,7 +610,7 @@ struct AccountsView: View {
   }
 
   private var hasNotice: Binding<Bool> {
-    Binding(get: { accounts.notice != nil }, set: { if !$0 { accounts.notice = nil } })
+    Binding(get: { accounts.notice != nil }, set: { if !$0 { accounts.dismissNotice() } })
   }
 }
 

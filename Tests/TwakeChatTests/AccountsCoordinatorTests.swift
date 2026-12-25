@@ -150,7 +150,8 @@ struct AccountsCoordinatorTests {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
       registry: registry, legacyUserId: legacyUserId, badges: badges, calls: calls,
-      scrollPlaces: scrollPlaces, callAvailability: callAvailability, callDeclining: callDeclining, inbox: inbox,
+      scrollPlaces: scrollPlaces, callAvailability: callAvailability, callDeclining: callDeclining,
+      inbox: inbox,
       callCenter: callCenter,
       callSystem: callSystem ?? silentReporter(), clock: clock,
       temporaryFiles: temporaryFiles, storedWebData: { stored },
@@ -215,6 +216,81 @@ struct AccountsCoordinatorTests {
     await accounts.sessionChanged(.storeMissing(userId: "@alice:a"), in: .legacy)
 
     #expect(accounts.notice == .signInAgain(["@bob:b", "@alice:a"]))
+  }
+
+  private func signOutWithoutTheServer(
+    _ accounts: AccountsCoordinator, _ roots: Roots, slot: AccountSlot, userId: String
+  ) async throws {
+    let made = try #require(roots.made.last { $0.root === accounts.root })
+    made.repository.restoreResult = .success(
+      UserSession(
+        userId: userId, deviceId: "DEVICE",
+        homeserverURL: URL(string: "https://matrix.example.org")!, accessToken: "token",
+        refreshToken: nil))
+    made.repository.logoutResult = .failure(.serverNotInformed)
+    made.repository.onSignedOut = {
+      await accounts.sessionChanged(.signedOut(userId: userId), in: slot)
+    }
+    let root = accounts.root
+    await root.start()
+    guard case .signedIn(let signedIn) = root.authentication?.screen else {
+      Issue.record("expected the signed-in state")
+      return
+    }
+    await signedIn.logOut()
+  }
+
+  @Test func signingOutWithoutTheServerShowsTheNextAccountAndOneNotice() async throws {
+    defer { cleanUp() }
+    let roots = Roots(inbox: inbox)
+    let (accounts, slot) = try await twoAccounts(roots)
+    await accounts.switchTo(userId: "@bob:b")
+
+    try await signOutWithoutTheServer(accounts, roots, slot: slot, userId: "@bob:b")
+
+    #expect(accounts.activeUserId == "@alice:a")
+    #expect(accounts.list.accounts.map(\.userId) == ["@alice:a"])
+    #expect(accounts.notice == .serverNotInformed)
+    accounts.dismissNotice()
+    #expect(accounts.notice == nil)
+  }
+
+  @Test func signingOutTheOnlyAccountWithoutTheServerEndsOnWelcome() async throws {
+    defer { cleanUp() }
+    let roots = Roots(inbox: inbox)
+    let accounts = coordinator(roots)
+
+    try await signOutWithoutTheServer(accounts, roots, slot: .legacy, userId: "@alice:a")
+
+    guard case .welcome = accounts.root.authentication?.screen else {
+      Issue.record("expected TwakeWelcome")
+      return
+    }
+    #expect(accounts.list.accounts.isEmpty)
+    #expect(accounts.notice == .serverNotInformed)
+  }
+
+  @Test(arguments: [true, false])
+  func theServerNoticeAndTheMissingStoreNoticeFollowEachOther(isStoreFirst: Bool) async throws {
+    defer { cleanUp() }
+    let roots = Roots(inbox: inbox)
+    let (accounts, slot) = try await twoAccounts(roots)
+    let tellNoServer = try #require(roots.made.first).root.onServerNotInformed
+
+    if isStoreFirst {
+      await accounts.sessionChanged(.storeMissing(userId: "@bob:b"), in: slot)
+      tellNoServer()
+    } else {
+      tellNoServer()
+      await accounts.sessionChanged(.storeMissing(userId: "@bob:b"), in: slot)
+    }
+
+    #expect(accounts.notice == .signInAgain(["@bob:b"]))
+    accounts.dismissNotice()
+    await waitUntil { accounts.notice != nil }
+    #expect(accounts.notice == .serverNotInformed)
+    accounts.dismissNotice()
+    #expect(accounts.notice == nil)
   }
 
   @Test(arguments: [true, false])

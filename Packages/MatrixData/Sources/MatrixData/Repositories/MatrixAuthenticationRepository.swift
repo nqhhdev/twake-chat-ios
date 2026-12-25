@@ -449,9 +449,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     } catch {
       localError = localError ?? error
     }
-    if let error = serverError ?? localError {
-      throw UserSessionMapper.authenticationError(from: error)
-    }
+    if let localError { throw UserSessionMapper.authenticationError(from: localError) }
+    if serverError != nil { throw .serverNotInformed }
   }
 
   private func logOutOfServer(

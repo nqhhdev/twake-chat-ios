@@ -112,11 +112,8 @@ struct MatrixAuthenticationRepositoryTests {
     try Data("x".utf8).write(to: storeDirectory.appending(path: "data/file"))
     try sessionStore.save(savedSession())
 
-    do {
+    await #expect(throws: AuthenticationError.serverNotInformed) {
       try await repository().logout()
-    } catch {
-      #expect(
-        error == AuthenticationError.unknown || error == .serverUnreachable || error == .network)
     }
 
     #expect(!storeDirectoryExists)
@@ -142,11 +139,8 @@ struct MatrixAuthenticationRepositoryTests {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       temporaryFiles: files)
-    do {
+    await #expect(throws: AuthenticationError.serverNotInformed) {
       try await repository.logout()
-    } catch {
-      #expect(
-        error == AuthenticationError.unknown || error == .serverUnreachable || error == .network)
     }
     #expect(!FileManager.default.fileExists(atPath: secret.path(percentEncoded: false)))
     #expect(FileManager.default.fileExists(atPath: other.path(percentEncoded: false)))
@@ -241,7 +235,7 @@ struct MatrixAuthenticationRepositoryTests {
     _ = try #require(try await repository.restoreSession())
     #expect(storeDirectoryExists)
 
-    await #expect(throws: AuthenticationError.self) {
+    await #expect(throws: AuthenticationError.serverNotInformed) {
       try await repository.logout()
     }
 
@@ -262,7 +256,7 @@ struct MatrixAuthenticationRepositoryTests {
         userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
 
-    await #expect(throws: AuthenticationError.self) {
+    await #expect(throws: AuthenticationError.serverNotInformed) {
       try await repository().logout()
     }
 

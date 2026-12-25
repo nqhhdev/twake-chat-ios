@@ -22,16 +22,14 @@ public final class SignedInViewModel {
   @ObservationIgnored private let webAuthenticator: any WebAuthenticator
   @ObservationIgnored private let ssoLogoutURL: URL?
   @ObservationIgnored private let onLoggedOut: @MainActor () -> Void
+  @ObservationIgnored private let onServerNotInformed: @MainActor () -> Void
 
   /// - Parameters:
   ///   - webAuthenticator: Opens the SSO logout page after a token (SSO) sign-in.
-  ///   - onLoggedOut: Called once the repository reports a logout without error. When logout fails, the screen stays
-  ///     with an error and the user can try again: the repository deletes the local session even when the server
-  ///     call fails, so trying again then succeeds at once, and while the local removal fails the user is never shown
-  ///     as signed out with a session still saved.
   public init(
     session: UserSession, repository: any AuthenticationRepository,
-    webAuthenticator: any WebAuthenticator, onLoggedOut: @escaping @MainActor () -> Void
+    webAuthenticator: any WebAuthenticator, onLoggedOut: @escaping @MainActor () -> Void,
+    onServerNotInformed: @escaping @MainActor () -> Void = {}
   ) {
     self.userId = session.userId
     self.repository = repository
@@ -39,6 +37,7 @@ public final class SignedInViewModel {
     self.ssoLogoutURL = session.authenticationIssuer.flatMap(
       SignInConfiguration.ssoLogoutURL(issuer:))
     self.onLoggedOut = onLoggedOut
+    self.onServerNotInformed = onServerNotInformed
   }
 
   /// Logs out of Matrix, then, after a token (SSO) sign-in, opens the SSO logout page as the Flutter app's
@@ -48,8 +47,11 @@ public final class SignedInViewModel {
     isLoggingOut = true
     defer { isLoggingOut = false }
     errorMessage = nil
+    var isServerInformed = true
     do {
       try await repository.logout()
+    } catch AuthenticationError.serverNotInformed {
+      isServerInformed = false
     } catch {
       errorMessage = localized("Could not log out. Please try again.")
       return
@@ -58,6 +60,7 @@ public final class SignedInViewModel {
       _ = try? await webAuthenticator.authenticate(
         url: ssoLogoutURL, callbackScheme: SignInConfiguration.callbackScheme)
     }
+    if !isServerInformed { onServerNotInformed() }
     onLoggedOut()
   }
 }
