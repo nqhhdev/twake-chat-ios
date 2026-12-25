@@ -41,18 +41,18 @@ extension RoomDetailsProxy {
       let info = try? await room.roomInfo()
     else { throw .unreadable }
     let isEncrypted = await room.isEncrypted()
-    let content = try await serverObject(
-      Self.statePath(Self.powerLevelsType, roomId: roomId), client: client)
     let creation = try await serverObject(
       Self.statePath("m.room.create", roomId: roomId), client: client)
     let members = try await serverObject(
       "rooms/\(ClientServerRequest.encode(roomId))/joined_members", client: client)
     guard let joined = members["joined"] as? [String: Any] else { throw .unreadable }
+    let content = try await serverObject(
+      Self.statePath(Self.powerLevelsType, roomId: roomId), client: client)
     let context = RoomRoles.Context(
       ownUserId: room.ownUserId(), joined: Set(joined.keys),
       creators: info.privilegedCreatorsRole ? Set(info.creators ?? []) : [],
       isEncrypted: isEncrypted,
-      isBroadcastChannel: creation["type"] as? String == RoomRoles.broadcastRoomType)
+      isBroadcastChannel: creation["type"] as? String == BroadcastDraft.roomType)
     guard let roles = RoomRoles(content: content, context: context) else { throw .unreadable }
     return (room, content, roles)
   }

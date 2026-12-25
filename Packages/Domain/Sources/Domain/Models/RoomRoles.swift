@@ -84,7 +84,6 @@ public struct RoomRoles: Sendable, Equatable {
   public static let moderatorLevel: Int64 = 50
   public static let administratorLevel: Int64 = 100
   public static let creatorLevel = Int64.max
-  public static let broadcastRoomType = "app.twake.chat.page"
 
   public struct Context: Sendable, Equatable {
     public let ownUserId: String
@@ -165,6 +164,10 @@ public struct RoomRoles: Sendable, Equatable {
     let type = context.isEncrypted ? "m.room.encrypted" : "m.room.message"
     return events[type] ?? threshold("events_default")
   }
+
+  public var reactionLevel: Int64 { events["m.reaction"] ?? threshold("events_default") }
+
+  public var redactionLevel: Int64 { events["m.room.redaction"] ?? threshold("events_default") }
 
   public func level(_ target: RoomRolesChange.Target) -> Int64 {
     switch target {

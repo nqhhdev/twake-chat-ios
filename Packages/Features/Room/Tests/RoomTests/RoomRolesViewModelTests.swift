@@ -160,4 +160,65 @@ struct RoomRolesViewModelTests {
     #expect(viewModel.level(.action(.invite)) == 100)
     #expect(viewModel.changes.isEmpty)
   }
+
+  @Test func keepingMineDropsAMemberWhoIsNowAtMyLevelAndSavesTheRest() async throws {
+    let repository = FakeRoomDetailsRepository()
+    let viewModel = await model(repository, roles: try roles())
+    repository.changedMeanwhile = (
+      try roles(users: ["@me": 100, "@ann": 100]),
+      [RoomRolesChange(target: .member("@ann"), from: 100, to: 50)]
+    )
+    viewModel.set(50, for: .member("@ann"))
+    viewModel.set(50, for: .action(.invite))
+    await viewModel.save()
+    repository.changedMeanwhile = nil
+    repository.currentRoles = try roles(users: ["@me": 100, "@ann": 100])
+
+    await viewModel.keepMine()
+
+    #expect(repository.appliedRoles.last?.map(\.target) == [.action(.invite)])
+    #expect(viewModel.changes.isEmpty)
+    #expect(viewModel.errorMessage?.contains("Ann") == true)
+  }
+
+  @Test func aRejectedSaveLoadsTheRolesAgainAndKeepsTheDraft() async throws {
+    let repository = FakeRoomDetailsRepository()
+    repository.rolesError = .refused
+    let viewModel = await model(repository, roles: try roles())
+    repository.rolesAfterRejection = try roles(other: ["ban": 100])
+
+    viewModel.set(50, for: .action(.invite))
+    await viewModel.save()
+
+    #expect(viewModel.level(.action(.ban)) == 100)
+    #expect(viewModel.level(.action(.invite)) == 50)
+    #expect(viewModel.canSave)
+  }
+
+  @Test func aRejectedSaveAsksAboutARowThatChangedMeanwhile() async throws {
+    let repository = FakeRoomDetailsRepository()
+    repository.rolesError = .refused
+    let viewModel = await model(repository, roles: try roles())
+    repository.rolesAfterRejection = try roles(other: ["invite": 100])
+
+    viewModel.set(50, for: .action(.invite))
+    await viewModel.save()
+
+    #expect(viewModel.conflicts.map(\.from) == [100])
+    #expect(!viewModel.canSave)
+  }
+
+  @Test func theFooterSaysWhatRaisingTheSendingLevelDoes() async throws {
+    let viewModel = await model(
+      FakeRoomDetailsRepository(), roles: try roles(other: ["events": ["m.reaction": 0]]))
+
+    viewModel.set(50, for: .action(.sendMessages))
+
+    #expect(
+      viewModel.sendingNotes == [
+        localized("People below this role cannot send messages."),
+        localized("They can still react."),
+        localized("They cannot delete their own messages."),
+      ])
+  }
 }

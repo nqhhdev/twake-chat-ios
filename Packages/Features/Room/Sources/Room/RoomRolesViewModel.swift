@@ -180,13 +180,16 @@ public final class RoomRolesViewModel {
     for change in resetPlan().changes { set(change.to, for: change.target) }
   }
 
+  public var hasUnsavedChanges: Bool { !changes.isEmpty }
+
   public func save() async {
     guard canSave else { return }
     isSaving = true
     defer { isSaving = false }
     errorMessage = nil
+    let attempted = changes
     do {
-      switch try await repository.applyRoles(changes, roomId: roomId) {
+      switch try await repository.applyRoles(attempted, roomId: roomId) {
       case .saved(let roles):
         state = .loaded(roles)
         draft = [:]
@@ -196,12 +199,70 @@ public final class RoomRolesViewModel {
       }
     } catch {
       errorMessage = Self.message(for: error)
+      switch error {
+      case .refused, .rejected: await reload(after: attempted)
+      case .unreadable, .failed: break
+      }
     }
+  }
+
+  private func reload(after attempted: [RoomRolesChange]) async {
+    guard let fresh = try? await repository.roles(roomId: roomId) else { return }
+    state = .loaded(fresh)
+    conflicts = fresh.rebase(attempted).conflicts
+    if conflicts.isEmpty, let dropped = dropDisallowed() { errorMessage = dropped }
+  }
+
+  private func dropDisallowed() -> String? {
+    guard let roles else { return nil }
+    let dropped = changes.filter { !roles.canChange($0.target) || $0.to > roles.ownLevel }
+    guard !dropped.isEmpty else { return nil }
+    for change in dropped { draft[change.target] = nil }
+    let names = dropped.map { name(of: $0.target) }.formatted()
+    return localized("Dropped, these now need a higher role than yours: \(names)")
+  }
+
+  func name(of target: RoomRolesChange.Target) -> String {
+    switch target {
+    case .action(let action): Self.title(action)
+    case .member(let userId): members.first { $0.id == userId }?.name ?? userId
+    }
+  }
+
+  static func title(_ action: PermissionAction) -> String {
+    switch action {
+    case .sendMessages: localized("Send messages")
+    case .invite: localized("Invite people")
+    case .kick: localized("Remove people")
+    case .ban: localized("Ban people")
+    case .redact: localized("Remove others' messages")
+    case .roomName: localized("Change the name")
+    case .roomAvatar: localized("Change the picture")
+    case .roomTopic: localized("Change the description")
+    case .pin: localized("Pin messages")
+    case .calls: localized("Start and join calls")
+    }
+  }
+
+  public var sendingNotes: [String] {
+    guard let roles, !roles.context.isBroadcastChannel else { return [] }
+    let after = roles.applying(changes)
+    guard after.level(.sendMessages) > after.usersDefault else { return [] }
+    return [
+      localized("People below this role cannot send messages."),
+      after.reactionLevel > after.usersDefault
+        ? localized("They cannot react either.") : localized("They can still react."),
+      after.redactionLevel > after.usersDefault
+        ? localized("They cannot delete their own messages.")
+        : localized("They can still delete their own messages."),
+    ]
   }
 
   public func keepMine() async {
     conflicts = []
+    let dropped = dropDisallowed()
     await save()
+    if let dropped, errorMessage == nil { errorMessage = dropped }
   }
 
   public func keepTheirs() {

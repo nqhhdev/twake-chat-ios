@@ -6,6 +6,8 @@ struct RoomRolesScreen: View {
   @State private var viewModel: RoomRolesViewModel
   @State private var adding: RoleToAdd?
   @State private var isConfirmingReset = false
+  @State private var isConfirmingDiscard = false
+  @Environment(\.dismiss) private var dismiss
 
   init(viewModel: RoomRolesViewModel) {
     _viewModel = State(initialValue: viewModel)
@@ -16,7 +18,21 @@ struct RoomRolesScreen: View {
       .background(SysColors.background)
       .navigationTitle(localized("Roles & permissions"))
       .navigationBarTitleDisplayMode(.inline)
+      .navigationBarBackButtonHidden(viewModel.hasUnsavedChanges)
       .toolbar {
+        if viewModel.hasUnsavedChanges {
+          ToolbarItem(placement: .topBarLeading) {
+            Button(localized("Back"), systemImage: "chevron.backward") {
+              isConfirmingDiscard = true
+            }
+            .confirmationDialog(
+              localized("Discard your changes?"), isPresented: $isConfirmingDiscard,
+              titleVisibility: .visible
+            ) {
+              Button(localized("Discard"), role: .destructive) { dismiss() }
+            }
+          }
+        }
         if viewModel.canEdit {
           Button(localized("Save")) { Task { await viewModel.save() } }
             .disabled(!viewModel.canSave)
@@ -57,6 +73,13 @@ struct RoomRolesScreen: View {
         addTitle: localized("Add moderators"))
       if viewModel.canEdit {
         permissions(roles)
+      } else {
+        Section(localized("Permissions")) {
+          ForEach(roles.offeredActions) { action in
+            LabeledContent(
+              RoomRolesViewModel.title(action), value: levelName(roles.level(action)))
+          }
+        }
       }
     }
     .disabled(viewModel.isSaving)
@@ -155,7 +178,7 @@ struct RoomRolesScreen: View {
       ForEach(roles.offeredActions) { action in
         let target = RoomRolesChange.Target.action(action)
         Picker(
-          title(action),
+          RoomRolesViewModel.title(action),
           selection: Binding(
             get: { viewModel.level(target) }, set: { viewModel.set($0, for: target) })
         ) {
@@ -179,34 +202,17 @@ struct RoomRolesScreen: View {
       Text(localized("Permissions"))
     } footer: {
       VStack(alignment: .leading, spacing: 8) {
-        if !roles.context.isBroadcastChannel,
-          viewModel.level(.action(.sendMessages)) > roles.usersDefault
-        {
-          Text(localized("People below this role cannot send messages or react."))
+        if !viewModel.sendingNotes.isEmpty {
+          Text(viewModel.sendingNotes.joined(separator: " "))
         }
         let skipped = viewModel.resetPlan().skipped
         if !skipped.isEmpty {
           Text(
             localized(
-              "Reset cannot change these, they need a higher role: \(skipped.map { title($0) }.formatted())"
+              "Reset cannot change these, they need a higher role: \(skipped.map { RoomRolesViewModel.title($0) }.formatted())"
             ))
         }
       }
-    }
-  }
-
-  private func title(_ action: PermissionAction) -> String {
-    switch action {
-    case .sendMessages: localized("Send messages")
-    case .invite: localized("Invite people")
-    case .kick: localized("Remove people")
-    case .ban: localized("Ban people")
-    case .redact: localized("Remove others' messages")
-    case .roomName: localized("Change the name")
-    case .roomAvatar: localized("Change the picture")
-    case .roomTopic: localized("Change the description")
-    case .pin: localized("Pin messages")
-    case .calls: localized("Start and join calls")
     }
   }
 
@@ -220,11 +226,7 @@ struct RoomRolesScreen: View {
   }
 
   private func line(_ change: RoomRolesChange) -> String {
-    let subject =
-      switch change.target {
-      case .action(let action): title(action)
-      case .member(let userId): viewModel.members.first { $0.id == userId }?.name ?? userId
-      }
+    let subject = viewModel.name(of: change.target)
     return localized("\(subject): now \(levelName(change.from)), yours \(levelName(change.to))")
   }
 
@@ -235,12 +237,12 @@ struct RoomRolesScreen: View {
   private func resetSummary(_ plan: RoomRolesViewModel.ResetPlan) -> String {
     var lines = plan.changes.map { change -> String in
       guard case .action(let action) = change.target else { return "" }
-      return localized("\(title(action)): \(levelName(change.to))")
+      return localized("\(RoomRolesViewModel.title(action)): \(levelName(change.to))")
     }
     if !plan.skipped.isEmpty {
       lines.append(
         localized(
-          "Reset cannot change these, they need a higher role: \(plan.skipped.map { title($0) }.formatted())"
+          "Reset cannot change these, they need a higher role: \(plan.skipped.map { RoomRolesViewModel.title($0) }.formatted())"
         ))
     }
     lines.append(localized("Members keep their roles. Nothing is saved until you tap Save."))

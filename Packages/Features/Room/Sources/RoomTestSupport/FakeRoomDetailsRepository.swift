@@ -15,6 +15,12 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
   private var _rolesError: RoomRolesError?
   private var _changedMeanwhile: (RoomRoles, [RoomRolesChange])?
   private var _appliedRoles: [[RoomRolesChange]] = []
+  private var _rolesAfterRejection: RoomRoles?
+
+  public var rolesAfterRejection: RoomRoles? {
+    get { lock.withLock { _rolesAfterRejection } }
+    set { lock.withLock { _rolesAfterRejection = newValue } }
+  }
 
   public var currentRoles: RoomRoles? {
     get { lock.withLock { _currentRoles } }
@@ -39,7 +45,10 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     async throws(RoomRolesError) -> RoomRolesSaveResult
   {
     lock.withLock { _appliedRoles.append(changes) }
-    if let error = rolesError { throw error }
+    if let error = rolesError {
+      if let next = rolesAfterRejection { currentRoles = next }
+      throw error
+    }
     if let (roles, conflicts) = changedMeanwhile { return .changedMeanwhile(roles, conflicts) }
     guard let roles = currentRoles else { throw .failed }
     return .saved(roles.applying(changes))

@@ -8880,12 +8880,6 @@
         "vi": {"stringUnit": {"state": "translated", "value": "Đặt lại"}}
       }
     },
-    "People below this role cannot send messages or react.": {
-      "localizations": {
-        "fr": {"stringUnit": {"state": "translated", "value": "Les personnes sous ce rôle ne peuvent ni envoyer de messages ni réagir."}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Người có vai trò thấp hơn không thể gửi tin nhắn hay bày tỏ cảm xúc."}}
-      }
-    },
     "Reset cannot change these, they need a higher role: %@": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "La réinitialisation ne peut pas modifier ces réglages, qui exigent un rôle supérieur : %@"}},
@@ -8994,6 +8988,60 @@
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Une autre personne doit d’abord pouvoir modifier les rôles."}},
         "vi": {"stringUnit": {"state": "translated", "value": "Trước hết phải có người khác đổi được vai trò."}}
+      }
+    },
+    "Back": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Retour"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Quay lại"}}
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Abandonner"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bỏ"}}
+      }
+    },
+    "Discard your changes?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Abandonner vos modifications ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bỏ các thay đổi của bạn?"}}
+      }
+    },
+    "Dropped, these now need a higher role than yours: %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Retiré : un rôle supérieur au vôtre est désormais requis pour : %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đã bỏ vì giờ cần vai trò cao hơn của bạn: %@"}}
+      }
+    },
+    "People below this role cannot send messages.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les personnes sous ce rôle ne peuvent pas envoyer de messages."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Người có vai trò thấp hơn không thể gửi tin nhắn."}}
+      }
+    },
+    "They cannot react either.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles ne peuvent pas non plus réagir."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ cũng không thể bày tỏ cảm xúc."}}
+      }
+    },
+    "They can still react.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles peuvent toujours réagir."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ vẫn có thể bày tỏ cảm xúc."}}
+      }
+    },
+    "They cannot delete their own messages.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles ne peuvent pas supprimer leurs propres messages."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ không thể xóa tin nhắn của chính mình."}}
+      }
+    },
+    "They can still delete their own messages.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles peuvent toujours supprimer leurs propres messages."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ vẫn có thể xóa tin nhắn của chính mình."}}
       }
     }
   },
