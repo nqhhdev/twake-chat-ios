@@ -186,11 +186,16 @@ public actor TimelineProxy: TimelineRepository {
   func requireEncryption(of room: Room? = nil) async throws(TimelineError) {
     let target: Room
     if let room { target = room } else { target = try openedState().room }
+    guard target.membership() != .left else { throw .requestFailed }
     guard await mustEncrypt.allowsSending(into: target) else { throw .notEncrypted }
   }
 
   public nonisolated func holdSend() -> @Sendable () -> Void {
-    sends.hold()
+    sends.hold(in: roomId)
+  }
+
+  public nonisolated func holdVoiceNote() -> @Sendable () -> Void {
+    sends.holdVoiceNote(in: roomId)
   }
 
   public func send(text: String) async throws(TimelineError) {

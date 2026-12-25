@@ -11,6 +11,7 @@ public actor RoomListProxy: RoomListRepository {
 
   let clientProxy: @Sendable () async -> ClientProxy?
   let mustEncrypt: MustEncryptRooms
+  private let leaving: RoomLeaving
   let index: MessageIndex?
   private var subscription: Subscription?
 
@@ -18,6 +19,7 @@ public actor RoomListProxy: RoomListRepository {
   public init(authentication: MatrixAuthenticationRepository, index: MessageIndex? = nil) {
     clientProxy = { await authentication.clientProxy }
     mustEncrypt = authentication.mustEncryptRooms
+    leaving = RoomLeaving(authentication: authentication)
     self.index = index
   }
 
@@ -184,11 +186,23 @@ public actor RoomListProxy: RoomListRepository {
   public func leave(roomId: String) async throws(Domain.RoomListError) {
     let room = try await room(roomId)
     let info = try? await room.roomInfo()
-    do { try await room.leave() } catch { throw .requestFailed }
+    do { try await leaving.leave(room) } catch { throw .requestFailed }
     mustEncrypt.remove(roomId)
     await index?.removeRoom(roomId)
     guard let client = await clientProxy()?.client else { return }
     await ArchiveAccountData.archive(room, info: info, client: client)
+  }
+
+  public func leaveStanding(roomId: String) async -> LeaveStanding? {
+    await leaving.standing(roomId: roomId)
+  }
+
+  public func unsentInRooms(_ roomIds: [String]) async -> [String: LeaveUnsent]? {
+    await leaving.unsent(in: roomIds)
+  }
+
+  public func scheduledCounts(in roomIds: [String]) async -> [String: Int]? {
+    await leaving.scheduledCounts(in: roomIds)
   }
 
   /// Adds the room to the account data archive, or with `nil` drops it.

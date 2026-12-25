@@ -151,11 +151,11 @@ struct RetiredSendTests {
     await server.waitUntil { requests in
       requests.contains { $0.contains("/send/m.room.message/") }
     }
-    #expect(client.isSendQueueEnabled(roomId: Self.roomId) == true)
+    #expect(await client.isSendQueueEnabled(roomId: Self.roomId) == true)
 
     await client.close()
 
-    #expect(client.isSendQueueEnabled(roomId: Self.roomId) == false)
+    #expect(await client.isSendQueueEnabled(roomId: Self.roomId) == false)
     await repository.close()
     await RetiringClients.end(at: storeDirectory)
   }

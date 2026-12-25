@@ -165,7 +165,7 @@ extension RoomDetailsRepository {
 }
 
 /// Reads and changes a room's details. Implemented in MatrixData; no SDK type appears here (ADR 0006).
-public protocol RoomDetailsRepository: Sendable {
+public protocol RoomDetailsRepository: LeaveCheckRepository {
   var reports: (any ReportRepository)? { get }
   func details(roomId: String) async throws(RoomDetailsError) -> RoomDetails
   /// The joined and invited members, by name.
