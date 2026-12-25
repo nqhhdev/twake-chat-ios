@@ -345,6 +345,13 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   }
 
   public func logout() async throws(AuthenticationError) {
+    try await logout(stopLimit: ClientProxy.syncStopLimit, delayingStop: {})
+  }
+
+  func logout(
+    stopLimit: Duration,
+    delayingStop: @escaping @Sendable () async -> Void
+  ) async throws(AuthenticationError) {
     isLoggingOut = true
     defer { isLoggingOut = false }
     clearRestoreInFlight()
@@ -354,7 +361,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       if proxy == nil, let stored = try sessionStore.load() {
         proxy = try await restoredClient(for: stored)
       }
-      try await proxy?.logout()
+      try await proxy?.logout(stopLimit: stopLimit, delayingStop: delayingStop)
     } catch {
       serverError = error
     }
