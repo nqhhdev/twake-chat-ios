@@ -12,6 +12,7 @@ public struct NotificationContent: Sendable, Equatable {
   public let isMessage: Bool
   public var senderAvatar: Data?
   public var roomAvatar: Data?
+  public var thumbnail: NotificationThumbnail?
   public let ring: CallRing?
 
   public init(

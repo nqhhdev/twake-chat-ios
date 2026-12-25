@@ -1,3 +1,4 @@
+import AppShared
 import DesignSystem
 import Domain
 import LocalAuthentication
@@ -50,14 +51,20 @@ final class AppLock: AppLockSettings {
   @ObservationIgnored private var waiting: [@MainActor (Bool) -> Void] = []
   @ObservationIgnored private let check: any DeviceOwnerCheck
   @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private let shared: SharedAppLock?
 
-  init(check: any DeviceOwnerCheck = SystemDeviceOwnerCheck(), defaults: UserDefaults = .standard) {
+  init(
+    check: any DeviceOwnerCheck = SystemDeviceOwnerCheck(), defaults: UserDefaults = .standard,
+    shared: SharedAppLock? = nil
+  ) {
     self.check = check
     self.defaults = defaults
     let enabled = defaults.bool(forKey: Self.enabledKey)
     isEnabled = enabled
     isLocked = enabled
     asksWhenActive = enabled
+    self.shared = shared
+    shared?.record(enabled)
   }
 
   var unlockMethod: DeviceUnlockMethod? { check.method() }
@@ -130,6 +137,7 @@ final class AppLock: AppLockSettings {
   private func store(_ enabled: Bool) {
     isEnabled = enabled
     defaults.set(enabled, forKey: Self.enabledKey)
+    shared?.record(enabled)
   }
 }
 

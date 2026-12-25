@@ -23,11 +23,43 @@ public actor NotificationContentProxy: NotificationContentRepository {
       guard Self.isWorthRetrying(status), let pause = pauses.popFirst(), !Task.isCancelled else {
         let outcome = Self.outcome(of: status, ownUserId: ownUserId, roomId: roomId)
         let shows = await showsInviteAvatars(client)
+        let pictured = await withPicture(outcome, of: status, client: client)
         return await Self.withAvatars(
-          outcome, of: status, showsInviteAvatars: shows, client: client)
+          pictured, of: status, showsInviteAvatars: shows, client: client)
       }
       try? await Task.sleep(for: pause)
     }
+  }
+
+  private func withPicture(
+    _ outcome: NotificationOutcome, of status: NotificationStatus?, client: Client
+  ) async -> NotificationOutcome {
+    guard case .show(var content) = outcome, case .event(let item)? = status,
+      case .timeline = item.event,
+      let source = NotificationPictureSource.choose(
+        rawEvent: item.rawEvent, isRoomEncrypted: item.roomInfo.isEncrypted)
+    else { return outcome }
+    let stored = try? await client.getMediaPreviewDisplayPolicy()
+    let previews = NotificationPicturePolicy.previews(
+      stored: stored.map(MediaPreviewProxy.previews),
+      lastKnown: authentication.mediaPreviewCache.read()?.previews)
+    guard
+      NotificationPicturePolicy.allows(
+        previews: previews, isPrivateRoom: TimelineProxy.isPrivate(item.roomInfo.joinRule),
+        senderId: content.senderId, ignoredUsers: try? await client.ignoredUsers()),
+      let request = ClientServerRequest.make(client: client, path: source.path, version: "v1")
+    else { return outcome }
+    content.thumbnail = Self.thumbnail(of: source, request: request)
+    return .show(content)
+  }
+
+  static func thumbnail(of source: NotificationPictureSource, request: URLRequest)
+    -> NotificationThumbnail
+  {
+    guard case .encrypted(_, _, let decryption, let mimeType) = source else {
+      return NotificationThumbnail(request: request)
+    }
+    return NotificationThumbnail(request: request, decryption: decryption, mimeType: mimeType)
   }
 
   private func showsInviteAvatars(_ client: Client) async -> Bool {
