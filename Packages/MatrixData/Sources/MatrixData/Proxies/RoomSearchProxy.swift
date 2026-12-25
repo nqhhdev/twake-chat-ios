@@ -108,6 +108,7 @@ public actor RoomSearchProxy: RoomSearchRepository {
         let content = event["content"] as? [String: Any],
         var body = content["body"] as? String
       else { return nil }
+      var html = content["formatted_body"] as? String
       // An edit (`m.replace`) is found as its own event: show it as the message it edits, with the new text, so a
       // tap jumps to that message and it does not show twice (twake-on-matrix #3038).
       var shownEventId = eventId
@@ -116,8 +117,10 @@ public actor RoomSearchProxy: RoomSearchRepository {
         let original = relation["event_id"] as? String
       {
         shownEventId = original
-        if let edited = (content["m.new_content"] as? [String: Any])?["body"] as? String {
+        let new = content["m.new_content"] as? [String: Any]
+        if let edited = new?["body"] as? String {
           body = edited
+          html = new?["formatted_body"] as? String
         }
       }
       let profiles = (entry["context"] as? [String: Any])?["profile_info"] as? [String: Any]
@@ -126,8 +129,9 @@ public actor RoomSearchProxy: RoomSearchRepository {
       return RoomSearchResult(
         eventId: shownEventId, senderId: sender,
         senderName: name.flatMap { $0.isEmpty ? nil : $0 } ?? sender,
-        date: Date(timeIntervalSince1970: timestamp / 1000), text: body,
-        roomId: event["room_id"] as? String)
+        date: Date(timeIntervalSince1970: timestamp / 1000),
+        text: MatrixHTML.spoilerFreeText(of: html) ?? body,
+        roomId: event["room_id"] as? String, matchText: body)
     }
     // Newest first: of a message and its edits, the first one met is the latest version.
     var seen: Set<String> = []

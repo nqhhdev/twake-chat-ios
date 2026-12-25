@@ -253,10 +253,11 @@ public actor NotificationContentProxy: NotificationContentRepository {
   }
 
   static func body(of type: MessageType) -> String {
-    switch type {
-    case .text(let content): content.body
-    case .emote(let content): "* \(content.body)"
-    case .notice(let content): content.body
+    let hidden = TimelineItemMapper.spoilerFreeText(type)
+    return switch type {
+    case .text(let content): hidden ?? content.body
+    case .emote(let content): "* \(hidden ?? content.body)"
+    case .notice(let content): hidden ?? content.body
     case .image: localized("📷 Photo")
     case .video: localized("🎥 Video")
     case .audio: localized("🎤 Audio")

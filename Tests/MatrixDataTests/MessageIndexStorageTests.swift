@@ -385,6 +385,11 @@ struct MessageIndexStorageTests {
   @Test func anIndexFromAnInstalledBuildIsKeptAndScrubbed() async throws {
     let url = try database()
     var old = Array(MessageIndex.tables)
+    old[0] = """
+      CREATE TABLE message(
+        rowid INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, room_id TEXT NOT NULL,
+        sender_id TEXT NOT NULL, sender_name TEXT NOT NULL, ts REAL NOT NULL, body TEXT NOT NULL)
+      """
     old.append(
       """
       CREATE TRIGGER message_au AFTER UPDATE ON message BEGIN
@@ -408,6 +413,10 @@ struct MessageIndexStorageTests {
     #expect(
       sql(["SELECT sql FROM sqlite_master WHERE name = 'message_au'"], at: url).first?
         .contains("UPDATE OF body") == true)
+    var covered = entry("$k", "kept words")
+    covered.shownText = "kept Spoiler"
+    #expect(await index.record([covered]))
+    #expect(await index.search("words", roomId: nil).map(\.text) == ["kept Spoiler"])
   }
 
   @Test func aCorruptFileIsRecreated() async throws {

@@ -125,7 +125,7 @@ extension RoomViewModel {
   /// The text of the picked messages, oldest first, each with its sender, as Telegram copies several messages.
   public var selectionText: String {
     orderedSelection.compactMap { message in
-      Self.text(of: message.body).map { "\(message.senderName): \($0)" }
+      message.readableText.map { "\(message.senderName): \($0)" }
     }.joined(separator: "\n")
   }
 

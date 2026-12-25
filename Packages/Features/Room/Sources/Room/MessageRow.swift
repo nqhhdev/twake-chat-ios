@@ -198,7 +198,8 @@ struct MessageRow: View {
   }
 
   private var previewLink: URL? {
-    guard message.eventId != nil, message.sendState == .sent, case .text(let text) = message.body
+    guard message.eventId != nil, message.sendState == .sent, case .text = message.body,
+      let text = message.readableText
     else { return nil }
     return RoomViewModel.previewLink(in: text)
   }

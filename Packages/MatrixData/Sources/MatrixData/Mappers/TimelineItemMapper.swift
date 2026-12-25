@@ -137,7 +137,8 @@ enum TimelineItemMapper {
       eventId: eventId, senderId: event.sender, senderName: sender, isOwn: event.isOwn,
       date: date(event.timestamp), body: body, isEdited: isEdited, reactions: reactions,
       reply: content.inReplyTo.map(reply), sendState: sendState(event.localSendState), media: media,
-      isEmojiOnly: isEmojiOnly(body, event), senderAvatar: senderAvatar(event.senderProfile),
+      isEmojiOnly: formatted?.hasSpoiler != true && isEmojiOnly(body, event),
+      senderAvatar: senderAvatar(event.senderProfile),
       readCount: event.readReceipts.keys.filter { $0 != ownUserId }.count,
       readerIds: event.readReceipts.keys.filter { $0 != ownUserId }.sorted(),
       replyToEventId: content.inReplyTo?.eventId(), formatted: formatted,
@@ -216,6 +217,22 @@ enum TimelineItemMapper {
     guard let formatted, case .html = formatted.format, !formatted.body.isEmpty else { return nil }
     let rendered = MatrixHTML.attributedString(from: formatted.body)
     return rendered.characters.isEmpty ? nil : rendered
+  }
+
+  static func spoilerFreeText(_ type: MessageType) -> String? {
+    let formatted: FormattedBody? =
+      switch type {
+      case .text(let content): content.formatted
+      case .emote(let content): content.formatted
+      case .notice(let content): content.formatted
+      case .image(let content): content.formattedCaption
+      case .video(let content): content.formattedCaption
+      case .audio(let content): content.formattedCaption
+      case .gallery(let content): content.formatted
+      default: nil
+      }
+    guard let formatted, case .html = formatted.format else { return nil }
+    return MatrixHTML.spoilerFreeText(of: formatted.body)
   }
 
   static func body(_ type: MessageType) -> TimelineMessage.Body {
@@ -300,7 +317,8 @@ enum TimelineItemMapper {
     var text: String?
     if case .msgLike(let msgLike) = content {
       switch msgLike.kind {
-      case .message(let message): text = preview(body(message.msgType))
+      case .message(let message):
+        text = spoilerFreeText(message.msgType) ?? preview(body(message.msgType))
       case .sticker(let body, _, _): text = body
       case .poll(let question, _, _, _, _, _, _): text = question
       case .redacted: text = localized("This message has been deleted")

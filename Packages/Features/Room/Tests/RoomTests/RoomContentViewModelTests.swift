@@ -55,6 +55,16 @@ struct RoomContentViewModelTests {
     #expect(entries.map(\.link?.absoluteString) == ["http://example.org/b", "https://twake.app/a"])
   }
 
+  @Test func aLinkHiddenInASpoilerIsNotListed() {
+    var secret = AttributedString("https://example.org/secret")
+    secret[SpoilerAttribute.self] = true
+    let hidden = TimelineMessage(
+      eventId: "$1", senderId: "@bob:example.org", senderName: "Bob", isOwn: false, date: .now,
+      body: .text("https://example.org/secret"), formatted: secret)
+    let items = [TimelineItem(id: "1", kind: .message(hidden))]
+    #expect(RoomContentViewModel.entries(in: items, kind: .links).isEmpty)
+  }
+
   @Test func entriesAreGroupedByMonth() async {
     let repository = FakeTimelineRepository()
     let viewModel = RoomContentViewModel(

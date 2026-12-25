@@ -200,7 +200,9 @@ public final class RoomContentViewModel {
         guard message.media != nil else { return nil }
         return RoomContentEntry(id: item.id, message: message, link: nil)
       case (.links, .text(let text)), (.links, .notice(let text)), (.links, .emote(let text)):
-        return firstLink(in: text).map { RoomContentEntry(id: item.id, message: message, link: $0) }
+        return firstLink(in: message.readableText ?? text).map {
+          RoomContentEntry(id: item.id, message: message, link: $0)
+        }
       default:
         return nil
       }

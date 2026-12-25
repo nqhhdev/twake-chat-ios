@@ -225,6 +225,71 @@ struct CaptionEditTests {
     #expect(viewModel.draft == "hello")
   }
 
+  @Test func comingBackWithAnEmptiedEditFieldKeepsTheDraftOnce() async {
+    let viewModel = viewModel()
+    viewModel.draft = "hello"
+    viewModel.edit(message(.text("old")))
+    viewModel.draft = ""
+    for visit in 1...2 {
+      let shown = await opened(viewModel, visit: visit)
+      repository.finish()
+      await shown.value
+    }
+    viewModel.cancelComposerMode()
+    #expect(viewModel.draft == "hello")
+  }
+
+  @Test func comingBackWhileAnEditIsOnItsWayKeepsTheDraftOnce() async {
+    let viewModel = viewModel()
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    repository.beforeEditSent = { for await _ in gate {} }
+    viewModel.draft = "hello"
+    viewModel.edit(message(.text("old")))
+    viewModel.draft = "new"
+    let sending = Task { await viewModel.send() }
+    while !repository.calls.contains(.edit("$1", .text("new"))) { await Task.yield() }
+    let first = await opened(viewModel, visit: 1)
+    repository.finish()
+    while repository.draft != "hello" { await Task.yield() }
+    let second = await opened(viewModel, visit: 2)
+    open.finish()
+    await sending.value
+    #expect(viewModel.draft == "hello")
+    repository.finish()
+    await first.value
+    await second.value
+  }
+
+  private func opened(_ viewModel: RoomViewModel, visit: Int) async -> Task<Void, Never> {
+    let shown = Task { await viewModel.start() }
+    while repository.calls.count(where: { $0 == .open }) < visit { await Task.yield() }
+    return shown
+  }
+
+  @Test func aFailedQueuedEditKeepsTheHeldDraft() async {
+    let viewModel = viewModel()
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    repository.beforeTextSent = { _ in for await _ in gate {} }
+    repository.failTexts([.success(())])
+    repository.actionResult = .failure(.network)
+    viewModel.draft = "one"
+    let first = Task { await viewModel.send() }
+    while !repository.calls.contains(.send("one")) { await Task.yield() }
+    viewModel.draft = "hello"
+    viewModel.edit(message(.text("old")))
+    viewModel.draft = "new"
+    let second = Task { await viewModel.send() }
+    while !viewModel.draft.isEmpty { await Task.yield() }
+    open.finish()
+    await first.value
+    await second.value
+    #expect(viewModel.draft == "new")
+    #expect(viewModel.composerMode.isEdit)
+    #expect(repository.draft == "hello")
+    viewModel.cancelComposerMode()
+    #expect(viewModel.draft == "hello")
+  }
+
   @Test func aFailedCaptionSendGivesTheTextBackAndKeepsTheHeldDraft() async {
     repository.actionResult = .failure(.network)
     let viewModel = viewModel()
@@ -247,6 +312,39 @@ struct CaptionEditTests {
     #expect(!named.contains(.menu(.editCaption)))
     viewModel.editCaption(spoiled)
     #expect(viewModel.composerMode == .new)
+  }
+
+  @Test func aSpoilerInAnAlbumCaptionStaysHidden() {
+    let album = [message(.image(caption: nil), eventId: "$0"), spoilerCaption()]
+    #expect(RoomViewModel.caption(in: album) == "It is the Spoiler")
+  }
+
+  @Test func theVoiceOverLabelOfATextNamesTheSpoilerOnce() {
+    var secret = AttributedString("butler ")
+    secret[SpoilerAttribute.self] = true
+    var bold = AttributedString("again")
+    bold[SpoilerAttribute.self] = true
+    bold.inlinePresentationIntent = .stronglyEmphasized
+    let text = AttributedString("It is the ") + secret + bold + AttributedString("!")
+    #expect(MessageBody.spoken(text) == "It is the Spoiler!")
+  }
+
+  @Test func copyingAndReplyingKeepASpoilerHidden() {
+    var secret = AttributedString("ending")
+    secret[SpoilerAttribute.self] = true
+    let spoiled = message(.text("The ending"), formatted: AttributedString("The ") + secret)
+    let viewModel = viewModel()
+    viewModel.reply(to: spoiled)
+    guard case .reply(_, let quoted) = viewModel.composerMode else {
+      Issue.record("not replying")
+      return
+    }
+    #expect(quoted.text == "The Spoiler")
+    viewModel.toggleSelection(spoiled)
+    #expect(viewModel.selectionText == "Me: The Spoiler")
+    #expect(RoomViewModel.translationSource(of: spoiled) == "The Spoiler")
+    viewModel.edit(spoiled)
+    #expect(viewModel.draft == "The ending")
   }
 
   @Test func aSpoilerInACaptionIsNeitherShownCopiedNorSpoken() {

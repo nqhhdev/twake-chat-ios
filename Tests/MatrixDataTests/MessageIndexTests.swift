@@ -132,4 +132,21 @@ struct MessageIndexTests {
       [result("$1", 1), result("$3", 3)], [result("$2", 2), result("$3", 3)])
     #expect(merged.map(\.eventId) == ["$3", "$2", "$1"])
   }
+
+  @Test func aSpoilerIsFoundByItsWordsAndShownCovered() async throws {
+    let (index, _) = makeIndex(at: try folder().appending(path: "index.sqlite3"))
+    var secret = AttributedString("butler")
+    secret[SpoilerAttribute.self] = true
+    let message = TimelineMessage(
+      eventId: "$1", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+      date: Date(timeIntervalSince1970: 1), body: .text("it is the butler"),
+      formatted: AttributedString("it is the ") + secret)
+    await index.record(
+      MessageIndex.entries(
+        roomId: "!a", items: [TimelineItem(id: "1", kind: .message(message))]
+      ).entries)
+    let found = await index.search("butler", roomId: nil)
+    #expect(found.map(\.text) == ["it is the Spoiler"])
+    #expect(found.map(\.matchText) == ["it is the butler"])
+  }
 }

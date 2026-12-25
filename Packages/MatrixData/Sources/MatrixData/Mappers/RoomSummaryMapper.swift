@@ -114,13 +114,14 @@ enum RoomSummaryMapper {
   static func message(ofKind kind: MsgLikeKind) -> (kind: RoomSummary.MessageKind, text: String?)? {
     switch kind {
     case .message(let content):
+      let hidden = TimelineItemMapper.spoilerFreeText(content.msgType)
       return switch content.msgType {
-      case .text(let text): (.text, text.body)
-      case .emote(let emote): (.emote, emote.body)
-      case .notice(let notice): (.notice, notice.body)
-      case .image(let image): (.picture, image.caption?.nilIfEmpty)
-      case .gallery(let gallery): (.picture, gallery.body.nilIfEmpty)
-      case .video(let video): (.video, video.caption?.nilIfEmpty)
+      case .text(let text): (.text, hidden ?? text.body)
+      case .emote(let emote): (.emote, hidden ?? emote.body)
+      case .notice(let notice): (.notice, hidden ?? notice.body)
+      case .image(let image): (.picture, hidden ?? image.caption?.nilIfEmpty)
+      case .gallery(let gallery): (.picture, hidden ?? gallery.body.nilIfEmpty)
+      case .video(let video): (.video, hidden ?? video.caption?.nilIfEmpty)
       case .audio(let audio): (audio.voice == nil ? .audio : .voice, nil)
       case .file(let file): (.file, file.filename.nilIfEmpty)
       case .location: (.location, nil)
