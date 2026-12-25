@@ -12,6 +12,7 @@ public actor RoomListProxy: RoomListRepository {
   let clientProxy: @Sendable () async -> ClientProxy?
   let mustEncrypt: MustEncryptRooms
   private let sharing: ActivitySharingStore
+  private var substituteRoom: (any ActivityRoom)?
   private let leaving: RoomLeaving
   let index: MessageIndex?
   private var subscription: Subscription?
@@ -141,8 +142,13 @@ public actor RoomListProxy: RoomListRepository {
     do { try await room.join() } catch { throw .requestFailed }
   }
 
+  func substitute(room: any ActivityRoom) {
+    substituteRoom = room
+  }
+
   public func setUnread(_ unread: Bool, roomId: String) async throws(Domain.RoomListError) {
-    let room = try await room(roomId)
+    let room: any ActivityRoom
+    if let substituteRoom { room = substituteRoom } else { room = try await self.room(roomId) }
     do {
       if unread {
         try await room.setUnreadFlag(newValue: true)

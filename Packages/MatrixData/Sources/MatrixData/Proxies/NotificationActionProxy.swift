@@ -2,17 +2,37 @@ import Domain
 import Foundation
 import MatrixRustSDK
 
+protocol NotificationRoom: ActivityRoom {
+  func allowsSending(_ rooms: MustEncryptRooms) async -> Bool
+  func sendMessage(content: String) async throws
+}
+
+extension Room: NotificationRoom {
+  func allowsSending(_ rooms: MustEncryptRooms) async -> Bool {
+    await rooms.allowsSending(into: self)
+  }
+
+  func sendMessage(content: String) async throws {
+    _ = try await sendRaw(eventType: "m.room.message", content: content)
+  }
+}
+
 public actor NotificationActionProxy: NotificationActionRepository {
   private let signedInClients: @Sendable () async -> AsyncStream<ClientProxy>
   private let readiness: Duration
   private let mustEncrypt: MustEncryptRooms
   private let sharing: ActivitySharingStore
+  private var substituteRoom: (any NotificationRoom)?
 
   public init(authentication: MatrixAuthenticationRepository, readiness: Duration = .seconds(15)) {
     signedInClients = { await authentication.signedInClients() }
     self.readiness = readiness
     mustEncrypt = authentication.mustEncryptRooms
     sharing = authentication.activitySharing
+  }
+
+  func substitute(room: any NotificationRoom) {
+    substituteRoom = room
   }
 
   public func reply(text: String, roomId: String, threadId: String?, eventId: String)
@@ -22,9 +42,9 @@ public actor NotificationActionProxy: NotificationActionRepository {
       return
     }
     let room = try await room(roomId)
-    guard await mustEncrypt.allowsSending(into: room) else { throw .notEncrypted }
+    guard await room.allowsSending(mustEncrypt) else { throw .notEncrypted }
     do {
-      _ = try await room.sendRaw(eventType: "m.room.message", content: content)
+      try await room.sendMessage(content: content)
     } catch {
       throw .requestFailed
     }
@@ -57,7 +77,9 @@ public actor NotificationActionProxy: NotificationActionRepository {
     return String(decoding: data, as: UTF8.self)
   }
 
-  private func room(_ roomId: String) async throws(NotificationActionError) -> Room {
+  private func room(_ roomId: String) async throws(NotificationActionError) -> any NotificationRoom
+  {
+    if let substituteRoom { return substituteRoom }
     let client = try await readyClient()
     guard let room = try? await client.room(id: roomId) else { throw .roomNotFound }
     return room

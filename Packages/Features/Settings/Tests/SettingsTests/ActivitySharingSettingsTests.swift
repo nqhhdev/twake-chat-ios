@@ -27,7 +27,7 @@ struct ActivitySharingSettingsTests {
     }
   }
 
-  private func viewModel(_ sharing: Sharing) -> SettingsViewModel {
+  private func viewModel(_ sharing: any ActivitySharingRepository) -> SettingsViewModel {
     let viewModel = SettingsViewModel(
       userId: "@alice:example.org", repository: FakeAccountSettingsRepository()
     ) { true }
@@ -56,6 +56,44 @@ struct ActivitySharingSettingsTests {
 
     #expect(screen.sharesActivity == true)
     #expect(screen.activitySharingError != nil)
+  }
+
+  private actor SlowSharing: ActivitySharingRepository {
+    private(set) var writes: [Bool] = []
+    private var waiting: CheckedContinuation<Void, Never>?
+
+    func sharesActivity() async -> Bool? { true }
+
+    func setSharesActivity(_ shares: Bool) async throws(SettingsError) {
+      if writes.isEmpty, waiting == nil {
+        await withCheckedContinuation { waiting = $0 }
+      }
+      writes.append(shares)
+    }
+
+    var isHolding: Bool { waiting != nil }
+
+    func release() {
+      waiting?.resume()
+      waiting = nil
+    }
+  }
+
+  @Test func quickTapsEndAtTheLastChoice() async {
+    let sharing = SlowSharing()
+    let screen = viewModel(sharing)
+    await screen.loadActivitySharing()
+
+    let first = Task { await screen.setSharesActivity(false) }
+    while !(await sharing.isHolding) { await Task.yield() }
+    let second = Task { await screen.setSharesActivity(true) }
+    while screen.sharesActivity != true { await Task.yield() }
+    await sharing.release()
+    await first.value
+    await second.value
+
+    #expect(await sharing.writes == [false, true])
+    #expect(screen.sharesActivity == true)
   }
 
   @Test func anUnknownChoiceCannotBeChanged() async {

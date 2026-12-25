@@ -53,6 +53,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private let retireClock: any Clock<Duration>
   let retentionSettings: MediaRetentionSettings
   nonisolated let sends = SendRegister()
+  nonisolated let sharingLoader = ActivitySharingLoader()
   private var isClearing = false
   let applyMediaPolicy: MediaPolicyApplier
   var appliesMediaRetention: Bool { lockHolderName == "app" }

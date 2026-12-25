@@ -472,21 +472,42 @@ public final class SettingsViewModel {
   public var activitySharing: (any ActivitySharingRepository)?
   public private(set) var sharesActivity: Bool?
   public private(set) var activitySharingError: String?
+  public private(set) var isLoadingActivitySharing = true
+  private var savedSharing: Bool?
+  private var sharingChoices = 0
+  private var sharingWrite: Task<Void, Never>?
 
   public func loadActivitySharing() async {
-    sharesActivity = await activitySharing?.sharesActivity()
+    await sharingWrite?.value
+    let choices = sharingChoices
+    let value = await activitySharing?.sharesActivity()
+    guard choices == sharingChoices else { return }
+    savedSharing = value
+    sharesActivity = value
+    isLoadingActivitySharing = false
   }
 
   public func setSharesActivity(_ shares: Bool) async {
-    guard let activitySharing, let previous = sharesActivity else { return }
+    guard let activitySharing, sharesActivity != nil else { return }
     sharesActivity = shares
     activitySharingError = nil
-    do throws(SettingsError) {
-      try await activitySharing.setSharesActivity(shares)
-    } catch {
-      sharesActivity = previous
-      activitySharingError = localized("Could not change the privacy setting. Please try again.")
+    sharingChoices += 1
+    let choice = sharingChoices
+    let previous = sharingWrite
+    let write = Task {
+      await previous?.value
+      guard choice == sharingChoices else { return }
+      do throws(SettingsError) {
+        try await activitySharing.setSharesActivity(shares)
+        savedSharing = shares
+      } catch {
+        guard choice == sharingChoices else { return }
+        sharesActivity = savedSharing
+        activitySharingError = localized("Could not change the privacy setting. Please try again.")
+      }
     }
+    sharingWrite = write
+    await write.value
   }
 
   public private(set) var mediaRetention: MediaRetention?

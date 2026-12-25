@@ -10,37 +10,68 @@ struct ActivitySharingStoreTests {
 
   private let file = FileManager.default.temporaryDirectory
     .appending(path: "activity-sharing-\(UUID().uuidString).json")
+  private let clock = ManualClock()
+  private let loader: ActivitySharingLoader
+
+  init() {
+    loader = ActivitySharingLoader(clock: clock, pause: .seconds(30))
+  }
 
   private func store(_ account: Account) -> ActivitySharingStore {
-    ActivitySharingStore(file: file, access: account)
+    ActivitySharingStore(file: file, access: account, loader: loader)
   }
 
   @Test func anAccountThatNeverChoseSharesAsBefore() async throws {
     let account = Account(server: .missing)
-    let room = Sent()
+    let room = FakeActivityRoom()
+    #expect(await store(account).shares() == true)
 
     try await store(account).markRead(room)
     await store(account).setTyping(true, in: room)
 
-    #expect(room.sent == [.read(publicly: true), .typing(true)])
+    #expect(room.sent == [.read(.read), .typing(true)])
   }
 
   @Test func sharingOffSendsAPrivateReceiptAndNoTyping() async throws {
     let account = Account(server: .content(Self.off))
-    let room = Sent()
+    let room = FakeActivityRoom()
+    #expect(await store(account).shares() == false)
 
     try await store(account).markRead(room)
     await store(account).setTyping(true, in: room)
 
-    #expect(room.sent == [.read(publicly: false), .typing(false)])
+    #expect(room.sent == [.read(.readPrivate), .typing(false)])
   }
 
-  @Test func aChoiceThatCannotBeLoadedSendsNothingPublic() async throws {
-    let room = Sent()
+  @Test func nothingWaitsForTheServerAndOneRequestServesEveryone() async throws {
+    let account = Account(server: .missing, isHeld: true)
+    let room = FakeActivityRoom()
 
-    try await store(Account(server: .unavailable)).markRead(room)
+    await store(account).setTyping(true, in: room)
+    await store(account).setTyping(true, in: room)
+    await store(account).setTyping(false, in: room)
+    try await store(account).markRead(room)
 
-    #expect(room.sent == [.read(publicly: false)])
+    #expect(room.sent == [.typing(false), .typing(false), .typing(false), .read(.readPrivate)])
+    account.release()
+    await loader.settled()
+    #expect(account.requests == 1)
+    #expect(await store(account).policy().sendsPublicReceipts)
+  }
+
+  @Test func aFailedLoadIsNotRepeatedAtOnce() async {
+    let account = Account(server: .unavailable)
+
+    for _ in 0..<3 {
+      _ = await store(account).policy()
+      await loader.settled()
+    }
+    #expect(account.requests == 1)
+
+    clock.advance(by: .seconds(31))
+    _ = await store(account).policy()
+    await loader.settled()
+    #expect(account.requests == 2)
     #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
   }
 
@@ -55,6 +86,17 @@ struct ActivitySharingStoreTests {
     try await store(account).set(false)
 
     #expect(await store(account).shares() == false)
+  }
+
+  @Test func anAnswerAskedBeforeTheChoiceIsDropped() async throws {
+    try await store(Account(server: .missing)).set(false)
+    let account = Account(server: .content(Self.on), stored: Self.on, isHeld: true)
+    _ = await store(account).policy()
+
+    try await store(Account(server: .missing)).set(false)
+    account.release()
+
+    #expect(await store(Account(server: .unavailable)).shares() == false)
   }
 
   @Test func anotherDevicesChoiceArrivesBySync() async {
@@ -77,23 +119,49 @@ struct ActivitySharingStoreTests {
     private let lock = NSLock()
     private var server: AccountDataRead
     private var synced: String?
+    private var isHeld: Bool
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var asked = 0
     private let refusesWrites: Bool
 
-    init(server: AccountDataRead, stored: String? = nil, refusesWrites: Bool = false) {
+    init(
+      server: AccountDataRead, stored: String? = nil, refusesWrites: Bool = false,
+      isHeld: Bool = false
+    ) {
       self.server = server
       synced = stored
       self.refusesWrites = refusesWrites
+      self.isHeld = isHeld
     }
+
+    var requests: Int { lock.withLock { asked } }
 
     var stored: String? {
       get { lock.withLock { synced } }
       set { lock.withLock { synced = newValue } }
     }
 
+    func release() {
+      let resumed = lock.withLock {
+        isHeld = false
+        defer { waiting = [] }
+        return waiting
+      }
+      for continuation in resumed { continuation.resume() }
+    }
+
     func storedAccountData(eventType: String) async -> String? { stored }
 
     func serverAccountData(eventType: String) async -> AccountDataRead {
-      lock.withLock { server }
+      await withCheckedContinuation { continuation in
+        let goesOn = lock.withLock {
+          asked += 1
+          if isHeld { waiting.append(continuation) }
+          return !isHeld
+        }
+        if goesOn { continuation.resume() }
+      }
+      return lock.withLock { server }
     }
 
     func setAccountData(eventType: String, content: String) async throws {
@@ -102,23 +170,17 @@ struct ActivitySharingStoreTests {
     }
   }
 
-  private final class Sent: ActivityRoom, @unchecked Sendable {
-    enum Event: Equatable {
-      case read(publicly: Bool)
-      case typing(Bool)
-    }
-
+  private final class ManualClock: Clock, @unchecked Sendable {
     private let lock = NSLock()
-    private var events: [Event] = []
+    private var instant = ContinuousClock.now
 
-    var sent: [Event] { lock.withLock { events } }
+    var now: ContinuousClock.Instant { lock.withLock { instant } }
+    var minimumResolution: Duration { .zero }
 
-    func markRead(publicly: Bool) async throws {
-      lock.withLock { events.append(.read(publicly: publicly)) }
+    func advance(by duration: Duration) {
+      lock.withLock { instant = instant.advanced(by: duration) }
     }
 
-    func typingNotice(isTyping: Bool) async throws {
-      lock.withLock { events.append(.typing(isTyping)) }
-    }
+    func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {}
   }
 }

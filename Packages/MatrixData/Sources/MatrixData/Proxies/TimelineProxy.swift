@@ -19,6 +19,7 @@ public actor TimelineProxy: TimelineRepository {
   let threadDrafts: ThreadDrafts
   let gifRules: GifRules
   private let sharing: ActivitySharingStore
+  private var substitutes: (room: any ActivityRoom, timeline: any ReceiptTimeline)?
   private let sends: SendRegister
   let index: MessageIndex?
   var opened: Opened?
@@ -85,6 +86,7 @@ public actor TimelineProxy: TimelineRepository {
       DebugLog.failure("openTimeline", error)
       throw .unavailable
     }
+    _ = await sharing.policy()
     let ownUserId = try? client.userId
     let (items, itemsContinuation) = AsyncStream<[Domain.TimelineItem]>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
@@ -409,8 +411,13 @@ public actor TimelineProxy: TimelineRepository {
     try? await clientProxy()?.client.addRecentEmoji(emoji: key)
   }
 
+  func substitute(room: any ActivityRoom, timeline: any ReceiptTimeline) {
+    substitutes = (room, timeline)
+  }
+
   public func setTyping(_ isTyping: Bool) async {
-    guard let room = opened?.room else { return }
+    let live: (any ActivityRoom)? = opened?.room
+    guard let room = substitutes?.room ?? live else { return }
     await sharing.setTyping(isTyping, in: room)
   }
 
@@ -474,9 +481,11 @@ public actor TimelineProxy: TimelineRepository {
   }
 
   public func markAsRead() async {
-    guard let opened else { return }
+    var target = substitutes
+    if target == nil, let opened { target = (opened.room, opened.timeline) }
+    guard let target else { return }
     await TimelineRead.acknowledge(
-      OpenedRead(room: opened.room, timeline: opened.timeline), policy: await sharing.policy())
+      OpenedRead(room: target.room, timeline: target.timeline), policy: await sharing.policy())
   }
 
   /// Stops following the timeline and releases the SDK room and timeline while the client is alive.
@@ -553,8 +562,8 @@ public actor TimelineProxy: TimelineRepository {
 }
 
 private struct OpenedRead: TimelineReadTarget, Sendable {
-  let room: Room
-  let timeline: Timeline
+  let room: any ActivityRoom
+  let timeline: any ReceiptTimeline
 
   func send(_ receipt: TimelineRead.Receipt) async {
     let type: ReceiptType =
@@ -567,7 +576,7 @@ private struct OpenedRead: TimelineReadTarget, Sendable {
   }
 
   func isMarkedUnread() async -> Bool {
-    (try? await room.roomInfo())?.isMarkedUnread == true
+    await room.isMarkedUnread()
   }
 
   func clearUnreadFlag() async {

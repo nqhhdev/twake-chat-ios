@@ -265,13 +265,21 @@ private struct ActivitySharingSection: View {
 
   var body: some View {
     Section {
-      Toggle(
-        localized("Share read receipts and typing"),
-        isOn: Binding(
-          get: { viewModel.sharesActivity ?? false },
-          set: { new in Task { await viewModel.setSharesActivity(new) } })
-      )
-      .disabled(viewModel.sharesActivity == nil)
+      if let shares = viewModel.sharesActivity {
+        Toggle(
+          localized("Share read receipts and typing"),
+          isOn: Binding(
+            get: { shares },
+            set: { new in Task { await viewModel.setSharesActivity(new) } }))
+      } else {
+        LabeledContent(localized("Share read receipts and typing")) {
+          if viewModel.isLoadingActivitySharing {
+            ProgressView()
+          } else {
+            Text(localized("Unavailable"))
+          }
+        }
+      }
       if let message = viewModel.activitySharingError {
         Text(message).foregroundStyle(SysColors.error)
       }
