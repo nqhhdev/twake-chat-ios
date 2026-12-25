@@ -10,6 +10,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
   private let lock = NSLock()
   private var deliver: ((UNNotificationContent) -> Void)?
   private var pending: UNMutableNotificationContent?
+  private var work: Task<Void, Never>?
 
   override func didReceive(
     _ request: UNNotificationRequest,
@@ -19,6 +20,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       contentHandler(request.content)
       return
     }
+    let started = ContinuousClock.now
     let userInfo = request.content.userInfo
     let registry = AccountRegistry.inAppGroup()
     let accounts = registry?.load() ?? AccountList()
@@ -58,7 +60,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     content.categoryIdentifier = PushPayload.messageCategory
     content.userInfo[PushPayload.roomIdKey] = roomId
     content.userInfo[PushPayload.eventIdKey] = eventId
-    Task {
+    let task = Task {
       switch await repository.content(roomId: roomId, eventId: eventId) {
       case .show(let found):
         let ring = found.ring.map { $0.with(accountUserId: account.userId) }
@@ -69,28 +71,37 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
           lock.withLock { pending = UNMutableNotificationContent() }
           break
         }
-        let shown = lock.withLock { () -> UNMutableNotificationContent? in
-          guard let pending else { return nil }
-          Self.apply(found, label: account.label, to: pending)
-          if let ring, ringing {
-            pending.userInfo[CallRingPayload.userInfoKey] = ring.payload
-          }
-          return pending.mutableCopy() as? UNMutableNotificationContent
-        }
-        if let shown,
-          let updated = await CommunicationNotification.content(
-            shown,
-            intent: CommunicationNotification.intent(
-              for: found, roomId: roomId, accountUserId: account.userId))
-        {
-          updated.userInfo[PushPayload.roomIdKey] = roomId
-          updated.userInfo[PushPayload.eventIdKey] = eventId
-          if let userId = account.userId { updated.userInfo[PushPayload.userIdKey] = userId }
-          if let threadId = found.threadId {
-            updated.userInfo[PushPayload.threadIdKey] = threadId
-          }
-          lock.withLock { if pending != nil { pending = updated } }
-        }
+        await NotificationPictureDelivery.run(
+          show: {
+            let shown = lock.withLock { () -> UNMutableNotificationContent? in
+              guard let pending else { return nil }
+              Self.apply(found, label: account.label, to: pending)
+              if let ring, ringing {
+                pending.userInfo[CallRingPayload.userInfoKey] = ring.payload
+              }
+              return pending.mutableCopy() as? UNMutableNotificationContent
+            }
+            if let shown,
+              let updated = await CommunicationNotification.content(
+                shown,
+                intent: CommunicationNotification.intent(
+                  for: found, roomId: roomId, accountUserId: account.userId))
+            {
+              updated.userInfo[PushPayload.roomIdKey] = roomId
+              updated.userInfo[PushPayload.eventIdKey] = eventId
+              if let userId = account.userId { updated.userInfo[PushPayload.userIdKey] = userId }
+              if let threadId = found.threadId {
+                updated.userInfo[PushPayload.threadIdKey] = threadId
+              }
+              lock.withLock { if pending != nil { pending = updated } }
+            }
+          },
+          picture: {
+            ringing
+              ? nil
+              : await repository.picture(appLockIsOn: SharedAppLock.inAppGroup().isEnabled)
+          },
+          attach: { await attach($0, started: started) })
       case .hide(let clearance):
         let empty = UNMutableNotificationContent()
         if let badge { empty.badge = NSNumber(value: badge) }
@@ -103,6 +114,26 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       }
       finish()
     }
+    lock.withLock { work = task }
+  }
+
+  private func attach(_ request: URLRequest, started: ContinuousClock.Instant) async {
+    typealias Loader = NotificationPictureLoader<ContinuousClock>
+    let loader = Loader(downloader: URLSessionPictureDownloader(), clock: ContinuousClock())
+    guard
+      let file = await loader.load(
+        request, appLockIsOn: SharedAppLock.inAppGroup().isEnabled,
+        budgetLeft: Loader.extensionBudget - started.duration(to: .now)),
+      let attachment = Loader.attach(
+        file, { try UNNotificationAttachment(identifier: "picture", url: $0) })
+    else { return }
+    let attached = lock.withLock {
+      guard let copy = pending?.mutableCopy() as? UNMutableNotificationContent else { return false }
+      copy.attachments = [attachment]
+      pending = copy
+      return true
+    }
+    if !attached { try? FileManager.default.removeItem(at: file) }
   }
 
   private static func apply(
@@ -125,6 +156,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
   }
 
   override func serviceExtensionTimeWillExpire() {
+    lock.withLock { work }?.cancel()
     finish()
   }
 
