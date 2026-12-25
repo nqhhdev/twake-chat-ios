@@ -19,6 +19,7 @@ extension RoomViewModel {
     case .reply: localized("Reply")
     case .forward: localized("Forward")
     case .copy: localized("Copy")
+    case .copyCaption: localized("Copy Caption")
     case .copyPicture: localized("Copy Picture")
     case .info: localized("Message Info")
     case .save: localized("Save")
@@ -28,6 +29,9 @@ extension RoomViewModel {
     case .translate: localized("Translate")
     case .showOriginal: localized("Show Original")
     case .edit: localized("Edit")
+    case .addCaption: localized("Add Caption")
+    case .editCaption: localized("Edit Caption")
+    case .removeCaption: localized("Remove Caption")
     case .replyInThread: localized("Reply in Thread")
     case .selectText: localized("Select Text")
     case .select: localized("Select")
@@ -60,7 +64,10 @@ extension RoomViewModel {
     case .pin, .unpin: Task { await togglePin(message) }
     case .translate: translate(message)
     case .showOriginal: showOriginal(message)
+    case .copyCaption: UIPasteboard.general.string = Self.caption(in: media)
     case .edit: edit(message)
+    case .addCaption, .editCaption: editCaption(message)
+    case .removeCaption: Task { await removeCaption(message) }
     case .replyInThread: openThread(on: message)
     case .selectText: return .selectText(message)
     case .select: startSelecting(message)

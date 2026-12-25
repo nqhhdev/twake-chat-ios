@@ -88,6 +88,7 @@ extension RoomViewModel {
   public func startSelecting(_ message: TimelineMessage) {
     guard let eventId = message.eventId else { return }
     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+      if isEditing { cancelComposerMode() }
       composerMode = .new
       restoreHeldDraft()
       selectedMessages = [eventId: message]
@@ -293,7 +294,7 @@ extension RoomViewModel {
   /// The name a message's file is saved under.
   public static func fileName(of message: TimelineMessage) -> String {
     switch message.body {
-    case .file(let name): name
+    case .file(let name, _): name
     case .image: "image"
     case .video: "video"
     case .audio: "audio"

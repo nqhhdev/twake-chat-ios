@@ -47,7 +47,10 @@ extension RoomViewModel {
       guard case .message(let message) = item.kind, message.isOwn, message.eventId != nil else {
         continue
       }
-      if case .text = message.body { return message }
+      switch message.body {
+      case .text, .emote: return message
+      default: continue
+      }
     }
     return nil
   }

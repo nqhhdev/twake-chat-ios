@@ -19,7 +19,15 @@ public final class RoomViewModel {
   public enum ComposerMode: Equatable {
     case new
     case reply(eventId: String, to: TimelineMessage.Reply)
-    case edit(eventId: String)
+    case edit(eventId: String, isEmote: Bool = false)
+    case editCaption(eventId: String, message: TimelineMessage)
+
+    var isEdit: Bool {
+      switch self {
+      case .new, .reply: false
+      case .edit, .editCaption: true
+      }
+    }
   }
 
   public let roomId: String
@@ -72,6 +80,8 @@ public final class RoomViewModel {
   @ObservationIgnored var sendingParts = 0
   @ObservationIgnored var isPreparingText = false
   @ObservationIgnored var heldDraft = ""
+  @ObservationIgnored var heldMentions: [RoomMember] = []
+  public var isConfirmingCaptionRemoval = false
   /// The people picked from the @ suggestions, by the name the draft shows; sending turns each into a mention.
   public internal(set) var mentions: [RoomMember] = []
   /// The room's members, loaded the first time the user types "@".
@@ -566,14 +576,13 @@ public final class RoomViewModel {
       unreadVisit += 1
       stopUnreadHold()
       await markReadOnClose()
-      // An edit in progress is not a draft; a new message or a reply is kept for the next visit.
-      let isEditing = if case .edit = composerMode { true } else { false }
-      let left = draft
-      if !isEditing, !left.isEmpty || sendingParts == 0 { await repository.saveDraft(left) }
+      let left = draftToKeep()
+      if !left.isEmpty || sendingParts == 0 { await repository.saveDraft(left) }
       await sendsToFinish()
       guard thisStart == startCount else { return }
-      if !isEditing, draft != left, (await repository.loadDraft() ?? "").isEmpty {
-        await repository.saveDraft(draft)
+      let kept = draftToKeep()
+      if kept != left, (await repository.loadDraft() ?? "").isEmpty {
+        await repository.saveDraft(kept)
       }
       isTimelineClosed = true
       placeFeed?.cancel()

@@ -77,14 +77,13 @@ public struct AlbumRowModel: Equatable, Identifiable {
 
   /// The caption of the album: the last caption one of its pictures has.
   public var caption: String? {
-    messages.lazy.reversed().compactMap { message -> String? in
-      if case .image(let caption?) = message.body,
-        !caption.trimmingCharacters(in: .whitespaces).isEmpty
-      {
-        return caption
-      }
-      return nil
-    }.first
+    captionMessage?.body.mediaCaption
+  }
+
+  var captionMessage: TimelineMessage? {
+    messages.last { message in
+      if case .image = message.body { message.body.mediaCaption != nil } else { false }
+    }
   }
 }
 

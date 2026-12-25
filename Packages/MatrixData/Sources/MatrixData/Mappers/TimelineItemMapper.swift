@@ -167,7 +167,10 @@ enum TimelineItemMapper {
   private static func batchId(
     _ body: TimelineMessage.Body, _ event: EventTimelineItem, _ marks: EventMarks
   ) -> String? {
-    guard case .image = body else { return nil }
+    switch body {
+    case .image, .video, .audio, .file: break
+    default: return nil
+    }
     return marks.batchId(of: event)
   }
 
@@ -198,13 +201,16 @@ enum TimelineItemMapper {
     return min(1, Double(progress.progress.current) / Double(progress.progress.total))
   }
 
-  /// The HTML body of a text, emote or notice as styled text, as the web client renders it; `nil` without one.
   static func formatted(_ type: MessageType) -> AttributedString? {
     let formatted: FormattedBody? =
       switch type {
       case .text(let content): content.formatted
       case .emote(let content): content.formatted
       case .notice(let content): content.formatted
+      case .image(let content): content.formattedCaption
+      case .video(let content): content.formattedCaption
+      case .audio(let content): content.formattedCaption
+      case .file(let content): content.formattedCaption
       default: nil
       }
     guard let formatted, case .html = formatted.format, !formatted.body.isEmpty else { return nil }
@@ -220,7 +226,7 @@ enum TimelineItemMapper {
     case .image(let content): .image(caption: content.caption)
     case .video(let content): .video(caption: content.caption)
     case .audio(let content): .audio(caption: content.caption)
-    case .file(let content): .file(name: content.filename)
+    case .file(let content): .file(name: content.filename, caption: content.caption)
     case .location(let content): .location(content.body, place: GeoPoint(geoUri: content.geoUri))
     case .other(_, let body): .text(body)
     default: .unsupported
@@ -314,7 +320,7 @@ enum TimelineItemMapper {
     case .image(let caption): caption ?? localized("🖼️ Picture")
     case .video(let caption): caption ?? localized("🎥 Video")
     case .audio(let caption): caption ?? localized("🎤 Audio")
-    case .file(let name): "📁 \(name)"
+    case .file(let name, _): "📁 \(name)"
     case .poll(let question): question
     case .redacted: localized("This message has been deleted")
     case .unableToDecrypt: localized("Waiting for this message")

@@ -132,7 +132,7 @@ struct MustEncryptHomeserverTests {
       try await timeline.reply(text: "Hi", to: "$event")
     }
     await #expect(throws: TimelineError.notEncrypted) {
-      try await timeline.edit(eventId: "$event", text: "Hi")
+      try await timeline.edit(eventId: "$event", content: .text("Hi"))
     }
     await #expect(throws: TimelineError.notEncrypted) {
       try await timeline.toggleReaction("👍", on: "$event")

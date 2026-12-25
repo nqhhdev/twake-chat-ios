@@ -1,9 +1,13 @@
 struct MessageActionContext: Equatable, Sendable {
   var isSent = false
   var isOwn = false
-  var isText = false
+  var isEditable = false
   var hasFailure = false
   var hasText = false
+  var hasCaption = false
+  var canAddCaption = false
+  var canEditCaption = false
+  var canRemoveCaption = false
   var canCopyPicture = false
   var hasSelectableText = false
   var hasMedia = false
@@ -29,6 +33,7 @@ enum MessageActionKind: String, CaseIterable, Sendable {
   case reply
   case forward
   case copy
+  case copyCaption
   case copyPicture
   case info
   case save
@@ -38,6 +43,9 @@ enum MessageActionKind: String, CaseIterable, Sendable {
   case translate
   case showOriginal
   case edit
+  case addCaption
+  case editCaption
+  case removeCaption
   case replyInThread
   case selectText
   case select
@@ -89,12 +97,16 @@ enum MessageActionPages {
       sent && context.canCompose ? .reply : nil,
       sent && context.canForward ? .forward : nil,
       context.hasText ? .copy : nil,
+      context.hasCaption ? .copyCaption : nil,
       context.canCopyPicture ? .copyPicture : nil,
       sent ? .info : nil,
       sent && context.canSave ? (context.isSaved ? .unsave : .save) : nil,
       sent && context.canPin ? (context.isPinned ? .unpin : .pin) : nil,
       translation,
-      sent && context.isOwn && context.isText && context.canCompose ? .edit : nil,
+      sent && context.isOwn && context.isEditable && context.canCompose ? .edit : nil,
+      context.canAddCaption ? .addCaption : nil,
+      context.canEditCaption ? .editCaption : nil,
+      context.canRemoveCaption ? .removeCaption : nil,
       sent && context.canOpenThreads && context.canCompose ? .replyInThread : nil,
       context.hasSelectableText ? .selectText : nil,
       sent ? .select : nil,

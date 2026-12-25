@@ -10,7 +10,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     case send(String)
     case emote(String)
     case reply(String, String)
-    case edit(String, String)
+    case edit(String, EditedMessage)
     case redact(String)
     case toggleReaction(String, String)
     case markAsRead, close
@@ -310,6 +310,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
 
   public var beforeTextSent: (@Sendable (String) async -> Void)?
+  public var beforeEditSent: (@Sendable () async -> Void)?
   private let textResults = OSAllocatedUnfairLock(initialState: [Result<Void, TimelineError>]())
 
   public func failTexts(_ results: [Result<Void, TimelineError>]) {
@@ -471,8 +472,9 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     try textResult().get()
   }
 
-  public func edit(eventId: String, text: String) async throws(TimelineError) {
-    record(.edit(eventId, text))
+  public func edit(eventId: String, content: EditedMessage) async throws(TimelineError) {
+    record(.edit(eventId, content))
+    await beforeEditSent?()
     try actionResult.get()
   }
 

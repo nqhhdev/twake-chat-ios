@@ -50,7 +50,7 @@ public struct TimelineMessage: Sendable, Equatable {
     case image(caption: String?)
     case video(caption: String?)
     case audio(caption: String?)
-    case file(name: String)
+    case file(name: String, caption: String? = nil)
     /// The sender's text and the place, when its `geo:` URI can be read.
     case location(String, place: GeoPoint? = nil)
     case sticker(String)
