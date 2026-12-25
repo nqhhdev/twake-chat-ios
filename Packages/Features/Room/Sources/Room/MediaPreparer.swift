@@ -60,7 +60,7 @@ enum MediaPreparer {
     try Task.checkCancellation()
     let folder = try OutgoingFiles.newFolder(in: directory)
     var keepsFolder = false
-    defer { if !keepsFolder { try? FileManager.default.removeItem(at: folder) } }
+    defer { if !keepsFolder { OutgoingFiles.discard(folder) } }
     let prepared: Prepared?
     switch content {
     case .picture:
