@@ -42,10 +42,7 @@ struct MessageBody: View {
   }
 
   nonisolated static func spoken(_ text: AttributedString) -> String {
-    text.runs.map { run in
-      run[SpoilerAttribute.self] == true
-        ? localized("Spoiler") : String(text[run.range].characters)
-    }.joined()
+    text.spoilerFreeText
   }
 
   /// A formatted text, its spoilers covered until the reader taps it.

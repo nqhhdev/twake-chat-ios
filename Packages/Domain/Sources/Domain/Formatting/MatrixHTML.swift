@@ -239,18 +239,18 @@ private struct Builder {
     if output.characters.last == " " {
       output.removeSubrange(output.characters.index(before: output.endIndex)..<output.endIndex)
     }
-    output += AttributedString("\n")
+    output += unstyled("\n")
     atLineStart = true
   }
 
   private mutating func append(_ text: String, styled: Bool) {
     if atLineStart, quoteDepth > 0 {
-      output += AttributedString(String(repeating: "│ ", count: quoteDepth))
+      output += unstyled(String(repeating: "│ ", count: quoteDepth))
     }
     atLineStart = false
     var piece = AttributedString(text)
     guard styled else {
-      output += piece
+      output += unstyled(text)
       return
     }
     var intent: InlinePresentationIntent = []
@@ -267,6 +267,12 @@ private struct Builder {
       Self.linkBareAddresses(in: &piece, text: text)
     }
     output += piece
+  }
+
+  private func unstyled(_ text: String) -> AttributedString {
+    var piece = AttributedString(text)
+    if spans.contains(true) { piece[SpoilerAttribute.self] = true }
+    return piece
   }
 
   func finish() -> AttributedString {

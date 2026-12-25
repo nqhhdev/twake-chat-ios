@@ -198,9 +198,8 @@ struct MessageRow: View {
   }
 
   private var previewLink: URL? {
-    guard message.eventId != nil, message.sendState == .sent, case .text(let text) = message.body
-    else { return nil }
-    return RoomViewModel.previewLink(in: text)
+    guard message.eventId != nil, message.sendState == .sent else { return nil }
+    return RoomViewModel.previewLink(of: message)
   }
 
   private var contentWidth: CGFloat {

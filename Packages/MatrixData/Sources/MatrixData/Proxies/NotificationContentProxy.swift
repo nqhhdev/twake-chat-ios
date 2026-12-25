@@ -264,11 +264,17 @@ public actor NotificationContentProxy: NotificationContentRepository {
     }
   }
 
+  static func textBody(_ plain: String, html: String?, isEmote: Bool = false) -> String {
+    let text = MatrixHTML.spoilerFreeText(of: html) ?? plain
+    return isEmote ? "* \(text)" : text
+  }
+
   static func body(of type: MessageType) -> String {
-    switch type {
-    case .text(let content): content.body
-    case .emote(let content): "* \(content.body)"
-    case .notice(let content): content.body
+    let html = TimelineItemMapper.formattedHTML(type)
+    return switch type {
+    case .text(let content): textBody(content.body, html: html)
+    case .emote(let content): textBody(content.body, html: html, isEmote: true)
+    case .notice(let content): textBody(content.body, html: html)
     case .image: localized("📷 Photo")
     case .video: localized("🎥 Video")
     case .audio: localized("🎤 Audio")
