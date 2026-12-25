@@ -247,7 +247,18 @@ call" and the SDK's ring notification item is not shown.
 | B. Show the ring item ("started a call", declined, Join) and hide membership rows | A small change in the mapper and timeline, with tests. |
 
 **Accepted by the owner, 2026-12-25:** B, the timeline shows a call as started, declined, with Join, and the
-"left the call" lines are hidden. **Not built** (#272).
+"left the call" lines are hidden. **Built** (#272):
+- A ring is one row, "started a call", with the voice or video icon when the ring names it. "Join" shows only while
+  the call is live, calls are available, the chat is not archived and no call runs in the app. It uses the banner's
+  call start path.
+- Live needs members on the ring item, a room call, an unexpired membership and a ring not older than the call by
+  more than 60 s, so no row stays live past the membership expiry. The banner stops at the expiry too.
+- Declined shows for the user's own decline, and for the other side's only on the user's own ring in a direct chat.
+- Rings at most 10 s apart are one row.
+- The chat list names the last ring "Voice call", "Video call" or "Call", and "Call in progress" while the room has
+  a call, without a request per row.
+- Not shown, because the events do not prove it: "Ended", the length and "Missed". A call nobody rang for has no
+  row; the banner and the chat list mark still show it.
 
 ### D3: Ring stop rules and background limits
 Built as described above. A suspended app rings until the ring expires (90 s at most).

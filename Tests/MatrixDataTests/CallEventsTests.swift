@@ -47,13 +47,40 @@ struct CallEventsTests {
     #expect(!CallEvents.isCallEvent("m.room.member"))
   }
 
-  @Test func callEventsReadAsStartedOrLeft() {
+  @Test func onlyARingReadsAsANoticeAndMembershipStaysHidden() {
     #expect(
       CallEvents.notice("org.matrix.msc4075.call.notify", sender: "Alice")
         == "Alice started a call")
-    #expect(
-      CallEvents.notice("org.matrix.msc3401.call.member", sender: "Alice")
-        == "Alice left the call")
+    #expect(CallEvents.notice("org.matrix.msc3401.call.member", sender: "Alice") == nil)
+    #expect(CallEvents.notice("m.call.hangup", sender: "Alice") == nil)
+  }
+
+  @Test func aRingItemKeepsWhoStartedItAndWhoDeclined() {
+    let call = TimelineItemMapper.call(
+      sender: "Alice", isOwn: false, date: Date(timeIntervalSince1970: 100), intent: "audio",
+      declinedBy: ["@bob:x", "@carol:x"], activeMembers: ["@alice:x"], ownUserId: "@bob:x")
+
+    #expect(call.media == .voice)
+    #expect(call.hasMembers)
+    #expect(call.isDeclinedByOwnUser)
+    #expect(call.isDeclinedByOthers)
+  }
+
+  @Test func aRingWithNoMembersOrAnUnknownIntentIsAPlainCall() {
+    let call = TimelineItemMapper.call(
+      sender: "Alice", isOwn: true, date: Date(timeIntervalSince1970: 100), intent: "hologram",
+      declinedBy: [], activeMembers: [], ownUserId: "@alice:x")
+
+    #expect(call.media == nil)
+    #expect(!call.hasMembers)
+    #expect(!call.isDeclinedByOwnUser)
+    #expect(!call.isDeclinedByOthers)
+  }
+
+  @Test func theRoomListNamesTheKindOfCall() {
+    #expect(RoomSummaryMapper.callKind(intent: "audio") == .voiceCall)
+    #expect(RoomSummaryMapper.callKind(intent: "video") == .videoCall)
+    #expect(RoomSummaryMapper.callKind(intent: nil) == .call)
   }
 
   @Test func aCallMessageCarriesTheLinkInItsTextAndUnderCallURL() throws {

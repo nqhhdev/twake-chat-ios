@@ -18,9 +18,8 @@ enum CallEvents {
     type == memberType || notifyTypes.contains(type) || prefixes.contains { type.hasPrefix($0) }
   }
 
-  static func notice(_ type: String, sender: String) -> String {
-    if type == memberType { return "\(sender) left the call" }
-    return "\(sender) started a call"
+  static func notice(_ type: String, sender: String) -> String? {
+    notifyTypes.contains(type) ? "\(sender) started a call" : nil
   }
 
   static func mayMark(_ body: String) -> Bool {
