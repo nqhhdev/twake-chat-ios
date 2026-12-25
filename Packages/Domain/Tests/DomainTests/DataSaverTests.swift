@@ -6,7 +6,16 @@ private final class Store: MediaDownloadSettingsStore, @unchecked Sendable {
   private(set) var saved: [MediaAutoDownload] = []
   let stored: MediaAutoDownload
 
-  init(_ stored: MediaAutoDownload = .standard) { self.stored = stored }
+  private(set) var savedQualities: [MediaQuality] = []
+  let storedQuality: MediaQuality
+
+  init(_ stored: MediaAutoDownload = .standard, quality: MediaQuality = .optimised) {
+    self.stored = stored
+    storedQuality = quality
+  }
+
+  func loadQuality() -> MediaQuality { storedQuality }
+  func save(_ quality: MediaQuality) { savedQualities.append(quality) }
 
   func load() -> MediaAutoDownload { stored }
   func save(_ autoDownload: MediaAutoDownload) { saved.append(autoDownload) }
@@ -56,6 +65,37 @@ struct DataSaverTests {
     saver.autoDownload = .wifiOnly
 
     #expect(store.saved == [.wifiOnly])
+  }
+
+  @Test func theDefaultQualityIsOptimised() {
+    #expect(DataSaver().mediaQuality == .optimised)
+    #expect(DataSaver().sendQuality == .optimised)
+  }
+
+  @Test func theStoredQualityIsReadAndAChangeSaved() {
+    let store = Store(quality: .original)
+    let saver = DataSaver(store: store)
+    #expect(saver.sendQuality == .original)
+
+    saver.mediaQuality = .original
+    saver.mediaQuality = .optimised
+
+    #expect(store.savedQualities == [.optimised])
+  }
+
+  @Test func lowDataModeSendsOptimisedAndKeepsTheChoice() {
+    let store = Store(quality: .original)
+    let saver = DataSaver(store: store)
+
+    saver.update(lowData)
+
+    #expect(saver.sendQuality == .optimised)
+    #expect(saver.mediaQuality == .original)
+    #expect(store.savedQualities.isEmpty)
+
+    saver.update(wifi)
+
+    #expect(saver.sendQuality == .original)
   }
 
   @Test func followersGetTheCurrentPolicyAndEachChangeOnce() async {

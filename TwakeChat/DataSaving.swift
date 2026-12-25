@@ -12,6 +12,14 @@ struct MediaDownloadDefaults: MediaDownloadSettingsStore {
   func save(_ autoDownload: MediaAutoDownload) {
     shared.record(autoDownload.rawValue)
   }
+
+  func loadQuality() -> MediaQuality {
+    shared.quality.flatMap(MediaQuality.init) ?? .optimised
+  }
+
+  func save(_ quality: MediaQuality) {
+    shared.recordQuality(quality.rawValue)
+  }
 }
 
 @MainActor

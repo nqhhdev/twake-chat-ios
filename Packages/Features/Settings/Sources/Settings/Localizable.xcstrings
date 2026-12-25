@@ -1,6 +1,30 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Media quality": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Qualité des médias"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chất lượng nội dung"}}
+      }
+    },
+    "Optimised": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Optimisée"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đã tối ưu"}}
+      }
+    },
+    "Original": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Original"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bản gốc"}}
+      }
+    },
+    "Optimised sends smaller photos and videos, and is always the choice in Low Data Mode. Location is removed either way.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "« Optimisée » envoie des photos et des vidéos plus légères, et elle est toujours choisie en mode Économie de données. La position est supprimée dans les deux cas."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "“Tối ưu” gửi ảnh và video nhẹ hơn, và luôn được chọn trong Chế độ dữ liệu thấp. Vị trí bị xoá trong cả hai trường hợp."}}
+      }
+    },
     "Download media automatically": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Télécharger les médias automatiquement"}},

@@ -95,6 +95,24 @@ struct StorageSettingsScreen: View {
             ))
         }
       }
+      if let quality = viewModel.mediaQuality {
+        Section {
+          Picker(
+            localized("Media quality"),
+            selection: Binding(
+              get: { quality },
+              set: { viewModel.mediaQuality = $0 })
+          ) {
+            Text(localized("Optimised")).tag(MediaQuality.optimised)
+            Text(localized("Original")).tag(MediaQuality.original)
+          }
+        } footer: {
+          Text(
+            localized(
+              "Optimised sends smaller photos and videos, and is always the choice in Low Data Mode. Location is removed either way."
+            ))
+        }
+      }
       if let retention = viewModel.mediaRetention {
         Section {
           Picker(

@@ -25,7 +25,7 @@ extension RoomViewModel {
       }
       if !(await refusesGif(mimeType: loaded.mimeType, fileURL: loaded.fileURL)) {
         do {
-          let ready = try await prepared(loaded)
+          let ready = try await prepared(loaded, quality: mediaGate.sendQuality)
           let isSent = await upload(
             attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
             size: ready.size, replyTo: Self.eventId(of: reply))

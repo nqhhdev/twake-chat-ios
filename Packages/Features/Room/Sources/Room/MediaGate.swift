@@ -35,6 +35,8 @@ final class MediaGate {
     }
   }
 
+  var sendQuality: MediaQuality { dataSaver?.sendQuality ?? .optimised }
+
   var downloadsNow: Bool { (dataSaver?.policy ?? network).downloadsMedia }
 
   var showsByPolicy: Bool {
