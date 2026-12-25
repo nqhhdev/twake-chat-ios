@@ -27,7 +27,13 @@ enum RoomSummaryMapper {
         && (info.powerLevels?.values().eventsDefault ?? 0) >= 50,
       isEncrypted: info.encryptionState == .encrypted,
       directUserId: info.isDirect && info.heroes.count == 1 ? info.heroes[0].userId : nil,
-      isPublic: info.isPublic ?? false)
+      isPublic: info.isPublic ?? false,
+      hasActiveCall: hasActiveCall(
+        hasRoomCall: info.hasRoomCall, membership: room.membership(), isSpace: info.isSpace))
+  }
+
+  static func hasActiveCall(hasRoomCall: Bool, membership: Membership, isSpace: Bool) -> Bool {
+    hasRoomCall && membership == .joined && !isSpace
   }
 
   /// - Name: the display name, or the room id when the room has none.

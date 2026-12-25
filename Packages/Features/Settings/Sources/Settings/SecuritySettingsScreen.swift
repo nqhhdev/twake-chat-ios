@@ -45,6 +45,12 @@ struct SecurityScreen: View {
       if let appLock = viewModel.appLock {
         AppLockSection(lock: appLock)
       }
+      if viewModel.activitySharing != nil {
+        ActivitySharingSection(viewModel: viewModel)
+      }
+      if viewModel.mediaPreviewConfig != nil {
+        MediaPreviewSection(viewModel: viewModel)
+      }
       Section {
         if let devices = viewModel.devices {
           NavigationLink {
@@ -119,6 +125,8 @@ struct SecurityScreen: View {
         )
       }
     }
+    .task { await viewModel.followMediaPreviews() }
+    .task { await viewModel.loadActivitySharing() }
     .twakeTitle(localized("Privacy & Security"))
     .animation(.spring(response: 0.35, dampingFraction: 0.8), value: viewModel.didResetIdentity)
     .confirmationDialog(
@@ -249,5 +257,72 @@ public struct RecoveryKeySheet: View {
     .padding(24)
     .presentationDetents([.medium, .large])
     .interactiveDismissDisabled()
+  }
+}
+
+private struct ActivitySharingSection: View {
+  let viewModel: SettingsViewModel
+
+  var body: some View {
+    Section {
+      if let shares = viewModel.sharesActivity {
+        Toggle(
+          localized("Share read receipts and typing"),
+          isOn: Binding(
+            get: { shares },
+            set: { new in Task { await viewModel.setSharesActivity(new) } }))
+      } else {
+        LabeledContent(localized("Share read receipts and typing")) {
+          if viewModel.isLoadingActivitySharing {
+            ProgressView()
+          } else {
+            Text(localized("Unavailable"))
+          }
+        }
+      }
+      if let message = viewModel.activitySharingError {
+        Text(message).foregroundStyle(SysColors.error)
+      }
+    } footer: {
+      Text(
+        localized(
+          "When off, others do not see what you have read or that you are typing. You still see their read receipts and typing."
+        ))
+    }
+  }
+}
+
+private struct MediaPreviewSection: View {
+  let viewModel: SettingsViewModel
+
+  var body: some View {
+    Section {
+      Picker(
+        localized("Show media in the timeline"),
+        selection: Binding(
+          get: { viewModel.mediaPreviewConfig?.previews ?? .always },
+          set: { new in Task { await viewModel.setMediaPreviews(new) } })
+      ) {
+        Text(localized("Always")).tag(MediaPreviews.always)
+        Text(localized("In private chats only")).tag(MediaPreviews.privateChats)
+        Text(localized("Never")).tag(MediaPreviews.never)
+      }
+      .pickerStyle(.navigationLink)
+      Toggle(
+        localized("Show avatars in invitations"),
+        isOn: Binding(
+          get: { viewModel.mediaPreviewConfig?.showsInviteAvatars ?? true },
+          set: { new in Task { await viewModel.setShowsInviteAvatars(new) } }))
+      if let message = viewModel.mediaPreviewError {
+        Text(message).foregroundStyle(SysColors.error)
+      }
+    } header: {
+      Text(localized("Media"))
+    } footer: {
+      Text(
+        localized(
+          "Hidden pictures, videos and stickers load only when you tap Show. Link preview pictures and custom emotes in messages stay hidden, without Show. The sticker picker and emote suggestions that you open still load them. These settings follow your account, but only apps that support them apply them."
+        ))
+    }
   }
 }

@@ -17,6 +17,21 @@ extension RoomViewModel {
     "emote:\(emotePixels):" + source
   }
 
+  func emotesAppeared(_ sources: [String]) {
+    for source in sources { emotesOnScreen[source, default: 0] += 1 }
+  }
+
+  func emotesDisappeared(_ sources: [String]) {
+    for source in sources {
+      guard let count = emotesOnScreen[source] else { continue }
+      emotesOnScreen[source] = count > 1 ? count - 1 : nil
+    }
+  }
+
+  func dropEmoteImagesOffScreen() {
+    emoteImages.removeAll(except: Set(emotesOnScreen.keys))
+  }
+
   func loadEmoteImage(_ source: String) async {
     guard emoteImages[source] == nil, emoteLoads.insert(source).inserted else { return }
     defer { emoteLoads.remove(source) }
@@ -43,6 +58,21 @@ extension RoomViewModel {
   }
 }
 
+private struct EmotesOnScreen: ViewModifier {
+  let sources: [String]
+  let viewModel: RoomViewModel
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { viewModel.emotesAppeared(sources) }
+      .onDisappear { viewModel.emotesDisappeared(sources) }
+      .onChange(of: sources) { old, new in
+        viewModel.emotesDisappeared(old)
+        viewModel.emotesAppeared(new)
+      }
+  }
+}
+
 struct EmoteImage: View {
   let source: String
   let viewModel: RoomViewModel
@@ -62,28 +92,37 @@ struct EmoteImage: View {
     }
     .frame(width: side, height: side)
     .task(id: source) { await viewModel.loadEmoteImage(source) }
+    .modifier(EmotesOnScreen(sources: [source], viewModel: viewModel))
   }
 }
 
 struct EmoteText: View {
   let text: AttributedString
   let viewModel: RoomViewModel
+  var showsImages = true
   @ScaledMetric(relativeTo: .body) private var side: CGFloat = 22
+
+  private var sources: [String] {
+    showsImages ? RoomViewModel.emoteSources(in: text) : []
+  }
 
   var body: some View {
     composed
-      .task(id: text) {
-        for source in RoomViewModel.emoteSources(in: text) {
+      .task(id: sources) {
+        for source in sources {
           await viewModel.loadEmoteImage(source)
         }
       }
+      .modifier(EmotesOnScreen(sources: sources, viewModel: viewModel))
   }
 
   private var composed: Text {
     var result = Text(verbatim: "")
     for run in text.runs {
       let piece: Text
-      if let source = run[EmoteAttribute.self], let image = viewModel.emoteImage(source) {
+      if showsImages, let source = run[EmoteAttribute.self],
+        let image = viewModel.emoteImage(source)
+      {
         piece = Text(
           Image(uiImage: MessageTextCache.shared.emotes.image(image, of: source, side: side))
         )

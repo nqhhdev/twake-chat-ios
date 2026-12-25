@@ -14,6 +14,16 @@ struct RoomSummaryMapperTests {
   private let millis: UInt64 = 1_700_000_000_123
   private var date: Date { Date(timeIntervalSince1970: 1_700_000_000.123) }
 
+  @Test func aRoomCallMarksAJoinedRoomOnly() {
+    #expect(RoomSummaryMapper.hasActiveCall(hasRoomCall: true, membership: .joined, isSpace: false))
+    #expect(
+      !RoomSummaryMapper.hasActiveCall(hasRoomCall: false, membership: .joined, isSpace: false))
+    #expect(
+      !RoomSummaryMapper.hasActiveCall(hasRoomCall: true, membership: .invited, isSpace: false))
+    #expect(!RoomSummaryMapper.hasActiveCall(hasRoomCall: true, membership: .left, isSpace: false))
+    #expect(!RoomSummaryMapper.hasActiveCall(hasRoomCall: true, membership: .joined, isSpace: true))
+  }
+
   @Test func noLatestEvent() {
     let summary = RoomSummaryMapper.summary(id: id, displayName: "Team", latestEvent: .none)
     #expect(

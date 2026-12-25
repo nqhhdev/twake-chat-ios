@@ -4,6 +4,7 @@ import MatrixRustSDK
 
 public actor NotificationContentProxy: NotificationContentRepository {
   private let authentication: MatrixAuthenticationRepository
+  private var pictured: (NotificationPictureCandidate, Client)?
 
   public init(authentication: MatrixAuthenticationRepository) {
     self.authentication = authentication
@@ -22,19 +23,75 @@ public actor NotificationContentProxy: NotificationContentRepository {
       let status = try? await notifications.getNotification(roomId: roomId, eventId: eventId)
       guard Self.isWorthRetrying(status), let pause = pauses.popFirst(), !Task.isCancelled else {
         let outcome = Self.outcome(of: status, ownUserId: ownUserId, roomId: roomId)
-        return await Self.withAvatars(outcome, of: status, client: client)
+        let shows = await showsInviteAvatars(client)
+        pictured = Self.pictureCandidate(outcome, of: status).map { ($0, client) }
+        return await Self.withAvatars(
+          outcome, of: status, showsInviteAvatars: shows, client: client)
       }
       try? await Task.sleep(for: pause)
     }
+  }
+
+  public func picture(appLockIsOn: Bool?) async -> URLRequest? {
+    guard let pictured else { return nil }
+    let (candidate, client) = pictured
+    let lastKnown = authentication.mediaPreviewCache.read()?.previews
+    let source = await NotificationPictureLookup.source(
+      of: candidate, appLockIsOn: appLockIsOn,
+      previews: {
+        let stored = try? await client.getMediaPreviewDisplayPolicy()
+        return NotificationPictureLookup.previews(
+          stored: stored.map(MediaPreviewProxy.previews), lastKnown: lastKnown)
+      },
+      ignoredUsers: { try? await client.ignoredUsers() })
+    guard let source else { return nil }
+    return ClientServerRequest.make(client: client, path: source.path, version: "v1")
+  }
+
+  private static func pictureCandidate(
+    _ outcome: NotificationOutcome, of status: NotificationStatus?
+  ) -> NotificationPictureCandidate? {
+    guard case .show(let content) = outcome, case .event(let item)? = status,
+      case .timeline = item.event,
+      let source = NotificationPictureSource.choose(
+        rawEvent: item.rawEvent, isRoomEncrypted: item.roomInfo.isEncrypted)
+    else { return nil }
+    return NotificationPictureCandidate(
+      source: source, senderId: content.senderId,
+      isPrivateRoom: TimelineProxy.isPrivate(item.roomInfo.joinRule))
+  }
+
+  private func showsInviteAvatars(_ client: Client) async -> Bool {
+    Self.showsInviteAvatars(
+      stored: try? await client.getInviteAvatarsDisplayPolicy(),
+      lastKnown: authentication.mediaPreviewCache.read())
+  }
+
+  static func showsInviteAvatars(
+    stored: InviteAvatars?, lastKnown: Domain.MediaPreviewConfig?
+  ) -> Bool {
+    switch stored {
+    case .on: true
+    case .off: false
+    case nil: lastKnown?.showsInviteAvatars ?? Domain.MediaPreviewConfig.standard.showsInviteAvatars
+    }
+  }
+
+  static func loadsAvatars(of event: NotificationEvent, showsInviteAvatars: Bool) -> Bool {
+    if case .invite = event { return showsInviteAvatars }
+    return true
   }
 
   static let avatarSize: UInt64 = 96
   static let avatarTimeout: Duration = .seconds(3)
 
   private static func withAvatars(
-    _ outcome: NotificationOutcome, of status: NotificationStatus?, client: Client
+    _ outcome: NotificationOutcome, of status: NotificationStatus?, showsInviteAvatars: Bool,
+    client: Client
   ) async -> NotificationOutcome {
-    guard case .show(var content) = outcome, case .event(let item)? = status else {
+    guard case .show(var content) = outcome, case .event(let item)? = status,
+      loadsAvatars(of: item.event, showsInviteAvatars: showsInviteAvatars)
+    else {
       return outcome
     }
     let roomURL = content.isDirect ? nil : item.roomInfo.avatarUrl
@@ -178,7 +235,8 @@ public actor NotificationContentProxy: NotificationContentRepository {
     else { return nil }
     return CallRing(
       roomId: roomId, eventId: eventId, roomName: roomName, isVoice: intent == .audio,
-      expiresAt: Date(timeIntervalSince1970: TimeInterval(expirationTs) / 1000))
+      expiresAt: Date(timeIntervalSince1970: TimeInterval(expirationTs) / 1000),
+      isKindKnown: intent != nil)
   }
 
   static func body(of content: MessageLikeEventContent) -> String? {

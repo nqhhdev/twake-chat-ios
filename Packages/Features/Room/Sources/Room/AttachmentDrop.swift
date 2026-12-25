@@ -142,8 +142,10 @@ struct AttachmentDropModifier: ViewModifier {
           isEnabled: viewModel.acceptsDroppedFiles, isTargeted: $isTargeted
         ) { providers in
           AttachmentDrop.load(providers, in: viewModel.outgoingDirectory) { loaded in
-            let loaded = viewModel.sendable(loaded)
-            if !loaded.isEmpty { preview = PickedBatch(items: loaded) }
+            Task {
+              let loaded = await viewModel.sendable(loaded)
+              if !loaded.isEmpty { preview = PickedBatch(items: loaded) }
+            }
           }
         }
       )

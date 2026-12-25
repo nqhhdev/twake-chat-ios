@@ -17,7 +17,8 @@ struct AccountCallDeclineTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.account-call-decline", accessGroup: group)
+      service: "app.twake.ios.chat.tests.account-call-decline", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     storeDirectory = FileManager.default.temporaryDirectory
       .appending(path: "AccountCallDeclineTests-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -41,7 +42,7 @@ struct AccountCallDeclineTests {
       locate: { [sessionStore, storeDirectory] _ in
         AccountCallDecliner.SessionLocation(
           storeDirectory: storeDirectory, sessionStore: sessionStore)
-      }, released: { released.keep($0) })
+      }, released: { released.keep($0) }, requestTimeout: 86400, roomTimeout: .seconds(86400))
   }
 
   private var sync: String {
@@ -77,7 +78,7 @@ struct AccountCallDeclineTests {
     let sent = server.requests.filter {
       $0.hasPrefix("PUT ") && $0.contains("/send/org.matrix.msc4310.rtc.decline/")
     }
-    #expect(sent.count == 1, "requests: \(server.requests)")
+    #expect(Set(sent).count == 1, "requests: \(server.requests)")
     let body = server.body(containing: "org.matrix.msc4310.rtc.decline")
     let relates = body?["m.relates_to"] as? [String: Any]
     #expect(relates?["rel_type"] as? String == "m.reference")

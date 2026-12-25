@@ -1,3 +1,4 @@
+import AppShared
 import Authentication
 import ChatList
 import DesignSystem
@@ -14,7 +15,7 @@ import SwiftUI
 /// the chat list is a 472 pt column beside the open chat. Folding, unfolding or rotating keeps the tab and the chat. The
 /// shell joins the features, which do not know each other (ADR 0005).
 struct ChatShell: View {
-  enum Destination: Hashable {
+  enum Destination: String, Hashable {
     case contacts, chats, settings
   }
 
@@ -41,6 +42,7 @@ struct ChatShell: View {
   var makePhoneContacts: (() -> PhoneContactsViewModel?)?
   var makeTwakeContacts: (() -> TwakeContactsViewModel?)?
   var syncStates: @Sendable () -> AsyncStream<SyncState> = { AsyncStream { $0.finish() } }
+  var isLocked = false
 
   /// How the shell lays out a screen of `width` points (safe areas included, as Flutter measures).
   struct Layout: Equatable {
@@ -68,6 +70,11 @@ struct ChatShell: View {
   @State private var quickSwitcher: QuickSwitcherViewModel?
   @Environment(\.scenePhase) private var scenePhase
   @Environment(CallCenter.self) private var callCenter
+  @Environment(\.personCaller) private var personCaller
+  @Environment(AccountsCoordinator.self) private var accounts: AccountsCoordinator?
+  @Environment(SceneRestoration.self) private var restoration: SceneRestoration?
+  @SceneStorage("restoration.place") private var storedPlace = ""
+  @State private var slot: AccountSlot?
 
   var body: some View {
     GeometryReader { geometry in
@@ -87,9 +94,23 @@ struct ChatShell: View {
         }
       }
       .tabViewStyle(.sidebarAdaptable)
+      .modifier(
+        KeepsPlace(
+          place: place(isTwoColumn: layout.isTwoColumn),
+          isReady: SceneRestoration.canRestore(isLocked: isLocked, phase: scenePhase),
+          begin: beginRestoring, restore: restoreChat, save: { storedPlace = $0.encoded },
+          choice: SceneRestoration.Choice(
+            tab: destination.rawValue, filter: chatList.filter.rawValue,
+            folderId: chatList.selectedFolderId, roomId: room?.roomId,
+            isSearching: !chatList.query.isEmpty),
+          chose: { restoration?.personChose($0) })
+      )
       // A request from another of the user's devices opens the verification sheet wherever the user is.
       .task { await settings.verification?.follow() }
       .task { _ = await roomCalls?.isAvailable() }
+      .task {
+        chatList.isInCall = { [weak callCenter] in callCenter?.isInCall(roomId: $0) ?? false }
+      }
       .sheet(
         isPresented: Binding(
           get: { settings.verification?.isPresentingRequest == true },
@@ -99,6 +120,7 @@ struct ChatShell: View {
           VerificationSheet(viewModel: verification)
         }
       }
+      .modifier(StartsPersonCall(push: push, callCenter: callCenter))
       .onChange(of: push.pendingRoomId, initial: true) { _, roomId in
         guard let roomId else { return }
         let fallbackName = push.pendingRoomName ?? "…"
@@ -106,8 +128,16 @@ struct ChatShell: View {
         push.pendingRoomId = nil
         push.pendingRoomName = nil
         push.pendingThreadId = nil
+        restoration?.cancel()
         destination = .chats
         Task { await openWhenKnown(roomId, name: fallbackName, thread: threadId) }
+      }
+      .onChange(of: isRoomPushed) { _, pushed in
+        if !pushed { room?.leaveChat() }
+      }
+      .onDisappear { room?.leaveChat() }
+      .onChange(of: chatList.leftRoomIds) { _, left in
+        if let room, left.contains(room.roomId) { room.leaveChat() }
       }
       .onChange(of: scenePhase) { _, phase in
         if phase == .active { Task { await chatList.retryUndecryptedPreviews() } }
@@ -121,6 +151,7 @@ struct ChatShell: View {
       .onChange(of: push.pendingDraftUserId, initial: true) { _, userId in
         guard let userId else { return }
         push.pendingDraftUserId = nil
+        restoration?.cancel()
         let search = makePeopleSearch(.direct) { roomId, name in
           draftChat = nil
           open(
@@ -143,6 +174,7 @@ struct ChatShell: View {
       }
       .onChange(of: shares.suggested?.roomId, initial: true) { _, roomId in
         guard let roomId else { return }
+        restoration?.cancel()
         destination = .chats
         Task {
           guard let summary = await chatList.summary(for: roomId) else {
@@ -153,9 +185,10 @@ struct ChatShell: View {
           room?.receive(share)
         }
       }
-      .onChange(of: links.opening) { _, opening in
+      .onChange(of: links.opening, initial: true) { _, opening in
         guard let opening else { return }
         links.opening = nil
+        restoration?.cancel()
         destination = .chats
         Task { await openWhenKnown(opening.roomId, name: "…", at: opening.eventId) }
       }
@@ -225,6 +258,13 @@ struct ChatShell: View {
       .environment(
         \.openURL, OpenURLAction { url in links.handle(url) ? .handled : .systemAction }
       )
+      .minimizesCall(
+        callCenter,
+        when: [
+          settings.verification?.isPresentingRequest == true, shares.pending != nil,
+          links.joining != nil, links.errorMessage != nil,
+        ]
+      )
       .twakeTabBarMinimizesOnScroll()
       .tint(SysColors.primary)
       .modifier(
@@ -233,6 +273,37 @@ struct ChatShell: View {
             room?.roomId, on: destination, isPushed: isRoomPushed, isTwoColumn: layout.isTwoColumn),
           player: callCenter.voicePlayer))
     }
+  }
+
+  private func beginRestoring() {
+    guard slot == nil, let restoration, let current = accounts?.rootSlot else { return }
+    slot = current
+    guard let place = restoration.begin(storedPlace, slot: current) else { return }
+    destination = Destination(rawValue: place.tab) ?? .chats
+    chatList.restoreSelection(filter: place.filter, folderId: place.folderId)
+  }
+
+  private func restoreChat() async {
+    await restoration?.restore(
+      isBlocked: {
+        shares.pending != nil || shares.suggested != nil || links.joining != nil
+          || links.person != nil || newChat != nil || quickSwitcher != nil || callCenter.call != nil
+          || callCenter.pendingJoinRoomId != nil
+      },
+      summary: { await chatList.summary(for: $0) },
+      open: { summary, threadId in
+        open(summary)
+        if let threadId { room?.openThread(root: threadId) }
+      })
+  }
+
+  private func place(isTwoColumn: Bool) -> SavedPlace? {
+    guard let slot, restoration?.isPending != true else { return nil }
+    let shown = isTwoColumn || isRoomPushed ? room : nil
+    return SavedPlace(
+      slot: slot.id, tab: destination.rawValue, filter: chatList.filter.rawValue,
+      folderId: chatList.selectedFolderId, roomId: shown?.roomId,
+      threadRootId: shown?.openedThread?.threadRootId)
   }
 
   static func openRoom(
@@ -272,7 +343,8 @@ struct ChatShell: View {
     Group {
       if let contacts {
         ContactsScreen(
-          viewModel: contacts, phoneContacts: phoneContacts, twakeContacts: twakeContacts)
+          viewModel: contacts, phoneContacts: phoneContacts, twakeContacts: twakeContacts,
+          caller: personCaller)
       } else {
         Color.clear
       }
@@ -397,13 +469,58 @@ struct ChatShell: View {
     } else {
       let made = makeRoom(summary) { [room = $room, pushed = $isRoomPushed] in
         pushed.wrappedValue = false
+        room.wrappedValue?.leaveChat()
         room.wrappedValue = nil
       }
       made.pendingEventId = eventId
       made.onFixSession = { [fixing = $isFixingSession] in fixing.wrappedValue = true }
+      made.personVerification = settings.verification
+      room?.leaveChat()
       room = made
     }
     isRoomPushed = true
+  }
+}
+
+private struct StartsPersonCall: ViewModifier {
+  let push: PushCenter
+  let callCenter: CallCenter
+
+  func body(content: Content) -> some View {
+    content.onChange(of: push.pendingCall, initial: true) { _, call in
+      guard let call else { return }
+      push.pendingCall = nil
+      callCenter.requestCallBack(roomId: call.roomId, isVoice: call.isVoice)
+      push.pendingRoomName = call.name
+      push.pendingRoomId = call.roomId
+      Task { [weak callCenter] in
+        try? await Task.sleep(for: CallKitReporter.answerTimeout)
+        guard callCenter?.isCallBack(roomId: call.roomId) == true else { return }
+        _ = callCenter?.takePendingJoin(roomId: call.roomId)
+      }
+    }
+  }
+}
+
+private struct KeepsPlace: ViewModifier {
+  let place: SavedPlace?
+  let isReady: Bool
+  let begin: @MainActor () -> Void
+  let restore: @MainActor () async -> Void
+  let save: @MainActor (SavedPlace) -> Void
+  let choice: SceneRestoration.Choice
+  let chose: @MainActor (SceneRestoration.Choice) -> Void
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { begin() }
+      .task(id: isReady) {
+        if isReady { await restore() }
+      }
+      .onChange(of: place) { _, place in
+        if let place { save(place) }
+      }
+      .onChange(of: choice) { _, choice in chose(choice) }
   }
 }
 
@@ -414,8 +531,16 @@ private struct StopsVoiceOnLeavingRoom: ViewModifier {
   func body(content: Content) -> some View {
     content
       .onChange(of: roomId) { closed, _ in
-        if let closed { player.stop(roomId: closed) }
+        if let closed { player.leftRoom(closed) }
       }
       .onDisappear { player.stop() }
+  }
+}
+
+extension View {
+  func minimizesCall(_ center: CallCenter, when prompts: [Bool]) -> some View {
+    onChange(of: prompts) { old, new in
+      if zip(old, new).contains(where: { !$0 && $1 }) { center.minimize() }
+    }
   }
 }

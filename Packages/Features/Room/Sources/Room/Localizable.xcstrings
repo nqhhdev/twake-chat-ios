@@ -1,6 +1,945 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Unmute": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Réactiver le micro"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bật micro"}}
+      }
+    },
+    "Microphone muted": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Micro coupé"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Micro đang tắt"}}
+      }
+    },
+    "Delete this message?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Supprimer ce message ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xoá tin nhắn này?"}}
+      }
+    },
+    "Time": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Heure"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thời gian"}}
+      }
+    },
+    "Delivery": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Distribution"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Trạng thái gửi"}}
+      }
+    },
+    "Not sent": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Non envoyé"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chưa gửi được"}}
+      }
+    },
+    "React…": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Réagir…"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bày tỏ cảm xúc…"}}
+      }
+    },
+    "Double-tap to download": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Touchez deux fois pour télécharger"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhấn đúp để tải xuống"}}
+      }
+    },
+    "Download": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Télécharger"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tải xuống"}}
+      }
+    },
+    "Picture not downloaded": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Image non téléchargée"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ảnh chưa được tải xuống"}}
+      }
+    },
+    "Video not downloaded": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vidéo non téléchargée"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Video chưa được tải xuống"}}
+      }
+    },
+    "Sticker not downloaded": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Autocollant non téléchargé"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhãn dán chưa được tải xuống"}}
+      }
+    },
+    "%lld pictures not downloaded": {
+      "localizations": {
+        "en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld picture not downloaded"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld pictures not downloaded"}}}}},
+        "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld image non téléchargée"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld images non téléchargées"}}}}},
+        "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld ảnh chưa được tải xuống"}}}}}
+      }
+    },
+    "Delete this message and send a smaller file.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimez ce message et envoyez un fichier plus petit." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy xoá tin nhắn này và gửi tệp nhỏ hơn." } }
+      }
+    },
+    "Too large to send": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Trop volumineux pour être envoyé" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Quá lớn, không gửi được" } }
+      }
+    },
+    "Delete this message and send its text in shorter parts.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimez ce message et envoyez son texte en plusieurs parties plus courtes." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy xoá tin nhắn này và gửi nội dung thành các phần ngắn hơn." } }
+      }
+    },
+    "Only part of your message was sent. The rest is still in the composer.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Seule une partie de votre message a été envoyée. Le reste est toujours dans la zone de saisie." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chỉ một phần tin nhắn đã được gửi. Phần còn lại vẫn ở ô soạn tin." } }
+      }
+    },
+    "Send as a .txt file": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Envoyer en fichier .txt" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Gửi thành tệp .txt" } }
+      }
+    },
+    "This command is too long. Shorten it.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette commande est trop longue. Raccourcissez-la." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Lệnh này quá dài. Hãy rút ngắn." } }
+      }
+    },
+    "This edit is too long. Shorten it or send it as a new message.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette modification est trop longue. Raccourcissez-la ou envoyez-la comme nouveau message." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bản sửa này quá dài. Hãy rút ngắn hoặc gửi thành tin nhắn mới." } }
+      }
+    },
+    "This message is too long to schedule. Shorten it or send it now.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce message est trop long pour être programmé. Raccourcissez-le ou envoyez-le maintenant." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn này quá dài để hẹn giờ gửi. Hãy rút ngắn hoặc gửi ngay." } }
+      }
+    },
+    "Too long to send": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Trop long pour être envoyé" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Quá dài, không gửi được" } }
+      }
+    },
+    "Will be sent as %lld messages": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "Will be sent as %lld message" } },
+              "other": { "stringUnit": { "state": "translated", "value": "Will be sent as %lld messages" } }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "Sera envoyé en %lld message" } },
+              "other": { "stringUnit": { "state": "translated", "value": "Sera envoyé en %lld messages" } }
+            }
+          }
+        },
+        "vi": {
+          "variations": {
+            "plural": {
+              "other": { "stringUnit": { "state": "translated", "value": "Sẽ được gửi thành %lld tin nhắn" } }
+            }
+          }
+        }
+      }
+    },
+    "Recently used": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Utilisés récemment" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Dùng gần đây" } }
+      }
+    },
+    "Search emojis": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Rechercher des émojis" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tìm biểu tượng cảm xúc" } }
+      }
+    },
+    "Listed in the public directory": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Visible dans l’annuaire public" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hiển thị trong danh bạ công khai" } }
+      }
+    },
+    "Room address": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Adresse du salon" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Địa chỉ phòng" } }
+      }
+    },
+    "address": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "adresse" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "dia-chi" } }
+      }
+    },
+    "Save address": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Enregistrer l’adresse" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Lưu địa chỉ" } }
+      }
+    },
+    "Remove address": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimer l’adresse" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xóa địa chỉ" } }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Inconnu" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không xác định" } }
+      }
+    },
+    "Could not change the directory listing. The server may not allow it.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de modifier la visibilité dans l’annuaire. Le serveur ne l’autorise peut-être pas." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể thay đổi hiển thị trong danh bạ. Máy chủ có thể không cho phép." } }
+      }
+    },
+    "Use lowercase letters, digits, dots, dashes and underscores.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Utilisez des minuscules, des chiffres, des points, des tirets et des tirets bas." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Dùng chữ thường, chữ số, dấu chấm, gạch ngang và gạch dưới." } }
+      }
+    },
+    "This address is already taken.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette adresse est déjà prise." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Địa chỉ này đã được dùng." } }
+      }
+    },
+    "Could not change the address. Please try again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de modifier l’adresse. Veuillez réessayer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể thay đổi địa chỉ. Vui lòng thử lại." } }
+      }
+    },
+    "This address is too long.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette adresse est trop longue." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Địa chỉ này quá dài." } }
+      }
+    },
+    "Could not load the public directory settings.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de charger les réglages de l’annuaire public." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể tải cài đặt danh bạ công khai." } }
+      }
+    },
+    "Smileys & People": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Smileys et personnes" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Mặt cười và con người" } }
+      }
+    },
+    "Animals & Nature": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Animaux et nature" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Động vật và thiên nhiên" } }
+      }
+    },
+    "Food & Drink": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Nourriture et boissons" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đồ ăn và thức uống" } }
+      }
+    },
+    "Travel & Places": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Voyages et lieux" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Du lịch và địa điểm" } }
+      }
+    },
+    "Activities": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Activités" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hoạt động" } }
+      }
+    },
+    "Objects": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Objets" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đồ vật" } }
+      }
+    },
+    "Symbols": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Symboles" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Ký hiệu" } }
+      }
+    },
+    "Flags": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Drapeaux" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cờ" } }
+      }
+    },
+    "Skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Couleur de peau" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da" } }
+      }
+    },
+    "No skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Couleur par défaut" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu mặc định" } }
+      }
+    },
+    "Light skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau claire" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da sáng" } }
+      }
+    },
+    "Medium-light skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau moyennement claire" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da sáng trung bình" } }
+      }
+    },
+    "Medium skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau légèrement mate" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da trung bình" } }
+      }
+    },
+    "Medium-dark skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau mate" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da tối trung bình" } }
+      }
+    },
+    "Dark skin tone": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Peau foncée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Màu da tối" } }
+      }
+    },
+    "Copy Caption": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Copier la légende" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Sao chép chú thích" } }
+      }
+    },
+    "Add Caption": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ajouter une légende" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thêm chú thích" } }
+      }
+    },
+    "Edit Caption": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Modifier la légende" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Sửa chú thích" } }
+      }
+    },
+    "Remove Caption": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimer la légende" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xóa chú thích" } }
+      }
+    },
+    "Remove the caption?": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimer la légende ?" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xóa chú thích?" } }
+      }
+    },
+    "This caption is too long. Shorten it.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette légende est trop longue. Raccourcissez-la." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chú thích này quá dài. Hãy rút ngắn lại." } }
+      }
+    },
+    "Copy Picture": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Copier l’image" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Sao chép hình ảnh" } }
+      }
+    },
+    "Picture copied": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Image copiée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã sao chép hình ảnh" } }
+      }
+    },
+    "This picture is too large to copy.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette image est trop volumineuse pour être copiée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hình ảnh này quá lớn nên không sao chép được." } }
+      }
+    },
+    "Could not copy the picture.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de copier l’image." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể sao chép hình ảnh." } }
+      }
+    },
+    "Tap to retry": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Toucher pour réessayer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chạm để thử lại" } }
+      }
+    },
+    "Picture failed to load": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de charger l’image" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không tải được hình ảnh" } }
+      }
+    },
+    "Double-tap to retry": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Touchez deux fois pour réessayer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chạm hai lần để thử lại" } }
+      }
+    },
+    "%lld others": {
+      "localizations": {
+        "en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld other"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld others"}}}}},
+        "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld autre"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld autres"}}}}},
+        "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld người khác"}}}}}
+      }
+    },
+    "Call in progress, %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours, %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc gọi đang diễn ra, %@"}}
+      }
+    },
+    "Call in progress with %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours avec %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang có cuộc gọi với %@"}}
+      }
+    },
+    "Call in progress with %@ and %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours avec %@ et %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang có cuộc gọi với %@ và %@"}}
+      }
+    },
+    "Call in progress with %@, %@ and %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours avec %@, %@ et %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang có cuộc gọi với %@, %@ và %@"}}
+      }
+    },
+    "Who can read history": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Qui peut lire l’historique" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Ai được đọc lịch sử" } }
+      }
+    },
+    "This setting was made in another app and cannot be changed here.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce réglage a été défini dans une autre application et ne peut pas être modifié ici." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thiết lập này được đặt trong một ứng dụng khác và không thể thay đổi tại đây." } }
+      }
+    },
+    "Open the history to more people?": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ouvrir l’historique à plus de personnes ?" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Mở lịch sử cho nhiều người hơn?" } }
+      }
+    },
+    "Messages already sent keep who could read them.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les messages déjà envoyés gardent les mêmes lecteurs autorisés." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn đã gửi vẫn giữ nguyên những người được đọc." } }
+      }
+    },
+    "A change does not let anyone read older messages they could not read before.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Un changement ne permet à personne de lire d’anciens messages qui lui étaient illisibles." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thay đổi này không giúp ai đọc được tin nhắn cũ mà trước đó họ không đọc được." } }
+      }
+    },
+    "A change applies to new messages only.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Un changement s’applique uniquement aux nouveaux messages." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thay đổi chỉ áp dụng cho tin nhắn mới." } }
+      }
+    },
+    "Could not change who can read the history. Please try again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de modifier qui peut lire l’historique. Veuillez réessayer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể thay đổi người được đọc lịch sử. Vui lòng thử lại." } }
+      }
+    },
+    "Since they joined": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Depuis leur arrivée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ khi họ tham gia" } }
+      }
+    },
+    "Since they were invited": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Depuis leur invitation" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ khi họ được mời" } }
+      }
+    },
+    "All members": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Tous les membres" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tất cả thành viên" } }
+      }
+    },
+    "New members see messages sent from the moment they join.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres voient les messages envoyés à partir de leur arrivée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới thấy tin nhắn gửi từ lúc họ tham gia." } }
+      }
+    },
+    "New members see messages sent from the moment they are invited.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres voient les messages envoyés à partir de leur invitation." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới thấy tin nhắn gửi từ lúc họ được mời." } }
+      }
+    },
+    "New members are allowed to see earlier messages, but encrypted ones can stay unreadable to them.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres sont autorisés à voir les messages antérieurs, mais les messages chiffrés peuvent leur rester illisibles." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới được phép xem tin nhắn trước đó, nhưng tin đã mã hóa có thể vẫn không đọc được." } }
+      }
+    },
+    "New members see the earlier messages of this chat.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres voient les messages antérieurs de cette discussion." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới thấy các tin nhắn trước đó của cuộc trò chuyện này." } }
+      }
+    },
+    "Anyone can read the history, even without joining.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Tout le monde peut lire l’historique, même sans rejoindre." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bất kỳ ai cũng đọc được lịch sử, kể cả khi chưa tham gia." } }
+      }
+    },
+    "Checking before you leave": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérification avant de quitter" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang kiểm tra trước khi bạn rời đi" } }
+      }
+    },
+    "Choose another owner": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Choisir un autre propriétaire" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chọn chủ sở hữu khác" } }
+      }
+    },
+    "Show": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Afficher"}}, "vi": {"stringUnit": {"state": "translated", "value": "Hiện"}}}},
+    "Double-tap to show": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Touchez deux fois pour afficher"}}, "vi": {"stringUnit": {"state": "translated", "value": "Chạm hai lần để hiện"}}}},
+    "Hidden picture": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Image masquée"}}, "vi": {"stringUnit": {"state": "translated", "value": "Ảnh đang ẩn"}}}},
+    "Hidden video": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Vidéo masquée"}}, "vi": {"stringUnit": {"state": "translated", "value": "Video đang ẩn"}}}},
+    "Hidden sticker": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Autocollant masqué"}}, "vi": {"stringUnit": {"state": "translated", "value": "Nhãn dán đang ẩn"}}}},
+    "%lld hidden pictures": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld hidden picture"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld hidden pictures"}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld image masquée"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld images masquées"}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld ảnh đang ẩn"}}}}}}},
+    "Report chat": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler la discussion" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo cuộc trò chuyện" } }
+      }
+    },
+    "Report person": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Signaler la personne" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Báo cáo người này" } }
+      }
+    },
+    "Leave this chat": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Quitter cette discussion" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Rời cuộc trò chuyện này" } }
+      }
+    },
+    "%lld messages could not be decrypted and were not forwarded.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message could not be decrypted and was not forwarded."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages could not be decrypted and were not forwarded."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message n’a pas pu être déchiffré et n’a pas été transféré."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages n’ont pas pu être déchiffrés et n’ont pas été transférés."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld tin nhắn không giải mã được và chưa được chuyển tiếp."}}}}}}},
+    "Loading": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Chargement"}}, "vi": {"stringUnit": {"state": "translated", "value": "Đang tải"}}}},
+    "Forwarded to %lld chats": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Forwarded to %lld chat"}}, "other": {"stringUnit": {"state": "translated", "value": "Forwarded to %lld chats"}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Transféré à %lld discussion"}}, "other": {"stringUnit": {"state": "translated", "value": "Transféré à %lld discussions"}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Đã chuyển tiếp tới %lld cuộc trò chuyện"}}}}}}},
+    "Not everything was forwarded to %@.": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Tout n’a pas été transféré à %@."}}, "vi": {"stringUnit": {"state": "translated", "value": "Chưa chuyển tiếp được mọi thứ tới %@."}}}},
+    "Waiting": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "En attente"}}, "vi": {"stringUnit": {"state": "translated", "value": "Đang chờ"}}}},
+    "Sending": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Envoi en cours"}}, "vi": {"stringUnit": {"state": "translated", "value": "Đang gửi"}}}},
+    "You are not allowed to post in this chat.": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Vous n’êtes pas autorisé à publier dans cette discussion."}}, "vi": {"stringUnit": {"state": "translated", "value": "Bạn không được phép đăng trong cuộc trò chuyện này."}}}},
+    "%lld deleted messages were not forwarded.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld deleted message was not forwarded."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld deleted messages were not forwarded."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message supprimé n’a pas été transféré."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages supprimés n’ont pas été transférés."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld tin nhắn đã xoá không được chuyển tiếp."}}}}}}},
+    "%lld chats selected": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld chat selected"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld chats selected"}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld discussion sélectionnée"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld discussions sélectionnées"}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Đã chọn %lld cuộc trò chuyện"}}}}}}},
+    "You can forward to %lld chats at once.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "You can forward to %lld chat at once."}}, "other": {"stringUnit": {"state": "translated", "value": "You can forward to %lld chats at once."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Vous pouvez transférer à %lld discussion à la fois."}}, "other": {"stringUnit": {"state": "translated", "value": "Vous pouvez transférer à %lld discussions à la fois."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Bạn có thể chuyển tiếp tới %lld cuộc trò chuyện cùng lúc."}}}}}}},
+    "Send (%lld)": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Envoyer (%lld)"}}, "vi": {"stringUnit": {"state": "translated", "value": "Gửi (%lld)"}}}},
+    "Could not check this chat's settings, so the GIF was not sent. Please try again.": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "Impossible de vérifier les paramètres de cette discussion : le GIF n’a pas été envoyé. Veuillez réessayer."}}, "vi": {"stringUnit": {"state": "translated", "value": "Không kiểm tra được cài đặt của cuộc trò chuyện nên GIF chưa được gửi. Vui lòng thử lại."}}}},
+    "GIF hidden: could not check this chat's settings. Tap to try again.": {"localizations": {"fr": {"stringUnit": {"state": "translated", "value": "GIF masqué : impossible de vérifier les paramètres de cette discussion. Touchez pour réessayer."}}, "vi": {"stringUnit": {"state": "translated", "value": "Đã ẩn GIF: không kiểm tra được cài đặt của cuộc trò chuyện. Chạm để thử lại."}}}},
+    "%lld messages could not be forwarded.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message could not be forwarded."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages could not be forwarded."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld message n’a pas pu être transféré."}}, "other": {"stringUnit": {"state": "translated", "value": "%lld messages n’ont pas pu être transférés."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Không thể chuyển tiếp %lld tin nhắn."}}}}}}},
+    "%lld GIFs not forwarded to %@: GIFs are off there.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%1$lld GIF not forwarded to %2$@: GIFs are off there."}}, "other": {"stringUnit": {"state": "translated", "value": "%1$lld GIFs not forwarded to %2$@: GIFs are off there."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%1$lld GIF non transféré à %2$@ : les GIF y sont désactivés."}}, "other": {"stringUnit": {"state": "translated", "value": "%1$lld GIF non transférés à %2$@ : les GIF y sont désactivés."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%1$lld GIF không được chuyển tiếp tới %2$@: GIF đang tắt ở đó."}}}}}}},
+    "%lld GIFs not forwarded to %@: its settings could not be checked. Please try again.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%1$lld GIF not forwarded to %2$@: its settings could not be checked. Please try again."}}, "other": {"stringUnit": {"state": "translated", "value": "%1$lld GIFs not forwarded to %2$@: its settings could not be checked. Please try again."}}}}}, "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%1$lld GIF non transféré à %2$@ : impossible de vérifier ses paramètres. Veuillez réessayer."}}, "other": {"stringUnit": {"state": "translated", "value": "%1$lld GIF non transférés à %2$@ : impossible de vérifier ses paramètres. Veuillez réessayer."}}}}}, "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%1$lld GIF không được chuyển tiếp tới %2$@: không kiểm tra được cài đặt. Vui lòng thử lại."}}}}}}},
+    "%lld new messages": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new message"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new messages"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nouveau message"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nouveaux messages"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tin nhắn mới"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "99+ new messages": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus de 99 nouveaux messages"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "99+ tin nhắn mới"
+          }
+        }
+      }
+    },
+    "New messages": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveaux messages"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tin nhắn mới"
+          }
+        }
+      }
+    },
+    "Voice message": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Message vocal" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn thoại" } }
+      }
+    },
+    "Playing next voice message from %@": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Lecture du message vocal suivant de %@" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang phát tin nhắn thoại tiếp theo từ %@" } }
+      }
+    },
+    "Voice message not sent. It is deleted when you close the chat.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Message vocal non envoyé. Il sera supprimé à la fermeture de la discussion." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn thoại chưa được gửi. Tin sẽ bị xóa khi bạn đóng cuộc trò chuyện." } }
+      }
+    },
+    "Delete voice message": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimer le message vocal" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xóa tin nhắn thoại" } }
+      }
+    },
+    "Send voice message": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Envoyer le message vocal" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Gửi tin nhắn thoại" } }
+      }
+    },
+    "Voice message not sent": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Message vocal non envoyé" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn thoại chưa được gửi" } }
+      }
+    },
+    "Change": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Modifier" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thay đổi" } }
+      }
+    },
+    "More actions, page %lld of %lld": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus d’actions, page %lld sur %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm thao tác, trang %lld trên %lld"
+          }
+        }
+      }
+    },
+    "More…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm…"
+          }
+        }
+      }
+    },
+    "Only people you invite can join from now on. People already in this chat stay.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Désormais, seules les personnes que vous invitez peuvent rejoindre. Les personnes déjà présentes restent." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ giờ chỉ những người bạn mời mới có thể tham gia. Những người đã ở trong cuộc trò chuyện vẫn ở lại." } }
+      }
+    },
+    "Page %lld of %lld": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %lld sur %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang %lld trên %lld"
+          }
+        }
+      }
+    },
+    "This chat is too old to let space members join.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette discussion est trop ancienne pour que les membres de l’espace puissent la rejoindre." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cuộc trò chuyện này quá cũ để cho phép thành viên không gian tham gia." } }
+      }
+    },
+    "Members of %@ can join this chat without an invitation.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les membres de %@ peuvent rejoindre cette discussion sans invitation." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên của %@ có thể tham gia cuộc trò chuyện này mà không cần lời mời." } }
+      }
+    },
+    "Anyone can become a member of %@.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Tout le monde peut devenir membre de %@." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bất kỳ ai cũng có thể trở thành thành viên của %@." } }
+      }
+    },
+    "New members cannot read messages sent before they joined.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres ne peuvent pas lire les messages envoyés avant leur arrivée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới không thể đọc tin nhắn được gửi trước khi họ tham gia." } }
+      }
+    },
+    "New members get earlier messages but may not be able to decrypt them.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres reçoivent les messages précédents mais ne pourront peut-être pas les déchiffrer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới nhận được tin nhắn cũ nhưng có thể không giải mã được." } }
+      }
+    },
+    "New members can read earlier messages.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres peuvent lire les messages précédents." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới có thể đọc các tin nhắn trước đó." } }
+      }
+    },
+    "Let members of %@ join": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser les membres de %@ à rejoindre" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cho phép thành viên của %@ tham gia" } }
+      }
+    },
+    "Let space members join?": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser les membres de l’espace à rejoindre ?" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cho phép thành viên không gian tham gia?" } }
+      }
+    },
+    "Allow": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Cho phép" } }
+      }
+    },
+    "Verifying opens an encrypted direct chat with them if there is none yet.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "La vérification ouvre une discussion directe chiffrée avec cette personne s’il n’en existe pas encore." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Việc xác minh sẽ mở cuộc trò chuyện trực tiếp được mã hóa với người này nếu chưa có." } }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Réessayer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thử lại" } }
+      }
+    },
+    "Could not read this person’s verification.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de lire la vérification de cette personne." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không đọc được trạng thái xác minh của người này." } }
+      }
+    },
+    "Verify this device before you verify other people.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifiez cet appareil avant de vérifier d’autres personnes." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy xác minh thiết bị này trước khi xác minh người khác." } }
+      }
+    },
+    "This person has no encryption identity, so they can’t be verified.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette personne n’a pas d’identité de chiffrement et ne peut donc pas être vérifiée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Người này không có danh tính mã hóa nên không thể xác minh." } }
+      }
+    },
+    "Not verified": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Non vérifié" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chưa xác minh" } }
+      }
+    },
+    "Verified": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifié" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã xác minh" } }
+      }
+    },
+    "Verification": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérification" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xác minh" } }
+      }
+    },
+    "Ignore": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ignorer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bỏ qua" } }
+      }
+    },
+    "Refuse": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Refuser" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ chối" } }
+      }
+    },
+    "%@ wants to verify you.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ souhaite vous vérifier." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "%@ muốn xác minh bạn." } }
+      }
+    },
+    "Verify again": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Vérifier à nouveau" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xác minh lại" } }
+      }
+    },
+    "The problem with this message changed, so nothing was sent. Check it again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Le problème de ce message a changé : rien n’a été envoyé. Vérifiez-le à nouveau." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Sự cố của tin nhắn này đã thay đổi nên chưa gửi gì. Hãy kiểm tra lại." } }
+      }
+    },
+    "Even optimised, this may be larger than the server allows (%@).": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Même optimisé, cela pourrait dépasser ce que le serveur autorise (%@)." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Kể cả sau khi tối ưu, có thể vẫn lớn hơn mức máy chủ cho phép (%@)." } }
+      }
+    },
+    "Media quality": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Qualité des médias" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chất lượng nội dung" } }
+      }
+    },
+    "Optimised": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Optimisée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã tối ưu" } }
+      }
+    },
+    "Estimated size: %@": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Taille estimée : %@" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Dung lượng ước tính: %@" } }
+      }
+    },
+    "This is larger than the server allows (%@).": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "C’est plus grand que ce que le serveur autorise (%@)." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Lớn hơn mức máy chủ cho phép (%@)." } }
+      }
+    },
+    "Send it optimised": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Envoyer en version optimisée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Gửi bản đã tối ưu" } }
+      }
+    },
+    "Compressing…": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Compression…" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang nén…" } }
+      }
+    },
     "Open in Safari": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Ouvrir dans Safari" } },
@@ -1459,10 +2398,42 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Gọi đi" } }
       }
     },
+    "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette discussion n’est pas encore chiffrée, rien n’a été envoyé. Activez le chiffrement dans les infos de la discussion, ou quittez la discussion."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc trò chuyện này chưa được mã hóa nên chưa gửi gì. Hãy bật mã hóa trong thông tin cuộc trò chuyện hoặc rời cuộc trò chuyện."
+          }
+        }
+      }
+    },
     "Voice": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Vocal" } },
         "vi": { "stringUnit": { "state": "translated", "value": "Thoại" } }
+      }
+    },
+    "Voice call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel vocal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gọi thoại"
+          }
+        }
       }
     },
     "Call in progress": {
@@ -2009,38 +2980,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Không tìm thấy tin nhắn đó"
-          }
-        }
-      }
-    },
-    "Could not forward every message.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de transférer tous les messages."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không thể chuyển tiếp mọi tin nhắn."
-          }
-        }
-      }
-    },
-    "Could not forward the message.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de transférer le message."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không thể chuyển tiếp tin nhắn."
           }
         }
       }
@@ -3425,22 +4364,6 @@
         }
       }
     },
-    "GIFs are off in %@, so GIFs are not forwarded there.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les GIF sont désactivés dans %@ : les GIF n’y sont pas transférés."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GIF đang tắt trong %@ nên GIF không được chuyển tiếp tới đó."
-          }
-        }
-      }
-    },
     "GIFs are off in this chat, so GIF files cannot be sent here.": {
       "localizations": {
         "fr": {
@@ -3489,22 +4412,6 @@
         }
       }
     },
-    "Gestures": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gestes"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cử chỉ"
-          }
-        }
-      }
-    },
     "Go": {
       "localizations": {
         "fr": {
@@ -3549,22 +4456,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đi đến cuộc trò chuyện mới"
-          }
-        }
-      }
-    },
-    "Hearts": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cœurs"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trái tim"
           }
         }
       }
@@ -3725,6 +4616,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tham gia cuộc gọi"
+          }
+        }
+      }
+    },
+    "Jump to latest": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aller au plus récent"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đến tin mới nhất"
           }
         }
       }
@@ -4881,34 +5788,34 @@
         }
       }
     },
-    "You will stop treating these people as verified, and they will be able to read this message. Someone else could be using their account.": {
+    "You will stop treating these people as verified, and they will be able to read this message. Someone else could be using their account. This applies in every chat and can’t be undone here.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ces personnes ne seront plus considérées comme vérifiées et pourront lire ce message. Quelqu’un d’autre utilise peut-être leur compte."
+            "value": "Ces personnes ne seront plus considérées comme vérifiées et pourront lire ce message. Quelqu’un d’autre utilise peut-être leur compte. Cela s’applique à toutes les discussions et ne peut pas être annulé ici."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Những người này sẽ không còn được coi là đã xác minh và sẽ đọc được tin nhắn này. Có thể người khác đang dùng tài khoản của họ."
+            "value": "Những người này sẽ không còn được coi là đã xác minh và sẽ đọc được tin nhắn này. Có thể người khác đang dùng tài khoản của họ. Điều này áp dụng cho mọi cuộc trò chuyện và không thể hoàn tác tại đây."
           }
         }
       }
     },
-    "These devices will be able to read this message and the next ones you send from this device, even though they are not verified.": {
+    "These devices will be able to read this message and the next ones you send from this device, even though they are not verified. This applies in every chat and can’t be undone here.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ces appareils pourront lire ce message et les suivants envoyés depuis cet appareil, bien qu’ils ne soient pas vérifiés."
+            "value": "Ces appareils pourront lire ce message et les suivants envoyés depuis cet appareil, bien qu’ils ne soient pas vérifiés. Cela s’applique à toutes les discussions et ne peut pas être annulé ici."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Các thiết bị này sẽ đọc được tin nhắn này và các tin sau bạn gửi từ thiết bị này, dù chúng chưa được xác minh."
+            "value": "Các thiết bị này sẽ đọc được tin nhắn này và các tin sau bạn gửi từ thiết bị này, dù chúng chưa được xác minh. Điều này áp dụng cho mọi cuộc trò chuyện và không thể hoàn tác tại đây."
           }
         }
       }
@@ -6521,22 +7428,6 @@
         }
       }
     },
-    "Smileys": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smileys"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mặt cười"
-          }
-        }
-      }
-    },
     "Some files couldn't be added from Twake Drive": {
       "localizations": {
         "fr": {
@@ -6565,22 +7456,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tiết lộ"
-          }
-        }
-      }
-    },
-    "Start call": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Démarrer un appel"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bắt đầu cuộc gọi"
           }
         }
       }
@@ -7677,6 +8552,22 @@
         }
       }
     },
+    "Video call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel vidéo"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gọi video"
+          }
+        }
+      }
+    },
     "Video: %@": {
       "localizations": {
         "fr": {
@@ -7931,6 +8822,332 @@
             "value": "đã sửa"
           }
         }
+      }
+    },
+    "Roles & permissions": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rôles et autorisations"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Vai trò và quyền"}}
+      }
+    },
+    "Admins": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Administrateurs"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Quản trị viên"}}
+      }
+    },
+    "Moderators": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modérateurs"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Điều hành viên"}}
+      }
+    },
+    "Add admins": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Ajouter des administrateurs"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thêm quản trị viên"}}
+      }
+    },
+    "Add moderators": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Ajouter des modérateurs"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thêm điều hành viên"}}
+      }
+    },
+    "Nobody yet": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Personne pour l’instant"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chưa có ai"}}
+      }
+    },
+    "Permissions": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Autorisations"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Quyền"}}
+      }
+    },
+    "Make member": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Passer en membre"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đặt làm thành viên"}}
+      }
+    },
+    "Make moderator": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Passer en modérateur"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đặt làm điều hành viên"}}
+      }
+    },
+    "Created the chat": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "A créé la discussion"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Người tạo cuộc trò chuyện"}}
+      }
+    },
+    "Everyone": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Tout le monde"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mọi người"}}
+      }
+    },
+    "Custom (%lld)": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Personnalisé (%lld)"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tùy chỉnh (%lld)"}}
+      }
+    },
+    "Send messages": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Envoyer des messages"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Gửi tin nhắn"}}
+      }
+    },
+    "Invite people": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Inviter des personnes"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mời người khác"}}
+      }
+    },
+    "Remove people": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Retirer des personnes"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xóa người khỏi nhóm"}}
+      }
+    },
+    "Ban people": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Bannir des personnes"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cấm người dùng"}}
+      }
+    },
+    "Remove others' messages": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Supprimer les messages des autres"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xóa tin nhắn của người khác"}}
+      }
+    },
+    "Change the name": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modifier le nom"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đổi tên"}}
+      }
+    },
+    "Change the picture": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modifier l’image"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đổi ảnh"}}
+      }
+    },
+    "Change the description": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modifier la description"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đổi mô tả"}}
+      }
+    },
+    "Pin messages": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Épingler des messages"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ghim tin nhắn"}}
+      }
+    },
+    "Start and join calls": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Lancer et rejoindre des appels"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bắt đầu và tham gia cuộc gọi"}}
+      }
+    },
+    "Reset to defaults": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rétablir les valeurs par défaut"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đặt lại mặc định"}}
+      }
+    },
+    "Reset to defaults?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rétablir les valeurs par défaut ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đặt lại mặc định?"}}
+      }
+    },
+    "Reset": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rétablir"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đặt lại"}}
+      }
+    },
+    "Reset cannot change these, they need a higher role: %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "La réinitialisation ne peut pas modifier ces réglages, qui exigent un rôle supérieur : %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể đặt lại các mục này vì cần vai trò cao hơn: %@"}}
+      }
+    },
+    "Members keep their roles. Nothing is saved until you tap Save.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les membres gardent leurs rôles. Rien n’est enregistré avant de toucher Enregistrer."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thành viên giữ nguyên vai trò. Chưa có gì được lưu cho đến khi bạn chạm Lưu."}}
+      }
+    },
+    "You cannot change the role of people at your own level.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous ne pouvez pas modifier le rôle des personnes de votre niveau."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn không thể đổi vai trò của người cùng cấp với mình."}}
+      }
+    },
+    "Give up your role?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Renoncer à votre rôle ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Từ bỏ vai trò của bạn?"}}
+      }
+    },
+    "Give up role": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Renoncer au rôle"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Từ bỏ vai trò"}}
+      }
+    },
+    "Once saved, you cannot undo this on your own.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Une fois enregistré, vous ne pourrez pas l’annuler vous-même."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Sau khi lưu, bạn không thể tự hoàn tác."}}
+      }
+    },
+    "Changed by someone else": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modifié par quelqu’un d’autre"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Người khác đã thay đổi"}}
+      }
+    },
+    "Use my choices": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appliquer mes choix"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Dùng lựa chọn của tôi"}}
+      }
+    },
+    "Keep theirs": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Garder les leurs"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Giữ thay đổi của họ"}}
+      }
+    },
+    "%@: %@": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "%1$@: %2$@"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "%1$@ : %2$@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%1$@: %2$@"}}
+      }
+    },
+    "%@: now %@, yours %@": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "%1$@: now %2$@, yours %3$@"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "%1$@ : actuellement %2$@, votre choix %3$@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%1$@: hiện là %2$@, bạn chọn %3$@"}}
+      }
+    },
+    "Could not load the roles.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de charger les rôles."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể tải vai trò."}}
+      }
+    },
+    "Could not read the current permissions, so nothing was changed.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de lire les autorisations actuelles ; rien n’a été modifié."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không đọc được quyền hiện tại nên chưa có gì thay đổi."}}
+      }
+    },
+    "The server refused the change. Your choices are still here.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Le serveur a refusé la modification. Vos choix sont conservés."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Máy chủ từ chối thay đổi. Lựa chọn của bạn vẫn được giữ."}}
+      }
+    },
+    "Could not save. Check your connection and try again.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Enregistrement impossible. Vérifiez votre connexion et réessayez."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể lưu. Hãy kiểm tra kết nối rồi thử lại."}}
+      }
+    },
+    "You can no longer change roles and permissions.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous ne pouvez plus modifier les rôles et les autorisations."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn không còn được đổi vai trò và quyền."}}
+      }
+    },
+    "This needs a higher role than yours.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Cela exige un rôle supérieur au vôtre."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Việc này cần vai trò cao hơn của bạn."}}
+      }
+    },
+    "Someone else must be able to change roles first.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Une autre personne doit d’abord pouvoir modifier les rôles."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Trước hết phải có người khác đổi được vai trò."}}
+      }
+    },
+    "Back": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Retour"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Quay lại"}}
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Abandonner"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bỏ"}}
+      }
+    },
+    "Discard your changes?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Abandonner vos modifications ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bỏ các thay đổi của bạn?"}}
+      }
+    },
+    "Dropped, these now need a higher role than yours: %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Retiré : un rôle supérieur au vôtre est désormais requis pour : %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đã bỏ vì giờ cần vai trò cao hơn của bạn: %@"}}
+      }
+    },
+    "People below this role cannot send messages.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les personnes sous ce rôle ne peuvent pas envoyer de messages."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Người có vai trò thấp hơn không thể gửi tin nhắn."}}
+      }
+    },
+    "They cannot react either.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles ne peuvent pas non plus réagir."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ cũng không thể bày tỏ cảm xúc."}}
+      }
+    },
+    "They can still react.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles peuvent toujours réagir."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ vẫn có thể bày tỏ cảm xúc."}}
+      }
+    },
+    "They cannot delete their own messages.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles ne peuvent pas supprimer leurs propres messages."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ không thể xóa tin nhắn của chính mình."}}
+      }
+    },
+    "They can still delete their own messages.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles peuvent toujours supprimer leurs propres messages."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ vẫn có thể xóa tin nhắn của chính mình."}}
+      }
+    },
+    "Could not start the chat. Please try again.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de démarrer la discussion. Veuillez réessayer."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể bắt đầu cuộc trò chuyện. Vui lòng thử lại."}}
+      }
+    },
+    "Message": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Message"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhắn tin"}}
       }
     }
   },

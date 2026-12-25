@@ -2,6 +2,10 @@ import DesignSystem
 import Domain
 import SwiftUI
 
+extension EnvironmentValues {
+  @Entry public var personCaller: PersonCaller?
+}
+
 extension RoomMember.Role {
   /// The label beside a member's name; a plain member has none.
   var label: String? {
@@ -29,8 +33,12 @@ struct MemberProfileScreen: View {
 
   private var member: RoomMember { viewModel.members.first { $0.id == opened.id } ?? opened }
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.personCaller) private var caller
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @State private var offersCalls = false
   @State private var isConfirmingRemove = false
   @State private var isConfirmingBlock = false
+  @State private var report: ReportFlow?
   @State private var isWorking = false
   @State private var copied = false
   @State private var common: [RoomInCommon]?
@@ -75,6 +83,9 @@ struct MemberProfileScreen: View {
           Text(member.id).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
         }
       }
+      if let verification = viewModel.personVerification, !member.isOwn {
+        PersonVerificationSection(userId: member.id, verification: verification)
+      }
       if let common, !common.isEmpty, !member.isOwn {
         Section(
           localized("\(common.count) groups in common")
@@ -115,7 +126,9 @@ struct MemberProfileScreen: View {
             ))
         }
       }
-      if member.canBeRemoved || member.canBeBanned || viewModel.canBlock(member) {
+      if member.canBeRemoved || member.canBeBanned || viewModel.canBlock(member)
+        || viewModel.canReport(member)
+      {
         Section {
           if member.canBeRemoved {
             Button(
@@ -127,6 +140,13 @@ struct MemberProfileScreen: View {
           if member.canBeBanned {
             Button(localized("Ban from chat"), systemImage: "nosign", role: .destructive) {
               isConfirmingBan = true
+            }
+          }
+          if viewModel.canReport(member) {
+            Button(
+              localized("Report person"), systemImage: "exclamationmark.bubble", role: .destructive
+            ) {
+              report = viewModel.personReport(member)
             }
           }
           if viewModel.canBlock(member) {
@@ -141,9 +161,15 @@ struct MemberProfileScreen: View {
         Text(message).foregroundStyle(SysColors.error)
       }
     }
+    .sheet(item: $report) { ReportSheet(flow: $0) }
     .navigationTitle(member.name)
     .navigationBarTitleDisplayMode(.inline)
     .sensoryFeedback(.success, trigger: copied)
+    .onDisappear { viewModel.cancelCall() }
+    .task(id: member.id) {
+      guard let caller, !member.isOwn, caller.canCall(member.id) else { return }
+      offersCalls = await caller.isAvailable()
+    }
     .task(id: member.id) {
       async let message = viewModel.statusMessage(of: member.id)
       let found = await viewModel.roomsInCommon(with: member.id)
@@ -198,14 +224,27 @@ struct MemberProfileScreen: View {
 
   /// The contact card's round-cornered action buttons.
   private var actions: some View {
-    HStack(spacing: 10) {
+    let layout =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+    return layout {
       if viewModel.openDirectChat != nil, !member.isOwn {
-        ProfileAction(title: "Message", systemImage: "message.fill") {
+        ProfileAction(title: localized("Message"), systemImage: "message.fill") {
           Task {
             isWorking = true
             defer { isWorking = false }
             await viewModel.message(member)
           }
+        }
+        .disabled(isWorking)
+      }
+      if offersCalls, !member.isOwn {
+        ProfileAction(title: localized("Voice call"), systemImage: "phone.fill") {
+          call(isVoice: true)
+        }
+        .disabled(isWorking)
+        ProfileAction(title: localized("Video call"), systemImage: "video.fill") {
+          call(isVoice: false)
         }
         .disabled(isWorking)
       }
@@ -220,6 +259,15 @@ struct MemberProfileScreen: View {
       }
     }
     .frame(maxWidth: 360)
+  }
+
+  private func call(isVoice: Bool) {
+    guard let caller else { return }
+    Task {
+      isWorking = true
+      defer { isWorking = false }
+      await viewModel.call(member, isVoice: isVoice, with: caller)
+    }
   }
 }
 

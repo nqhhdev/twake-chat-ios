@@ -43,6 +43,7 @@ struct CallCenterTests {
   private final class FakeSession: CallWidgetSession, @unchecked Sendable {
     let url = URL(string: "https://call.example.org/room")!
     let userId = "@me:example.org"
+    let widgetId: String? = nil
     func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
     func receiveFromWidget(_ message: String) async {}
     func end() async {}
@@ -61,7 +62,8 @@ struct CallCenterTests {
       AsyncStream { $0.finish() }
     }
 
-    func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
+    func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+      async throws(RoomCallError)
       -> any CallWidgetSession
     {
       opened.append(intent)
@@ -76,7 +78,7 @@ struct CallCenterTests {
     var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)?
     private(set) var started: [String] = []
 
-    func reportStarted(_ id: UUID, roomId: String, title: String) async {
+    func reportStarted(_ id: UUID, roomId: String, title: String, hasVideo: Bool) async {
       started.append(roomId)
     }
     func reportConnected(_ id: UUID) {}

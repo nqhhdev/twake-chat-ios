@@ -44,3 +44,15 @@ public enum GifError: Error, Sendable, Equatable {
   case expired
   case downloadFailed
 }
+
+public enum GifFormat {
+  public static let mimeType = "image/gif"
+
+  public static func isGif(mimeType: String?, fileName: String? = nil) -> Bool {
+    mimeType?.lowercased() == Self.mimeType || fileName?.lowercased().hasSuffix(".gif") == true
+  }
+
+  public static func isGif(header: Data) -> Bool {
+    header.starts(with: Data("GIF87a".utf8)) || header.starts(with: Data("GIF89a".utf8))
+  }
+}

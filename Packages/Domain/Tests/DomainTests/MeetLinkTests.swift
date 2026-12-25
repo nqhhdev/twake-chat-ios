@@ -85,6 +85,13 @@ struct MeetLinkTests {
     ("https://other.example.org/page", false, true, .openOutside),
     ("https://meet.example.org/help", true, true, .loadInPlace),
     ("mailto:someone@example.org", true, false, .openOutside),
+    ("tel:+33123456789", true, false, .openOutside),
+    ("mailto:someone@example.org", false, false, .drop),
+    ("tel:+33123456789", false, false, .drop),
+    ("otherapp://pay", true, false, .drop),
+    ("otherapp://pay", false, false, .drop),
+    ("itms-services://install", true, true, .drop),
+    ("sms:+33123456789", true, false, .drop),
   ])
   func otherLinksOpenOutsideTheCallWindow(
     url: String, isLinkTap: Bool, opensNewWindow: Bool, expected: MeetLink.Navigation

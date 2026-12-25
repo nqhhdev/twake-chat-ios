@@ -159,7 +159,10 @@ Safari. It also applies to such a card on a server that has Element Call.
 - A page that fails to load or is refused (status 400 or more) shows an error with Retry and "Open in Safari". "Open in
   Safari" is also offered while the window is away from Meet. It opens the link and ends the call in the app.
 - The call ends on Leave, on CallKit's end, when the page closes itself, or when it moves to another page of Meet.
-- A system mute mutes the web view's microphone.
+- A system mute mutes the web view's microphone. While it is muted the call window says so and offers Unmute, which
+  asks CallKit to unmute and unmutes the page only when CallKit does; nothing is shown when the capture state is not `muted`.
+- Of the links that are not web pages, only `mailto:` and `tel:` open outside, after a tap or a
+  script click that WebKit reports as a tap; the others are dropped.
 
 **Consequences.** The user signs in to Meet once in the app, apart from Safari. An "open Meet calls in the browser" setting is not
 built. Not read, as neither client reads it: MSC4143's `/rtc/transports` endpoint.
@@ -183,6 +186,19 @@ is only dismissed", which the app had already changed to switching to that accou
   long as the ring, up to 90 s. It stops at its expiry. Before recording it as missed, the app reads the ring, the
   room state and the ring's relations from the server with the stored token; answered or declined by the user
   elsewhere records nothing. Without an answer from the server (offline, expired token) it is recorded as missed.
+
+## Amendment, 2026-12-24: ending the widget driver (Proposed, #294)
+
+The SDK's `WidgetDriver.run` ignores task cancellation and returns only when it fails to hand a message to its widget,
+which happens once the handle is released. A pending `recv` keeps the handle alive, so without more each ended call
+keeps its driver, handle, room and client. At the end of a call the app therefore wakes the pending `recv`
+(`supported_api_versions`), asks the driver for an OpenID token (`get_openid`) and releases the handle: delivering the
+token fails and ends the driver. The token is not used. Check this again when the SDK is updated; a test with the real
+driver covers it.
+
+A retired account's client is closed only once its send queue is empty and no call decline is under way, or after
+30 s, inside a background task; switching back to it, a decline from another account or a sign-out closes it first
+(#295).
 
 ## When to revisit
 When the SDK gains a native call API, when Twake hosts Element Call, or when the push work above is planned.

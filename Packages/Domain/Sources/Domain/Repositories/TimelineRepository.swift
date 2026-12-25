@@ -12,7 +12,12 @@ public protocol TimelineRepository: Sendable {
   /// Loads older items. Returns `true` when the start of the room has been reached.
   func loadOlder() async throws(TimelineError) -> Bool
 
+  func focusedTimeline(on eventId: String) async throws(TimelineError) -> (any FocusedTimeline)?
+
   /// Sends a text message, written in Markdown as the Flutter app's composer sends it.
+  func holdSend() -> @Sendable () -> Void
+  func holdVoiceNote() -> @Sendable () -> Void
+
   func send(text: String) async throws(TimelineError)
 
   /// Sends `text` as an emote (`m.emote`), which reads as a sentence about the sender: « Alice waves ».
@@ -41,8 +46,7 @@ public protocol TimelineRepository: Sendable {
   /// Sends a text message as a reply to the event `eventId`.
   func reply(text: String, to eventId: String) async throws(TimelineError)
 
-  /// Replaces the text of the user's own message `eventId`.
-  func edit(eventId: String, text: String) async throws(TimelineError)
+  func edit(eventId: String, content: EditedMessage) async throws(TimelineError)
 
   /// Deletes the message `eventId` for everyone.
   func redact(eventId: String) async throws(TimelineError)
@@ -53,11 +57,13 @@ public protocol TimelineRepository: Sendable {
   /// Pins the message `eventId` to the top of the room for everyone, or unpins it.
   func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError)
 
-  /// The room's pinned messages, the most recently pinned last. Messages not loaded yet are left out.
-  func pinnedMessages() async -> [TimelineMessage]
+  func pinnedUpdates() async -> AsyncStream<[TimelineMessage]>
 
-  /// Sends a copy of the message `eventId` (text, picture, file…) to the room `roomId`, without its reply.
-  func forward(eventId: String, to roomId: String) async throws(TimelineError)
+  func roomChanges() async -> AsyncStream<Void>
+
+  func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent
+
+  func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError)
 
   /// The text the user left in the composer, kept by the SDK per room; `nil` when there is none.
   func loadDraft() async -> String?
@@ -83,8 +89,12 @@ public protocol TimelineRepository: Sendable {
   /// Reports the message `eventId` to the server's moderators, with an optional reason.
   func report(eventId: String, reason: String?) async throws(TimelineError)
 
+  func canStillPlay(eventId: String, senderId: String) async -> VoicePlayability
+
   /// Hides everything from the user `userId` everywhere, as Matrix "ignore" does (the app calls it Block).
   func ignore(userId: String) async throws(TimelineError)
+
+  func readPosition() async -> ReadPosition?
 
   /// Marks the room as read up to its latest event.
   func markAsRead() async
@@ -108,9 +118,15 @@ public protocol TimelineRepository: Sendable {
   /// The commands the room's bots announce (MSC4332).
   func botCommands() async -> [BotCommand]
 
-  func gifsEnabled() async -> Bool
+  func gifsEnabled() async -> Bool?
 
-  func gifsEnabled(in roomId: String) async -> Bool
+  func gifsEnabled(in roomId: String) async -> Bool?
+
+  func gifRuleChanges() async -> AsyncStream<Void>
+
+  func rememberedGifRule() async -> Bool?
+
+  func hasPrivateJoinRule() async -> Bool
 
   func stickerPacks() async -> [StickerPack]
 
@@ -137,6 +153,16 @@ public protocol TimelineRepository: Sendable {
 
   /// The room's threads, the most recently active first (`/threads`); empty when it has none or they cannot load.
   func threads() async -> [ThreadListEntry]
+}
+
+public protocol FocusedTimeline: AnyObject, Sendable {
+  var items: AsyncStream<[TimelineItem]> { get }
+
+  func loadOlder() async throws(TimelineError) -> Bool
+
+  func loadNewer() async throws(TimelineError) -> Bool
+
+  func close() async
 }
 
 /// One version of an edited message.
@@ -201,6 +227,15 @@ public struct IdentityWarning: Sendable, Equatable, Identifiable {
 }
 
 extension TimelineRepository {
+  public func pinnedUpdates() async -> AsyncStream<[TimelineMessage]> {
+    AsyncStream { $0.finish() }
+  }
+  public func roomChanges() async -> AsyncStream<Void> {
+    AsyncStream { $0.finish() }
+  }
+  public func holdSend() -> @Sendable () -> Void { {} }
+  public func holdVoiceNote() -> @Sendable () -> Void { {} }
+
   public func allowDecryptionRetry() async {}
   public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {
     throw .requestFailed
@@ -222,8 +257,19 @@ extension TimelineRepository {
 
   public func recentReactions() async -> [String] { [] }
   public func addRecentReaction(_ key: String) async {}
-  public func gifsEnabled() async -> Bool { true }
-  public func gifsEnabled(in roomId: String) async -> Bool { true }
+  public func gifsEnabled() async -> Bool? { true }
+  public func gifsEnabled(in roomId: String) async -> Bool? { true }
+  public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {
+    throw .requestFailed
+  }
+  public func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
+    throw .requestFailed
+  }
+  public func rememberedGifRule() async -> Bool? { nil }
+  public func hasPrivateJoinRule() async -> Bool { false }
+  public func gifRuleChanges() async -> AsyncStream<Void> {
+    AsyncStream { $0.finish() }
+  }
   public func stickerPacks() async -> [StickerPack] { [] }
   public func emotes() async -> [Emote] { [] }
   public func canSchedule() async -> Bool { false }
@@ -267,5 +313,20 @@ public struct ThreadListEntry: Sendable, Equatable, Identifiable {
 extension TimelineRepository {
   public func sendAttachment(_ attachment: OutgoingAttachment) async throws(TimelineError) {
     try await sendAttachment(attachment) { _ in }
+  }
+}
+
+extension TimelineRepository {
+  public func readPosition() async -> ReadPosition? { nil }
+  public func focusedTimeline(
+    on eventId: String
+  ) async throws(TimelineError) -> (any FocusedTimeline)? {
+    throw .unavailable
+  }
+}
+
+extension TimelineRepository {
+  public func canStillPlay(eventId: String, senderId: String) async -> VoicePlayability {
+    .unreadable
   }
 }

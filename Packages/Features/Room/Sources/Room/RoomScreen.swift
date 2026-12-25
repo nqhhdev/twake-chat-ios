@@ -1,6 +1,7 @@
 import DesignSystem
 import Domain
 import SwiftUI
+import UIKit
 
 /// A chat, laid out as the Flutter app's chat page: the timeline, newest at the bottom, with Twake bubbles (own
 /// messages on the right), day dividers and room events as centred notices, then the composer. Bubbles are at most
@@ -58,13 +59,22 @@ public struct RoomScreen: View {
             .transition(.move(edge: .top).combined(with: .opacity))
         }
         if let warning = viewModel.identityWarnings.first {
-          IdentityWarningBanner(warning: warning) { Task { await viewModel.accept(warning) } }
+          IdentityWarningBanner(warning: warning, onVerify: viewModel.verifyAction(for: warning)) {
+            Task { await viewModel.accept(warning) }
+          }
+          .transition(.move(edge: .top).combined(with: .opacity))
+        }
+        if let request = viewModel.verificationPrompt,
+          let verification = viewModel.personVerification
+        {
+          VerificationRequestBanner(request: request, verification: verification)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
-        if let roomCall, roomCall.isAvailable, roomCall.state.isActive || roomCall.activeCall != nil
-        {
-          ActiveCallBanner(calls: roomCall, title: viewModel.roomName)
-            .transition(.move(edge: .top).combined(with: .opacity))
+        if let roomCall, roomCall.isAvailable, roomCall.isLive {
+          ActiveCallBanner(calls: roomCall, title: viewModel.roomName) { [viewModel] in
+            await viewModel.picture($0)
+          }
+          .transition(.move(edge: .top).combined(with: .opacity))
         }
         if let joinRequests = viewModel.joinRequests {
           JoinRequestsBanner(viewModel: joinRequests) { showsJoinRequests = true }
@@ -90,6 +100,23 @@ public struct RoomScreen: View {
             .foregroundStyle(SysColors.error)
             .padding(.horizontal, RoomMetrics.barInset)
             .padding(.vertical, 4)
+        }
+        if viewModel.unsentVoice != nil && viewModel.isComposerReplaced {
+          HStack(spacing: 8) {
+            Label(
+              localized("Voice message not sent. It is deleted when you close the chat."),
+              systemImage: "mic"
+            )
+            .textStyle(TextStyles.bodySmall)
+            .foregroundStyle(SysColors.textSecondary)
+            Spacer()
+            Button(localized("Delete voice message"), systemImage: "trash", role: .destructive) {
+              viewModel.discardUnsentVoice()
+            }
+            .labelStyle(.iconOnly)
+          }
+          .padding(.horizontal, RoomMetrics.barInset)
+          .padding(.vertical, 4)
         }
         if viewModel.isSelectingMessages {
           MessageSelectionBar(viewModel: viewModel) { messages in
@@ -122,7 +149,7 @@ public struct RoomScreen: View {
           MessageActionsOverlay(
             focus: focus, bubbleWidth: TwakeLayout.bubbleWidth(in: geometry.size.width),
             viewModel: viewModel,
-            onForward: { message in forwarding = ForwardItem(message: message) },
+            onForward: { messages in forwarding = ForwardItem(messages: messages) },
             onReport: { message in
               reportReason = ""
               reporting = message
@@ -209,8 +236,23 @@ public struct RoomScreen: View {
       if let toast = viewModel.toast { Toast(text: toast) }
     }
     .animation(.spring(response: 0.4, dampingFraction: 0.8), value: viewModel.toast)
+    .onChange(of: viewModel.toast) { _, toast in
+      if let toast { AccessibilityNotification.Announcement(toast).post() }
+    }
     .animation(.spring(response: 0.4, dampingFraction: 0.85), value: viewModel.pinned)
+    .modifier(
+      MessageActionRequests(
+        viewModel: viewModel,
+        forward: { forwarding = ForwardItem(messages: $0) },
+        report: {
+          reportReason = ""
+          reporting = $0
+        },
+        block: { blocking = $0 })
+    )
+    .modifier(IncomingAnnouncements(viewModel: viewModel, callCenter: callCenter))
     .task { await viewModel.refreshSessionWarning() }
+    .task(id: viewModel.verificationWork) { await viewModel.prepareVerification() }
     .task { viewModel.joinRequests?.start() }
     .navigationDestination(isPresented: $showsJoinRequests) {
       if let joinRequests = viewModel.joinRequests {
@@ -227,7 +269,12 @@ public struct RoomScreen: View {
         Task { await viewModel.composerDidLeave() }
       }
     }
-    .onDisappear { Task { await viewModel.composerDidLeave() } }
+    .onAppear { viewModel.isOnScreen = true }
+    .onDisappear {
+      viewModel.isOnScreen = false
+      viewModel.cancelPictureCopy()
+      Task { await viewModel.composerDidLeave() }
+    }
     .onReceive(NotificationCenter.default.publisher(for: .encryptionKeysImported)) { _ in
       Task { await viewModel.decryptionKeysArrived() }
     }
@@ -293,8 +340,9 @@ public struct RoomScreen: View {
         }
         // As in the Flutter chat: a call needs a Meet server and the right to post, since it is a message.
         if let roomCall, roomCall.isAvailable, !viewModel.isArchived {
-          ToolbarItem(placement: .topBarTrailing) {
-            RoomCallButton(calls: roomCall, title: viewModel.roomName)
+          ToolbarItemGroup(placement: .topBarTrailing) {
+            RoomCallButton(
+              calls: roomCall, title: viewModel.roomName, isDirect: viewModel.isDirect)
           }
         } else if let calls, calls.baseURL != nil, viewModel.canSendMessages, !viewModel.isArchived
         {
@@ -332,14 +380,20 @@ public struct RoomScreen: View {
       RoomScreen(viewModel: thread, meetCalls: meetCalls, callCenter: callCenter)
     }
     .navigationDestination(item: $details) { details in RoomDetailsScreen(viewModel: details) }
+    .onChange(of: callCenter.pendingJoinRoomId) { _, pending in
+      if pending == viewModel.roomId { details = nil }
+    }
     .navigationDestination(item: $search) { search in
       RoomSearchScreen(viewModel: search) { eventId in
         self.search = nil
-        // A search result may be far back: look further than for a reply.
         Task { await viewModel.jump(toEvent: eventId, maxPages: 50) }
       }
     }
     .task(id: viewModel.roomId) { await viewModel.start() }
+    .onReceive(
+      NotificationCenter.default.publisher(
+        for: UIApplication.didReceiveMemoryWarningNotification)
+    ) { _ in viewModel.dropEmoteImagesOffScreen() }
     // Cancels the 15 s poll when the scene leaves the foreground (issue #111).
     .task(id: presenceTaskID) {
       guard isSceneActive else { return }
@@ -410,7 +464,9 @@ public struct RoomScreen: View {
     case .loaded:
       TimelineScroll(
         viewModel: viewModel, bubbleWidth: bubbleWidth,
-        columnWidth: RoomMetrics.columnWidth(screenWidth: screenWidth))
+        columnWidth: RoomMetrics.columnWidth(screenWidth: screenWidth)
+      )
+      .id(viewModel.timelineEpoch)
     }
   }
 }

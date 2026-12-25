@@ -2,15 +2,29 @@ import Domain
 import Foundation
 import Observation
 
+private struct PendingJoin: Equatable {
+  let roomId: String
+  let isCallBack: Bool
+  var isVoice: Bool?
+}
+
 @MainActor @Observable
 public final class CallCenter {
   public private(set) var call: ActiveCall?
   public private(set) var roomId: String?
   public private(set) var isMinimized = false
-  public private(set) var microphoneMuted = false
+  public private(set) var microphoneMuted = false {
+    didSet { if !microphoneMuted { isMuteAnnounced = false } }
+  }
+  @ObservationIgnored private var isMuteAnnounced = false
   public private(set) var outputRoute = CallOutputRoute.speaker
-  public var pendingJoinRoomId: String?
+  private var pendingJoin: PendingJoin?
+  public var pendingJoinRoomId: String? {
+    get { pendingJoin?.roomId }
+    set { pendingJoin = newValue.map { PendingJoin(roomId: $0, isCallBack: false) } }
+  }
   @ObservationIgnored public var onCallEnded: (@MainActor () -> Void)?
+  @ObservationIgnored let windowHost = CallWindowHost()
 
   @ObservationIgnored public let callSystem: (any CallSystemReporting)?
   @ObservationIgnored public let audio: AudioSessionCoordinator
@@ -23,6 +37,7 @@ public final class CallCenter {
   @ObservationIgnored private var startedAt: Date?
   @ObservationIgnored private var outcome = CallHistoryOutcome.outgoing
   @ObservationIgnored private var hasVideo = true
+  @ObservationIgnored private var camera = VoiceCameraGate(isVoice: false)
   @ObservationIgnored private var connected = false
   @ObservationIgnored private var incomingRings: [String: IncomingRingWatch] = [:]
   @ObservationIgnored private let clock: any Clock<Duration>
@@ -30,7 +45,12 @@ public final class CallCenter {
   @ObservationIgnored private(set) var declineNotice: Task<Void, Never>?
   @ObservationIgnored private(set) var systemEnd: Task<Void, Never>?
 
+  @ObservationIgnored private var heldMute = false
+  @ObservationIgnored private var muteWish: Bool?
+  @ObservationIgnored private(set) var muteCheck: (requestId: String, timeout: Task<Void, Never>)?
+
   public static let declinedNoticeTime: Duration = .seconds(2)
+  public static let muteAnswerTime: Duration = .seconds(5)
 
   public init(
     audio: AudioSessionCoordinator, system: (any CallSystemReporting)? = nil,
@@ -43,6 +63,8 @@ public final class CallCenter {
     callSystem = system
     self.history = history
     self.now = now
+    voicePlayer.isRinging = { [weak self] in self?.callSystem?.ringingRings.isEmpty == false }
+    callSystem?.onRingShown = { [weak self] in self?.voicePlayer.pause() }
   }
 
   public func isInCall(roomId: String) -> Bool {
@@ -107,6 +129,22 @@ public final class CallCenter {
     for watch in watches.values { watch.cancel() }
   }
 
+  public func requestAnswer(roomId: String, isVoice: Bool?) {
+    pendingJoin = PendingJoin(roomId: roomId, isCallBack: false, isVoice: isVoice)
+  }
+
+  public func answeredKind(roomId: String) -> Bool? {
+    pendingJoin?.roomId == roomId ? pendingJoin?.isVoice : nil
+  }
+
+  public func requestCallBack(roomId: String, isVoice: Bool? = nil) {
+    pendingJoin = PendingJoin(roomId: roomId, isCallBack: true, isVoice: isVoice)
+  }
+
+  public func isCallBack(roomId: String) -> Bool {
+    pendingJoin?.roomId == roomId && pendingJoin?.isCallBack == true
+  }
+
   public func takePendingJoin(roomId: String) -> Bool {
     guard pendingJoinRoomId == roomId else { return false }
     pendingJoinRoomId = nil
@@ -127,14 +165,23 @@ public final class CallCenter {
     let joined = await call.fromWidget(message)
     guard self.call?.id == callId else { return }
     if joined {
-      connected = true
-      system?.reportConnected(callId)
+      if camera.joined() == .turnOff {
+        call.postToWidget(CallWidgetAction.cameraOff(widgetId: call.session.widgetId))
+      }
+      connect(call)
+    }
+    if let answer = CallWidgetAction.muteAnswer(message), answer.requestId == muteCheck?.requestId {
+      if answer.isMuted { forgetMuteCheck() } else { muteFailed(answer.requestId) }
     }
     if let enabled = CallWidgetAction.audioEnabled(message, api: "fromWidget") {
-      let muted = !enabled
-      if microphoneMuted != muted {
-        microphoneMuted = muted
-        system?.reportMicrophoneMuted(muted)
+      noteWidgetMicrophone(muted: !enabled)
+    }
+    if let enabled = CallWidgetAction.videoEnabled(message, api: "fromWidget") {
+      switch camera.camera(enabled: enabled) {
+      case .turnOff:
+        call.postToWidget(CallWidgetAction.cameraOff(widgetId: call.session.widgetId))
+      case .follow: system?.reportCameraOn(callId)
+      case .ignore: break
       }
     }
     guard call.hasEnded, !call.isDeclined else { return }
@@ -151,7 +198,80 @@ public final class CallCenter {
   func setMicrophoneMuted(_ muted: Bool) {
     guard let call, microphoneMuted != muted else { return }
     microphoneMuted = muted
-    call.postToWidget(CallWidgetAction.deviceMute(audioEnabled: !muted))
+    muteWish = muted
+    heldMute = muted && !connected
+    sendMicrophoneState(to: call)
+  }
+
+  private func connect(_ call: ActiveCall) {
+    connected = true
+    heldMute = false
+    if muteWish == true { restateMicrophone(to: call) }
+    system?.reportConnected(call.id)
+  }
+
+  private func noteWidgetMicrophone(muted: Bool) {
+    if heldMute, !muted { return }
+    heldMute = false
+    forgetMuteCheck()
+    guard microphoneMuted != muted else { return }
+    microphoneMuted = muted
+    muteWish = muted
+    system?.reportMicrophoneMuted(muted)
+  }
+
+  private func restateMicrophone(to call: ActiveCall) {
+    if let muteWish, muteWish != microphoneMuted {
+      microphoneMuted = muteWish
+      system?.reportMicrophoneMuted(muteWish)
+    }
+    sendMicrophoneState(to: call)
+  }
+
+  private func sendMicrophoneState(to call: ActiveCall) {
+    forgetMuteCheck()
+    let requestId = UUID().uuidString
+    let widgetId = call.session.widgetId
+    if connected, microphoneMuted, widgetId != nil {
+      let timeout = clock.after(Self.muteAnswerTime) { [weak self] in
+        self?.muteFailed(requestId)
+      }
+      muteCheck = (requestId, timeout)
+    }
+    call.postToWidget(
+      CallWidgetAction.deviceMute(
+        audioEnabled: !microphoneMuted, widgetId: widgetId, requestId: requestId))
+  }
+
+  private func muteFailed(_ requestId: String) {
+    guard muteCheck?.requestId == requestId else { return }
+    forgetMuteCheck()
+    microphoneMuted = false
+    system?.reportMicrophoneMuted(false)
+  }
+
+  private func forgetMuteCheck() {
+    muteCheck?.timeout.cancel()
+    muteCheck = nil
+  }
+
+  var showsMutedMicrophone: Bool {
+    guard let call else { return false }
+    return MeetMicrophone.showsMuted(
+      isMeetCall: call.meetBase != nil, isMutedBySystem: microphoneMuted,
+      capture: call.microphoneCapture)
+  }
+
+  func unmuteMicrophone() {
+    guard showsMutedMicrophone else { return }
+    guard let system else { return setMicrophoneMuted(false) }
+    system.reportMicrophoneMuted(false)
+  }
+
+  func takeMuteAnnouncement() -> Bool {
+    guard showsMutedMicrophone, !isMuteAnnounced else { return false }
+    isMuteAnnounced = true
+    return true
   }
 
   func setOutputRoute(_ route: CallOutputRoute) {
@@ -187,7 +307,10 @@ public final class CallCenter {
     self.system = system
     self.outcome = outcome
     self.hasVideo = hasVideo
+    camera = VoiceCameraGate(isVoice: !hasVideo)
     connected = false
+    heldMute = false
+    muteWish = nil
     startedAt = now()
     microphoneMuted = false
     isMinimized = false
@@ -195,7 +318,7 @@ public final class CallCenter {
     outputRoute = system?.currentOutputRoute() ?? .speaker
     let id = call.id
     watchPeer(of: call)
-    await system?.reportStarted(id, roomId: roomId, title: call.title)
+    await system?.reportStarted(id, roomId: roomId, title: call.title, hasVideo: hasVideo)
     if self.call?.id == id {
       outputRoute = system?.currentOutputRoute() ?? outputRoute
     }
@@ -205,9 +328,8 @@ public final class CallCenter {
   }
 
   func pageLoaded(callId: UUID) {
-    guard call?.id == callId, !connected else { return }
-    connected = true
-    system?.reportConnected(callId)
+    guard let call, call.id == callId, !connected else { return }
+    connect(call)
   }
 
   func endIfCurrent(_ callId: UUID) async {
@@ -231,6 +353,9 @@ public final class CallCenter {
     unbind(system)
     peerWatch?.cancel()
     peerWatch = nil
+    forgetMuteCheck()
+    heldMute = false
+    muteWish = nil
     declineNotice?.cancel()
     declineNotice = nil
     self.call = nil
@@ -268,7 +393,7 @@ public final class CallCenter {
   private func peerDeclined(_ id: UUID) {
     guard let call, call.id == id, !call.isDeclined else { return }
     call.markDeclined()
-    call.postToWidget(CallWidgetAction.hangUp())
+    call.postToWidget(CallWidgetAction.hangUp(widgetId: call.session.widgetId))
     declineNotice = clock.after(Self.declinedNoticeTime) { [weak self] in
       self?.endFromSystem(id)
     }
@@ -279,7 +404,8 @@ public final class CallCenter {
   }
 
   private func resumeCallMedia() {
-    call?.postToWidget(CallWidgetAction.deviceMute(audioEnabled: !microphoneMuted))
+    guard let call, muteWish != nil || call.session.widgetId == nil else { return }
+    restateMicrophone(to: call)
   }
 
   private func bind(_ system: (any CallSystemReporting)?) {

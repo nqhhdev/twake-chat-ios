@@ -6,9 +6,8 @@ import Testing
 
 @testable import MatrixData
 
-/// `MatrixAuthenticationRepository` without a homeserver (TWAK-64). Hosted, because the Keychain needs the app's
-/// entitlements; a test-only service and a temporary store directory keep it off a real session. The unreachable
-/// server is a closed local port, so nothing leaves the machine.
+/// `MatrixAuthenticationRepository` without a homeserver (TWAK-64). The session is kept in memory and the store
+/// directory is temporary. The unreachable server is a closed local port, so nothing leaves the machine.
 @Suite(.serialized)
 struct MatrixAuthenticationRepositoryTests {
   private static let unreachable = URL(string: "http://127.0.0.1:9")!
@@ -19,7 +18,8 @@ struct MatrixAuthenticationRepositoryTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.matrix-authentication-repository", accessGroup: group)
+      service: "app.twake.ios.chat.tests.matrix-authentication-repository", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     storeDirectory = FileManager.default.temporaryDirectory
       .appending(
@@ -468,11 +468,113 @@ struct MatrixAuthenticationRepositoryTests {
     #expect(await repository.sendQueueEnableCount == 1)
     try? await repository.logout()
   }
+
+  @Test func theAppSetsTheRetentionPolicyOncePerClientAndSignOutForgetsTheChoice() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    let suite = "media-retention-\(UUID().uuidString)"
+    let preferences = try #require(UserDefaults(suiteName: suite))
+    defer { preferences.removePersistentDomain(forName: suite) }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let factory = RestoreFactory(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app")
+    let applied = AppliedPolicies()
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app",
+      preferences: try #require(UserDefaults(suiteName: suite)),
+      applyMediaPolicy: { _, policy in applied.append(policy.lastAccessExpiry) },
+      restoreClient: { stored in try await factory.restore(stored) })
+
+    async let first = repository.restoreSession()
+    async let second = repository.restoreSession()
+    _ = try await (first, second)
+    _ = try await repository.restoreSession()
+    #expect(applied.all == [2_592_000])
+
+    try await repository.setMediaRetention(.week)
+    #expect(applied.all == [2_592_000, 604_800])
+    #expect(await repository.mediaRetention() == .week)
+
+    try? await repository.logout()
+    let settings = MediaRetentionSettings(defaults: preferences)
+    #expect(settings.retention(for: "@alice:example.org") == .month)
+  }
+
+  @Test func aProcessOtherThanTheAppSetsNoRetentionPolicy() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let factory = RestoreFactory(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse")
+    let applied = AppliedPolicies()
+    let repository = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse",
+      applyMediaPolicy: { _, policy in applied.append(policy.lastAccessExpiry) },
+      restoreClient: { stored in try await factory.restore(stored) })
+
+    _ = try await repository.restoreSession()
+
+    #expect(applied.all.isEmpty)
+  }
+}
+
+struct FakeHomeserverOrderTests {
+  @Test func aRequestReadLateStillCountsFromWhenItsConnectionOpened() async throws {
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    let early = try connection(to: server)
+    let logout = try connection(to: server)
+    defer {
+      close(early)
+      close(logout)
+    }
+
+    post("/logout", on: logout)
+    await server.waitUntil { $0.count == 1 }
+    post("/sync", on: early)
+    await server.waitUntil { $0.count == 2 }
+    #expect(server.connectedAfterLast(endingWith: "/logout") == [])
+
+    let next = try connection(to: server)
+    defer { close(next) }
+    post("/sync", on: next)
+    await server.waitUntil { $0.count == 3 }
+    #expect(server.connectedAfterLast(endingWith: "/logout") == ["POST /sync"])
+  }
+
+  private func connection(to server: FakeHomeserver) throws -> Int32 {
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_port = UInt16(try #require(server.url.port)).bigEndian
+    address.sin_addr.s_addr = inet_addr("127.0.0.1")
+    let connected = withUnsafePointer(to: &address) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+      }
+    }
+    try #require(connected)
+    return fd
+  }
+
+  private func post(_ path: String, on fd: Int32) {
+    let request = "POST \(path) HTTP/1.1\r\nContent-Length: 0\r\n\r\n"
+    _ = Data(request.utf8).withUnsafeBytes { write(fd, $0.baseAddress, request.utf8.count) }
+  }
 }
 
 /// A homeserver on the loopback interface for the tests above: `GET …/versions` advertises native sliding sync,
 /// `…/logout` fails with `400 M_UNKNOWN`, anything else is `404 M_UNRECOGNIZED`. `responses` replaces the answer for
-/// a path suffix (for example `/login`). It records each request line and body.
+/// a path suffix (for example `/login`), or for one method of it (`PUT /login`). It records each request line and body.
 /// Plain BSD sockets (re-exported by Foundation), one thread per connection; nothing leaves the machine.
 /// Internal, not private: the TWAK-65 root lifecycle tests reuse it.
 final class FakeHomeserver: @unchecked Sendable {
@@ -481,11 +583,18 @@ final class FakeHomeserver: @unchecked Sendable {
   private var responses: [String: (status: String, body: String)]
   private let lock = NSLock()
   private var recorded: [String] = []
+  private var connections: [Int] = []
   private var recordedBodies: [(request: String, body: String)] = []
   private var stopped = false
   private var held: [(client: Int32, pos: String)] = []
 
   var requests: [String] { lock.withLock { recorded } }
+
+  func connectedAfterLast(endingWith suffix: String) -> [String]? {
+    let all = lock.withLock { Array(zip(connections, recorded)) }
+    guard let last = all.filter({ $0.1.hasSuffix(suffix) }).map(\.0).max() else { return nil }
+    return all.filter { $0.0 > last }.map(\.1)
+  }
 
   func waitUntil(
     sourceLocation: SourceLocation = #_sourceLocation, _ predicate: @Sendable ([String]) -> Bool
@@ -584,6 +693,7 @@ final class FakeHomeserver: @unchecked Sendable {
 
   private func acceptLoop() {
     defer { close(listening) }
+    var connection = 0
     while !isStopped {
       var waiting = pollfd(fd: listening, events: Int16(POLLIN), revents: 0)
       guard poll(&waiting, 1, 100) > 0 else { continue }
@@ -591,11 +701,12 @@ final class FakeHomeserver: @unchecked Sendable {
       guard client >= 0 else { continue }
       var on: Int32 = 1
       setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-      Thread.detachNewThread { [self] in serve(client) }
+      connection += 1
+      Thread.detachNewThread { [self, connection] in serve(client, connection: connection) }
     }
   }
 
-  private func serve(_ client: Int32) {
+  private func serve(_ client: Int32, connection: Int) {
     var buffer = Data()
     var chunk = [UInt8](repeating: 0, count: 65_536)
     while true {
@@ -616,7 +727,7 @@ final class FakeHomeserver: @unchecked Sendable {
       let body = String(
         decoding: buffer[headerEnd.upperBound..<(headerEnd.upperBound + contentLength)],
         as: UTF8.self)
-      let response = respond(to: head, body: body)
+      let response = respond(to: head, body: body, connection: connection)
       let target = head.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst()
         .first
       if !hold(client, askingAfter: target.map(String.init) ?? "") {
@@ -626,13 +737,14 @@ final class FakeHomeserver: @unchecked Sendable {
     }
   }
 
-  private func respond(to head: String, body requestBody: String) -> String {
+  private func respond(to head: String, body requestBody: String, connection: Int) -> String {
     let requestLine = head.components(separatedBy: "\r\n").first ?? ""
     let parts = requestLine.split(separator: " ")
     let method = parts.first.map(String.init) ?? ""
     let path = parts.count > 1 ? String(parts[1].split(separator: "?").first ?? "") : ""
     lock.withLock {
       recorded.append("\(method) \(path)")
+      connections.append(connection)
       recordedBodies.append(("\(method) \(path)", requestBody))
     }
     let (status, body): (String, String)
@@ -640,9 +752,7 @@ final class FakeHomeserver: @unchecked Sendable {
       // The homeserver picker reads the login flows first: a password-only server.
       status = "200 OK"
       body = #"{"flows":[{"type":"m.login.password"}]}"#
-    } else if let override = lock.withLock({
-      responses.first(where: { path.hasSuffix($0.key) })?.value
-    }) {
+    } else if let override = response(method: method, path: path) {
       status = override.status
       body = override.body
     } else if path.hasSuffix("/_matrix/client/versions") {
@@ -659,6 +769,19 @@ final class FakeHomeserver: @unchecked Sendable {
       body = #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#
     }
     return Self.response(status, body)
+  }
+
+  private func response(method: String, path: String) -> (status: String, body: String)? {
+    lock.withLock {
+      let prefix = "\(method) "
+      let forMethod = responses.first {
+        $0.key.hasPrefix(prefix) && path.hasSuffix(String($0.key.dropFirst(prefix.count)))
+      }
+      return forMethod?.value
+        ?? responses.first(where: {
+          path.hasSuffix($0.key) || $0.key.hasSuffix("*") && path.contains($0.key.dropLast())
+        })?.value
+    }
   }
 
   private static func response(_ status: String, _ body: String) -> String {
@@ -700,6 +823,17 @@ private final class RestoreFactory: @unchecked Sendable {
     return try await ClientProxy.restore(
       session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
       sessionStore: sessionStore, lockHolderName: lockHolderName)
+  }
+}
+
+private final class AppliedPolicies: @unchecked Sendable {
+  private let lock = NSLock()
+  private var expiries: [TimeInterval?] = []
+
+  var all: [TimeInterval?] { lock.withLock { expiries } }
+
+  func append(_ expiry: TimeInterval?) {
+    lock.withLock { expiries.append(expiry) }
   }
 }
 

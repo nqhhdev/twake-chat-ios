@@ -4,6 +4,7 @@ import MatrixRustSDK
 
 extension TimelineProxy {
   public func reply(text: String, to eventId: String) async throws(TimelineError) {
+    try await requireEncryption()
     let timeline = try openedTimeline()
     do {
       _ = try await timeline.sendReply(
@@ -13,19 +14,37 @@ extension TimelineProxy {
     }
   }
 
-  public func edit(eventId: String, text: String) async throws(TimelineError) {
-    let timeline = try openedTimeline()
+  public func edit(eventId: String, content: EditedMessage) async throws(TimelineError) {
+    try await requireEncryption()
+    let timeline = try await eventTimeline(holding: eventId)
     do {
       try await timeline.edit(
         eventOrTransactionId: .eventId(eventId: eventId),
-        newContent: .roomMessage(content: Self.content(text, emotes: knownEmotes)))
+        newContent: Self.editedContent(content, emotes: knownEmotes))
     } catch {
       throw Self.failure("edit", error)
     }
   }
 
+  private static func editedContent(_ edited: EditedMessage, emotes: [String: String])
+    -> EditedContent
+  {
+    switch EditContent.make(edited, emotes: emotes) {
+    case .message(let text, let isEmote):
+      return .roomMessage(content: content(text, isEmote: isEmote, emotes: emotes))
+    case .caption(let caption):
+      let mentions =
+        caption.userIds.isEmpty && !caption.mentionsRoom
+        ? nil : Mentions(userIds: caption.userIds, room: caption.mentionsRoom)
+      return .mediaCaption(
+        caption: caption.text,
+        formattedCaption: caption.html.map { FormattedBody(format: .html, body: $0) },
+        mentions: mentions)
+    }
+  }
+
   public func redact(eventId: String) async throws(TimelineError) {
-    let timeline = try openedTimeline()
+    let timeline = try await eventTimeline(holding: eventId)
     do {
       try await timeline.redactEvent(eventOrTransactionId: .eventId(eventId: eventId), reason: nil)
     } catch {
@@ -34,7 +53,8 @@ extension TimelineProxy {
   }
 
   public func toggleReaction(_ key: String, on eventId: String) async throws(TimelineError) {
-    let timeline = try openedTimeline()
+    try await requireEncryption()
+    let timeline = try await eventTimeline(holding: eventId)
     do {
       _ = try await timeline.toggleReaction(itemId: .eventId(eventId: eventId), key: key)
     } catch {
@@ -54,48 +74,29 @@ extension TimelineProxy {
     }
   }
 
-  public func pinnedMessages() async -> [TimelineMessage] {
-    guard let opened, let info = try? await opened.room.roomInfo() else { return [] }
-    let ownUserId = try? opened.client.userId
-    let room = opened.room
-    let timeline = opened.timeline
-    return await PinnedEvents.load(ids: info.pinnedEventIds) { eventId in
-      if let event = try? await timeline.getEventTimelineItemByEventId(eventId: eventId) {
-        return TimelineItemMapper.message(from: event, ownUserId: ownUserId)
-      }
-      guard let event = try? await room.loadOrFetchEvent(eventId: eventId) else { return nil }
-      return TimelineProxy.pinnedMessage(from: event, ownUserId: ownUserId)
-    }
-  }
-
-  static func pinnedMessage(from event: TimelineEvent, ownUserId: String?) -> TimelineMessage? {
-    guard case .messageLike(let content)? = try? event.content(),
-      let text = NotificationContentProxy.body(of: content)
-    else { return nil }
-    let senderId = event.senderId()
-    return TimelineMessage(
-      eventId: event.eventId(), senderId: senderId, senderName: senderId,
-      isOwn: senderId == ownUserId, date: TimelineItemMapper.date(event.timestamp()),
-      body: .text(text))
-  }
-
-  public func forward(eventId: String, to roomId: String) async throws(TimelineError) {
-    let opened = try openedState()
-    guard let target = try? opened.client.client.getRoom(roomId: roomId) else {
-      throw .roomNotFound
-    }
+  public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {
+    let timeline = try await eventTimeline(holding: eventId)
     do {
-      let event = try await opened.timeline.getEventTimelineItemByEventId(eventId: eventId)
-      guard let json = event.lazyProvider.debugInfo().originalJson,
-        let object = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-        let type = object["type"] as? String, var content = object["content"] as? [String: Any]
+      let event = try await timeline.getEventTimelineItemByEventId(eventId: eventId)
+      let info = event.lazyProvider.debugInfo()
+      guard
+        let content = ForwardPayload.content(
+          originalJSON: info.originalJson, latestEditJSON: info.latestEditJson)
       else { throw TimelineError.requestFailed }
-      content["m.relates_to"] = nil
-      content["m.new_content"] = nil
-      MediaBatch.remove(from: &content)
-      let body = try JSONSerialization.data(withJSONObject: content)
+      return content
+    } catch {
+      throw Self.failure("forwardContent", error)
+    }
+  }
+
+  public func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
+    guard let client = await clientProxy()?.client,
+      let target = try? client.getRoom(roomId: roomId)
+    else { throw .roomNotFound }
+    try await requireEncryption(of: target)
+    do {
       _ = try await target.sendRaw(
-        eventType: type, content: String(decoding: body, as: UTF8.self))
+        eventType: content.eventType, content: String(decoding: content.json, as: UTF8.self))
     } catch {
       throw Self.failure("forward", error)
     }
@@ -110,7 +111,12 @@ extension TimelineProxy {
 
   public func saveDraft(_ text: String) async {
     guard let room = opened?.room else { return }
-    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    let isEmpty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    if let threadRoot {
+      threadDrafts.record(
+        ThreadDraft(roomId: roomId, threadRoot: threadRoot), isSaved: !isEmpty)
+    }
+    if isEmpty {
       try? await room.clearComposerDraft(threadRoot: threadRoot)
     } else {
       try? await room.saveComposerDraft(

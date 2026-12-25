@@ -29,8 +29,12 @@ public struct TimelineItem: Sendable, Equatable, Identifiable {
   public let id: String
   public let kind: Kind
   public let visibility: Visibility
+  public var eventId: String?
 
-  public init(id: String, kind: Kind, visibility: Visibility = .always) {
+  public init(
+    id: String, kind: Kind, visibility: Visibility = .always, eventId: String? = nil
+  ) {
+    self.eventId = eventId
     self.id = id
     self.kind = kind
     self.visibility = visibility
@@ -46,7 +50,7 @@ public struct TimelineMessage: Sendable, Equatable {
     case image(caption: String?)
     case video(caption: String?)
     case audio(caption: String?)
-    case file(name: String)
+    case file(name: String, caption: String? = nil)
     /// The sender's text and the place, when its `geo:` URI can be read.
     case location(String, place: GeoPoint? = nil)
     case sticker(String)

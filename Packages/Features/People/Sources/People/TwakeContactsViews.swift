@@ -5,6 +5,7 @@ import SwiftUI
 struct AddressBookSection: View {
   let contacts: TwakeContactsViewModel
   let search: PeopleSearchViewModel
+  var caller: PersonCaller?
   @State private var editing: AddressBookEntry?
   @State private var removing: AddressBookEntry?
 
@@ -29,6 +30,11 @@ struct AddressBookSection: View {
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
+          .modifier(
+            ContactCallMenu(
+              person: Person(id: entry.userId, displayName: entry.name), search: search,
+              caller: caller)
+          )
           .swipeActions {
             Button(localized("Remove"), role: .destructive) { removing = entry }
             Button(localized("Edit")) { editing = entry }.tint(SysColors.primary)

@@ -10,6 +10,8 @@ public actor ElementCallProxy: RoomCallRepository {
   private let background: any BackgroundAssertions
   private let clock: any Clock<Duration>
   private var found: (userId: String, services: ElementCallDiscovery.Services)?
+  private var hold = CallAvailabilityHold()
+  private let account: @Sendable () async -> String?
   private(set) var watchedRooms: [String: Int] = [:]
 
   public init(
@@ -23,12 +25,15 @@ public actor ElementCallProxy: RoomCallRepository {
 
   init(
     clientProxy: @escaping @Sendable () async -> ClientProxy?, fallbackURL: URL?, clientId: String,
-    background: any BackgroundAssertions, clock: any Clock<Duration>
+    background: any BackgroundAssertions, clock: any Clock<Duration>,
+    discovery: ElementCallDiscovery = ElementCallDiscovery(),
+    account: (@Sendable () async -> String?)? = nil
   ) {
+    self.account = account ?? { await clientProxy().flatMap { try? $0.userId } }
     self.clientProxy = clientProxy
     self.background = background
     self.clock = clock
-    discovery = ElementCallDiscovery()
+    self.discovery = discovery
     self.fallbackURL = fallbackURL
     self.clientId = clientId
   }
@@ -38,12 +43,24 @@ public actor ElementCallProxy: RoomCallRepository {
   }
 
   public func availability() async -> CallAvailability {
-    guard let client = await clientProxy() else { return .unknown }
-    return switch await services(for: client) {
-    case .failed: .unknown
-    case .absent: .unavailable
-    case .value(let services): services.livekitService == nil ? .unavailable : .available
+    guard let userId = await account() else { return .unknown }
+    let answer: CallAvailability =
+      switch await services(forUserId: userId) {
+      case .failed: .unknown
+      case .absent: .unavailable
+      case .value(let services): services.livekitService == nil ? .unavailable : .available
+      }
+    hold.keep(answer, for: userId, at: .now)
+    return answer
+  }
+
+  public func passiveAvailability() async -> CallAvailability {
+    if let userId = await account(), found?.userId != userId,
+      let held = hold.answer(for: userId, at: .now)
+    {
+      return held
     }
+    return await availability()
   }
 
   private static let readiness: Duration = .seconds(15)
@@ -59,6 +76,8 @@ public actor ElementCallProxy: RoomCallRepository {
       let client = await clock.whenReady(within: Self.readiness, clientProxy),
       let room = try? client.client.getRoom(roomId: roomId)
     else { return }
+    client.beginWork()
+    defer { client.endWork() }
     do {
       try await room.declineCall(rtcNotificationEventId: notificationEventId)
     } catch {
@@ -78,6 +97,35 @@ public actor ElementCallProxy: RoomCallRepository {
       listener: CallInfoListener { state in continuation.yield(state) })
     continuation.onTermination = { _ in handle.cancel() }
     return stream
+  }
+
+  public func runningCallIsVoice(roomId: String) async -> Bool? {
+    guard let client = await clientProxy(), let room = try? client.client.getRoom(roomId: roomId),
+      await room.isDirect()
+    else { return nil }
+    return RunningCallKind.isVoice(members: await Self.callMembers(of: room), now: Date())
+  }
+
+  public func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
+    let room = await clientProxy().flatMap { try? $0.client.getRoom(roomId: roomId) }
+    var people: [CallParticipant] = []
+    for id in userIds {
+      people.append(await Self.participant(id, in: room))
+    }
+    return people
+  }
+
+  private static func participant(_ id: String, in room: Room?) async -> CallParticipant {
+    guard let room else { return CallParticipant(id: id, isResolved: false) }
+    do {
+      let name = try await room.memberDisplayName(userId: id)
+      let avatar = try await room.memberAvatarUrl(userId: id)
+      return CallParticipant(
+        id: id, displayName: name, avatar: RoomSummaryMapper.avatar(avatar))
+    } catch {
+      DebugLog.failure("callParticipant", error)
+      return CallParticipant(id: id, isResolved: false)
+    }
   }
 
   public func incomingRingSignals(
@@ -187,11 +235,19 @@ public actor ElementCallProxy: RoomCallRepository {
     }
   }
 
-  public func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
-    -> any CallWidgetSession
+  public func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+    async throws(RoomCallError) -> any CallWidgetSession
   {
     guard let client = await clientProxy() else { throw .notJoined }
     guard let base = await callURL(client) else { throw .unavailable }
+    return try await session(
+      roomId: roomId, intent: intent, presentation: presentation, client: client, base: base)
+  }
+
+  func session(
+    roomId: String, intent: CallIntent, presentation: CallPresentation = CallPresentation(),
+    client: ClientProxy, base: URL
+  ) async throws(RoomCallError) -> ElementCallSession {
     guard let room = try? client.client.getRoom(roomId: roomId), room.membership() == .joined
     else { throw .notJoined }
     guard let userId = try? client.userId, let deviceId = try? client.deviceId else {
@@ -203,13 +259,16 @@ public actor ElementCallProxy: RoomCallRepository {
     }
     let isDirect = await room.isDirect()
     let isEncrypted = await room.isEncrypted()
+    let widgetId = UUID().uuidString
     let props = VirtualElementCallWidgetProperties(
-      elementCallUrl: base.absoluteString, widgetId: UUID().uuidString, parentUrl: nil,
-      fontScale: nil, font: nil, encryption: isEncrypted ? .perParticipantKeys : .unencrypted,
+      elementCallUrl: base.absoluteString, widgetId: widgetId, parentUrl: nil,
+      fontScale: presentation.fontScale, font: nil,
+      encryption: isEncrypted ? .perParticipantKeys : .unencrypted,
       posthogUserId: nil, posthogApiHost: nil, posthogApiKey: nil, rageshakeSubmitUrl: nil,
       sentryDsn: nil, sentryEnvironment: nil)
     let config = VirtualElementCallWidgetConfig(
-      intent: Self.widgetIntent(intent, isDirect: isDirect), skipLobby: nil, header: .appBar,
+      intent: Self.widgetIntent(intent, isDirect: isDirect, isVoice: presentation.isVoice),
+      skipLobby: presentation.skipLobby, header: .appBar,
       hideHeader: nil, preload: nil, appPrompt: false, confineToRoom: true,
       hideScreensharing: true, controlledAudioDevices: true,
       sendNotificationType: intent == .start ? .ring : nil)
@@ -218,41 +277,42 @@ public actor ElementCallProxy: RoomCallRepository {
       let urlText = try await generateWebviewUrl(
         widgetSettings: settings, room: room,
         props: ClientProperties(
-          clientId: clientId, languageTag: Locale.preferredLanguages.first, theme: nil))
+          clientId: clientId, languageTag: Locale.preferredLanguages.first,
+          theme: presentation.colorScheme == .light ? "light" : "dark"))
       guard let url = URL(string: urlText) else { throw RoomCallError.failed }
       let driver = try makeWidgetDriver(settings: settings)
       let capabilities = getElementCallRequiredPermissions(
         ownUserId: userId, ownDeviceId: deviceId)
       return ElementCallSession(
         url: url, userId: userId, client: client, room: room, driver: driver.driver,
-        handle: driver.handle,
+        widgetId: widgetId, pipe: WidgetPipe(widgetId: widgetId, handle: driver.handle),
         capabilities: capabilities)
     } catch {
       throw .failed
     }
   }
 
-  static func widgetIntent(_ intent: CallIntent, isDirect: Bool) -> Intent {
+  static func widgetIntent(_ intent: CallIntent, isDirect: Bool, isVoice: Bool = false) -> Intent {
     switch (intent, isDirect) {
     case (.start, false): .startCall
     case (.join, false): .joinExisting
-    case (.start, true): .startCallDm
-    case (.join, true): .joinExistingDm
+    case (.start, true): isVoice ? .startCallDmVoice : .startCallDm
+    case (.join, true): isVoice ? .joinExistingDmVoice : .joinExistingDm
     }
   }
 
   private func callURL(_ client: ClientProxy) async -> URL? {
-    guard case .value(let services) = await services(for: client), services.livekitService != nil
+    guard let userId = try? client.userId,
+      case .value(let services) = await services(forUserId: userId), services.livekitService != nil
     else { return nil }
     return services.widgetURL ?? fallbackURL
   }
 
-  private func services(for client: ClientProxy) async
+  private func services(forUserId userId: String) async
     -> ElementCallDiscovery.Load<
       ElementCallDiscovery.Services
     >
   {
-    guard let userId = try? client.userId else { return .failed }
     if let found, found.userId == userId { return .value(found.services) }
     let loaded = await discovery.load(forUserId: userId)
     if case .value(let services) = loaded { found = (userId, services) }
@@ -277,8 +337,9 @@ extension Clock where Duration == Swift.Duration {
 final class ElementCallSession: CallWidgetSession {
   let url: URL
   let userId: String
-  private let handle: WidgetDriverHandle
-  private let running: Task<Void, Never>
+  let widgetId: String?
+  private let pipe: WidgetPipe
+  let running: Task<Void, Never>
   private let client: ClientProxy
   private let room: Room
   private let rings: AsyncStream<String>
@@ -286,24 +347,27 @@ final class ElementCallSession: CallWidgetSession {
 
   init(
     url: URL, userId: String, client: ClientProxy, room: Room, driver: WidgetDriver,
-    handle: WidgetDriverHandle, capabilities: WidgetCapabilities
+    widgetId: String, pipe: WidgetPipe, capabilities: WidgetCapabilities
   ) {
+    self.widgetId = widgetId
     (rings, ringSent) = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
     self.client = client
     self.room = room
     self.url = url
     self.userId = userId
-    self.handle = handle
+    self.pipe = pipe
     let provider = FixedCapabilities(capabilities: capabilities)
     running = Task { await driver.run(room: room, capabilitiesProvider: provider) }
   }
 
+  var isAwaitingMessage: Bool { pipe.isReceiving }
+
   func messagesToWidget() async -> AsyncStream<String> {
-    let handle = handle
+    let pipe = pipe
     let ringSent = ringSent
     return AsyncStream { continuation in
       let reading = Task {
-        while !Task.isCancelled, let message = await handle.recv() {
+        while !Task.isCancelled, let message = await pipe.receive() {
           if let ringEventId = OutgoingRing.eventId(inDriverMessage: message) {
             ringSent.yield(ringEventId)
           }
@@ -316,7 +380,7 @@ final class ElementCallSession: CallWidgetSession {
   }
 
   func receiveFromWidget(_ message: String) async {
-    _ = handle.send(msg: message)
+    pipe.send(message)
   }
 
   func peerDecline() async -> AsyncStream<Void> {
@@ -326,6 +390,7 @@ final class ElementCallSession: CallWidgetSession {
 
   func end() async {
     running.cancel()
+    pipe.close()
     ringSent.finish()
   }
 }

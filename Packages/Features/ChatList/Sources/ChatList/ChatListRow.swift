@@ -6,6 +6,8 @@ struct ChatListRow: View {
   let room: RoomSummary
   let viewModel: ChatListViewModel
 
+  static let callMark = SysColors.primary
+
   var body: some View {
     let spaceUnread = viewModel.spaceUnread(of: room)
     let isUnread = spaceUnread.map { $0.badgeCount > 0 } ?? room.isUnread
@@ -21,7 +23,7 @@ struct ChatListRow: View {
             .offset(x: 3, y: 3)
           }
         }
-        .task(id: room.directUserId) {
+        .task(id: PresenceRequest(userId: room.directUserId, isPaused: viewModel.pausesPresence)) {
           guard room.isDirect, room.directUserId != nil else { return }
           try? await Task.sleep(for: PresenceStore.visibleSettle)
           guard !Task.isCancelled else { return }
@@ -46,6 +48,10 @@ struct ChatListRow: View {
             )
             .accessibilityLabel(localized("Muted"))
           }
+          if viewModel.showsCall(in: room) {
+            Image(systemName: "video.fill").font(.caption2).foregroundStyle(Self.callMark)
+              .accessibilityLabel(localized("Call in progress"))
+          }
           Spacer(minLength: 4)
           if let date = room.lastActivity {
             Text(ChatListViewModel.timeText(date))
@@ -55,7 +61,7 @@ struct ChatListRow: View {
         }
         HStack(alignment: .top) {
           Group {
-            if let typing = ChatListViewModel.typingLine(of: room) {
+            if let typing = viewModel.typingLine(of: room) {
               Text(typing).foregroundStyle(SysColors.primary)
             } else if let draft = room.draft, !room.isSpace {
               Text(
@@ -153,7 +159,7 @@ struct RoomAvatar: View {
   var size: CGFloat = 56
 
   var body: some View {
-    let reference = room.avatar
+    let reference = viewModel.avatar(of: room)
     TwakeAvatar(
       name: room.name, size: size, pictureID: reference?.source,
       load: reference.map { reference in

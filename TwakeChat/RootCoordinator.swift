@@ -9,6 +9,10 @@ import Room
 import Settings
 import SwiftUI
 
+protocol Closable: Sendable {
+  func close() async
+}
+
 @MainActor @Observable
 final class RootCoordinator {
   enum State: Equatable {
@@ -24,13 +28,16 @@ final class RootCoordinator {
 
   @ObservationIgnored private let repository: any AuthenticationRepository
   @ObservationIgnored private let sessionExpiry: (any SessionExpiry)?
-  @ObservationIgnored private var expiryWatch: Task<Void, Never>?
+  @ObservationIgnored private(set) var expiryWatch: Task<Void, Never>?
+  @ObservationIgnored private let client: (any Closable)?
+  @ObservationIgnored let messageIndex: (any Closable)?
   var sessionExpiredNotice = false
   @ObservationIgnored private let roomList: (any RoomListRepository)?
   @ObservationIgnored private let archive: (any ArchivedRoomsRepository)?
   @ObservationIgnored private let publicRooms: (any PublicRoomsRepository)?
   @ObservationIgnored private let spaces: (any SpacesRepository)?
   @ObservationIgnored private let folders: (any FoldersRepository)?
+  @ObservationIgnored private let notificationSchedule: (any NotificationScheduleRepository)?
   @ObservationIgnored private let linkPreviews: (any LinkPreviewRepository)?
   @ObservationIgnored private let makeTimeline: (String, RoomContentKind?) -> any TimelineRepository
   @ObservationIgnored private let makeThreadTimeline: (String, String) -> any TimelineRepository
@@ -68,6 +75,9 @@ final class RootCoordinator {
   @ObservationIgnored private let signInConfiguration: SignInConfiguration
   @ObservationIgnored private let webAuthenticator: any WebAuthenticator
   @ObservationIgnored private let knockRequests: (any KnockRequestsRepository)?
+  @ObservationIgnored private let mediaPreviews: (any MediaPreviewRepository)?
+  @ObservationIgnored private let dataSaver: DataSaver?
+  @ObservationIgnored private let activitySharing: (any ActivitySharingRepository)?
 
   init(
     repository: any AuthenticationRepository, roomList: (any RoomListRepository)? = nil,
@@ -75,6 +85,7 @@ final class RootCoordinator {
     publicRooms: (any PublicRoomsRepository)? = nil,
     spaces: (any SpacesRepository)? = nil,
     folders: (any FoldersRepository)? = nil,
+    notificationSchedule: (any NotificationScheduleRepository)? = nil,
     linkPreviews: (any LinkPreviewRepository)? = nil,
     makeTimeline: @escaping (String, RoomContentKind?) -> any TimelineRepository = { _, _ in
       UnavailableTimeline()
@@ -108,8 +119,13 @@ final class RootCoordinator {
     accountDeletion: (any AccountDeletionRepository)? = nil,
     analytics: (any AnalyticsRepository)? = nil,
     knockRequests: (any KnockRequestsRepository)? = nil,
-    shares: ShareCenter = ShareCenter()
+    mediaPreviews: (any MediaPreviewRepository)? = nil, dataSaver: DataSaver? = nil,
+    activitySharing: (any ActivitySharingRepository)? = nil,
+    shares: ShareCenter = ShareCenter(), client: (any Closable)? = nil,
+    messageIndex: (any Closable)? = nil
   ) {
+    self.client = client
+    self.messageIndex = messageIndex
     self.shares = shares
     self.analyticsRepository = analytics
     self.capabilities = capabilities
@@ -134,6 +150,7 @@ final class RootCoordinator {
     self.publicRooms = publicRooms
     self.spaces = spaces
     self.folders = folders
+    self.notificationSchedule = notificationSchedule
     self.linkPreviews = linkPreviews
     self.makeTimeline = makeTimeline
     self.makeThreadTimeline = makeThreadTimeline
@@ -151,6 +168,9 @@ final class RootCoordinator {
     self.signInConfiguration = signInConfiguration
     self.webAuthenticator = webAuthenticator
     self.knockRequests = knockRequests
+    self.mediaPreviews = mediaPreviews
+    self.dataSaver = dataSaver
+    self.activitySharing = activitySharing
     self.links = LinkRouter(rooms: roomLinks, openDirectChat: openDirectChat())
     pushCenter.startSession = { [weak self] in await self?.start() }
   }
@@ -166,10 +186,13 @@ final class RootCoordinator {
       spaces: spaces, messageSearch: roomSearch, doNotDisturb: doNotDisturb(),
       saved: savedMessages, threadPrefs: threadPrefs, activityReactions: activityReactions,
       people: people,
+      reports: roomDetails?.reports,
+      block: blockPerson(),
       openPerson: openDirectChat(),
       previewTimeline: { [makeTimeline] roomId in makeTimeline(roomId, nil) },
       presence: presenceLookup(),
       folders: folders,
+      calls: roomCalls,
       logOut: { [weak signedIn, push, shareSuggestions] in
         guard let signedIn else { return false }
         await push.stop()
@@ -177,6 +200,8 @@ final class RootCoordinator {
         await signedIn.logOut()
         return signedIn.errorMessage == nil
       })
+    viewModel.mediaPreviews = mediaPreviews
+    viewModel.dataSaver = dataSaver
     chatList = (signedIn, viewModel)
     lifecycle.unreadCount = { [weak viewModel] in
       viewModel.map { RoomSummary.appBadge(for: $0.allJoinedRooms) } ?? 0
@@ -184,7 +209,28 @@ final class RootCoordinator {
     return viewModel
   }
 
+  @ObservationIgnored private var personCalls: (signedIn: SignedInViewModel, caller: PersonCaller)?
+
+  func personCaller(for signedIn: SignedInViewModel) -> PersonCaller? {
+    if let personCalls, personCalls.signedIn === signedIn { return personCalls.caller }
+    guard let people, let roomCalls else { return nil }
+    let caller = PersonCaller(
+      ownUserId: signedIn.userId, people: people,
+      callsAvailable: { await roomCalls.isAvailable() },
+      mayStart: { [appLock] in appLock?.isLocked != true },
+      start: { [push] call in push.pendingCall = call })
+    personCalls = (signedIn, caller)
+    return caller
+  }
+
+  func stopPersonCalls() {
+    personCalls?.caller.stop()
+    personCalls = nil
+    push.pendingCall = nil
+  }
+
   func forgetActivity() {
+    stopPersonCalls()
     chatList?.viewModel.forgetActivity()
   }
 
@@ -202,7 +248,7 @@ final class RootCoordinator {
         shareSuggestions.forget(summary.id)
         onLeft()
       },
-      forwardTargets: { [weak self] in self?.chatList?.viewModel.visibleRooms ?? [] },
+      forwardTargets: { [weak self] in self?.chatList?.viewModel.loadedRooms ?? [] },
       invitePeople: invitePeople(),
       contentTimeline: { [makeTimeline] kind in makeTimeline(summary.id, kind) },
       openDirectChat: openDirectChat(), search: roomSearch,
@@ -211,12 +257,13 @@ final class RootCoordinator {
       saved: savedMessages,
       threadTimeline: { [makeThreadTimeline] root in makeThreadTimeline(summary.id, root) },
       threadPrefs: threadPrefs, scrollMemory: scrollMemory, gifs: gifs,
-      drive: driveAccess(), knockRequests: knockRequests)
+      drive: driveAccess(), knockRequests: knockRequests, mediaPreviews: mediaPreviews,
+      dataSaver: dataSaver)
     shareSuggestions.follow(room)
     return room
   }
 
-  @ObservationIgnored private let scrollMemory = TimelineScrollMemory()
+  @ObservationIgnored var scrollMemory = TimelineScrollMemory()
 
   private func doNotDisturb() -> ChatListViewModel.DoNotDisturb? {
     guard let accountSettings else { return nil }
@@ -240,6 +287,18 @@ final class RootCoordinator {
           url: request.url, callbackScheme: request.callbackScheme)
       } catch {
         throw error == .cancelled ? .cancelled : .signInFailed
+      }
+    }
+  }
+
+  private func blockPerson() -> (@Sendable (String) async -> Bool)? {
+    guard let accountSettings else { return nil }
+    return { userId in
+      do {
+        try await accountSettings.block(userId: userId)
+        return true
+      } catch {
+        return false
       }
     }
   }
@@ -295,7 +354,7 @@ final class RootCoordinator {
     defer { isUnlockingDevice = false }
     switch await deviceUnlock.run() {
     case .setUpNotSaved(let key): unsavedRecoveryKey = key
-    case .verifiedFromVault:
+    case .verifiedFromVault, .recoveredUnverified:
       NotificationCenter.default.post(name: .encryptionKeysImported, object: nil)
     case .alreadyVerified, .setUp, .needsKey: break
     }
@@ -366,7 +425,7 @@ final class RootCoordinator {
       userId: signedIn.userId, repository: accountSettings ?? UnavailableAccountSettings(),
       media: media, verification: verificationRepository.map(VerificationViewModel.init),
       devices: devicesRepository.map(DevicesViewModel.init), chatDisplay: chatDisplay,
-      appLock: appLock
+      appLock: appLock, dataSaver: dataSaver
     ) { [weak signedIn, push, shareSuggestions] in
       guard let signedIn else { return false }
       await push.stop()
@@ -374,7 +433,14 @@ final class RootCoordinator {
       await signedIn.logOut()
       return signedIn.errorMessage == nil
     }
+    viewModel.mediaPreviews = mediaPreviews
+    viewModel.activitySharing = activitySharing
+    viewModel.isInCall = { [weak lifecycle] in lifecycle?.isSyncNeeded() ?? false }
     viewModel.personalQR.openLink = { [weak self] url in _ = self?.links.handle(url) }
+    if let capabilities, let notificationSchedule {
+      viewModel.notificationSchedule = NotificationScheduleViewModel(
+        userId: signedIn.userId, capabilities: capabilities, repository: notificationSchedule)
+    }
     if let capabilities {
       viewModel.appGrid = AppGridViewModel(capabilities: capabilities)
       viewModel.help = HelpViewModel(capabilities: capabilities, openDirectChat: openDirectChat())
@@ -488,7 +554,10 @@ final class RootCoordinator {
   }
 
   func retire() async {
+    expiryWatch?.cancel()
     await lifecycle.stop()
+    await client?.close()
+    await messageIndex?.close()
   }
 
   func discardSession() async {

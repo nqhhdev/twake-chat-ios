@@ -78,30 +78,43 @@ final class DiffListener: TimelineListener {
   }
 }
 
+struct IdentityChange: Sendable {
+  let userId: String
+  let kind: IdentityWarning.Kind?
+}
+
+extension IdentityChange {
+  init(_ change: IdentityStatusChange) {
+    userId = change.userId
+    kind =
+      switch change.changedTo {
+      case .pinViolation: .changed
+      case .verificationViolation: .verifiedChanged
+      default: nil
+      }
+  }
+}
+
 actor IdentityStates {
   private var violations: [String: IdentityWarning.Kind] = [:]
 
-  func apply(_ changes: [IdentityStatusChange]) -> [String: IdentityWarning.Kind] {
+  func apply(_ changes: [IdentityChange]) -> [String: IdentityWarning.Kind] {
     for change in changes {
-      switch change.changedTo {
-      case .pinViolation: violations[change.userId] = .changed
-      case .verificationViolation: violations[change.userId] = .verifiedChanged
-      default: violations[change.userId] = nil
-      }
+      violations[change.userId] = change.kind
     }
     return violations
   }
 }
 
 final class IdentityListener: IdentityStatusChangeListener {
-  private let onChange: @Sendable ([IdentityStatusChange]) -> Void
+  private let onChange: @Sendable ([IdentityChange]) -> Void
 
-  init(_ onChange: @escaping @Sendable ([IdentityStatusChange]) -> Void) {
+  init(_ onChange: @escaping @Sendable ([IdentityChange]) -> Void) {
     self.onChange = onChange
   }
 
   func call(identityStatusChange: [IdentityStatusChange]) {
-    onChange(identityStatusChange)
+    onChange(identityStatusChange.map(IdentityChange.init))
   }
 }
 
@@ -114,5 +127,45 @@ final class TypingListener: TypingNotificationsListener {
 
   func call(typingUserIds: [String]) {
     onChange(typingUserIds)
+  }
+}
+
+extension MemberNames {
+  init(room: Room, keeping client: ClientProxy) {
+    self.init { [client] userId in
+      defer { withExtendedLifetime(client) {} }
+      return (try? await room.memberDisplayName(userId: userId)) ?? nil
+    }
+  }
+}
+
+extension OrderedFeed where Payload == [String] {
+  static func typing(
+    excluding ownUserId: String?, names: MemberNames,
+    _ yield: @escaping @Sendable ([String]) -> Void
+  ) -> OrderedFeed {
+    OrderedFeed(keeping: .bufferingNewest(1)) { userIds in
+      let typing = await names.names(of: userIds.filter { $0 != ownUserId })
+      guard !Task.isCancelled else { return }
+      yield(typing)
+    }
+  }
+}
+
+extension OrderedFeed where Payload == [IdentityChange] {
+  static func identityWarnings(
+    names: MemberNames, _ yield: @escaping @Sendable ([IdentityWarning]) -> Void
+  ) -> OrderedFeed {
+    let states = IdentityStates()
+    return OrderedFeed(keeping: .unbounded) { changes in
+      let current = await states.apply(changes)
+      let violations = current.sorted { $0.key < $1.key }
+      let found = await names.names(of: violations.map(\.key))
+      let warnings = zip(violations, found).map { violation, name in
+        IdentityWarning(userId: violation.key, name: name, kind: violation.value)
+      }
+      guard !Task.isCancelled else { return }
+      yield(warnings)
+    }
   }
 }

@@ -26,7 +26,8 @@ struct RingHomeserverTests {
     let group = try #require(
       Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
     sessionStore = KeychainSessionStore(
-      service: "app.twake.ios.chat.tests.ring", accessGroup: group)
+      service: "app.twake.ios.chat.tests.ring", accessGroup: group,
+      items: InMemoryKeychainItems())
     try sessionStore.delete()
     storeDirectory = FileManager.default.temporaryDirectory
       .appending(path: "RingHomeserverTests-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -204,7 +205,7 @@ struct RingHomeserverTests {
     let (repository, _) = try await signedIn(server)
     let provider = FakeCallProvider()
     let audio = AudioSessionCoordinator(session: SilentAudioSession())
-    let reporter = CallKitReporter(provider: provider, audio: audio)
+    let reporter = CallKitReporter(provider: provider, audio: audio, clock: TestClock())
     #expect(await reporter.reportIncoming(incomingRing()) == .ringing)
     let id = try #require(provider.incomingIds.last)
     let model = RoomCallViewModel(
@@ -243,7 +244,7 @@ struct RingHomeserverTests {
     let spy = SpySync(base: repository, recorded: recorded)
     let provider = FakeCallProvider()
     let audio = AudioSessionCoordinator(session: SilentAudioSession())
-    let reporter = CallKitReporter(provider: provider, audio: audio)
+    let reporter = CallKitReporter(provider: provider, audio: audio, clock: TestClock())
     let calls = proxy(repository)
     let clock = TestClock()
     let containerURL = storeDirectory.appending(path: "accounts")

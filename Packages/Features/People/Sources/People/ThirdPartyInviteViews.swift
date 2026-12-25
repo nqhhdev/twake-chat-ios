@@ -82,6 +82,7 @@ struct PhoneContactsSections: View {
   let contacts: PhoneContactsViewModel
   let search: PeopleSearchViewModel
   var twake: TwakeContactsViewModel?
+  var caller: PersonCaller?
   @State private var isAskingConsent = false
   @Environment(\.openURL) private var openURL
 
@@ -153,6 +154,10 @@ struct PhoneContactsSections: View {
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
+          .modifier(
+            ContactCallMenu(
+              person: Person(id: entry.userId ?? "", displayName: entry.contact.name),
+              search: search, caller: caller))
         }
       }
     }

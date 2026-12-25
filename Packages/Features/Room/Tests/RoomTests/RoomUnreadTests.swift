@@ -1,0 +1,603 @@
+import Domain
+import DomainTestSupport
+import Foundation
+import RoomTestSupport
+import Testing
+
+@testable import Room
+
+private struct ImmediateClock: Clock {
+  struct Instant: InstantProtocol {
+    var offset: Duration
+    func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+    func duration(to other: Instant) -> Duration { other.offset - offset }
+    static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
+  }
+
+  var now: Instant { Instant(offset: .zero) }
+  var minimumResolution: Duration { .zero }
+
+  func sleep(until deadline: Instant, tolerance: Duration?) async throws {}
+}
+
+@MainActor
+struct RoomUnreadTests {
+  private let date = Date(timeIntervalSince1970: 1_700_000_000)
+
+  private func item(_ id: String, own: Bool = false, sender: String = "@bob:example.org")
+    -> TimelineItem
+  {
+    TimelineItem(
+      id: id,
+      kind: .message(
+        TimelineMessage(
+          eventId: id, senderId: own ? "@me:example.org" : sender, senderName: "Bob", isOwn: own,
+          date: date.addingTimeInterval(Double(id.dropFirst()) ?? 0), body: .text("hello"))))
+  }
+
+  private let marker = TimelineItem(id: "sdk-marker", kind: .readMarker)
+
+  private func viewModel(
+    _ repository: FakeTimelineRepository, memory: TimelineScrollMemory? = nil,
+    threadRootId: String? = nil
+  ) -> RoomViewModel {
+    let viewModel = RoomViewModel(
+      roomId: "!room:example.org", roomName: "Team", repository: repository,
+      media: FakeMediaRepository(), threadRootId: threadRootId, scrollMemory: memory)
+    viewModel.unreadHoldLimit = .seconds(600)
+    viewModel.rowsClock = TestClock()
+    return viewModel
+  }
+
+  private func position(
+    _ eventId: String, at offset: Double = 1, isOffline: Bool = false, isAllRead: Bool = false
+  ) -> ReadPosition {
+    ReadPosition(
+      eventId: eventId, readAt: date.addingTimeInterval(offset), isOffline: isOffline,
+      isAllRead: isAllRead)
+  }
+
+  private func unread(after eventId: String = "$1") -> FakeTimelineRepository {
+    let repository = FakeTimelineRepository()
+    repository.position = position(eventId)
+    return repository
+  }
+
+  private func open(
+    _ viewModel: RoomViewModel, _ repository: FakeTimelineRepository
+  ) async -> Task<Void, Never> {
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    return task
+  }
+
+  private func ids(_ viewModel: RoomViewModel) -> [String] {
+    viewModel.rows.map(\.id)
+  }
+
+  private func close(_ repository: FakeTimelineRepository, _ task: Task<Void, Never>) async {
+    repository.finish()
+    await task.value
+  }
+
+  private let divider = RoomViewModel.unreadDividerId
+
+  @Test func aReadMarkerBecomesOneDividerAndTheChatOpensThere() async {
+    let repository = FakeTimelineRepository()
+    repository.position = ReadPosition(eventId: "$hidden")
+    let viewModel = viewModel(repository)
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$1"), marker, item("$2"), item("$3")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(ids(viewModel) == ["$1", divider, "$2", "$3"])
+    #expect(viewModel.restoreTarget == divider)
+    #expect(viewModel.unread.count == 2)
+    await close(repository, task)
+  }
+
+  @Test func theDividerStaysWhenTheSDKMovesItsMarker() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    let task = await open(viewModel, repository)
+    repository.publish([item("$1"), marker, item("$2")])
+    await waitUntil { viewModel.unread.count == 1 }
+
+    repository.publish([item("$1"), item("$2"), marker, item("$3")])
+    await waitUntil { viewModel.unread.count == 2 }
+
+    #expect(ids(viewModel) == ["$1", divider, "$2", "$3"])
+    await close(repository, task)
+  }
+
+  @Test func anUnloadedMarkerIsReachedByAPageBeforeTheFirstFrame() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$3")])
+    await waitUntil { repository.calls.contains(.loadOlder) }
+    #expect(viewModel.state == .loading)
+    repository.publish([item("$1"), item("$2"), item("$3")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == divider)
+    #expect(ids(viewModel) == ["$1", divider, "$2", "$3"])
+    await close(repository, task)
+  }
+
+  @Test func aMarkerOutOfReachOpensAtTheBottomWithoutANumber() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.rowsClock = ImmediateClock()
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.state != .loading }
+
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 3)
+    #expect(viewModel.restoreTarget == nil)
+    #expect(viewModel.unread.isBeyondLoaded)
+    #expect(viewModel.showsUnreadPill(isDividerAbove: false))
+    #expect(viewModel.unreadPillTitle == "New messages")
+    await close(repository, task)
+  }
+
+  @Test func thePillLoadsUpToTheMarkerAndScrollsThere() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.rowsClock = ImmediateClock()
+    let task = await open(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.state != .loading }
+    viewModel.rowsClock = TestClock()
+    let pages = { repository.calls.filter { $0 == .loadOlder }.count }
+    let loaded = pages()
+
+    let tap = Task { await viewModel.showFirstUnread() }
+    await waitUntil { pages() > loaded }
+    repository.publish([item("$1"), item("$2"), item("$9")])
+    await tap.value
+
+    #expect(viewModel.unreadTarget == divider)
+    #expect(viewModel.unread.count == 2)
+    await close(repository, task)
+  }
+
+  @Test func aLateMarkerAddsTheDividerWithoutMovingTheReader() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    let (gate, expire) = AsyncStream<Void>.makeStream()
+    viewModel.waitForUnreadLimit = { _ in for await _ in gate { return } }
+    let task = await open(viewModel, repository)
+    repository.publish([])
+    await waitUntil { viewModel.heldItems != nil }
+    expire.yield()
+    await waitUntil { viewModel.state == .loaded([]) }
+
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { viewModel.unread.count == 1 }
+
+    #expect(ids(viewModel) == ["$1", divider, "$2"])
+    #expect(viewModel.restoreTarget == nil)
+    await close(repository, task)
+  }
+
+  @Test func aRememberedPositionWins() async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$1"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == "$1")
+    #expect(!repository.calls.contains(.loadOlder))
+    await close(repository, task)
+  }
+
+  @Test func aRememberedMessageThatIsNotLoadedOpensAtTheNewMessages() async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    viewModel.waitForMarkRead = { _ in }
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$8"), item("$9")])
+    await waitUntil { repository.calls.contains(.loadOlder) }
+    #expect(viewModel.heldItems != nil)
+    #expect(!repository.calls.contains(.markAsRead))
+
+    repository.publish([item("$1"), item("$2"), item("$8"), item("$9")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == divider)
+    await close(repository, task)
+  }
+
+  @Test func aRememberedMessageThatPagingLoadsStillLeavesTheNewMessagesFirst() async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    repository.publish([item("$0"), item("$1"), item("$2"), item("$9")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == divider)
+    await close(repository, task)
+  }
+
+  @Test func aRememberedMessageThatIsNotLoadedOpensOnTheNewestWhenAllIsRead() async {
+    let repository = FakeTimelineRepository()
+    repository.position = position("$9", isAllRead: true)
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$8"), item("$9")])
+    await waitUntil { viewModel.state != .loading }
+
+    #expect(viewModel.restoreTarget == nil)
+    #expect(!repository.calls.contains(.loadOlder))
+    await close(repository, task)
+  }
+
+  @Test func aMessageLinkWins() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.pendingEventId = "$3"
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$1"), item("$2"), item("$3")])
+    await waitUntil { viewModel.scrollTarget != nil }
+
+    #expect(viewModel.scrollTarget == "$3")
+    #expect(viewModel.restoreTarget == nil)
+    await close(repository, task)
+  }
+
+  @Test func ownAndBlockedMessagesAreNotNew() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.blockedUserId = "@eve:example.org"
+    let task = await open(viewModel, repository)
+
+    repository.publish([
+      item("$1"), item("$2", own: true), item("$3", sender: "@eve:example.org"),
+    ])
+    await waitUntil { viewModel.state != .loading }
+
+    #expect(!ids(viewModel).contains(divider))
+    #expect(!viewModel.showsUnreadPill(isDividerAbove: true))
+    #expect(viewModel.restoreTarget == nil)
+    await close(repository, task)
+  }
+
+  private func receiptCalls(position: ReadPosition?) async -> [FakeTimelineRepository.Call] {
+    let repository = FakeTimelineRepository()
+    repository.position = position
+    let viewModel = viewModel(repository)
+    viewModel.waitForMarkRead = { _ in }
+    let task = await open(viewModel, repository)
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { repository.calls.contains(.markAsRead) }
+    await close(repository, task)
+    return repository.calls.filter { $0 != .loadOlder }
+  }
+
+  @Test func receiptsAreSentAsBefore() async {
+    let without = await receiptCalls(position: nil)
+    let with = await receiptCalls(position: position("$1"))
+
+    #expect(with == without)
+    #expect(with.filter { $0 == .markAsRead }.count == 2)
+  }
+
+  @Test func aLiveReplyInAReadThreadGetsNoDivider() async {
+    let repository = FakeTimelineRepository()
+    repository.position = position("$2", at: 2)
+    let viewModel = viewModel(repository, threadRootId: "$1")
+    viewModel.now = { [date] in date.addingTimeInterval(5) }
+    let task = await open(viewModel, repository)
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { viewModel.state != .loading }
+
+    repository.publish([item("$1"), item("$2"), item("$9")])
+    await waitUntil { ids(viewModel).contains("$9") }
+
+    #expect(!ids(viewModel).contains(divider))
+    await close(repository, task)
+  }
+
+  @Test func aLiveMessageAfterOnlyBlockedUnreadGetsNoDivider() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.blockedUserId = "@eve:example.org"
+    viewModel.now = { [date] in date.addingTimeInterval(5) }
+    let task = await open(viewModel, repository)
+    repository.publish([item("$1"), item("$2", sender: "@eve:example.org")])
+    await waitUntil { viewModel.state != .loading }
+
+    repository.publish([item("$1"), item("$2", sender: "@eve:example.org"), item("$9")])
+    await waitUntil { ids(viewModel).contains("$9") }
+
+    #expect(!ids(viewModel).contains(divider))
+    await close(repository, task)
+  }
+
+  @Test func leavingWhileHeldSendsNoReceipt() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.waitForMarkRead = { _ in }
+    let task = await open(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    viewModel.isSceneActive = false
+    viewModel.isSceneActive = true
+
+    await close(repository, task)
+
+    #expect(!repository.calls.contains(.markAsRead))
+  }
+
+  @Test(arguments: [true, false])
+  func aChatLeftAtTheBottomOpensAtWhatArrivedSince(isSameViewModel: Bool) async {
+    let repository = FakeTimelineRepository()
+    let memory = TimelineScrollMemory()
+    var viewModel = viewModel(repository, memory: memory)
+    let first = await open(viewModel, repository)
+    repository.publish([item("$1")])
+    await waitUntil { viewModel.state != .loading }
+    viewModel.rememberScroll(isAtBottom: true, topRowId: nil)
+    await close(repository, first)
+    viewModel.leaveChat()
+    if !isSameViewModel { viewModel = self.viewModel(repository, memory: memory) }
+    repository.position = position("$1")
+
+    let reopened = viewModel
+    let second = Task { await reopened.start() }
+    await waitUntil { repository.calls.filter { $0 == .open }.count == 2 }
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { reopened.restoreTarget != nil }
+
+    #expect(reopened.restoreTarget == divider)
+    await close(repository, second)
+  }
+
+  @Test(arguments: [true, false])
+  func aChatLeftAtTheBottomWithNothingNewOpensThere(isSameViewModel: Bool) async {
+    let repository = FakeTimelineRepository()
+    let memory = TimelineScrollMemory()
+    var viewModel = viewModel(repository, memory: memory)
+    let first = await open(viewModel, repository)
+    repository.publish([item("$1")])
+    await waitUntil { viewModel.state != .loading }
+    viewModel.rememberScroll(isAtBottom: true, topRowId: nil)
+    await close(repository, first)
+    viewModel.leaveChat()
+    if !isSameViewModel { viewModel = self.viewModel(repository, memory: memory) }
+
+    let reopened = viewModel
+    let second = Task { await reopened.start() }
+    await waitUntil { repository.calls.filter { $0 == .open }.count == 2 }
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { ids(reopened) == ["$1", "$2"] }
+
+    #expect(reopened.restoreTarget == nil)
+    await close(repository, second)
+  }
+
+  @Test func aRedactedFirstUnreadIsPassedOver() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    let task = await open(viewModel, repository)
+    let redacted = TimelineItem(
+      id: "$2",
+      kind: .message(
+        TimelineMessage(
+          eventId: "$2", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+          date: date.addingTimeInterval(2), body: .redacted)))
+
+    repository.publish([item("$1"), redacted, item("$3")])
+    await waitUntil { viewModel.state != .loading }
+
+    #expect(ids(viewModel) == ["$1", "$2", divider, "$3"])
+    #expect(viewModel.unread.count == 1)
+    await close(repository, task)
+  }
+
+  @Test func aGapResetDropsTheDividerAndPagingBringsItBack() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    let task = await open(viewModel, repository)
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { viewModel.unread.count == 1 }
+
+    repository.publish([item("$8")])
+    await waitUntil { ids(viewModel) == ["$8"] }
+    #expect(viewModel.unread.count == 0)
+    #expect(!viewModel.showsUnreadPill(isDividerAbove: true))
+
+    repository.publish([item("$1"), item("$2"), item("$8")])
+    await waitUntil { viewModel.unread.count == 2 }
+    #expect(ids(viewModel) == ["$1", divider, "$2", "$8"])
+    await close(repository, task)
+  }
+
+  @Test func aJumpDuringTheHoldWins() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    let task = await open(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+
+    await viewModel.jump(toEvent: "$9")
+
+    #expect(viewModel.scrollTarget == "$9")
+    #expect(viewModel.restoreTarget == nil)
+    #expect(viewModel.state != .loading)
+    await close(repository, task)
+  }
+
+  @Test func offlineNothingIsHeld() async {
+    let repository = FakeTimelineRepository()
+    repository.position = position("$1", isOffline: true)
+    let viewModel = viewModel(repository)
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.state != .loading }
+
+    #expect(!repository.calls.contains(.loadOlder))
+    await close(repository, task)
+  }
+
+  @Test func aPositionThatIsNoRowIsFoundByItsTime() async {
+    let repository = unread(after: "$reaction")
+    let viewModel = viewModel(repository)
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(ids(viewModel) == ["$1", divider, "$2"])
+    await close(repository, task)
+  }
+
+  @Test func aPositionThatCannotBePlacedShowsNoPill() async {
+    let repository = FakeTimelineRepository()
+    repository.position = ReadPosition(eventId: "$reaction")
+    let viewModel = viewModel(repository)
+    viewModel.rowsClock = ImmediateClock()
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.state != .loading }
+
+    #expect(!viewModel.showsUnreadPill(isDividerAbove: true))
+    await close(repository, task)
+  }
+
+  @Test func theSearchStopsWhenTheReaderMoves() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.rowsClock = ImmediateClock()
+    let task = await open(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.state != .loading }
+    viewModel.rowsClock = TestClock()
+    let pages = { repository.calls.filter { $0 == .loadOlder }.count }
+    let loaded = pages()
+
+    let tap = Task { await viewModel.showFirstUnread() }
+    await waitUntil { pages() > loaded }
+    viewModel.readerMoved()
+    repository.publish([item("$1"), item("$2"), item("$9")])
+    await tap.value
+
+    #expect(viewModel.unreadTarget == nil)
+    await close(repository, task)
+  }
+
+  @Test func aThreadWaitsForItsRepliesBeforeItDecides() async {
+    let repository = FakeTimelineRepository()
+    repository.position = position("$3", at: 3)
+    let viewModel = viewModel(repository, threadRootId: "$1")
+    let task = await open(viewModel, repository)
+    repository.publish([item("$1")])
+    await waitUntil { viewModel.heldItems != nil }
+
+    repository.publish([item("$1"), item("$2"), item("$3"), item("$4")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(ids(viewModel) == ["$1", "$2", "$3", divider, "$4"])
+    await close(repository, task)
+  }
+
+  @Test func aThreadFindsItsPlaceByTheReceiptTime() async {
+    let repository = FakeTimelineRepository()
+    repository.position = ReadPosition(eventId: "$reaction", readAt: date.addingTimeInterval(1))
+    let viewModel = viewModel(repository, threadRootId: "$1")
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(ids(viewModel) == ["$1", divider, "$2"])
+    await close(repository, task)
+  }
+
+  @Test func reopeningAfterLeavingReadsThePositionAgain() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    let first = await open(viewModel, repository)
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { viewModel.unread.count == 1 }
+    await close(repository, first)
+    viewModel.leaveChat()
+    repository.position = nil
+
+    let second = Task { await viewModel.start() }
+    await waitUntil { repository.calls.filter { $0 == .open }.count == 2 }
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { !ids(viewModel).contains(divider) }
+
+    #expect(viewModel.unread.count == 0)
+    await close(repository, second)
+  }
+
+  @Test(arguments: [nil, "$1"] as [String?], [nil, "$1"] as [String?])
+  func aMessageSyncedAfterAReadOpenGetsTheDivider(threadRootId: String?, link: String?) async {
+    let repository = FakeTimelineRepository()
+    repository.position = position("$1", isAllRead: true)
+    let viewModel = viewModel(repository, threadRootId: threadRootId)
+    viewModel.now = { [date] in date.addingTimeInterval(5) }
+    viewModel.pendingEventId = link
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$1")])
+    await waitUntil { viewModel.state != .loading }
+    #expect(!ids(viewModel).contains(divider))
+
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { ids(viewModel).contains("$2") }
+    #expect(ids(viewModel) == ["$1", divider, "$2"])
+
+    repository.publish([item("$1"), item("$2"), item("$9")])
+    await waitUntil { ids(viewModel).contains("$9") }
+
+    #expect(ids(viewModel) == ["$1", divider, "$2", "$9"])
+    #expect(viewModel.restoreTarget == nil)
+    await waitUntil { viewModel.scrollTarget == link }
+    #expect(!repository.calls.contains(.loadOlder))
+    await close(repository, task)
+  }
+
+  @Test func nothingUnreadLeavesAnOldFullyReadMarkerAlone() async {
+    let repository = FakeTimelineRepository()
+    repository.position = position("$3", at: 3, isAllRead: true)
+    let viewModel = viewModel(repository)
+    viewModel.now = { [date] in date.addingTimeInterval(5) }
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$1"), marker, item("$2"), item("$3")])
+    await waitUntil { viewModel.state != .loading }
+    #expect(ids(viewModel) == ["$1", "$2", "$3"])
+
+    repository.publish([item("$1"), marker, item("$2"), item("$3"), item("$4")])
+    await waitUntil { ids(viewModel).contains("$4") }
+
+    #expect(ids(viewModel) == ["$1", "$2", "$3", divider, "$4"])
+    #expect(viewModel.restoreTarget == nil)
+    await close(repository, task)
+  }
+}

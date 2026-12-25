@@ -40,7 +40,8 @@ enum MediaPreparer {
   @concurrent
   static func prepare(
     _ file: URL, kind: OutgoingAttachment.Kind, mimeType: String?, size: Int?,
-    in directory: URL
+    quality: MediaQuality = .optimised, in directory: URL,
+    progress: @escaping @Sendable (Double) -> Void = { _ in }
   ) async throws -> Prepared {
     let unchanged = Prepared(
       kind: kind, fileURL: file, mimeType: mimeType, size: size, isCopy: false)
@@ -59,7 +60,7 @@ enum MediaPreparer {
     try Task.checkCancellation()
     let folder = try OutgoingFiles.newFolder(in: directory)
     var keepsFolder = false
-    defer { if !keepsFolder { try? FileManager.default.removeItem(at: folder) } }
+    defer { if !keepsFolder { OutgoingFiles.discard(folder) } }
     let prepared: Prepared?
     switch content {
     case .picture:
@@ -68,6 +69,34 @@ enum MediaPreparer {
       prepared = try await video(file, type: type, in: folder, kind: kind, mimeType: mimeType)
     }
     try Task.checkCancellation()
+    if quality == .optimised {
+      let cleaned = prepared?.fileURL ?? file
+      let smaller: Prepared?
+      switch content {
+      case .picture:
+        do {
+          smaller = try await smallerPicture(than: cleaned, in: directory)
+        } catch {
+          try Task.checkCancellation()
+          if isOutOfSpace(error as NSError) { throw error }
+          smaller = nil
+        }
+      case .video:
+        smaller = try await smallerVideo(than: cleaned, in: directory, progress: progress)
+      }
+      if let smaller {
+        if Task.isCancelled {
+          try? FileManager.default.removeItem(at: smaller.fileURL.deletingLastPathComponent())
+          throw CancellationError()
+        }
+        OutgoingFiles.protect(smaller.fileURL)
+        return smaller
+      }
+      try Task.checkCancellation()
+    }
+    guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else {
+      throw CancellationError()
+    }
     guard let prepared else { return unchanged }
     OutgoingFiles.protect(prepared.fileURL)
     keepsFolder = true
@@ -80,7 +109,7 @@ enum MediaPreparer {
     return .location
   }
 
-  private static func isOutOfSpace(_ error: NSError) -> Bool {
+  static func isOutOfSpace(_ error: NSError) -> Bool {
     switch (error.domain, error.code) {
     case (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError),
       (NSPOSIXErrorDomain, Int(ENOSPC)),
@@ -130,7 +159,7 @@ enum MediaPreparer {
     return .picture
   }
 
-  private static func name(_ file: URL, as type: UTType) -> String {
+  static func name(_ file: URL, as type: UTType) -> String {
     let current = UTType(filenameExtension: file.pathExtension)
     if current == type { return file.lastPathComponent }
     let base =
@@ -158,7 +187,7 @@ enum MediaPreparer {
       size: fileSize(output), isCopy: true)
   }
 
-  private static func exportPicturesAndSound(
+  static func exportPicturesAndSound(
     of input: URL, to output: URL, as type: AVFileType
   ) async throws {
     let movie = AVMutableMovie(url: input)
@@ -290,7 +319,7 @@ enum MediaPreparer {
     return (target, data as Data)
   }
 
-  private static func hasTransparency(_ source: CGImageSource, at index: Int) throws -> Bool {
+  static func hasTransparency(_ source: CGImageSource, at index: Int) throws -> Bool {
     guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else {
       throw CleaningError.unsupported
     }
@@ -311,7 +340,7 @@ enum MediaPreparer {
     return UnsafeRawBufferPointer(start: pixels, count: width * height).contains { $0 < 255 }
   }
 
-  private static func fileSize(_ file: URL) -> Int? {
+  static func fileSize(_ file: URL) -> Int? {
     (try? FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.size])
       as? Int
   }

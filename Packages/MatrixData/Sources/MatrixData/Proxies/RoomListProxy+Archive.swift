@@ -47,10 +47,12 @@ extension RoomListProxy: ArchivedRoomsRepository {
     await index?.removeRoomUnlessJoined(roomId)
     guard let room = try? await clientProxy()?.client.getRoom(roomId: roomId) else {
       // Only in the account data archive (left on another device): dropping it there is all there is to do.
+      mustEncrypt.remove(roomId)
       await updateArchive(roomId: roomId, with: nil)
       return
     }
     do { try await room.forget() } catch { throw .requestFailed }
+    mustEncrypt.remove(roomId)
     await updateArchive(roomId: roomId, with: nil)
   }
 }

@@ -14,9 +14,24 @@ public struct Person: Sendable, Equatable, Identifiable, Hashable {
   public var name: String { displayName.flatMap { $0.isEmpty ? nil : $0 } ?? id }
 }
 
+public struct PublicGroupOption: Sendable, Equatable {
+  public let serverName: String
+  public let federates: Bool
+
+  public init(serverName: String, federates: Bool) {
+    self.serverName = serverName
+    self.federates = federates
+  }
+
+  public func canJoin(_ userId: String) -> Bool {
+    federates || userId.drop { $0 != ":" }.dropFirst() == serverName[...]
+  }
+}
+
 public enum PeopleError: Error, Sendable, Equatable {
   case notSignedIn
   case requestFailed
+  case notEncrypted
 }
 
 /// Finds people and starts chats with them, as the Flutter new chat and new group pages do. Implemented in MatrixData;
@@ -32,6 +47,8 @@ public protocol PeopleRepository: Sendable {
   /// draft until its first message (Flutter `chat_draft`).
   func existingDirectChat(with userId: String) async -> String?
 
+  func callableDirectChat(with userId: String) async throws(PeopleError) -> String
+
   /// Creates the direct chat with `userId` (or takes the existing one) and sends `firstMessage` in it. Returns the
   /// room id.
   func startDirectChat(with userId: String, firstMessage: String) async throws(PeopleError)
@@ -40,6 +57,11 @@ public protocol PeopleRepository: Sendable {
   /// A new private, encrypted group named `name` that invites `userIds`. Returns the room id.
   func createGroup(name: String, inviting userIds: [String]) async throws(PeopleError) -> String
 
+  func publicGroupOption() async -> PublicGroupOption?
+
+  func createPublicGroup(name: String, inviting userIds: [String]) async throws(PeopleError)
+    -> String
+
   /// A new Broadcast (`app.twake.chat.page`) that invites `userIds`. Returns the room id.
   func createBroadcast(_ draft: BroadcastDraft, inviting userIds: [String])
     async throws(PeopleError)
@@ -47,7 +69,19 @@ public protocol PeopleRepository: Sendable {
 }
 
 extension PeopleRepository {
+  public func publicGroupOption() async -> PublicGroupOption? { nil }
+
+  public func createPublicGroup(name: String, inviting userIds: [String]) async throws(PeopleError)
+    -> String
+  {
+    throw .requestFailed
+  }
+
   public func existingDirectChat(with userId: String) async -> String? { nil }
+
+  public func callableDirectChat(with userId: String) async throws(PeopleError) -> String {
+    try await directChat(with: userId)
+  }
 
   public func startDirectChat(with userId: String, firstMessage: String) async throws(PeopleError)
     -> String

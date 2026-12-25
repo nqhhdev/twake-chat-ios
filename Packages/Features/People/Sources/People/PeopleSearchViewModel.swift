@@ -20,6 +20,13 @@ public final class PeopleSearchViewModel {
     didSet { scheduleSearch() }
   }
   public var groupName = ""
+  public var isPublicGroup = false
+  public private(set) var publicGroupOption: PublicGroupOption?
+  public var offersPublicGroup: Bool { publicGroupOption != nil }
+  public var peopleWhoCannotJoin: [Person] {
+    guard isPublicGroup, let publicGroupOption else { return [] }
+    return selected.filter { !publicGroupOption.canJoin($0.id) }
+  }
   /// The Broadcast being written, in `.broadcast` mode. Its address follows the name until it is edited.
   public var broadcast = BroadcastDraft() {
     didSet {
@@ -59,6 +66,7 @@ public final class PeopleSearchViewModel {
     (@MainActor ([ContactAddress]) async -> [ContactAddress])?
   private var identityStatus: IdentityServerStatus?
   @ObservationIgnored private var addressAfterConsent: ContactAddress?
+  @ObservationIgnored private var personCall: Task<Void, Never>?
 
   /// - Parameter onOpen: Opens the chat that was found or created, with its name.
   public init(
@@ -274,6 +282,28 @@ public final class PeopleSearchViewModel {
     }
   }
 
+  public func call(_ person: Person, isVoice: Bool, with caller: PersonCaller) async {
+    guard !isCreating else { return }
+    isCreating = true
+    defer { isCreating = false }
+    errorMessage = nil
+    let task = Task {
+      do {
+        try await caller.call(person, isVoice: isVoice)
+      } catch {
+        if !Task.isCancelled {
+          errorMessage = localized("Could not start the chat. Please try again.")
+        }
+      }
+    }
+    personCall = task
+    await task.value
+  }
+
+  public func cancelCall() {
+    personCall?.cancel()
+  }
+
   /// Starts a draft chat with someone picked elsewhere (a member's profile, the chat list search).
   public func draft(with person: Person) {
     errorMessage = nil
@@ -298,6 +328,10 @@ public final class PeopleSearchViewModel {
       draftChat = nil
       draftText = ""
       onOpen(roomId, person.name)
+    } catch PeopleError.notEncrypted {
+      errorMessage = localized(
+        "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat."
+      )
     } catch {
       errorMessage = localized("Could not start the chat. Please try again.")
     }
@@ -313,6 +347,7 @@ public final class PeopleSearchViewModel {
   public var canCreateGroup: Bool {
     (!selected.isEmpty || !selectedAddresses.isEmpty)
       && !groupName.trimmingCharacters(in: .whitespaces).isEmpty && !isCreating
+      && peopleWhoCannotJoin.isEmpty
   }
 
   public var canCreateBroadcast: Bool { broadcast.canCreate && !isCreating }
@@ -333,13 +368,23 @@ public final class PeopleSearchViewModel {
     }
   }
 
+  public func loadPublicGroupOption() async {
+    publicGroupOption = await repository.publicGroupOption()
+    if !offersPublicGroup { isPublicGroup = false }
+  }
+
   public func createGroup() async {
     guard canCreateGroup else { return }
     isCreating = true
     defer { isCreating = false }
     let name = groupName.trimmingCharacters(in: .whitespaces)
+    let isPublic = offersPublicGroup && isPublicGroup
+    let userIds = selected.map(\.id)
     do {
-      let roomId = try await repository.createGroup(name: name, inviting: selected.map(\.id))
+      let roomId =
+        isPublic
+        ? try await repository.createPublicGroup(name: name, inviting: userIds)
+        : try await repository.createGroup(name: name, inviting: userIds)
       await inviteAddresses(intoRoom: roomId)
       onOpen(roomId, name)
     } catch {

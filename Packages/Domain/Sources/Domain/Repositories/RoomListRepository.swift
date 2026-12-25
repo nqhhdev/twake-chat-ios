@@ -4,13 +4,21 @@ public enum RoomListPage {
   public static let size = 200
 }
 
+public enum RoomStay: Sendable, Equatable {
+  case invited
+  case joined
+  case gone
+}
+
 /// What the chat list needs from the data layer: the signed-in user's joined rooms, kept up to date. Implemented in
 /// MatrixData; no SDK type appears here (ADR 0006).
-public protocol RoomListRepository: Sendable {
+public protocol RoomListRepository: LeaveCheckRepository {
   /// Starts sync and returns the joined rooms, ordered as the server's room list orders them (most recent activity
   /// first). The stream yields the whole list again each time it changes, and finishes when `stop()` is called. A
   /// second `start()` finishes the stream of the first.
   func start() async throws(RoomListError) -> AsyncStream<[RoomSummary]>
+
+  func typing() async -> AsyncStream<[String: [String]]>
 
   /// Joins a room the user is invited to.
   func accept(roomId: String) async throws(RoomListError)
@@ -43,9 +51,15 @@ public protocol RoomListRepository: Sendable {
   func rooms(named query: String) async -> AsyncStream<[RoomSummary]>
 
   func summary(roomId: String) async -> RoomSummary?
+
+  func stay(roomId: String) async -> RoomStay?
 }
 
 extension RoomListRepository {
+  public func typing() async -> AsyncStream<[String: [String]]> {
+    AsyncStream { $0.finish() }
+  }
+
   /// Repositories that keep no tags cannot set low priority.
   public func setLowPriority(_ lowPriority: Bool, roomId: String) async throws(RoomListError) {
     throw .requestFailed
@@ -60,4 +74,6 @@ extension RoomListRepository {
   }
 
   public func summary(roomId: String) async -> RoomSummary? { nil }
+
+  public func stay(roomId: String) async -> RoomStay? { nil }
 }

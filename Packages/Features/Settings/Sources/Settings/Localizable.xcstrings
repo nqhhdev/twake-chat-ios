@@ -1,6 +1,390 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Media quality": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Qualité des médias"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chất lượng nội dung"}}
+      }
+    },
+    "Optimised": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Optimisée"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đã tối ưu"}}
+      }
+    },
+    "Original": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Original"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bản gốc"}}
+      }
+    },
+    "Optimised sends smaller photos and videos. In Low Data Mode, sending starts with Optimised. Location is removed either way.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "« Optimisée » envoie des photos et des vidéos plus légères. En mode Économie de données, l’envoi commence avec « Optimisée ». La position est supprimée dans les deux cas."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "“Tối ưu” gửi ảnh và video nhẹ hơn. Trong Chế độ dữ liệu thấp, việc gửi bắt đầu với “Tối ưu”. Vị trí bị xoá trong cả hai trường hợp."}}
+      }
+    },
+    "Download media automatically": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Télécharger les médias automatiquement"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tự động tải phương tiện"}}
+      }
+    },
+    "Wi-Fi only": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Wi-Fi uniquement"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chỉ Wi-Fi"}}
+      }
+    },
+    "Wi-Fi and cellular": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Wi-Fi et données mobiles"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Wi-Fi và dữ liệu di động"}}
+      }
+    },
+    "Pictures, videos, stickers and link previews follow this choice and are not downloaded automatically in Low Data Mode. Profile pictures and emotes always are. Tap a picture to download it.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les images, les vidéos, les autocollants et les aperçus de liens suivent ce choix et ne sont pas téléchargés automatiquement en mode Économie de données. Les photos de profil et les émoticônes le sont toujours. Touchez une image pour la télécharger."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ảnh, video, nhãn dán và bản xem trước liên kết tuân theo lựa chọn này và không được tự động tải xuống ở Chế độ dữ liệu thấp. Ảnh đại diện và biểu tượng cảm xúc luôn được tải xuống. Chạm vào ảnh để tải xuống."}}
+      }
+    },
+    "Unavailable": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indisponible"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không khả dụng"
+          }
+        }
+      }
+    },
+    "Share read receipts and typing": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager les accusés de lecture et la saisie"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chia sẻ trạng thái đã đọc và đang nhập"
+          }
+        }
+      }
+    },
+    "When off, others do not see what you have read or that you are typing. You still see their read receipts and typing.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lorsque cette option est désactivée, les autres ne voient pas ce que vous avez lu ni que vous écrivez. Vous voyez toujours leurs accusés de lecture et leur saisie."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi tắt, người khác không thấy bạn đã đọc gì hoặc đang nhập. Bạn vẫn thấy trạng thái đã đọc và đang nhập của họ."
+          }
+        }
+      }
+    },
+    "Could not change the privacy setting. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de modifier le réglage de confidentialité. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể thay đổi cài đặt quyền riêng tư. Vui lòng thử lại."
+          }
+        }
+      }
+    },
+    "Media": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Médias"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đa phương tiện"
+          }
+        }
+      }
+    },
+    "Show media in the timeline": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les médias dans les discussions"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện nội dung đa phương tiện trong cuộc trò chuyện"
+          }
+        }
+      }
+    },
+    "Always": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luôn luôn"
+          }
+        }
+      }
+    },
+    "In private chats only": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seulement dans les discussions privées"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ trong cuộc trò chuyện riêng tư"
+          }
+        }
+      }
+    },
+    "Never": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jamais"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bao giờ"
+          }
+        }
+      }
+    },
+    "Show avatars in invitations": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les avatars dans les invitations"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện ảnh đại diện trong lời mời"
+          }
+        }
+      }
+    },
+    "Hidden pictures, videos and stickers load only when you tap Show. Link preview pictures and custom emotes in messages stay hidden, without Show. The sticker picker and emote suggestions that you open still load them. These settings follow your account, but only apps that support them apply them.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les images, vidéos et autocollants masqués ne se chargent que si vous touchez Afficher. Les images des aperçus de liens et les émoticônes personnalisées des messages restent masquées, sans Afficher. Le sélecteur d’autocollants et les suggestions d’émoticônes que vous ouvrez les chargent quand même. Ces réglages suivent votre compte, mais seules les applications qui les prennent en charge les appliquent."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh, video và nhãn dán đang ẩn chỉ tải khi bạn chạm Hiện. Ảnh xem trước liên kết và biểu tượng cảm xúc tùy chỉnh trong tin nhắn vẫn bị ẩn, không có nút Hiện. Bảng nhãn dán và gợi ý biểu tượng cảm xúc do bạn mở vẫn tải chúng. Cài đặt này đi theo tài khoản của bạn, nhưng chỉ ứng dụng hỗ trợ mới áp dụng."
+          }
+        }
+      }
+    },
+    "Could not change the media setting. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de modifier le réglage des médias. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể thay đổi cài đặt đa phương tiện. Vui lòng thử lại."
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réessayer"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thử lại"
+          }
+        }
+      }
+    },
+    "You and %@ asked at the same time, so both requests stopped. Try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous et %@ avez fait la demande en même temps : les deux se sont arrêtées. Réessayez."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn và %@ đã yêu cầu cùng lúc nên cả hai yêu cầu đều dừng. Hãy thử lại."
+          }
+        }
+      }
+    },
+    "%@ already cancelled that request.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a déjà annulé cette demande."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đã hủy yêu cầu đó."
+          }
+        }
+      }
+    },
+    "The verification with %@ finished.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vérification avec %@ est terminée."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã hoàn tất xác minh với %@."
+          }
+        }
+      }
+    },
+    "%@ is verified.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ est vérifié."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đã được xác minh."
+          }
+        }
+      }
+    },
+    "Ask %@ to check that the same numbers show.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demandez à %@ de vérifier que les mêmes nombres s’affichent."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy nhờ %@ kiểm tra rằng các con số giống nhau hiện ra."
+          }
+        }
+      }
+    },
+    "Ask %@ to check that the same emojis show, in the same order.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demandez à %@ de vérifier que les mêmes émojis s’affichent, dans le même ordre."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy nhờ %@ kiểm tra rằng các biểu tượng cảm xúc giống nhau hiện ra, theo cùng thứ tự."
+          }
+        }
+      }
+    },
+    "Waiting for %@ to accept.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente de l’acceptation de %@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ %@ chấp nhận."
+          }
+        }
+      }
+    },
+    "Verify a person": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier une personne"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xác minh một người"
+          }
+        }
+      }
+    },
     "A verified device is trusted by your other devices and can read your older encrypted messages.": {
       "localizations": {
         "fr": {
@@ -1313,6 +1697,12 @@
         }
       }
     },
+    "Play next voice message": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Lire le message vocal suivant" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Phát tin nhắn thoại tiếp theo" } }
+      }
+    },
     "Events this app cannot show, listed by their type.": {
       "localizations": {
         "fr": {
@@ -2453,6 +2843,22 @@
         }
       }
     },
+    "The recovery key was accepted, but this device is still not verified. Verify it with another device.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La clé de récupération a été acceptée, mais cet appareil n’est toujours pas vérifié. Vérifiez-le avec un autre appareil."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khóa khôi phục đã được chấp nhận nhưng thiết bị này vẫn chưa được xác minh. Hãy xác minh bằng một thiết bị khác."
+          }
+        }
+      }
+    },
     "The reset was not approved. Please try again.": {
       "localizations": {
         "fr": {
@@ -3153,6 +3559,374 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đã sao chép. Khóa sẽ bị xóa khỏi bảng nhớ tạm sau 1 phút."
+          }
+        }
+      }
+    },
+    "7 days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 jours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 ngày"
+          }
+        }
+      }
+    },
+    "30 days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 jours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 ngày"
+          }
+        }
+      }
+    },
+    "90 days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 jours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 ngày"
+          }
+        }
+      }
+    },
+    "Forever": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mãi mãi"
+          }
+        }
+      }
+    },
+    "Keep media": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserver les médias"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu giữ nội dung đa phương tiện"
+          }
+        }
+      }
+    },
+    "Could not change how long media is kept. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de modifier la durée de conservation des médias. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể thay đổi thời gian lưu giữ nội dung đa phương tiện. Vui lòng thử lại."
+          }
+        }
+      }
+    },
+    "Media not opened for this long is removed from this device, and the cache is kept under 1 GB. Files above 100 MB are not kept on this device. Removed media is downloaded again when you open it, unless the server has deleted it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les médias non ouverts depuis cette durée sont supprimés de cet appareil, et le cache reste inférieur à 1 Go. Les fichiers de plus de 100 Mo ne sont pas conservés sur cet appareil. Les médias supprimés sont téléchargés à nouveau lorsque vous les ouvrez, sauf si le serveur les a supprimés."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nội dung đa phương tiện không được mở trong khoảng thời gian này sẽ bị xóa khỏi thiết bị, và bộ nhớ đệm được giữ dưới 1 GB. Tệp lớn hơn 100 MB không được lưu trên thiết bị này. Nội dung đã xóa sẽ được tải lại khi bạn mở, trừ khi máy chủ đã xóa nó."
+          }
+        }
+      }
+    },
+    "End the call before clearing the cache.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminez l’appel avant de vider le cache."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy kết thúc cuộc gọi trước khi xóa bộ nhớ đệm."
+          }
+        }
+      }
+    },
+    "Delete and clear": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer et vider"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xóa và dọn bộ nhớ đệm"
+          }
+        }
+      }
+    },
+    "Could not check for messages not sent yet or drafts. Clearing the cache may delete them.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de vérifier les messages non envoyés ou les brouillons. Vider le cache pourrait les supprimer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể kiểm tra tin nhắn chưa gửi hoặc bản nháp. Xóa bộ nhớ đệm có thể xóa chúng."
+          }
+        }
+      }
+    },
+    "Messages not sent yet: %lld. Drafts: %lld.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages pas encore envoyés : %1$lld. Brouillons : %2$lld."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tin nhắn chưa gửi: %1$lld. Bản nháp: %2$lld."
+          }
+        }
+      }
+    },
+    "Files still being sent: %lld.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers en cours d’envoi : %lld."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp đang gửi: %lld."
+          }
+        }
+      }
+    },
+    "Clearing the cache deletes them for good.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vider le cache les supprime définitivement."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xóa bộ nhớ đệm sẽ xóa chúng vĩnh viễn."
+          }
+        }
+      }
+    },
+    "Drafts in threads saved by an older version of the app are not counted and may be lost.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les brouillons de fils enregistrés par une version antérieure de l’application ne sont pas comptés et peuvent être perdus."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bản nháp trong chủ đề được lưu bởi phiên bản ứng dụng cũ hơn không được tính và có thể bị mất."
+          }
+        }
+      }
+    },
+    "You are offline: chats stay empty until there is a connection.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous êtes hors ligne : les discussions restent vides jusqu’au retour d’une connexion."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn đang ngoại tuyến: các cuộc trò chuyện sẽ trống cho đến khi có kết nối."
+          }
+        }
+      }
+    },
+    "Syncing did not stop, so nothing was cleared. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La synchronisation ne s’est pas arrêtée, rien n’a donc été effacé. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đồng bộ chưa dừng nên chưa xóa gì. Vui lòng thử lại."
+          }
+        }
+      }
+    },
+    "Notification schedule": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horaires de notification"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lịch thông báo"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Début"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bắt đầu"
+          }
+        }
+      }
+    },
+    "End": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fin"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kết thúc"
+          }
+        }
+      }
+    },
+    "Notifications arrive only during these hours, on all your devices.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications n’arrivent que pendant ces horaires, sur tous vos appareils."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ nhận thông báo trong khung giờ này, trên mọi thiết bị của bạn."
+          }
+        }
+      }
+    },
+    "These hours were saved for %@. Saving will use %@.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces horaires ont été enregistrés pour %1$@. L’enregistrement utilisera %2$@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khung giờ này được lưu theo %1$@. Khi lưu sẽ dùng %2$@."
+          }
+        }
+      }
+    },
+    "Could not save the schedule. Your changes are still here.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’enregistrer les horaires. Vos modifications sont conservées."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không lưu được lịch. Các thay đổi của bạn vẫn còn."
+          }
+        }
+      }
+    },
+    "This schedule was changed on another device. Saving will replace it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces horaires ont été modifiés sur un autre appareil. L’enregistrement les remplacera."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lịch này đã được thay đổi trên thiết bị khác. Khi lưu sẽ ghi đè lên."
           }
         }
       }

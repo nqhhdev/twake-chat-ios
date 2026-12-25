@@ -40,17 +40,6 @@ enum RoomStateSnapshot {
     }
   }
 
-  static func gifsEnabled(_ events: [[String: Any]], type: String) -> Bool {
-    for event in events {
-      guard event["type"] as? String == type, (event["state_key"] as? String ?? "") == "" else {
-        continue
-      }
-      let content = event["content"] as? [String: Any] ?? [:]
-      return (content["enabled"] as? Bool) != false
-    }
-    return true
-  }
-
   static func isFullState(_ url: URL?) -> Bool {
     guard let url else { return false }
     let parts = url.path.split(separator: "/")

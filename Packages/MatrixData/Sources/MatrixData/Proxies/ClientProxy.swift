@@ -14,11 +14,14 @@ import os
 /// (`KeychainClientSessionDelegate`), never re-creating a session that sign-out deleted.
 public final class ClientProxy: Sendable {
   let client: Client
+  let focusKeys = FocusKeys()
   private let sync: SyncServiceHolder
   public let syncStates: AsyncStream<SyncState>
   /// Keeps the SDK's delegate registration alive for as long as this proxy lives.
   private let authErrorHandle = OSAllocatedUnfairLock<TaskHandle?>(initialState: nil)
   private let sendQueues: SendQueueDriver?
+  let queuesResumed: OSAllocatedUnfairLock<(@Sendable () -> Void)?>
+  private let work = OSAllocatedUnfairLock(initialState: 0)
 
   private init(client: Client, watchesSendQueue: Bool) {
     self.client = client
@@ -28,7 +31,11 @@ public final class ClientProxy: Sendable {
     if watchesSendQueue {
       client.enableSendQueueUploadProgress(enable: true)
     }
-    sendQueues = watchesSendQueue ? SendQueueDriver(client: client) : nil
+    let resumed = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+    queuesResumed = resumed
+    sendQueues =
+      watchesSendQueue
+      ? SendQueueDriver(client: client, willEnable: { resumed.withLock { $0 }?() }) : nil
   }
 
   deinit {
@@ -112,8 +119,10 @@ public final class ClientProxy: Sendable {
   }
 
   /// Starts the client's sync service once and returns its room list service; later calls reuse the running service.
-  func startSync() async throws -> RoomListService {
-    try await sync.start(client: client).roomListService()
+  func startSync(
+    beforeRunning: @Sendable () async -> Void = {}
+  ) async throws -> RoomListService {
+    try await sync.start(client: client, beforeRunning: beforeRunning).roomListService()
   }
 
   /// The SDK room `id`, waiting when it is not in the store yet (a cold start from a notification, issue #84).
@@ -137,6 +146,10 @@ public final class ClientProxy: Sendable {
       DebugLog.failure("awaitRoomRemoteEcho", error)
       return try client.getRoom(roomId: id)
     }
+  }
+
+  func hasJoinedRoom(id: String, timeout: Duration) async throws -> Bool {
+    try await room(id: id, timeout: timeout)?.membership() == .joined
   }
 
   func roomIdsOnceLoaded() async -> Set<String>? {
@@ -189,16 +202,50 @@ public final class ClientProxy: Sendable {
     await sync.release(id)
   }
 
-  /// Stops the running sync service without releasing what it feeds, for the app in the background. Does nothing when
-  /// sync is not running.
-  func pauseSync() async {
-    await sync.pause()
+  func reconnections() async -> AsyncStream<Void> {
+    await sync.reconnections()
   }
 
-  /// Empties the SDK's caches (events and media; never the keys or the session). The SDK stops the running sync
-  /// service first and starts it again after.
+  @discardableResult
+  func pauseSync(
+    within limit: Duration = ClientProxy.syncStopLimit,
+    delayedBy delay: @escaping @Sendable () async -> Void = {}
+  ) async -> Bool {
+    await sync.pause(within: limit, delayedBy: delay)
+  }
+
+  static let syncStopLimit: Duration = .seconds(5)
+
+  func isOffline() async -> Bool {
+    await sync.isOffline
+  }
+
   func clearCaches() async throws {
+    sendQueues?.stop()
     try await client.clearCaches(syncService: await sync.current())
+  }
+
+  func unsentWork(threadDrafts: Set<ThreadDraft>) async -> UnsentWork? {
+    let unsent = UnsentCounter()
+    do {
+      try await client.subscribeToSendQueueUpdates(listener: unsent).cancel()
+      var drafts = 0
+      for room in client.rooms() {
+        if try await Self.hasDraft(in: room, threadRoot: nil) { drafts += 1 }
+      }
+      for draft in threadDrafts {
+        guard let room = try client.getRoom(roomId: draft.roomId) else { continue }
+        if try await Self.hasDraft(in: room, threadRoot: draft.threadRoot) { drafts += 1 }
+      }
+      return UnsentWork(messages: unsent.count + work.withLock { $0 }, drafts: drafts)
+    } catch {
+      DebugLog.failure("unsentWork", error)
+      return nil
+    }
+  }
+
+  private static func hasDraft(in room: Room, threadRoot: String?) async throws -> Bool {
+    try await room.loadComposerDraft(threadRoot: threadRoot)?.plainText.isEmpty == false
   }
 
   /// Starts the paused sync service again. Does nothing when sync was never started or was stopped for good.
@@ -206,14 +253,52 @@ public final class ClientProxy: Sendable {
     await sync.resume()
   }
 
-  /// Stops sync for good, then signs this device out on the server. Removing the local store is the caller's job, so it
-  /// happens even when this throws; sync is stopped first, and cannot start again on this client, so nothing writes to
-  /// the store while it is removed.
-  func logout() async throws {
-    sendQueues?.stop()
-    await uploadPendingRoomKeys()
+  func beginWork() {
+    work.withLock { $0 += 1 }
+  }
+
+  func endWork() {
+    work.withLock { $0 -= 1 }
+  }
+
+  func hasPendingWork() async -> Bool {
+    if work.withLock({ $0 > 0 }) { return true }
+    let unsent = UnsentCounter()
+    let subscription = try? await client.subscribeToSendQueueUpdates(listener: unsent)
+    subscription?.cancel()
+    return unsent.count > 0
+  }
+
+  func stopSync() async {
     await sync.close()
-    try await client.logout()
+  }
+
+  func close() async {
+    sendQueues?.stop()
+    await client.enableAllSendQueues(enable: false)
+    await sync.close()
+  }
+
+  func isSendQueueEnabled(roomId: String) async -> Bool? {
+    guard let room = try? client.getRoom(roomId: roomId), await SendQueues.prepare(room) else {
+      return nil
+    }
+    return room.isSendQueueEnabled()
+  }
+
+  func logout(
+    stopLimit: Duration = ClientProxy.syncStopLimit,
+    finalStopLimit: Duration = ClientProxy.syncStopLimit,
+    delayingStop: @escaping @Sendable () async -> Void = {}
+  ) async throws {
+    sendQueues?.stop()
+    await client.enableAllSendQueues(enable: false)
+    await uploadPendingRoomKeys()
+    let stopped = await sync.close(within: stopLimit, delayedBy: delayingStop)
+    var failure: (any Error)?
+    do { try await client.logout() } catch { failure = error }
+    if !stopped { await sync.close(within: finalStopLimit) }
+    if let failure { throw failure }
   }
 
   /// How long a logout waits for the keys of recent messages to reach the chat backup.
@@ -234,8 +319,8 @@ public final class ClientProxy: Sendable {
     }
   }
 
-  func enableSendQueues() async {
-    await client.enableAllSendQueues(enable: true)
+  func enableSendQueues(_ enable: Bool = true) async {
+    await client.enableAllSendQueues(enable: enable)
   }
 
   func setSendQueueForeground(_ active: Bool) {
@@ -366,6 +451,17 @@ struct SyncBoundObjects: Sendable {
   }
 }
 
+private final class UnsentCounter: SendQueueRoomUpdateListener {
+  private let unsent = OSAllocatedUnfairLock(initialState: 0)
+
+  var count: Int { unsent.withLock { $0 } }
+
+  func onUpdate(roomId: String, update: RoomSendQueueUpdate) {
+    guard case .newLocalEvent = update else { return }
+    unsent.withLock { $0 += 1 }
+  }
+}
+
 private final class SyncStateBridge: SyncServiceStateObserver, @unchecked Sendable {
   private let forward: @Sendable (SyncServiceState) -> Void
 
@@ -394,10 +490,15 @@ private actor RestartHook {
 /// Stopping first releases the objects kept with `keep(_:)`. Once closed (logout), it stops and never starts again.
 private actor SyncServiceHolder {
   private var running: Task<SyncService, any Error>?
+  private var starting: Task<Void, Never>?
+  private var stopping: Task<Void, Never>?
   private var kept: [SyncBoundObjects] = []
   private var isClosed = false
   private var acceptsRecovery = true
+  private(set) var isOffline = false
   private var bridge: SyncStateBridge?
+  private var lastState: SyncState?
+  private var reconnectWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
   private var stateHandle: TaskHandle?
   private let states: AsyncStream<SyncState>.Continuation
   private let restart: RestartHook
@@ -413,7 +514,7 @@ private actor SyncServiceHolder {
   }
 
   func keep(_ objects: SyncBoundObjects) -> Bool {
-    guard running != nil else { return false }
+    guard !isClosed, running != nil else { return false }
     kept.append(objects)
     return true
   }
@@ -424,11 +525,15 @@ private actor SyncServiceHolder {
     await objects.cancelEntries()
   }
 
-  func start(client: Client) async throws -> SyncService {
+  func start(
+    client: Client, beforeRunning: @Sendable () async -> Void
+  ) async throws -> SyncService {
     guard !isClosed else { throw Closed() }
     await restart.set { [weak self] in
       await self?.restartRunning()
     }
+    await beforeRunning()
+    guard !isClosed else { throw Closed() }
     let task =
       running
       ?? Task {
@@ -455,13 +560,39 @@ private actor SyncServiceHolder {
     let mapped = SyncStateMapping.domain(state)
     DebugLog.syncState(mapped)
     states.yield(mapped)
+    isOffline = mapped == .offline
+    if mapped == .running, let lastState, lastState != .running {
+      for waiter in reconnectWaiters.values { waiter.yield() }
+    }
+    lastState = mapped
     guard acceptsRecovery else { return }
     await recovery.receive(mapped)
   }
 
+  func reconnections() -> AsyncStream<Void> {
+    let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    let id = UUID()
+    reconnectWaiters[id] = continuation
+    continuation.onTermination = { [weak self] _ in
+      Task { await self?.forgetReconnectWaiter(id) }
+    }
+    return stream
+  }
+
+  private func forgetReconnectWaiter(_ id: UUID) {
+    reconnectWaiters[id] = nil
+  }
+
   private func restartRunning() async {
     guard acceptsRecovery, let task = running, let service = try? await task.value else { return }
-    await service.start()
+    guard acceptsRecovery else { return }
+    await startAgain(service).value
+  }
+
+  private func startAgain(_ service: SyncService) -> Task<Void, Never> {
+    let task = Task { await service.start() }
+    starting = task
+    return task
   }
 
   /// The running sync service, if any, for `Client.clearCaches(syncService:)`.
@@ -471,38 +602,80 @@ private actor SyncServiceHolder {
   }
 
   /// Stops the SDK sync service but keeps it and what it feeds, so `resume` continues the same room lists and timelines.
-  func pause() async {
+  func pause(
+    within limit: Duration, delayedBy delay: @escaping @Sendable () async -> Void
+  ) async -> Bool {
     acceptsRecovery = false
     await recovery.cancelPending()
-    guard let task = running, let service = try? await task.value else { return }
-    await service.stop()
+    guard let task = running, let service = try? await task.value else { return true }
+    return await Self.finishes(within: limit) {
+      await delay()
+      await service.stop()
+    }
+  }
+
+  private static func finishes(
+    within limit: Duration, _ work: @escaping @Sendable () async -> Void
+  ) async -> Bool {
+    let (results, result) = AsyncStream<Bool>.makeStream()
+    Task {
+      await work()
+      result.yield(true)
+    }
+    let timer = Task {
+      try await Task.sleep(for: limit)
+      result.yield(false)
+    }
+    defer { timer.cancel() }
+    var first = results.makeAsyncIterator()
+    return await first.next() ?? false
   }
 
   func resume() async {
     guard !isClosed else { return }
     acceptsRecovery = true
     guard let task = running, let service = try? await task.value else { return }
-    await service.start()
+    guard acceptsRecovery else { return }
+    let started = startAgain(service)
+    _ = await Self.finishes(within: ClientProxy.syncStopLimit) { await started.value }
   }
 
-  func stop() async {
+  @discardableResult
+  func stop(
+    within limit: Duration = ClientProxy.syncStopLimit,
+    delayedBy delay: @escaping @Sendable () async -> Void = {}
+  ) async -> Bool {
     acceptsRecovery = false
     await recovery.cancelPending()
     stateHandle?.cancel()
     stateHandle = nil
     bridge = nil
+    for waiter in reconnectWaiters.values { waiter.finish() }
+    reconnectWaiters = [:]
     let released = kept
     kept = []
     for objects in released { await objects.cancelEntries() }
-    guard let task = running else { return }
-    running = nil
-    if let service = try? await task.value { await service.stop() }
+    if let task = running {
+      running = nil
+      let started = starting
+      stopping = Task {
+        guard let service = try? await task.value else { return }
+        await started?.value
+        await delay()
+        await service.stop()
+      }
+    }
+    guard let stopping else { return true }
+    return await Self.finishes(within: limit) { await stopping.value }
   }
 
-  /// Stops sync and refuses every later `start`, so no sync service is built while the store is being removed.
-  func close() async {
+  @discardableResult
+  func close(
+    within limit: Duration = ClientProxy.syncStopLimit,
+    delayedBy delay: @escaping @Sendable () async -> Void = {}
+  ) async -> Bool {
     isClosed = true
-    await stop()
+    return await stop(within: limit, delayedBy: delay)
   }
 }
 

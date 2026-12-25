@@ -73,4 +73,5 @@ public enum NotificationOutcome: Sendable, Equatable {
 
 public protocol NotificationContentRepository: Sendable {
   func content(roomId: String, eventId: String) async -> NotificationOutcome
+  func picture(appLockIsOn: Bool?) async -> URLRequest?
 }

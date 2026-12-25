@@ -18,13 +18,17 @@ extension RoomViewModel {
 
   var canScheduleDraft: Bool {
     guard canSchedule, canSend else { return false }
-    if case .edit = composerMode { return false }
+    if isEditing { return false }
     return true
   }
 
   func schedule(at date: Date) async -> Bool {
     let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard canScheduleDraft, !typed.isEmpty else { return false }
+    guard messageSplitter.fits(typed) else {
+      errorMessage = localized("This message is too long to schedule. Shorten it or send it now.")
+      return false
+    }
     var replyTo: String?
     if case .reply(let eventId, _) = composerMode { replyTo = eventId }
     errorMessage = nil
@@ -86,6 +90,7 @@ extension RoomViewModel {
       } ?? localized("The server cannot hold a message that long.")
     case .tooMany: localized("Too many messages are scheduled. Cancel one first.")
     case .failed: localized("Could not schedule your message. Please try again.")
+    case .notEncrypted: notEncryptedRefusal
     }
   }
 }

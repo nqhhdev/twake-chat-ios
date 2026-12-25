@@ -13,6 +13,7 @@ final class PushCenter {
   var pendingRoomName: String?
   var pendingThreadId: String?
   var pendingDraftUserId: String?
+  var pendingCall: PersonCall?
   @ObservationIgnored var openRoomId: String? {
     didSet { if let openRoomId { clearNotifications(roomId: openRoomId) } }
   }
@@ -23,6 +24,7 @@ final class PushCenter {
   @ObservationIgnored private let actions: (any NotificationActionRepository)?
   @ObservationIgnored var startSession: (@MainActor () async -> Void)?
   @ObservationIgnored private let replyFailed: @MainActor (NotificationAction) async -> Void
+  @ObservationIgnored private let replyRefused: @MainActor (NotificationAction) async -> Void
   @ObservationIgnored private let requestAuthorization: @MainActor () async -> Bool
   @ObservationIgnored private let registerForRemoteNotifications: @MainActor () -> Void
 
@@ -31,6 +33,9 @@ final class PushCenter {
     actions: (any NotificationActionRepository)? = nil,
     replyFailed: @escaping @MainActor (NotificationAction) async -> Void = {
       await NotificationAction.postReplyFailure($0)
+    },
+    replyRefused: @escaping @MainActor (NotificationAction) async -> Void = {
+      await NotificationAction.postReplyRefusal($0)
     },
     requestAuthorization: @escaping @MainActor () async -> Bool = {
       (try? await UNUserNotificationCenter.current().requestAuthorization(options: [
@@ -44,6 +49,7 @@ final class PushCenter {
     self.repository = repository
     self.actions = actions
     self.replyFailed = replyFailed
+    self.replyRefused = replyRefused
     self.requestAuthorization = requestAuthorization
     self.registerForRemoteNotifications = registerForRemoteNotifications
   }
@@ -82,6 +88,8 @@ final class PushCenter {
 
   func handle(_ action: NotificationAction) async {
     switch action.kind {
+    case .callBack:
+      break
     case .open:
       pendingThreadId = action.threadId
       if !action.title.isEmpty { pendingRoomName = action.title }
@@ -94,6 +102,8 @@ final class PushCenter {
           text: text, roomId: action.roomId, threadId: action.threadId,
           eventId: action.eventId ?? "")
         clearNotifications(roomId: action.roomId)
+      } catch NotificationActionError.notEncrypted {
+        await replyRefused(action)
       } catch {
         await replyFailed(action)
       }
@@ -112,6 +122,7 @@ struct NotificationAction: Sendable, Equatable {
     case open
     case reply(String)
     case markAsRead
+    case callBack
   }
 
   let kind: Kind
@@ -121,6 +132,7 @@ struct NotificationAction: Sendable, Equatable {
   let title: String
   let userId: String?
   let ring: CallRing?
+  let isVoice: Bool?
 
   init?(
     actionIdentifier: String, userText: String?, userInfo: [AnyHashable: Any], title: String
@@ -133,7 +145,9 @@ struct NotificationAction: Sendable, Equatable {
       kind = .reply(text)
     case PushPayload.markAsReadAction:
       kind = .markAsRead
-    case UNNotificationDefaultActionIdentifier:
+    case MissedCall.callBackAction:
+      kind = .callBack
+    case UNNotificationDefaultActionIdentifier, MissedCall.messageAction:
       kind = .open
     default:
       return nil
@@ -144,6 +158,7 @@ struct NotificationAction: Sendable, Equatable {
     userId = PushPayload.userId(in: userInfo)
     ring = (userInfo[CallRingPayload.userInfoKey] as? [AnyHashable: Any]).flatMap(
       CallRing.init(payload:))
+    isVoice = userInfo[MissedCall.isVoiceKey] as? Bool
     self.title = title
   }
 
@@ -158,7 +173,8 @@ struct NotificationAction: Sendable, Equatable {
     return [
       UNNotificationCategory(
         identifier: PushPayload.messageCategory, actions: [reply, markAsRead],
-        intentIdentifiers: [], options: [])
+        intentIdentifiers: [], options: []),
+      MissedCall.notificationCategory,
     ]
   }
 
@@ -172,9 +188,26 @@ struct NotificationAction: Sendable, Equatable {
     return content
   }
 
+  static func replyRefusalContent(for action: NotificationAction) -> UNMutableNotificationContent {
+    let content = replyFailureContent(for: action)
+    content.body = String(
+      localized:
+        "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat."
+    )
+    return content
+  }
+
   static func postReplyFailure(_ action: NotificationAction) async {
+    await post(replyFailureContent(for: action))
+  }
+
+  static func postReplyRefusal(_ action: NotificationAction) async {
+    await post(replyRefusalContent(for: action))
+  }
+
+  private static func post(_ content: UNMutableNotificationContent) async {
     let request = UNNotificationRequest(
-      identifier: UUID().uuidString, content: replyFailureContent(for: action), trigger: nil)
+      identifier: UUID().uuidString, content: content, trigger: nil)
     try? await UNUserNotificationCenter.current().add(request)
   }
 }
@@ -325,7 +358,11 @@ enum ApnsEnvironment {
   }
 }
 
-private struct SystemDeliveredNotifications: DeliveredNotifications {
+struct SystemDeliveredNotifications: MissedCallNotifications {
+  func add(_ request: UNNotificationRequest) async throws {
+    try await UNUserNotificationCenter.current().add(request)
+  }
+
   func delivered() async -> [ShownNotification] {
     await UNUserNotificationCenter.current().deliveredNotifications().map {
       ShownNotification(

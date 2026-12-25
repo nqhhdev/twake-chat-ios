@@ -64,9 +64,22 @@ struct MessageRow: View {
               bigEmoji
               bubblelessFailure
             }
-          } else if case .sticker = message.body, let media = message.media, message.reply == nil {
+          } else if case .sticker = message.body, let media = message.media, message.reply == nil,
+            !RoomViewModel.isHiddenGif(message, gifsOff: viewModel.gifsOff)
+          {
             VStack(alignment: .trailing, spacing: 2) {
-              StickerMessage(message: message, media: media, repository: viewModel.media)
+              StickerMessage(
+                message: message, media: media, repository: viewModel.media,
+                access: viewModel.mediaAccess(to: message),
+                show: {
+                  guard viewModel.focus == nil else { return }
+                  if viewModel.mediaAccess(to: message) == .needsDownload {
+                    viewModel.mediaGate.download([message])
+                  } else {
+                    viewModel.mediaGate.reveal([message])
+                  }
+                },
+                shown: { viewModel.mediaGate.keep(media.source) })
               bubblelessFailure
             }
           } else {
@@ -78,7 +91,11 @@ struct MessageRow: View {
           LongPressGesture(minimumDuration: 0.35).onEnded { _ in showActions() },
           isEnabled: !isPreview
         )
-        .accessibilityAction(named: localized("Message actions")) { showActions() }
+        .modifier(
+          MessageRowAccessibility(
+            message: message, album: album, isRead: isRead, isPreview: isPreview,
+            viewModel: viewModel, showActions: showActions)
+        )
         .modifier(SendFailureHost(message: message, viewModel: viewModel, isPreview: isPreview))
       }
       .offset(x: swipe)
@@ -180,6 +197,12 @@ struct MessageRow: View {
     }
   }
 
+  private var previewLink: URL? {
+    guard message.eventId != nil, message.sendState == .sent, case .text(let text) = message.body
+    else { return nil }
+    return RoomViewModel.previewLink(in: text)
+  }
+
   private var contentWidth: CGFloat {
     RoomMetrics.contentWidth(bubbleWidth: bubbleWidth, isOwn: message.isOwn)
   }
@@ -224,10 +247,14 @@ struct MessageRow: View {
       }
       if let album {
         AlbumGrid(album: album, width: contentWidth, viewModel: viewModel)
-        if let caption = album.caption { captionText(caption) }
+        if let message = album.captionMessage, let caption = Self.caption(of: message.body) {
+          captionText(caption, of: message)
+        }
       } else if let media = message.media {
         MessageMediaView(message: message, media: media, width: contentWidth, viewModel: viewModel)
-        if let caption = Self.caption(of: message.body) { captionText(caption) }
+        if message.voice == nil, let caption = Self.caption(of: message.body) {
+          captionText(caption, of: message)
+        }
       } else if let poll = message.poll {
         PollView(poll: poll, message: message, viewModel: viewModel)
           .frame(width: contentWidth)
@@ -242,9 +269,11 @@ struct MessageRow: View {
         TranslatedText(text: translated) { viewModel.showOriginal(message) }
           .tint(SurfaceColors.accent)
       } else {
+        let link = previewLink
         MessageBody(
           content: message.body, formatted: message.formatted,
-          isDeviceVerified: viewModel.sessionWarning == nil, emotes: viewModel
+          isDeviceVerified: viewModel.sessionWarning == nil, emotes: viewModel,
+          showsEmoteImages: viewModel.mediaGate.allows(message)
         )
         .frame(maxWidth: .infinity, alignment: .leading)
         .tint(SurfaceColors.accent)
@@ -253,6 +282,7 @@ struct MessageRow: View {
           if viewModel.translation(of: message) == .translating { ProgressView() }
         }
         .modifier(MessageTranslationTask(message: message, viewModel: viewModel))
+        .modifier(LinkPreviewTask(url: link, viewModel: viewModel))
         if case .unableToDecrypt = message.body, !viewModel.decryptionGaveUp, !isPreview {
           Button {
             Task { await viewModel.retryDecryption() }
@@ -261,8 +291,10 @@ struct MessageRow: View {
           }
           .buttonStyle(.plain)
         }
-        if case .text(let text) = message.body, let link = RoomViewModel.previewLink(in: text) {
-          LinkPreviewCard(url: link, width: contentWidth, viewModel: viewModel)
+        if let link {
+          LinkPreviewSlot(
+            url: link, width: contentWidth, viewModel: viewModel,
+            showsPicture: viewModel.mediaGate.allows(message))
         }
       }
       HStack(spacing: 4) {
@@ -299,20 +331,23 @@ struct MessageRow: View {
     .sensoryFeedback(.impact(weight: .medium), trigger: heartBurst)
   }
 
-  private func captionText(_ caption: String) -> some View {
-    Text(caption)
-      .textStyle(TextStyleToken(size: 15, lineHeight: 20, weight: .regular, letterSpacing: 0))
-      .foregroundStyle(SysColors.onSurface)
+  static func captionBody(_ caption: String, of message: TimelineMessage) -> MessageBody {
+    MessageBody(
+      content: .text(caption), formatted: message.formatted ?? AttributedString(caption))
+  }
+
+  private func captionText(_ caption: String, of message: TimelineMessage) -> some View {
+    var text = Self.captionBody(caption, of: message)
+    text.emotes = viewModel
+    text.showsEmoteImages = viewModel.mediaGate.allows(message)
+    return
+      text
+      .tint(SurfaceColors.accent)
       .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  /// The caption under a picture or video; a file's or a voice message's row already shows its name.
   static func caption(of body: TimelineMessage.Body) -> String? {
-    switch body {
-    case .image(let caption?), .video(let caption?):
-      caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : caption
-    default: nil
-    }
+    body.mediaCaption
   }
 
   /// Sending, sent and failed swap with the symbol replace effect; once someone has read the message, a second
@@ -335,7 +370,7 @@ struct MessageRow: View {
       Image(systemName: symbol)
         .foregroundStyle(
           message.sendState == .failed(isRecoverable: false)
-            ? SysColors.error : SysColors.textSecondary
+            ? SysColors.error : SurfaceColors.secondaryText
         )
         .contentTransition(.symbolEffect(.replace))
         .animation(.default, value: message.sendState)
@@ -351,8 +386,14 @@ struct MessageRow: View {
         } label: {
           HStack(spacing: 3) {
             if reaction.key.hasPrefix("mxc://") {
-              EmoteImage(source: reaction.key, viewModel: viewModel, side: 18)
-                .accessibilityLabel(localized("Emote"))
+              Group {
+                if reaction.includesOwn || viewModel.mediaGate.showsByPolicy {
+                  EmoteImage(source: reaction.key, viewModel: viewModel, side: 18)
+                } else {
+                  Image(systemName: "eye.slash")
+                }
+              }
+              .accessibilityLabel(localized("Emote"))
             } else {
               Text(reaction.key)
             }

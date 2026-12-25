@@ -74,54 +74,6 @@ struct Toast: View {
   }
 }
 
-/// Pick a chat to forward a message to, with a search over the chat list.
-struct ForwardSheet: View {
-  let messages: [TimelineMessage]
-  let viewModel: RoomViewModel
-
-  @Environment(\.dismiss) private var dismiss
-  @State private var query = ""
-
-  private var rooms: [RoomSummary] {
-    let all = viewModel.forwardTargets()
-    let text = query.trimmingCharacters(in: .whitespaces)
-    return text.isEmpty ? all : all.filter { TextMatch.contains($0.name, query: text) }
-  }
-
-  var body: some View {
-    NavigationStack {
-      List(rooms) { room in
-        Button {
-          Task {
-            await viewModel.forward(messages, to: room)
-            dismiss()
-          }
-        } label: {
-          HStack(spacing: 12) {
-            TwakeAvatar(name: room.name, size: 40)
-            Text(room.name).textStyle(TextStyles.titleMedium).foregroundStyle(SysColors.onSurface)
-              .lineLimit(1)
-          }
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-      }
-      .overlay {
-        if rooms.isEmpty { ContentUnavailableView.search(text: query) }
-      }
-      .searchable(
-        text: $query, placement: .navigationBarDrawer(displayMode: .always),
-        prompt: localized("Search")
-      )
-      .twakeTitle(localized("Forward to"))
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button(localized("Cancel")) { dismiss() } }
-      }
-    }
-    .presentationDetents([.medium, .large])
-  }
-}
-
 /// The people who reacted with one emoji, or who have seen a message, by name when they are room members.
 struct PeopleListSheet: View {
   let sheet: RoomViewModel.PeopleSheet
@@ -181,8 +133,10 @@ struct PinnedListSheet: View {
           }
         }
         .swipeActions {
-          Button(localized("Unpin"), systemImage: "pin.slash") {
-            Task { await viewModel.togglePin(message) }
+          if viewModel.canPin {
+            Button(localized("Unpin"), systemImage: "pin.slash") {
+              Task { await viewModel.togglePin(message) }
+            }
           }
         }
       }

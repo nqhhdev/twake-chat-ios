@@ -93,10 +93,20 @@ struct ElementCallDiscoveryTests {
     #expect(await discovery().services(forUserId: "nobody") == nil)
   }
 
-  @Test func theWidgetIntentFollowsTheRoomKind() {
-    #expect(ElementCallProxy.widgetIntent(.start, isDirect: false) == .startCall)
-    #expect(ElementCallProxy.widgetIntent(.join, isDirect: false) == .joinExisting)
-    #expect(ElementCallProxy.widgetIntent(.start, isDirect: true) == .startCallDm)
-    #expect(ElementCallProxy.widgetIntent(.join, isDirect: true) == .joinExistingDm)
+  @Test(arguments: [
+    (CallIntent.start, false, false, "startCall"),
+    (.start, false, true, "startCall"),
+    (.start, true, false, "startCallDm"),
+    (.start, true, true, "startCallDmVoice"),
+    (.join, false, false, "joinExisting"),
+    (.join, false, true, "joinExisting"),
+    (.join, true, false, "joinExistingDm"),
+    (.join, true, true, "joinExistingDmVoice"),
+  ])
+  func theWidgetIntentFollowsTheRoomAndCallKind(
+    intent: CallIntent, isDirect: Bool, isVoice: Bool, expected: String
+  ) {
+    let widget = ElementCallProxy.widgetIntent(intent, isDirect: isDirect, isVoice: isVoice)
+    #expect(String(describing: widget) == expected)
   }
 }

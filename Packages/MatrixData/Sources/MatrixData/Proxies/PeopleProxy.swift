@@ -8,6 +8,7 @@ public actor PeopleProxy: PeopleRepository {
   static let searchLimit: UInt64 = 30
 
   private let clientProxy: @Sendable () async -> ClientProxy?
+  private let mustEncrypt: MustEncryptRooms
   private let lookup = TwakeContactLookup()
   private let capabilities: any ServerCapabilitiesRepository
 
@@ -16,6 +17,7 @@ public actor PeopleProxy: PeopleRepository {
     capabilities: any ServerCapabilitiesRepository
   ) {
     clientProxy = { await authentication.clientProxy }
+    mustEncrypt = authentication.mustEncryptRooms
     self.capabilities = capabilities
   }
 
@@ -49,23 +51,68 @@ public actor PeopleProxy: PeopleRepository {
     return people
   }
 
+  private static let chats = DirectChatLedger()
+  static let newChatReadiness: Duration = .seconds(15)
+
   public func directChat(with userId: String) async throws(PeopleError) -> String {
     let client = try await client()
-    if let existing = try? client.client.getDmRoom(userId: userId) { return existing.id() }
-    do {
-      return try await client.client.createRoom(
-        request: CreateRoomParameters(
-          name: nil, isEncrypted: true, isDirect: true, visibility: .private,
-          preset: .trustedPrivateChat,
-          invite: [userId]))
-    } catch {
-      throw .requestFailed
-    }
+    return try await Self.chats.directChat(
+      account: Self.account(client), userId: userId, steps: Self.steps(client, userId: userId))
+  }
+
+  public func callableDirectChat(with userId: String) async throws(PeopleError) -> String {
+    let client = try await client()
+    return try await Self.chats.callableChat(
+      account: Self.account(client), userId: userId, steps: Self.steps(client, userId: userId),
+      waitUntilReady: { await Self.waitUntilReadyForCall(client, roomId: $0) })
   }
 
   public func existingDirectChat(with userId: String) async -> String? {
     guard let client = try? await client() else { return nil }
+    if let made = await Self.chats.createdChat(
+      account: Self.account(client), userId: userId,
+      isLeft: Self.steps(client, userId: userId).isLeft)
+    {
+      return made
+    }
     return (try? client.client.getDmRoom(userId: userId))?.id()
+  }
+
+  private static func account(_ client: ClientProxy) -> String {
+    (try? client.userId) ?? ""
+  }
+
+  private static func steps(_ client: ClientProxy, userId: String) -> DirectChatSteps {
+    DirectChatSteps(
+      find: { (try? client.client.getDmRoom(userId: userId))?.id() },
+      create: { () async throws(PeopleError) -> String in
+        do {
+          return try await client.client.createRoom(
+            request: CreateRoomParameters(
+              name: nil, isEncrypted: true, isDirect: true, visibility: .private,
+              preset: .trustedPrivateChat,
+              invite: [userId]))
+        } catch {
+          throw .requestFailed
+        }
+      },
+      isLeft: { roomId in
+        guard let room = try? client.client.getRoom(roomId: roomId) else { return false }
+        return room.membership() != .joined
+      })
+  }
+
+  private static func waitUntilReadyForCall(_ client: ClientProxy, roomId: String) async -> Bool {
+    guard let room = try? await client.room(id: roomId, timeout: newChatReadiness) else {
+      return false
+    }
+    return await ContinuousClock().whenReady(
+      within: newChatReadiness, { await isReadyForCall(room) ? true : nil }) != nil
+  }
+
+  private static func isReadyForCall(_ room: Room) async -> Bool {
+    guard room.membership() == .joined, await room.isDirect() else { return false }
+    return await room.isEncrypted()
   }
 
   public func startDirectChat(with userId: String, firstMessage: String) async throws(PeopleError)
@@ -79,7 +126,10 @@ public actor PeopleProxy: PeopleRepository {
       guard let room = try client.client.getRoom(roomId: roomId) else {
         throw PeopleError.requestFailed
       }
+      guard await mustEncrypt.allowsSending(into: room) else { throw PeopleError.notEncrypted }
       _ = try await room.timeline().send(msg: TimelineProxy.content(firstMessage))
+    } catch PeopleError.notEncrypted {
+      throw .notEncrypted
     } catch {
       throw .requestFailed
     }
@@ -92,13 +142,55 @@ public actor PeopleProxy: PeopleRepository {
     let client = try await client()
     do {
       return try await client.client.createRoom(
-        request: CreateRoomParameters(
-          name: name.trimmingCharacters(in: .whitespacesAndNewlines), isEncrypted: true,
-          isDirect: false,
-          visibility: .private, preset: .privateChat, invite: userIds))
+        request: Self.groupParameters(name: name, inviting: userIds))
     } catch {
       throw .requestFailed
     }
+  }
+
+  static func groupParameters(name: String, inviting userIds: [String]) -> CreateRoomParameters {
+    CreateRoomParameters(
+      name: name.trimmingCharacters(in: .whitespacesAndNewlines), isEncrypted: true,
+      isDirect: false, visibility: .private, preset: .privateChat, invite: userIds,
+      historyVisibilityOverride: .joined)
+  }
+
+  public func publicGroupOption() async -> PublicGroupOption? {
+    let publicGroups = await capabilities.current().twakeChat.publicGroups
+    guard publicGroups.isEnabled, let client = await clientProxy(),
+      let userId = try? client.userId,
+      let serverName = ServerCapabilitiesParser.serverName(ofUserId: userId)
+    else { return nil }
+    return PublicGroupOption(serverName: serverName, federates: publicGroups.serverACL)
+  }
+
+  public func createPublicGroup(name: String, inviting userIds: [String]) async throws(PeopleError)
+    -> String
+  {
+    let client = try await client()
+    guard
+      let body = Self.publicGroupBody(
+        name: name, inviting: userIds,
+        publicGroups: await capabilities.current().twakeChat.publicGroups),
+      let request = ClientServerRequest.make(
+        client: client.client, path: "createRoom", method: "POST", json: body),
+      let roomId = await ClientServerRequest.object(request)?["room_id"] as? String
+    else { throw .requestFailed }
+    return roomId
+  }
+
+  static func publicGroupBody(
+    name: String, inviting userIds: [String], publicGroups: ServerCapabilities.PublicGroups
+  ) -> [String: Any]? {
+    guard publicGroups.isEnabled else { return nil }
+    var body: [String: Any] = [
+      "name": name.trimmingCharacters(in: .whitespacesAndNewlines),
+      "preset": "public_chat",
+      "visibility": "public",
+      "invite": userIds,
+    ]
+    if !publicGroups.serverACL { body["creation_content"] = ["m.federate": false] }
+    return body
   }
 
   /// Over `/createRoom`: the SDK's `CreateRoomParameters` has no room type.
@@ -112,6 +204,9 @@ public actor PeopleProxy: PeopleRepository {
         json: Self.broadcastBody(draft, inviting: userIds)),
       let roomId = await ClientServerRequest.object(request)?["room_id"] as? String
     else { throw .requestFailed }
+    if draft.access == .invitation {
+      do { try mustEncrypt.add(roomId) } catch { throw .requestFailed }
+    }
     return roomId
   }
 

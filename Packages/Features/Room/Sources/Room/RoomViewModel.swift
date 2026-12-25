@@ -19,7 +19,15 @@ public final class RoomViewModel {
   public enum ComposerMode: Equatable {
     case new
     case reply(eventId: String, to: TimelineMessage.Reply)
-    case edit(eventId: String)
+    case edit(eventId: String, isEmote: Bool = false)
+    case editCaption(eventId: String, message: TimelineMessage)
+
+    var isEdit: Bool {
+      switch self {
+      case .new, .reply: false
+      case .edit, .editCaption: true
+      }
+    }
   }
 
   public let roomId: String
@@ -27,11 +35,13 @@ public final class RoomViewModel {
   /// The root of the thread this screen shows, or `nil` for the room's main timeline.
   public let threadRootId: String?
   /// The thread pushed from this room, while it shows.
-  public var openedThread: RoomViewModel?
+  public var openedThread: RoomViewModel? {
+    didSet { if oldValue !== openedThread { oldValue?.closeThread() } }
+  }
   @ObservationIgnored private let threadTimeline: ThreadTimeline?
   /// The room's picture, or `nil` when it has none.
   public private(set) var roomAvatar: MediaReference?
-  public private(set) var state: State = .loading {
+  public internal(set) var state: State = .loading {
     didSet { rebuildRows() }
   }
   public var rows: [ChatRow] {
@@ -62,11 +72,31 @@ public final class RoomViewModel {
   @ObservationIgnored private var markReadTask: Task<Void, Never>?
   @ObservationIgnored private var rowsWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
   @ObservationIgnored var rowsClock: any Clock<Duration> = ContinuousClock()
-  public var draft = ""
+  public internal(set) var typedEdits = 0
+  public var draft = "" {
+    didSet { updateMentionSuggestions() }
+  }
+  public internal(set) var partCount = 1
+  @ObservationIgnored var sendingParts = 0
+  @ObservationIgnored var isPreparingText = false
+  @ObservationIgnored var heldDraft = ""
+  @ObservationIgnored var heldMentions: [RoomMember] = []
+  public var isConfirmingCaptionRemoval = false
   /// The people picked from the @ suggestions, by the name the draft shows; sending turns each into a mention.
   public internal(set) var mentions: [RoomMember] = []
   /// The room's members, loaded the first time the user types "@".
-  public internal(set) var members: [RoomMember] = []
+  public internal(set) var members: [RoomMember] = [] {
+    didSet {
+      guard members != oldValue else { return }
+      memberDirectory = nil
+      updateMentionSuggestions()
+    }
+  }
+  public internal(set) var mentionSuggestions: [RoomMember] = []
+  @ObservationIgnored var memberDirectory: MemberDirectory?
+  @ObservationIgnored var hasAllMembers = false
+  @ObservationIgnored var reloadClock: any Clock<Duration> = ContinuousClock()
+  @ObservationIgnored var memberLoads = LoadOrder()
   @ObservationIgnored var didLoadMembers = false
   public internal(set) var composerMode: ComposerMode = .new
   public internal(set) var isLoadingOlder = false
@@ -87,11 +117,21 @@ public final class RoomViewModel {
   public internal(set) var uploadCount = 0
   public internal(set) var uploadProgress: Double?
   @ObservationIgnored var currentUpload: UUID?
+  public internal(set) var compressionProgress: Double?
+  @ObservationIgnored var preparations: [UUID: Task<MediaPreparer.Prepared, any Error>] = [:]
+  @ObservationIgnored var compressions: [UUID: Double] = [:]
+  @ObservationIgnored var shownCompression: UUID?
+  @ObservationIgnored var sendsInFlight = 0
+  @ObservationIgnored var sendHolds: [@Sendable () -> Void] = []
+  @ObservationIgnored var sendWaiters: [CheckedContinuation<Void, Never>] = []
+  @ObservationIgnored var isOpeningTimeline = false
+  @ObservationIgnored var openWaiters: [CheckedContinuation<Void, Never>] = []
   /// The room's pinned messages, oldest pin first, and the one the banner shows.
   public internal(set) var pinned: [TimelineMessage] = []
   public internal(set) var pinnedIndex = 0
   /// The user may delete other people's messages, as a moderator; loaded with the timeline.
   public private(set) var canRedactOthers = false
+  public private(set) var canPin = true
   @ObservationIgnored let saved: (any SavedMessagesRepository)?
   @ObservationIgnored let threadPrefs: (any ThreadPrefsRepository)?
   /// On a thread's screen: what the user chose for it, shared with the web app; `nil` when nothing was chosen.
@@ -100,7 +140,9 @@ public final class RoomViewModel {
   public private(set) var botCommands: [BotCommand] = []
   @ObservationIgnored let gifs: (any GifRepository)?
   public internal(set) var gifsAvailable = false
-  public internal(set) var gifsOff = false {
+  public internal(set) var gifsRuleKnown = false
+  public internal(set) var gifsRuleUnanswered = false
+  public internal(set) var gifsOff = true {
     didSet { if gifsOff != oldValue { rebuildRows() } }
   }
   @ObservationIgnored let drive: DriveAccess?
@@ -110,6 +152,8 @@ public final class RoomViewModel {
   let presenceDots = PerKeyState<Presence.Dot>()
   public internal(set) var emotes: [Emote] = []
   let translations = PerKeyState<MessageTranslation>()
+  let shownPreviews = PerKeyState<LinkPreview>()
+  let previewsWithoutCard = PerKeyState<Bool>()
   @ObservationIgnored var translationSources: [String: String] = [:]
   let transcriptions = PerKeyState<MessageTranscription>()
   @ObservationIgnored var transcriber: any VoiceTranscribing = SpeechTranscriber()
@@ -117,6 +161,8 @@ public final class RoomViewModel {
   public internal(set) var scheduled: [ScheduledMessage] = []
   let emoteImages = PerKeyState<UIImage>()
   @ObservationIgnored var emoteLoads: Set<String> = []
+  @ObservationIgnored var emotesOnScreen: [String: Int] = [:]
+  @ObservationIgnored var reservedPreviews: Set<String> = []
   @ObservationIgnored var presenceFetchedAt: [String: ContinuousClock.Instant] = [:]
 
   /// The message whose edit history the sheet shows.
@@ -127,6 +173,7 @@ public final class RoomViewModel {
   var sharedFiles: DownloadedFiles?
   /// Share is downloading; the screen shows a spinner until the sheet opens.
   var isPreparingShare = false
+  @ObservationIgnored let pictureCopier = PictureCopier()
 
   /// The event ids of this room's messages the user saved.
   public internal(set) var savedEventIds: Set<String> = []
@@ -152,6 +199,9 @@ public final class RoomViewModel {
   public internal(set) var blockedUserId: String?
   /// The user may post in this room; in a Broadcast only moderators do, and the composer gives way to a note.
   public private(set) var canSendMessages = true
+  var unsentVoice: VoiceRecorder.Recording?
+  @ObservationIgnored var releaseVoiceNote: (@Sendable () -> Void)?
+  @ObservationIgnored var isClosedThread = false
 
   /// The other person of this direct chat, when it has one.
   @ObservationIgnored var directUserId: String?
@@ -175,6 +225,7 @@ public final class RoomViewModel {
   /// The message a long press lifted into the actions layer; while it is set, taps on pictures do nothing, so the
   /// finger lifting after the long press does not also open the picture.
   var focus: MessageFocus?
+  var actionRequest: MessageActionRequest?
   var sendFailureId: String?
   var sendFailureError: String?
   @ObservationIgnored var verifiesAfterSendFailure = false
@@ -182,9 +233,38 @@ public final class RoomViewModel {
   @ObservationIgnored public var pendingEventId: String?
   @ObservationIgnored var pendingShare: IncomingShare?
 
+  var place: FocusedPlace?
+  public internal(set) var timelineEpoch = 0
+  @ObservationIgnored var live = LiveTimelineState()
+  @ObservationIgnored var placeFeed: Task<Void, Never>?
+  @ObservationIgnored var jumpSequence = 0
+  @ObservationIgnored var isTimelineClosed = false
+  @ObservationIgnored var isLoadingNewer = false
+  public internal(set) var isOpeningPlace = false
+
+  public internal(set) var unread = UnreadState()
+  var unreadTarget: String?
+  var isFindingUnread = false
+  @ObservationIgnored var capturesReadPosition = true
+  @ObservationIgnored var sentReceipts = false
+  @ObservationIgnored var isTimelineShown = false
+  @ObservationIgnored var isLeft = false
+  @ObservationIgnored var isOnScreen = false
+  @ObservationIgnored var unreadVisit = 0
+  @ObservationIgnored var now: () -> Date = { Date() }
+  @ObservationIgnored var isHoldingForUnread = false
+  @ObservationIgnored var heldItems: [TimelineItem]?
+  @ObservationIgnored var unreadDeadline: Task<Void, Never>?
+  @ObservationIgnored var unreadPaging: Task<Void, Never>?
+  public var unreadHoldLimit: Duration = .seconds(1)
+  @ObservationIgnored var waitForUnreadLimit: (Duration) async -> Void = { limit in
+    try? await Task.sleep(for: limit)
+  }
+
   @ObservationIgnored let repository: any TimelineRepository
   /// Loads the pictures and files of messages.
   @ObservationIgnored public let media: any MediaRepository
+  @ObservationIgnored var mediaGate: MediaGate
   @ObservationIgnored var images = DecodedImageCache.shared
   @ObservationIgnored let detailsRepository: (any RoomDetailsRepository)?
   @ObservationIgnored private let onLeft: @MainActor () -> Void
@@ -201,13 +281,14 @@ public final class RoomViewModel {
   public private(set) var sessionWarning: SessionWarning?
   @ObservationIgnored private let checkSession: (@Sendable () async -> SessionWarning?)?
   /// Which room events the chat shows, from Settings; the rows follow a change at once.
-  @ObservationIgnored private let display: @MainActor () -> ChatDisplaySettings
+  @ObservationIgnored let display: @MainActor () -> ChatDisplaySettings
   /// The banner's action: the app opens Privacy & Security, where the session is verified or the key entered.
   @ObservationIgnored public var onFixSession: (@MainActor () -> Void)?
+  @ObservationIgnored public var personVerification: (any PersonVerification)?
   public internal(set) var isArchived: Bool
   @ObservationIgnored let rejoinRoom: (@MainActor () async -> Bool)?
   public internal(set) var isRejoining = false
-  @ObservationIgnored private var startCount = 0
+  @ObservationIgnored private(set) var startCount = 0
   @ObservationIgnored var typingClock: any TypingClock = SleepTypingClock()
   @ObservationIgnored var typingNotices: TypingNotices?
 
@@ -237,8 +318,10 @@ public final class RoomViewModel {
     scrollMemory: TimelineScrollMemory? = nil,
     gifs: (any GifRepository)? = nil,
     drive: DriveAccess? = nil,
-    knockRequests: (any KnockRequestsRepository)? = nil
+    knockRequests: (any KnockRequestsRepository)? = nil,
+    mediaPreviews: (any MediaPreviewRepository)? = nil, dataSaver: DataSaver? = nil
   ) {
+    mediaGate = MediaGate(repository: mediaPreviews, dataSaver: dataSaver)
     self.gifs = gifs
     self.drive = drive
     self.scrollMemory = scrollMemory
@@ -287,6 +370,7 @@ public final class RoomViewModel {
       saved: saved, threadTimeline: nil, threadRootId: eventId, threadPrefs: threadPrefs,
       gifs: gifs, drive: drive, knockRequests: nil)
     thread.onFixSession = onFixSession
+    thread.mediaGate = mediaGate
     return thread
   }
 
@@ -307,6 +391,8 @@ public final class RoomViewModel {
         }, joinRequests: joinRequests)
     }
     .map { details in
+      details.mediaGate = mediaGate
+      details.personVerification = personVerification
       details.onGifsChanged = { [weak self] enabled in
         Task { await self?.gifsChanged(enabled: enabled) }
       }
@@ -331,9 +417,34 @@ public final class RoomViewModel {
     withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { sessionWarning = warning }
   }
 
-  /// The card of a link, from the homeserver.
-  func linkPreview(of url: URL) async -> LinkPreview? {
-    await linkPreviews?.preview(of: url, inRoom: roomId)
+  func shownPreview(of url: URL) -> LinkPreview? {
+    shownPreviews[url.absoluteString]
+  }
+
+  func loadLinkPreview(of url: URL) async {
+    guard shownPreview(of: url) == nil, mediaGate.network.downloadsMedia, let linkPreviews else {
+      return
+    }
+    let preview = await linkPreviews.preview(of: url, inRoom: roomId)
+    guard !Task.isCancelled else { return }
+    let key = url.absoluteString
+    previewsWithoutCard[key] = preview == nil
+    guard let preview else { return }
+    let isReserved = reservedPreviews.contains(key)
+    withAnimation(isReserved ? nil : .easeOut(duration: 0.2)) { shownPreviews[key] = preview }
+  }
+
+  func reservedCardHeight(of url: URL, width: CGFloat) -> CGFloat? {
+    let key = url.absoluteString
+    guard previewsWithoutCard[key] != true, mediaGate.network.downloadsMedia,
+      let height = linkPreviews?.cardHeight(of: url, inRoom: roomId, width: Double(width))
+    else { return nil }
+    reservedPreviews.insert(key)
+    return CGFloat(height)
+  }
+
+  func noteCardHeight(_ height: CGFloat, of url: URL, width: CGFloat) {
+    linkPreviews?.noteCardHeight(Double(height), of: url, inRoom: roomId, width: Double(width))
   }
 
   /// Whether the app gave a way to search inside the room.
@@ -364,13 +475,31 @@ public final class RoomViewModel {
       state = .loading
     }
     let items: AsyncStream<[TimelineItem]>
+    isOpeningTimeline = true
     do {
+      defer { timelineOpened() }
       items = try await openTimeline()
     } catch {
       if thisStart == startCount { state = .failed(localized("Could not open this chat.")) }
       return
     }
+    let previews = Task { [mediaGate, repository] in
+      await mediaGate.follow(joinRuleOf: repository)
+    }
+    defer { previews.cancel() }
+    let network = Task { [mediaGate] in await mediaGate.followNetwork() }
+    defer { network.cancel() }
+    isTimelineClosed = false
+    stopUnreadHold()
+    await prepareUnread()
+    guard thisStart == startCount else { return }
+    if case .loading = state { keepsShownRows = false }
     await retryDecryption()
+    guard thisStart == startCount else { return }
+    let changes = await repository.roomChanges()
+    guard thisStart == startCount else { return }
+    let pinUpdates = await repository.pinnedUpdates()
+    guard thisStart == startCount else { return }
     let typing = Task { [repository] in
       for await names in await repository.typingMembers() {
         await MainActor.run { withTypingAnimation { self.typingNames = names } }
@@ -387,55 +516,103 @@ public final class RoomViewModel {
       }
     }
     defer { identities.cancel() }
+    let gifRule = Task { [weak self] in
+      await self?.followGifRule()
+    }
+    defer { gifRule.cancel() }
+    let roomState = Task { [weak self] in
+      await self?.loadRoomState()
+      for await _ in changes {
+        await self?.loadRoomState()
+        await self?.loadRoomPrivacy()
+      }
+    }
+    defer { roomState.cancel() }
+    let pins = Task { [weak self] in
+      for await list in pinUpdates { self?.show(pinned: list) }
+    }
+    defer { pins.cancel() }
     // The draft left in this room, here or on another device, comes back in the composer.
-    if draft.isEmpty, let saved = await repository.loadDraft() { draft = saved }
+    var restoring: Task<Void, Never>?
+    if SendTurns.isBusy(roomId) {
+      restoring = Task { [weak self] in await self?.restoreSavedDraft(afterSending: true) }
+    } else {
+      await restoreSavedDraft(afterSending: false)
+    }
+    defer { restoring?.cancel() }
     // What decorates the room loads beside the timeline, so the messages show without waiting for it (one of these
     // asks the server).
     let extras = Task { [weak self] in
       guard let self else { return }
-      async let pinned: Void = loadPinned()
-      async let roomState: Void = loadRoomState()
       async let reactions: Void = loadRecentReactions()
       async let saved: Void = loadSaved()
       async let threadPref: Void = loadThreadPref()
-      async let gifs: Void = loadGifsAvailability()
       async let stickers: Void = loadStickerPacks()
       async let emotes: Void = loadEmotes()
       async let scheduling: Void = loadScheduleCapability()
       async let driveAvailability: Void = loadDriveAvailability()
       let commands = await repository.botCommands()
       _ = await (
-        pinned, roomState, reactions, saved, threadPref, gifs, stickers, emotes, scheduling,
-        driveAvailability
+        reactions, saved, threadPref, stickers, emotes, scheduling, driveAvailability
       )
       botCommands = commands
     }
     defer { extras.cancel() }
+    let reopen = Task { [weak self] in
+      await self?.reopenPlace()
+    }
+    defer { reopen.cancel() }
     for await list in items where thisStart == startCount {
       if keepsShownRows, list.isEmpty { continue }
       keepsShownRows = false
-      forgetGonePictures(in: list)
-      forgetRedactedEntries(in: list)
-      forgetOutdatedTranslations(in: list)
-      state = .loaded(list)
-      noteStart(in: list)
-      restoreScroll(in: list)
-      scheduleMarkRead()
-      if let target = pendingEventId, !list.isEmpty {
-        pendingEventId = nil
-        Task { await jump(toEvent: target, maxPages: 50) }
+      if place == nil {
+        forgetGonePictures(in: list)
+        forgetRedactedEntries(in: list)
+        forgetOutdatedTranslations(in: list)
       }
-      if let share = pendingShare {
-        pendingShare = nil
-        Task { await apply(share) }
-      }
+      receive(list)
     }
     if thisStart == startCount {
+      unreadVisit += 1
+      stopUnreadHold()
       await markReadOnClose()
-      // An edit in progress is not a draft; a new message or a reply is kept for the next visit.
-      if case .edit = composerMode {} else { await repository.saveDraft(draft) }
+      let left = draftToKeep()
+      if !left.isEmpty || sendingParts == 0 { await repository.saveDraft(left) }
+      await sendsToFinish()
+      guard thisStart == startCount else { return }
+      let kept = draftToKeep()
+      if kept != left, (await repository.loadDraft() ?? "").isEmpty {
+        await repository.saveDraft(kept)
+      }
+      isTimelineClosed = true
+      placeFeed?.cancel()
+      await place?.timeline.close()
+      hideFocusedRows()
       await repository.close()
     }
+  }
+
+  func show(_ list: [TimelineItem]) {
+    updateUnread(in: list)
+    state = .loaded(list)
+    if !list.isEmpty { isTimelineShown = true }
+    restoreScroll(in: list)
+    scheduleMarkRead()
+    takePendingJump(in: list)
+    if let share = pendingShare {
+      pendingShare = nil
+      Task { await apply(share) }
+    }
+  }
+
+  func takePendingJump(in list: [TimelineItem]) {
+    guard let target = pendingEventId, !list.isEmpty else { return }
+    pendingEventId = nil
+    Task { await jump(toEvent: target, maxPages: 50) }
+  }
+
+  func cancelMarkRead() {
+    markReadTask?.cancel()
   }
 
   /// Opens the timeline, trying again a few times when the room is not in the store yet (a notification cold start).
@@ -452,14 +629,14 @@ public final class RoomViewModel {
     throw lastError
   }
 
-  private func forgetGonePictures(in list: [TimelineItem]) {
+  func forgetGonePictures(in list: [TimelineItem]) {
     guard case .loaded(let shown) = state else { return }
     for source in Self.pictureSources(of: shown).subtracting(Self.pictureSources(of: list)) {
       images.remove(source: source)
     }
   }
 
-  private func forgetRedactedEntries(in list: [TimelineItem]) {
+  func forgetRedactedEntries(in list: [TimelineItem]) {
     for case .message(let message) in list.lazy.map(\.kind) where message.body == .redacted {
       guard let id = message.eventId else { continue }
       translations.remove(id)
@@ -467,7 +644,7 @@ public final class RoomViewModel {
     }
   }
 
-  private func forgetOutdatedTranslations(in list: [TimelineItem]) {
+  func forgetOutdatedTranslations(in list: [TimelineItem]) {
     for case .message(let message) in list.lazy.map(\.kind) {
       guard let id = message.eventId, let source = translationSources[id],
         source != Self.translationSource(of: message)
@@ -484,6 +661,10 @@ public final class RoomViewModel {
       })
   }
 
+  func loadRoomPrivacy() async {
+    await mediaGate.loadPrivacy(from: repository)
+  }
+
   /// Loads a picture (an avatar) as data; `nil` when it fails.
   public func picture(_ reference: MediaReference) async -> Data? {
     try? await media.thumbnail(reference, width: 96, height: 96)
@@ -493,17 +674,25 @@ public final class RoomViewModel {
     var settings: ChatDisplaySettings
     var items: [TimelineItem]?
     var gifsOff: Bool
+    var unreadEventId: String?
   }
 
   func rebuildRows() {
     let settings = display()
     let items: [TimelineItem]?
     if case .loaded(let loaded) = state { items = loaded } else { items = nil }
-    let input = RowsInput(settings: settings, items: items, gifsOff: gifsOff)
+    let input = RowsInput(
+      settings: settings, items: items, gifsOff: gifsOff, unreadEventId: unread.firstEventId)
     guard input != appliedRows else { return }
+    let applied = appliedRows
     appliedRows = input
+    if let applied, applied.settings == settings, applied.items == items,
+      applied.unreadEventId == input.unreadEventId, rowSnapshot?.follow(gifsOff: gifsOff) == true
+    {
+      return
+    }
     if let items {
-      let visible = settings.visible(items)
+      let visible = dividingUnread(settings.visible(items))
       if reusesUnchangedRows {
         let reuse = rowSnapshot?.gifsOff == gifsOff ? rowSnapshot : nil
         let published = TimelineRows.publish(visible, gifsOff: gifsOff, reusing: reuse)
@@ -532,7 +721,7 @@ public final class RoomViewModel {
     }
   }
 
-  private func resumeRowWaiters() {
+  func resumeRowWaiters() {
     for waiter in rowsWaiters.values {
       waiter.yield()
       waiter.finish()
@@ -541,13 +730,14 @@ public final class RoomViewModel {
   }
 
   func scheduleMarkRead() {
-    guard isFollowingLive, isSceneActive else { return }
+    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown else { return }
     markReadTask?.cancel()
     let delay = markReadDelay
     markReadTask = Task { [weak self] in
       guard let self else { return }
       await self.waitForMarkRead(delay)
       guard !Task.isCancelled, self.isFollowingLive, self.isSceneActive else { return }
+      self.sentReceipts = true
       await self.repository.markAsRead()
     }
   }
@@ -567,7 +757,8 @@ public final class RoomViewModel {
     markReadTask?.cancel()
     markReadTask = nil
     await pending?.value
-    guard isFollowingLive, isSceneActive else { return }
+    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown else { return }
+    sentReceipts = true
     await repository.markAsRead()
   }
 
@@ -613,7 +804,7 @@ public final class RoomViewModel {
       let details = try? await detailsRepository.details(roomId: roomId)
     else { return }
     canRedactOthers = details.canRedactOthers
-    canSendMessages = details.canSendMessages
+    canPin = details.canPin
     directUserId = details.directUserId
     isEncrypted = details.isEncrypted
     canNotifyRoom = details.canNotifyRoom
@@ -622,12 +813,13 @@ public final class RoomViewModel {
     memberCount = details.isDirect ? nil : details.joinedMemberCount
     // A notification may have opened this screen with a placeholder name ("Chat" / the alert title).
     if !details.name.isEmpty { roomName = details.name }
-    if let avatar = details.avatar { roomAvatar = avatar }
+    roomAvatar = details.avatar
     var blocked: String?
     if let userId = details.directUserId, let blocking, await blocking.isBlocked(userId) {
       blocked = userId
     }
     withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+      canSendMessages = details.canSendMessages
       successorRoomId = details.successorRoomId
       blockedUserId = blocked
     }
@@ -636,7 +828,9 @@ public final class RoomViewModel {
   public internal(set) var presenceLine: String?
 
   /// The user may notify everyone in the room, so the mention list offers `@room`.
-  public private(set) var canNotifyRoom = false
+  public private(set) var canNotifyRoom = false {
+    didSet { updateMentionSuggestions() }
+  }
 
   var isDirect = false
   var isBroadcast = false

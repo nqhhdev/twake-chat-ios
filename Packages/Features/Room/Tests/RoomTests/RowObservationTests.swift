@@ -106,6 +106,27 @@ struct RowObservationTests {
     #expect(invalidations.indices == [3])
   }
 
+  @Test func aMemoryWarningKeepsTheEmotesOnScreenAndDropsTheOthers() async {
+    let media = FakeMediaRepository()
+    media.result = .success(
+      UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { $0.fill(.zero) })
+    let room = room(media: media)
+    let shown = "mxc://example.org/shown"
+    let gone = "mxc://example.org/gone"
+    await room.loadEmoteImage(shown)
+    await room.loadEmoteImage(gone)
+    room.emotesAppeared([shown, gone])
+    room.emotesAppeared([shown])
+    room.emotesDisappeared([shown, gone])
+
+    room.dropEmoteImagesOffScreen()
+
+    #expect(room.emoteImage(shown) != nil)
+    #expect(room.emoteImage(gone) == nil)
+    await room.loadEmoteImage(gone)
+    #expect(room.emoteImage(gone) != nil)
+  }
+
   @Test func aPresenceChangeEvaluatesOnlyThatSendersRows() async {
     let details = FakeRoomDetailsRepository()
     details.presence = Presence(isOnline: true)

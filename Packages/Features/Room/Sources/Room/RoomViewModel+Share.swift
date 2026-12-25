@@ -15,27 +15,41 @@ extension RoomViewModel {
     if let text = share.text, !text.isEmpty {
       draft = draft.isEmpty ? text : draft + "\n" + text
     }
+    beginSend()
+    defer { endSend() }
+    var reply = share.files.isEmpty ? nil : takeReply()
     var refused: [MediaPreparer.Refusal] = []
+    var failure: String?
+    let limit = share.files.isEmpty ? nil : await media.maxUploadSize()
     for file in share.files {
       guard let loaded = AttachmentLoader.load(document: file, in: outgoingDirectory) else {
         continue
       }
-      if gifsOff, Self.isGif(mimeType: loaded.mimeType) {
-        errorMessage = Self.gifsOffRefusal
+      if await refusesGif(mimeType: loaded.mimeType, fileURL: loaded.fileURL) {
+        failure = errorMessage
       } else {
+        let isOverLimit = limit.map { (loaded.size ?? 0) > $0 } ?? false
         do {
-          let ready = try await prepared(loaded)
-          await upload(
+          let ready = try await prepared(
+            loaded, quality: isOverLimit ? .optimised : mediaGate.sendQuality)
+          let isSent = await upload(
             attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
-            size: ready.size)
+            size: ready.size, replyTo: Self.eventId(of: reply))
+          if isSent { reply = nil } else { failure = errorMessage }
           AttachmentLoader.remove(ready)
+        } catch is CancellationError {
+          AttachmentLoader.remove(loaded)
+          break
         } catch {
           refused.append(MediaPreparer.refusal(for: error))
         }
       }
       AttachmentLoader.remove(loaded)
     }
-    if !refused.isEmpty { errorMessage = Self.refusalMessage(refused) }
+    if let reply, composerMode == .new { composerMode = reply }
+    let refusal = refused.isEmpty ? nil : Self.refusalMessage(refused)
+    let problems = [failure, refusal].compactMap { $0 }
+    if !problems.isEmpty { errorMessage = problems.joined(separator: "\n") }
     share.done()
   }
 

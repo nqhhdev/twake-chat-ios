@@ -37,6 +37,32 @@ public struct RoomDetails: Sendable, Equatable {
   public let canNotifyRoom: Bool
   /// Only moderators and administrators post (`events_default` 50 or more): a Broadcast, as `RoomSummary.isBroadcast`.
   public let isBroadcast: Bool
+  public let canPin: Bool
+  public let historyVisibility: HistoryVisibility
+  public let canChangeHistoryVisibility: Bool
+
+  public enum HistoryVisibility: Sendable, Hashable {
+    case joined
+    case invited
+    case shared
+    case worldReadable
+    case unknown(String)
+
+    private var reach: Int? {
+      switch self {
+      case .joined: 0
+      case .invited: 1
+      case .shared: 2
+      case .worldReadable: 3
+      case .unknown: nil
+      }
+    }
+
+    public func opensFurther(than other: HistoryVisibility) -> Bool {
+      guard let reach, let otherReach = other.reach else { return false }
+      return reach > otherReach
+    }
+  }
 
   /// Who can join a room.
   public enum JoinRule: Sendable, Equatable, CaseIterable {
@@ -55,8 +81,12 @@ public struct RoomDetails: Sendable, Equatable {
     avatar: MediaReference? = nil, joinRule: JoinRule? = nil, canChangeAccess: Bool = false,
     canEnableEncryption: Bool = false, canBan: Bool = false, canRedactOthers: Bool = false,
     successorRoomId: String? = nil, directUserId: String? = nil, canSendMessages: Bool = true,
-    canNotifyRoom: Bool = false, isBroadcast: Bool = false
+    canNotifyRoom: Bool = false, isBroadcast: Bool = false, canPin: Bool = true,
+    historyVisibility: HistoryVisibility = .shared, canChangeHistoryVisibility: Bool = false
   ) {
+    self.historyVisibility = historyVisibility
+    self.canChangeHistoryVisibility = canChangeHistoryVisibility
+    self.canPin = canPin
     self.canNotifyRoom = canNotifyRoom
     self.isBroadcast = isBroadcast
     self.canSendMessages = canSendMessages
@@ -143,25 +173,64 @@ public struct RoomMember: Sendable, Equatable, Identifiable {
   public var name: String { displayName.flatMap { $0.isEmpty ? nil : $0 } ?? id }
 }
 
+public enum RoomChange: Sendable, Equatable {
+  case members
+  case info
+}
+
 public enum RoomDetailsError: Error, Sendable, Equatable {
   case notSignedIn
   case roomNotFound
   case requestFailed
+  case unsupportedRoomVersion
+  case addressTaken
 }
 
 extension RoomDetailsRepository {
+  public var reports: (any ReportRepository)? { nil }
+
+  public func spaceAccess(roomId: String) async -> RoomSpaceAccess { RoomSpaceAccess() }
+  public func publication(roomId: String) async throws(RoomDetailsError) -> RoomPublication? {
+    nil
+  }
+  public func setListed(_ listed: Bool, roomId: String) async throws(RoomDetailsError) {
+    throw .requestFailed
+  }
+  public func setAddress(_ localPart: String?, roomId: String) async throws(RoomDetailsError) {
+    throw .requestFailed
+  }
+  public func roles(roomId: String) async throws(RoomRolesError) -> RoomRoles {
+    throw .unreadable
+  }
+  public func applyRoles(_ changes: [RoomRolesChange], roomId: String)
+    async throws(RoomRolesError) -> RoomRolesSaveResult
+  {
+    throw .failed
+  }
+  public func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError) {
+    throw .requestFailed
+  }
+
   /// No changes reported: a repository without live updates.
-  public func changes(roomId: String) async -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+  public func changes(roomId: String) async -> AsyncStream<RoomChange> {
+    AsyncStream { $0.finish() }
+  }
+
+  public func membersNoSync(roomId: String) async throws(RoomDetailsError) -> [RoomMember] {
+    try await members(roomId: roomId)
+  }
 }
 
 /// Reads and changes a room's details. Implemented in MatrixData; no SDK type appears here (ADR 0006).
-public protocol RoomDetailsRepository: Sendable {
+public protocol RoomDetailsRepository: LeaveCheckRepository {
+  var reports: (any ReportRepository)? { get }
   func details(roomId: String) async throws(RoomDetailsError) -> RoomDetails
   /// The joined and invited members, by name.
   func members(roomId: String) async throws(RoomDetailsError) -> [RoomMember]
-  /// Yields each time the room changes (a member joins, leaves or is removed, the name or the picture changes), so
-  /// an open details screen shows it without being reopened. Ends when the caller stops reading it.
-  func changes(roomId: String) async -> AsyncStream<Void>
+  func membersNoSync(roomId: String) async throws(RoomDetailsError) -> [RoomMember]
+  /// Yields `.members` when the members, their profiles or their power levels may have changed, and `.info` on each
+  /// room info update. Ends when the caller stops reading it.
+  func changes(roomId: String) async -> AsyncStream<RoomChange>
   /// Leaves the room; it disappears from the chat list.
   func leave(roomId: String) async throws(RoomDetailsError)
 
@@ -194,6 +263,16 @@ public protocol RoomDetailsRepository: Sendable {
     async throws(RoomDetailsError)
   /// Changes who can join.
   func setJoinRule(_ rule: RoomDetails.JoinRule, roomId: String) async throws(RoomDetailsError)
+  func setHistoryVisibility(_ visibility: RoomDetails.HistoryVisibility, roomId: String)
+    async throws(RoomDetailsError)
+  func spaceAccess(roomId: String) async -> RoomSpaceAccess
+  func publication(roomId: String) async throws(RoomDetailsError) -> RoomPublication?
+  func setListed(_ listed: Bool, roomId: String) async throws(RoomDetailsError)
+  func setAddress(_ localPart: String?, roomId: String) async throws(RoomDetailsError)
+  func roles(roomId: String) async throws(RoomRolesError) -> RoomRoles
+  func applyRoles(_ changes: [RoomRolesChange], roomId: String)
+    async throws(RoomRolesError) -> RoomRolesSaveResult
+  func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError)
   /// Turns end-to-end encryption on; it cannot be turned off.
   func enableEncryption(roomId: String) async throws(RoomDetailsError)
   /// Uploads a picture and makes it the room's avatar.

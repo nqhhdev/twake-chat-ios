@@ -15,6 +15,7 @@ struct AppComposition: Sendable {
   let calls: AccountCallAvailability?
 
   @MainActor static let audioSession = AudioSessionCoordinator(session: SystemAudioSession())
+  @MainActor static let network = NetworkPathWatcher()
   @MainActor static let callSystem = CallKitReporter(
     provider: CallKitProvider(), audio: audioSession)
 
@@ -28,9 +29,19 @@ struct AppComposition: Sendable {
   }
 
   func callDecliner() -> AccountCallDecliner {
+    AccountCallDecliner(locate: sessionLocation())
+  }
+
+  func missedCallCheck() -> AccountMissedCallCheck {
+    AccountMissedCallCheck(locate: sessionLocation())
+  }
+
+  private func sessionLocation()
+    -> @Sendable (String) -> AccountCallDecliner.SessionLocation?
+  {
     let registry = registry
     let accessGroup = accessGroup
-    return AccountCallDecliner { slotId in
+    return { slotId in
       let slot = AccountSlot(id: slotId)
       return AccountCallDecliner.SessionLocation(
         storeDirectory: registry.storeDirectory(for: slot),
@@ -47,17 +58,20 @@ struct AppComposition: Sendable {
     let contactMatches = ContactMatchCache(
       container: AppGroupContainer().containerURL() ?? FileManager.default.temporaryDirectory)
     if SystemAddressBook.isAccessRevoked { contactMatches.removeAll() }
+    let signOuts = AsyncStream<Void>.makeStream()
     let repository = MatrixAuthenticationRepository(
       storeDirectory: registry.storeDirectory(for: slot), sessionStore: sessionStore(slot),
       signsOutWithoutStore: true,
       onSessionChange: { change in
         if case .signedOut(let userId) = change {
           TwakeDriveProxy.forget(userId: userId, in: driveSecrets)
+          signOuts.continuation.yield()
         }
         contactMatches.sessionChanged(change)
         onSessionChange(change)
       },
-      outgoingDirectory: OutgoingFiles.directory(for: slot.id))
+      outgoingDirectory: OutgoingFiles.directory(for: slot.id),
+      background: SystemBackgroundAssertions())
     func url(_ key: String) -> URL? {
       (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap {
         $0.isEmpty ? nil : URL(string: $0)
@@ -76,13 +90,26 @@ struct AppComposition: Sendable {
     let accountSettings = AccountSettingsProxy(
       authentication: repository, recoveryVault: recoveryVault, capabilities: capabilities,
       contactMatches: contactMatches)
+    let linkPreviews = LinkPreviewProxy(authentication: repository)
+    let spaces = SpacesProxy(authentication: repository)
+    let reports = ReportProxy(authentication: repository)
+    let mediaPreviews = MediaPreviewProxy(authentication: repository)
+    Task { [weak linkPreviews, weak spaces, weak reports, weak mediaPreviews] in
+      for await _ in signOuts.stream {
+        await reports?.forget()
+        await linkPreviews?.forget()
+        await spaces?.forget()
+        await mediaPreviews?.forget()
+      }
+    }
     let syncBroadcast = repository.syncStates
     let root = RootCoordinator(
       repository: repository, roomList: roomList, archive: roomList,
       publicRooms: PublicRoomsProxy(authentication: repository),
-      spaces: SpacesProxy(authentication: repository),
+      spaces: spaces,
       folders: FoldersProxy(authentication: repository),
-      linkPreviews: LinkPreviewProxy(authentication: repository),
+      notificationSchedule: NotificationScheduleProxy(authentication: repository),
+      linkPreviews: linkPreviews,
       makeTimeline: {
         TimelineProxy(
           roomId: $0, authentication: repository, only: $1, index: messageIndex,
@@ -98,13 +125,15 @@ struct AppComposition: Sendable {
         authentication: repository,
         capabilities: capabilities,
         index: messageIndex,
+        reports: reports,
         isActive: {
           let active = {
             MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
           }
           if Thread.isMainThread { return active() }
           return DispatchQueue.main.sync(execute: active)
-        }),
+        },
+        isPresencePaused: { await !Self.network.dataSaver.policy.pollsPresence }),
       roomSearch: RoomSearchProxy(authentication: repository, index: messageIndex),
       savedMessages: SavedMessagesProxy(authentication: repository),
       threadPrefs: ThreadPrefsProxy(authentication: repository, capabilities: capabilities),
@@ -129,7 +158,8 @@ struct AppComposition: Sendable {
           authentication: repository, fallbackURL: url("ElementCallURL"),
           clientId: Bundle.main.bundleIdentifier ?? "app.twake.ios.chat",
           background: SystemBackgroundAssertions()),
-        record: { [calls] in calls?.recordKnown($0, for: slot) }),
+        record: { [calls] in calls?.recordKnown($0, for: slot) },
+        allows: { await repository.allowsSending(roomId: $0) }),
       identity: IdentityServerProxy(
         authentication: repository, capabilities: capabilities, contactMatches: contactMatches),
       addressBook: SystemAddressBook(),
@@ -140,7 +170,11 @@ struct AppComposition: Sendable {
       signInConfiguration: configuration, webAuthenticator: SystemWebAuthenticator(),
       capabilities: capabilities, accountDeletion: devices,
       analytics: AnalyticsProxy(authentication: repository),
-      knockRequests: KnockRequestsProxy(authentication: repository))
+      knockRequests: KnockRequestsProxy(authentication: repository),
+      mediaPreviews: mediaPreviews, dataSaver: Self.network.dataSaver,
+      activitySharing: ActivitySharingProxy(authentication: repository), client: repository,
+      messageIndex: messageIndex)
+    root.scrollMemory = .stored(in: ScrollPlaceStore.inAppGroup(), for: slot)
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }
       badges.record(count, for: slot)
@@ -150,9 +184,14 @@ struct AppComposition: Sendable {
   }
 }
 
+extension MatrixAuthenticationRepository: Closable {}
+
+extension MessageIndex: Closable {}
+
 struct RecordedRoomCalls: RoomCallRepository {
   let base: any RoomCallRepository
   let record: @Sendable (Bool?) -> Void
+  var allows: @Sendable (String) async -> Bool = { _ in true }
 
   func availability() async -> CallAvailability {
     let value = await base.availability()
@@ -160,8 +199,18 @@ struct RecordedRoomCalls: RoomCallRepository {
     return value
   }
 
+  func passiveAvailability() async -> CallAvailability {
+    let value = await base.passiveAvailability()
+    record(value.knownAvailable)
+    return value
+  }
+
   func isAvailable() async -> Bool {
     await availability() == .available
+  }
+
+  func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
+    await base.participants(roomId: roomId, userIds: userIds)
   }
 
   func decline(roomId: String, notificationEventId: String) async {
@@ -176,9 +225,10 @@ struct RecordedRoomCalls: RoomCallRepository {
     await base.incomingRingSignals(roomId: roomId, ringEventId: ringEventId)
   }
 
-  func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
-    -> any CallWidgetSession
+  func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+    async throws(RoomCallError) -> any CallWidgetSession
   {
-    try await base.open(roomId: roomId, intent: intent)
+    guard await allows(roomId) else { throw .notEncrypted }
+    return try await base.open(roomId: roomId, intent: intent, presentation: presentation)
   }
 }

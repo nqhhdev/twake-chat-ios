@@ -48,11 +48,10 @@ struct ChatPreviewViewModelTests {
     func setTyping(_ isTyping: Bool) async {}
     func typingMembers() async -> AsyncStream<[String]> { AsyncStream { $0.finish() } }
     func reply(text: String, to eventId: String) async throws(TimelineError) {}
-    func edit(eventId: String, text: String) async throws(TimelineError) {}
+    func edit(eventId: String, content: EditedMessage) async throws(TimelineError) {}
     func redact(eventId: String) async throws(TimelineError) {}
     func toggleReaction(_ key: String, on eventId: String) async throws(TimelineError) {}
     func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError) {}
-    func pinnedMessages() async -> [TimelineMessage] { [] }
     func forward(eventId: String, to roomId: String) async throws(TimelineError) {}
     func loadDraft() async -> String? { nil }
     func saveDraft(_ text: String) async {}

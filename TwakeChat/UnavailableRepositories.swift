@@ -18,7 +18,6 @@ struct UnavailableTimeline: TimelineRepository {
   }
   func endPoll(_ pollEventId: String) async throws(TimelineError) { throw .unavailable }
   func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError) { throw .unavailable }
-  func pinnedMessages() async -> [TimelineMessage] { [] }
   func loadDraft() async -> String? { nil }
   func report(eventId: String, reason: String?) async throws(TimelineError) { throw .unavailable }
   func retrySend(transactionId: String) async {}
@@ -26,12 +25,14 @@ struct UnavailableTimeline: TimelineRepository {
   func discardUnsent(transactionId: String) async throws(TimelineError) { throw .unavailable }
   func ignore(userId: String) async throws(TimelineError) { throw .unavailable }
   func saveDraft(_ text: String) async {}
-  func forward(eventId: String, to roomId: String) async throws(TimelineError) {
+  func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
     throw .unavailable
   }
   func typingMembers() async -> AsyncStream<[String]> { AsyncStream { $0.finish() } }
   func reply(text: String, to eventId: String) async throws(TimelineError) { throw .unavailable }
-  func edit(eventId: String, text: String) async throws(TimelineError) { throw .unavailable }
+  func edit(eventId: String, content: EditedMessage) async throws(TimelineError) {
+    throw .unavailable
+  }
   func redact(eventId: String) async throws(TimelineError) { throw .unavailable }
   func toggleReaction(_ key: String, on eventId: String) async throws(TimelineError) {
     throw .unavailable
@@ -62,6 +63,7 @@ struct UnavailableAccountSettings: AccountSettingsRepository {
   func unblock(userId: String) async throws(SettingsError) { throw .notSignedIn }
   func recoveryStatus() async -> RecoveryStatus { .unknown }
   func recover(recoveryKey: String) async throws(SettingsError) { throw .notSignedIn }
+  func isDeviceVerified() async -> Bool { false }
   func enableRecovery() async throws(SettingsError) -> String { throw .notSignedIn }
   func defaultNotificationMode(isDirect: Bool) async -> NotificationMode { .allMessages }
   func setDefaultNotificationMode(_ mode: NotificationMode, isDirect: Bool)

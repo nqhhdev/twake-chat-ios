@@ -6,6 +6,7 @@ import SwiftUI
 private struct TimelineScrollGeometry: Equatable {
   var isAtBottom: Bool
   var isNearTop: Bool
+  var isNearBottom: Bool
   /// The loaded content is shorter than the viewport, so a few pages may load to fill it.
   var isShort: Bool
 }
@@ -24,12 +25,20 @@ struct TimelineScroll: View {
   /// The row at the top of the viewport when a page was asked for, so a prepend keeps it there.
   @State private var paginationAnchorId: String?
   @State private var shownLastRowId: String?
+  @State private var visibleRows = VisibleRows()
+  @State private var isDividerAbove = false
+  @State private var didInteract = false
+  @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
 
   var body: some View {
     let rows = viewModel.rows
     let newCount = ChatRow.incomingCount(after: lastSeenRowId, in: rows)
-    let animatesAppend = RoomMetrics.animatesAppend(
-      previousLastId: shownLastRowId, rowIds: rows.map(\.id))
+    let animatesAppend =
+      !viewModel.isFocused
+      && RoomMetrics.animatesAppend(previousLastId: shownLastRowId, rowIds: rows.map(\.id))
     ScrollView {
       LazyVStack(spacing: 0) {
         if let placeholder = viewModel.placeholder {
@@ -74,9 +83,11 @@ struct TimelineScroll: View {
     }
     .scrollPosition($position, anchor: RoomMetrics.topAnchor)
     .onChange(of: rows.last?.id, initial: true) { _, lastId in shownLastRowId = lastId }
-    .onChange(of: viewModel.scrollTarget) { _, target in
+    .onChange(of: viewModel.scrollTarget, initial: true) { old, target in
       guard let target else { return }
-      withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+      withAnimation(
+        old == target || reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)
+      ) {
         position.scrollTo(id: target, anchor: RoomMetrics.middleAnchor)
       }
       viewModel.scrollTarget = nil
@@ -92,27 +103,51 @@ struct TimelineScroll: View {
       }
       viewModel.restoreTarget = nil
     }
-    .onDisappear {
-      viewModel.rememberScroll(
-        isAtBottom: isAtBottom, topRowId: position.viewID(type: String.self))
+    .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
+      visibleRows.ids = Set(ids)
+      updateDividerPosition()
+    }
+    .onScrollPhaseChange { _, phase in
+      if phase == .interacting {
+        didInteract = true
+        viewModel.readerMoved()
+      } else if phase == .idle, didInteract {
+        didInteract = false
+        if isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
+      }
+    }
+    .onChange(of: viewModel.unreadTarget, initial: true) { old, target in
+      guard let target else { return }
+      withAnimation(
+        old == target || reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)
+      ) {
+        position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
+      }
+      viewModel.unreadTarget = nil
+    }
+    .onDisappear { rememberPlace() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background { rememberPlace() }
     }
     // Open on the newest message, and stay on it as messages arrive or pictures load.
     .defaultScrollAnchor(RoomMetrics.bottomAnchor)
     // Pinning size changes to the bottom while scrolled up would drag the reader with new
     // messages or with a prepend; only the bottom of a chat they are already following stays put.
-    .defaultScrollAnchor(isAtBottom ? RoomMetrics.bottomAnchor : nil, for: .sizeChanges)
+    .defaultScrollAnchor(followsBottom ? RoomMetrics.bottomAnchor : nil, for: .sizeChanges)
     .scrollDismissesKeyboard(.interactively)
     .onScrollGeometryChange(for: TimelineScrollGeometry.self) { geometry in
       // The visible rect accounts for the insets (the composer, the safe area), unlike the bare content offset.
       TimelineScrollGeometry(
         isAtBottom: geometry.visibleRect.maxY >= geometry.contentSize.height - 80,
         isNearTop: geometry.contentOffset.y < 400,
+        isNearBottom: geometry.visibleRect.maxY >= geometry.contentSize.height - 400,
         isShort: geometry.contentSize.height > 0
           && geometry.contentSize.height <= geometry.visibleRect.height + 8)
     } action: { _, geometry in
       lastSeenRowId = geometry.isAtBottom ? nil : viewModel.rows.last?.id
       withAnimation(.easeOut(duration: 0.2)) { isAtBottom = geometry.isAtBottom }
-      viewModel.isFollowingLive = geometry.isAtBottom
+      viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
+      if viewModel.isFocused, geometry.isNearBottom { Task { await viewModel.loadNewer() } }
       if geometry.isShort, !viewModel.reachedStart, viewModel.placeholder == nil {
         Task { await viewModel.loadOlderWhileVisible() }
       } else if !geometry.isShort {
@@ -129,6 +164,7 @@ struct TimelineScroll: View {
     }
     .onChange(of: viewModel.rows.map(\.id)) { old, new in
       restorePaginationAnchor(from: old, to: new)
+      updateDividerPosition()
     }
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
     // the scroll offset outside the new content, which shows as an empty screen until the user drags. Come back to
@@ -148,10 +184,48 @@ struct TimelineScroll: View {
     }
     // A list replaced as a whole while the user is on the newest message stays on the newest message.
     .onChange(of: rows.first?.id) {
-      if isAtBottom { position.scrollTo(edge: .bottom) }
+      if isAtBottom, !viewModel.isFocused { position.scrollTo(edge: .bottom) }
+    }
+    .overlay(alignment: .top) {
+      let shows = viewModel.showsUnreadPill(isDividerAbove: isDividerAbove)
+      ZStack {
+        if shows {
+          UnreadPill(title: viewModel.unreadPillTitle, isLoading: viewModel.isFindingUnread) {
+            Task { await viewModel.showFirstUnread() }
+          }
+          .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+        }
+      }
+      .animation(.easeOut(duration: 0.2), value: shows)
+    }
+    .overlay(alignment: .center) {
+      if viewModel.isOpeningPlace, !viewModel.isFindingUnread {
+        ProgressView()
+          .padding(16)
+          .background(.regularMaterial, in: .rect(cornerRadius: 12))
+          .accessibilityLabel(localized("Loading"))
+          .allowsHitTesting(false)
+      }
+    }
+    .overlay(alignment: .bottom) {
+      if viewModel.isFocused {
+        Button {
+          Task { await viewModel.returnToLive() }
+        } label: {
+          Label(localized("Jump to latest"), systemImage: "arrow.down.to.line")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(SysColors.primary)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background(SysColors.onPrimary, in: Capsule())
+            .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 12)
+      }
     }
     .overlay(alignment: .bottomTrailing) {
-      if !isAtBottom {
+      if !isAtBottom, !viewModel.isFocused {
         Button {
           withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
             position.scrollTo(edge: .bottom)
@@ -187,6 +261,24 @@ struct TimelineScroll: View {
         .transition(.scale(scale: 0.6).combined(with: .opacity))
       }
     }
+  }
+
+  private func rememberPlace() {
+    viewModel.rememberScroll(
+      isAtBottom: isAtBottom, topRowId: position.viewID(type: String.self))
+  }
+
+  private func updateDividerPosition() {
+    let rows = viewModel.rows
+    let above: Bool
+    if let divider = rows.firstIndex(where: { $0.id == RoomViewModel.unreadDividerId }),
+      let top = rows.firstIndex(where: { visibleRows.ids.contains($0.id) })
+    {
+      above = divider < top
+    } else {
+      above = false
+    }
+    if above != isDividerAbove { isDividerAbove = above }
   }
 
   /// Whether the viewport lies wholly above or below the content, so no row is in view.
@@ -234,6 +326,19 @@ struct ChatRowView: View {
   let viewModel: RoomViewModel
 
   var body: some View {
+    selectable.modifier(JumpTargetFocus(isTarget: isJumpTarget))
+  }
+
+  private var isJumpTarget: Bool {
+    guard let target = viewModel.highlightedEventId else { return false }
+    return switch row {
+    case .message(let model): model.message.eventId == target
+    case .album(let model): model.messages.contains { $0.eventId == target }
+    case .other, .notices: false
+    }
+  }
+
+  @ViewBuilder private var selectable: some View {
     if viewModel.isSelectingMessages, let message = row.selectableMessage {
       SelectableRow(message: message, viewModel: viewModel) { content }
     } else {
@@ -257,6 +362,19 @@ struct ChatRowView: View {
     case .notices(let model):
       NoticesRow(model: model)
     }
+  }
+}
+
+private struct JumpTargetFocus: ViewModifier {
+  let isTarget: Bool
+  @AccessibilityFocusState private var isFocused: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .accessibilityFocused($isFocused)
+      .onChange(of: isTarget, initial: true) { _, isTarget in
+        if isTarget { isFocused = true }
+      }
   }
 }
 
@@ -324,7 +442,9 @@ struct OtherRow: View {
         .multilineTextAlignment(.center)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
-    case .message, .readMarker, .timelineStart:
+    case .readMarker:
+      UnreadDivider()
+    case .message, .timelineStart:
       EmptyView()
     }
   }

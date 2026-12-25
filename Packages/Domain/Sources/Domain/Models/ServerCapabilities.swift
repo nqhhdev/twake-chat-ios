@@ -11,6 +11,16 @@ public struct ServerCapabilities: Sendable, Equatable {
     }
   }
 
+  public struct PublicGroups: Sendable, Equatable {
+    public let isEnabled: Bool
+    public let serverACL: Bool
+
+    public init(isEnabled: Bool = false, serverACL: Bool = false) {
+      self.isEnabled = isEnabled
+      self.serverACL = serverACL
+    }
+  }
+
   public struct TwakeChat: Sendable, Equatable {
     public let supportContact: String?
     public let commonSettingsURL: String?
@@ -19,13 +29,18 @@ public struct ServerCapabilities: Sendable, Equatable {
     public let webURL: URL?
     public let driveEnabled: Bool
     public let meetURL: URL?
+    public let publicGroups: PublicGroups
+    public let quietHoursEnabled: Bool
 
     public init(
       supportContact: String? = nil, commonSettingsURL: String? = nil,
       invitationsEnabled: Bool = false, sideService: URL? = nil, webURL: URL? = nil,
-      driveEnabled: Bool = false, meetURL: URL? = nil
+      driveEnabled: Bool = false, meetURL: URL? = nil, quietHoursEnabled: Bool = false,
+      publicGroups: PublicGroups = PublicGroups()
     ) {
+      self.publicGroups = publicGroups
       self.meetURL = meetURL
+      self.quietHoursEnabled = quietHoursEnabled
       self.driveEnabled = driveEnabled
       self.supportContact = supportContact
       self.commonSettingsURL = commonSettingsURL

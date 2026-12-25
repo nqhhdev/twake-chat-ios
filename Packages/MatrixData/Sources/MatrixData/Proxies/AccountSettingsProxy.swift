@@ -13,6 +13,7 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   private var pendingResetSession: String?
   private let capabilities: (any ServerCapabilitiesRepository)?
   private let contactMatches: ContactMatchCache?
+  private let authentication: MatrixAuthenticationRepository
 
   public init(
     authentication: MatrixAuthenticationRepository, recoveryVault: (any RecoveryVault)? = nil,
@@ -20,6 +21,7 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
     contactMatches: ContactMatchCache? = nil
   ) {
     clientProxy = { await authentication.clientProxy }
+    self.authentication = authentication
     self.recoveryVault = recoveryVault
     self.capabilities = capabilities
     self.contactMatches = contactMatches
@@ -52,6 +54,11 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
       users.append(BlockedUser(id: id, displayName: name))
     }
     return users.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+  }
+
+  public func block(userId: String) async throws(SettingsError) {
+    guard let client = await clientProxy()?.client else { throw .notSignedIn }
+    do { try await client.ignoreUser(userId: userId) } catch { throw .requestFailed }
   }
 
   public func unblock(userId: String) async throws(SettingsError) {
@@ -390,12 +397,28 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
     return Int(clamping: total)
   }
 
-  public func clearCache() async throws(SettingsError) {
-    guard let client = await clientProxy() else { throw .notSignedIn }
-    do { try await client.clearCaches() } catch {
-      DebugLog.failure("clearCaches", error)
-      throw .requestFailed
-    }
+  public func clearCache(
+    unless isInCall: @escaping @Sendable () async -> Bool
+  ) async throws(SettingsError) {
+    let userId = try? await clientProxy()?.userId
+    try await authentication.clearCache(unless: isInCall)
+    if let userId { contactMatches?.remove(userId) }
+  }
+
+  public func isOffline() async -> Bool {
+    await authentication.isOffline()
+  }
+
+  public func unsentWork() async -> UnsentWork? {
+    await authentication.unsentWork()
+  }
+
+  public func mediaRetention() async -> MediaRetention? {
+    await authentication.mediaRetention()
+  }
+
+  public func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError) {
+    try await authentication.setMediaRetention(retention)
   }
 
   public func statusMessage() async -> String? {

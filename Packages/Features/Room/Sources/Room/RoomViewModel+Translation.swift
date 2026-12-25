@@ -29,8 +29,9 @@ extension RoomViewModel {
   }
 
   func translate(_ message: TimelineMessage) {
-    guard canTranslate(message), let id = message.eventId else { return }
-    translationSources[id] = Self.translationSource(of: message)
+    let present = presentMessage(message)
+    guard canTranslate(present), let id = present.eventId else { return }
+    translationSources[id] = Self.translationSource(of: present)
     translations[id] = .translating
   }
 

@@ -279,6 +279,11 @@ struct ChatSettingsScreen: View {
       } footer: {
         Text(localized("Events this app cannot show, listed by their type."))
       }
+      Section {
+        Toggle(
+          localized("Play next voice message"),
+          isOn: $viewModel.chatDisplay.playsNextVoiceMessage)
+      }
     }
     .listStyle(.insetGrouped)
     .twakeTitle(localized("Chat"))

@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import os
 
 /// A hand-written `TimelineRepository` for tests (ADR 0010): records each call and answers with the scripted result.
 /// `publish(_:)` sends a new list to the stream `open()` returned.
@@ -9,10 +10,11 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     case send(String)
     case emote(String)
     case reply(String, String)
-    case edit(String, String)
+    case edit(String, EditedMessage)
     case redact(String)
     case toggleReaction(String, String)
     case markAsRead, close
+    case focus(String)
     case attachment(OutgoingAttachment)
     case typing(Bool)
     case pin(Bool, String)
@@ -49,7 +51,53 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
   private var _gifsOn = true
 
-  public func gifsEnabled() async -> Bool { gifsOn }
+  public func gifsEnabled() async -> Bool? {
+    await beforeGifRule?()
+    return isGifRuleUnknown ? rememberedGifs : gifsOn
+  }
+
+  public func rememberedGifRule() async -> Bool? { rememberedGifs }
+
+  public var privateJoinRule: Bool {
+    get { lock.withLock { _privateJoinRule } }
+    set { lock.withLock { _privateJoinRule = newValue } }
+  }
+  private var _privateJoinRule = false
+
+  public func hasPrivateJoinRule() async -> Bool { privateJoinRule }
+
+  public var rememberedGifs: Bool? {
+    get { lock.withLock { _rememberedGifs } }
+    set { lock.withLock { _rememberedGifs = newValue } }
+  }
+  private var _rememberedGifs: Bool?
+
+  public var beforeGifRule: (@Sendable () async -> Void)? {
+    get { lock.withLock { _beforeGifRule } }
+    set { lock.withLock { _beforeGifRule = newValue } }
+  }
+  private var _beforeGifRule: (@Sendable () async -> Void)?
+
+  public var isGifRuleUnknown: Bool {
+    get { lock.withLock { _isGifRuleUnknown } }
+    set { lock.withLock { _isGifRuleUnknown = newValue } }
+  }
+  private var _isGifRuleUnknown = false
+
+  private var gifRuleContinuation: AsyncStream<Void>.Continuation?
+
+  public var isFollowingGifRule: Bool { lock.withLock { gifRuleContinuation != nil } }
+
+  public func changeGifRule() {
+    let continuation = lock.withLock { gifRuleContinuation }
+    continuation?.yield()
+  }
+
+  public func gifRuleChanges() async -> AsyncStream<Void> {
+    let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    lock.withLock { gifRuleContinuation = continuation }
+    return stream
+  }
 
   public var gifsOffRooms: Set<String> {
     get { lock.withLock { _gifsOffRooms } }
@@ -57,7 +105,15 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
   private var _gifsOffRooms: Set<String> = []
 
-  public func gifsEnabled(in roomId: String) async -> Bool { !gifsOffRooms.contains(roomId) }
+  public var gifsUnknownRooms: Set<String> {
+    get { lock.withLock { _gifsUnknownRooms } }
+    set { lock.withLock { _gifsUnknownRooms = newValue } }
+  }
+  private var _gifsUnknownRooms: Set<String> = []
+
+  public func gifsEnabled(in roomId: String) async -> Bool? {
+    gifsUnknownRooms.contains(roomId) ? nil : !gifsOffRooms.contains(roomId)
+  }
 
   public var packs: [StickerPack] {
     get { lock.withLock { _packs } }
@@ -150,6 +206,12 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     try actionResult.get()
   }
 
+  public var onResolve: (@Sendable () async -> Void)? {
+    get { lock.withLock { _onResolve } }
+    set { lock.withLock { _onResolve = newValue } }
+  }
+  private var _onResolve: (@Sendable () async -> Void)?
+
   private let lock = NSLock()
   private var _calls: [Call] = []
   private var _openResult: Result<Void, TimelineError> = .success(())
@@ -202,7 +264,29 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     lock.withLock { _calls.append(call) }
   }
 
+  private var _position: ReadPosition?
+
+  public var position: ReadPosition? {
+    get { lock.withLock { _position } }
+    set { lock.withLock { _position = newValue } }
+  }
+
+  public func readPosition() async -> ReadPosition? { position }
+
+  private var _beforeOpen: (@Sendable () async -> Void)?
+
+  public var beforeOpen: (@Sendable () async -> Void)? {
+    get { lock.withLock { _beforeOpen } }
+    set { lock.withLock { _beforeOpen = newValue } }
+  }
+
   public func open() async throws(TimelineError) -> AsyncStream<[TimelineItem]> {
+    let hold = lock.withLock {
+      let hold = _beforeOpen
+      _beforeOpen = nil
+      return hold
+    }
+    await hold?()
     let queued: Result<Void, TimelineError>? = lock.withLock {
       guard !_openResults.isEmpty else { return nil }
       return _openResults.removeFirst()
@@ -225,13 +309,44 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     return reachesStart
   }
 
+  public var beforeTextSent: (@Sendable (String) async -> Void)?
+  public var beforeEditSent: (@Sendable () async -> Void)?
+  private let textResults = OSAllocatedUnfairLock(initialState: [Result<Void, TimelineError>]())
+
+  public func failTexts(_ results: [Result<Void, TimelineError>]) {
+    textResults.withLock { $0 = results }
+  }
+
+  private func textResult() -> Result<Void, TimelineError> {
+    textResults.withLock { $0.isEmpty ? nil : $0.removeFirst() } ?? actionResult
+  }
+
   public func send(text: String) async throws(TimelineError) {
     record(.send(text))
-    try actionResult.get()
+    await beforeTextSent?(text)
+    try textResult().get()
   }
 
   public var reportedUploadProgress: [Double] = []
   public var beforeAttachmentSent: (@Sendable () async -> Void)?
+
+  private let held = OSAllocatedUnfairLock(initialState: 0)
+
+  public var heldSends: Int { held.withLock { $0 } }
+
+  private let voiceNotes = OSAllocatedUnfairLock(initialState: 0)
+
+  public var voiceNotesHeld: Int { voiceNotes.withLock { $0 } }
+
+  public func holdVoiceNote() -> @Sendable () -> Void {
+    voiceNotes.withLock { $0 += 1 }
+    return { [voiceNotes] in voiceNotes.withLock { $0 -= 1 } }
+  }
+
+  public func holdSend() -> @Sendable () -> Void {
+    held.withLock { $0 += 1 }
+    return { [held] in held.withLock { $0 -= 1 } }
+  }
 
   public func sendAttachment(
     _ attachment: OutgoingAttachment, progress: @escaping UploadProgress
@@ -251,10 +366,49 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   private var _pinned: [TimelineMessage] = []
 
-  /// What `pinnedMessages()` returns.
   public var pinned: [TimelineMessage] {
     get { lock.withLock { _pinned } }
-    set { lock.withLock { _pinned = newValue } }
+    set {
+      let continuation = lock.withLock {
+        _pinned = newValue
+        return pinsContinuation
+      }
+      continuation?.yield(newValue)
+    }
+  }
+
+  private var pinsContinuation: AsyncStream<[TimelineMessage]>.Continuation?
+  private var changesContinuation: AsyncStream<Void>.Continuation?
+
+  public var isFollowingPins: Bool { lock.withLock { pinsContinuation != nil } }
+  public var isFollowingRoom: Bool { lock.withLock { changesContinuation != nil } }
+
+  public func changeRoom() {
+    let continuation = lock.withLock { changesContinuation }
+    continuation?.yield()
+  }
+
+  public func pinnedUpdates() async -> AsyncStream<[TimelineMessage]> {
+    let (stream, continuation) = AsyncStream<[TimelineMessage]>.makeStream(
+      bufferingPolicy: .bufferingNewest(1))
+    continuation.onTermination = { [weak self] _ in
+      self?.lock.withLock { self?.pinsContinuation = nil }
+    }
+    let current = lock.withLock {
+      pinsContinuation = continuation
+      return _pinned
+    }
+    continuation.yield(current)
+    return stream
+  }
+
+  public func roomChanges() async -> AsyncStream<Void> {
+    let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    continuation.onTermination = { [weak self] _ in
+      self?.lock.withLock { self?.changesContinuation = nil }
+    }
+    lock.withLock { changesContinuation = continuation }
+    return stream
   }
 
   public func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError) {
@@ -262,9 +416,8 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     try actionResult.get()
   }
 
-  public func pinnedMessages() async -> [TimelineMessage] { pinned }
-
   private var _draft: String?
+  private var _savedDrafts: [String] = []
 
   /// The draft the fake keeps.
   public var draft: String? {
@@ -273,10 +426,26 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
 
   public func loadDraft() async -> String? { draft }
-  public func saveDraft(_ text: String) async { draft = text.isEmpty ? nil : text }
+  public var savedDrafts: [String] { lock.withLock { _savedDrafts } }
 
-  public func forward(eventId: String, to roomId: String) async throws(TimelineError) {
-    record(.forward(eventId, roomId))
+  public func saveDraft(_ text: String) async {
+    lock.withLock { _savedDrafts.append(text) }
+    draft = text.isEmpty ? nil : text
+  }
+
+  public var forwardFailures: [String: TimelineError] {
+    get { lock.withLock { _forwardFailures } }
+    set { lock.withLock { _forwardFailures = newValue } }
+  }
+  private var _forwardFailures: [String: TimelineError] = [:]
+
+  public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {
+    ForwardContent(eventType: "m.room.message", json: Data(eventId.utf8))
+  }
+
+  public func forward(_ content: ForwardContent, to roomId: String) async throws(TimelineError) {
+    record(.forward(String(decoding: content.json, as: UTF8.self), roomId))
+    if let failure = forwardFailures[roomId] { throw failure }
     try actionResult.get()
   }
 
@@ -299,11 +468,13 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public func reply(text: String, to eventId: String) async throws(TimelineError) {
     record(.reply(text, eventId))
-    try actionResult.get()
+    await beforeTextSent?(text)
+    try textResult().get()
   }
 
-  public func edit(eventId: String, text: String) async throws(TimelineError) {
-    record(.edit(eventId, text))
+  public func edit(eventId: String, content: EditedMessage) async throws(TimelineError) {
+    record(.edit(eventId, content))
+    await beforeEditSent?()
     try actionResult.get()
   }
 
@@ -339,6 +510,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
 
   public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {
     record(.resolve(transactionId, action))
+    await onResolve?()
     try actionResult.get()
   }
 
@@ -367,6 +539,59 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     try actionResult.get()
   }
 
+  private var _focused: [String: [FakeFocusedTimeline]] = [:]
+  private var _beforeFocus: [String: @Sendable () async -> Void] = [:]
+
+  public func script(_ timeline: FakeFocusedTimeline, on eventId: String) {
+    lock.withLock { _focused[eventId, default: []].append(timeline) }
+  }
+
+  public func hold(focusOn eventId: String, _ wait: @escaping @Sendable () async -> Void) {
+    lock.withLock { _beforeFocus[eventId] = wait }
+  }
+
+  private var _refused: Set<String> = []
+
+  public func refuse(focusOn eventId: String) {
+    lock.withLock { _ = _refused.insert(eventId) }
+  }
+
+  public func focusedTimeline(
+    on eventId: String
+  ) async throws(TimelineError) -> (any FocusedTimeline)? {
+    record(.focus(eventId))
+    let wait = lock.withLock { _beforeFocus.removeValue(forKey: eventId) }
+    await wait?()
+    if lock.withLock({ _refused.contains(eventId) }) { return nil }
+    let timeline: FakeFocusedTimeline? = lock.withLock {
+      guard _focused[eventId]?.isEmpty == false else { return nil }
+      return _focused[eventId]?.removeFirst()
+    }
+    guard let timeline else { throw .unavailable }
+    return timeline
+  }
+
+  private let playback = OSAllocatedUnfairLock(
+    initialState: (gone: Set<String>(), fails: false, checks: [String]()))
+
+  public func forbidPlayback(_ eventOrSenderId: String) {
+    playback.withLock { _ = $0.gone.insert(eventOrSenderId) }
+  }
+
+  public func failPlaybackChecks() {
+    playback.withLock { $0.fails = true }
+  }
+
+  public var playbackChecks: [String] { playback.withLock { $0.checks } }
+
+  public func canStillPlay(eventId: String, senderId: String) async -> VoicePlayability {
+    playback.withLock {
+      $0.checks.append(eventId)
+      if $0.fails { return .unreadable }
+      return $0.gone.contains(eventId) || $0.gone.contains(senderId) ? .gone : .playable
+    }
+  }
+
   public func ignore(userId: String) async throws(TimelineError) {
     record(.ignore(userId))
     try actionResult.get()
@@ -377,5 +602,9 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   public func close() async {
     record(.close)
     finish()
+    lock.withLock { gifRuleContinuation }?.finish()
+    let streams = lock.withLock { (pinsContinuation, changesContinuation) }
+    streams.0?.finish()
+    streams.1?.finish()
   }
 }

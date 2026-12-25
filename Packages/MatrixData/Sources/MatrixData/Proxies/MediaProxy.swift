@@ -11,6 +11,9 @@ import UniformTypeIdentifiers
 public actor MediaProxy: MediaRepository {
   private let clientProvider: @Sendable () async -> Client?
   private let thumbnails = NSCache<NSString, NSData>()
+  private let oversized = NSCache<NSString, NSNull>()
+  private let memoryWarnings: MemoryWarnings
+  private var cachedFiles: Set<String> = []
 
   static let cachedMediaLimit = 20 * 1024 * 1024
 
@@ -35,12 +38,16 @@ public actor MediaProxy: MediaRepository {
     self.temporaryFiles = temporaryFiles
     outgoingDirectory = authentication.outgoingDirectory
     thumbnails.totalCostLimit = 64 * 1024 * 1024
+    oversized.countLimit = Self.rememberedRefusals
+    memoryWarnings = MemoryWarnings()
+    Self.trim(thumbnails, on: memoryWarnings)
   }
 
   init(
     files: any MediaFiles, accountId: @escaping @Sendable () async -> String? = { nil },
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
-    outgoingDirectory: URL = OutgoingFiles.directory(for: "default")
+    outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
+    notifications: NotificationCenter = .default
   ) {
     self.outgoingDirectory = outgoingDirectory
     clientProvider = { nil }
@@ -48,6 +55,14 @@ public actor MediaProxy: MediaRepository {
     self.files = { () async throws(MediaError) -> any MediaFiles in files }
     self.temporaryFiles = temporaryFiles
     thumbnails.totalCostLimit = 64 * 1024 * 1024
+    oversized.countLimit = Self.rememberedRefusals
+    memoryWarnings = MemoryWarnings(notifications)
+    Self.trim(thumbnails, on: memoryWarnings)
+  }
+
+  private static func trim(_ cache: NSCache<NSString, NSData>, on warnings: MemoryWarnings) {
+    nonisolated(unsafe) let cache = cache
+    warnings.follow { cache.removeAllObjects() }
   }
 
   static func cachesFile(ofSize size: Int?) -> Bool {
@@ -62,9 +77,14 @@ public actor MediaProxy: MediaRepository {
   /// other request of the app (sync, history, sending) timed out behind them.
   static let concurrentThumbnails = 2
 
+  static let avatarSide = 192
+  static let avatarFallbackLimit = 2 * 1024 * 1024
+  static let rememberedRefusals = 512
+
   /// The size asked of the server: the wanted size, scaled down to fit `largestThumbnail` with its shape kept.
   static func serverSize(width: Int, height: Int) -> (width: Int, height: Int) {
     guard width > 0, height > 0 else { return largestThumbnail }
+    if width == height, width <= avatarSide { return (avatarSide, avatarSide) }
     let largest = largestThumbnail
     let ratio = min(
       1, Double(largest.width) / Double(width), Double(largest.height) / Double(height))
@@ -101,7 +121,7 @@ public actor MediaProxy: MediaRepository {
     await beginThumbnail()
     defer { endThumbnail() }
     if let cached = thumbnails.object(forKey: key) { return cached as Data }
-    guard !Task.isCancelled else { throw .downloadFailed }
+    guard !Task.isCancelled, oversized.object(forKey: key) == nil else { throw .downloadFailed }
     do {
       let data: Data
       if let thumbnailSource = media.thumbnailSource {
@@ -115,8 +135,15 @@ public actor MediaProxy: MediaRepository {
       return data
     } catch {
       guard media.mimeType?.hasPrefix("image/") == true else { throw .downloadFailed }
+      let isAvatar = width == Self.avatarSide && height == Self.avatarSide
+      let cap = isAvatar ? Self.avatarFallbackLimit : .max
+      guard media.size ?? 0 <= cap else { throw .downloadFailed }
       let original = try await content(media)
       guard !Task.isCancelled else { throw .downloadFailed }
+      guard original.count <= cap else {
+        oversized.setObject(NSNull(), forKey: key)
+        throw .downloadFailed
+      }
       let limit = max(width, height)
       let data = await Task.detached(priority: .userInitiated) {
         MediaProxy.downsampledThumbnail(original, maxPixelSize: limit)
@@ -190,11 +217,16 @@ public actor MediaProxy: MediaRepository {
         mimeType: media.mimeType ?? "application/octet-stream",
         useCache: Self.cachesFile(ofSize: media.size),
         tempDir: folder.path(percentEncoded: false))
+      if Self.cachesFile(ofSize: media.size) { cachedFiles.insert(media.source) }
       return DownloadedMedia(url: downloaded.url, retain: downloaded, cleanup: folder)
     } catch {
       try? FileManager.default.removeItem(at: folder)
       throw .downloadFailed
     }
+  }
+
+  public func hasFile(_ media: MediaReference) async -> Bool {
+    cachedFiles.contains(media.source)
   }
 
   /// The name a downloaded file gets: the last part of the one given, with the extension its MIME type calls for when

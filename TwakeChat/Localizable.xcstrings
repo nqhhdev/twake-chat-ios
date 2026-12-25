@@ -65,6 +65,38 @@
         }
       }
     },
+    "Call back": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rappeler"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gọi lại"
+          }
+        }
+      }
+    },
+    "Call not started": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel non lancé"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa bắt đầu cuộc gọi"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "fr": {
@@ -241,6 +273,22 @@
         }
       }
     },
+    "Hang up the current call, then call back.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raccrochez l’appel en cours, puis rappelez."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy kết thúc cuộc gọi hiện tại rồi gọi lại."
+          }
+        }
+      }
+    },
     "Join": {
       "localizations": {
         "fr": {
@@ -301,6 +349,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tin nhắn"
+          }
+        }
+      }
+    },
+    "Missed call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel manqué"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc gọi nhỡ"
+          }
+        }
+      }
+    },
+    "Missed video call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel vidéo manqué"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc gọi video nhỡ"
+          }
+        }
+      }
+    },
+    "Missed voice call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel audio manqué"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc gọi thoại nhỡ"
           }
         }
       }
@@ -413,6 +509,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Không tìm thấy cuộc trò chuyện này."
+          }
+        }
+      }
+    },
+    "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette discussion n’est pas encore chiffrée, rien n’a été envoyé. Activez le chiffrement dans les infos de la discussion, ou quittez la discussion."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc trò chuyện này chưa được mã hóa nên chưa gửi gì. Hãy bật mã hóa trong thông tin cuộc trò chuyện hoặc rời cuộc trò chuyện."
           }
         }
       }
@@ -679,6 +791,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bạn có 1 tin nhắn được mã hóa"
+          }
+        }
+      }
+    },
+    "Cache not cleared": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache non vidé"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa xóa được bộ nhớ đệm"
+          }
+        }
+      }
+    },
+    "The cache could not be cleared completely. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le cache n’a pas pu être entièrement vidé. Veuillez réessayer."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể xóa hết bộ nhớ đệm. Vui lòng thử lại."
           }
         }
       }

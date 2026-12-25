@@ -74,6 +74,14 @@ struct ComposerView: View {
         FormatBar { format in apply(format, to: range) }
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
+      if let recording = viewModel.unsentVoice {
+        unsentVoiceRow(recording)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
+      if viewModel.partCount > 1, !recorder.isRecording {
+        longTextHint
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
       HStack(alignment: .bottom, spacing: 8) {
         if recorder.isRecording {
           recordingBar
@@ -82,8 +90,9 @@ struct ComposerView: View {
             .transition(.scale.combined(with: .opacity))
           field
         }
-        if viewModel.canSend {
+        if viewModel.canSend || isEditing {
           sendButton
+            .disabled(!viewModel.canSend)
         } else {
           micButton
         }
@@ -95,7 +104,7 @@ struct ComposerView: View {
     .onChange(of: isHolding) { _, holding in
       if !holding { holdDidEnd() }
     }
-    .onDisappear { recorder.holdChanged(false) }
+    .onDisappear { viewModel.stopRecording(recorder) }
     .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.canSend)
     .animation(.spring(response: 0.3, dampingFraction: 0.8), value: recorder.isRecording)
     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.composerMode)
@@ -104,6 +113,7 @@ struct ComposerView: View {
     .animation(.spring(response: 0.3, dampingFraction: 0.8), value: viewModel.typingText)
     .animation(.easeInOut(duration: 0.2), value: viewModel.uploadCount)
     .animation(.easeInOut(duration: 0.2), value: selectedRange == nil)
+    .task { await viewModel.followMemberChanges() }
     .onChange(of: viewModel.draft) { old, new in
       Task {
         await viewModel.draftDidChange(from: old, to: new)
@@ -113,6 +123,9 @@ struct ComposerView: View {
     .animation(.spring(response: 0.3, dampingFraction: 0.85), value: viewModel.mentionSuggestions)
     .animation(.spring(response: 0.3, dampingFraction: 0.85), value: viewModel.commandSuggestions)
     .animation(.spring(response: 0.3, dampingFraction: 0.85), value: viewModel.emojiSuggestions)
+    .task(id: HintKey(draft: viewModel.draft, mode: viewModel.composerMode)) {
+      await viewModel.updateSendHint()
+    }
     .onChange(of: viewModel.composerMode) { _, mode in
       if mode != .new { isFocused = true }
     }
@@ -124,6 +137,17 @@ struct ComposerView: View {
     } message: {
       Text(
         localized("Allow Twake Chat to use the microphone in Settings to record voice messages."))
+    }
+    .alert(
+      localized("Remove the caption?"),
+      isPresented: Binding(
+        get: { viewModel.isConfirmingCaptionRemoval },
+        set: { viewModel.isConfirmingCaptionRemoval = $0 })
+    ) {
+      Button(localized("Remove Caption"), role: .destructive) {
+        Task { await viewModel.confirmCaptionRemoval() }
+      }
+      Button(localized("Cancel"), role: .cancel) {}
     }
     .alert(
       localized("Add a link"),
@@ -171,7 +195,16 @@ struct ComposerView: View {
   }
 
   @ViewBuilder private var sendingIndicator: some View {
-    if let progress = viewModel.uploadProgress {
+    if let progress = viewModel.compressionProgress {
+      HStack(spacing: 10) {
+        UploadProgressRing(progress: progress, diameter: 30, lineWidth: 3)
+          .accessibilityLabel(localized("Compressing…"))
+        Text(localized("Compressing…"))
+        Spacer()
+        Button(localized("Cancel")) { viewModel.cancelCompression() }
+      }
+      .padding(.horizontal, RoomMetrics.gutter)
+    } else if let progress = viewModel.uploadProgress {
       ProgressView(value: progress) { Text(localized("Sending…")) }
         .padding(.horizontal, RoomMetrics.gutter)
     } else {
@@ -179,9 +212,26 @@ struct ComposerView: View {
     }
   }
 
+  private var longTextHint: some View {
+    HStack(spacing: 8) {
+      Text(localized("Will be sent as \(viewModel.partCount) messages"))
+        .foregroundStyle(SysColors.textSecondary)
+      Spacer()
+      if viewModel.offersTextFile {
+        Button(localized("Send as a .txt file")) {
+          Task { await viewModel.sendDraftAsTextFile() }
+        }
+      }
+    }
+    .textStyle(TextStyles.bodySmall)
+    .padding(.horizontal, RoomMetrics.gutter)
+    .padding(.top, 4)
+  }
+
   private var field: some View {
     TextField(
-      localized("Type a message"), text: $viewModel.draft, selection: $selection, axis: .vertical
+      localized("Type a message"), text: $viewModel.composerText, selection: $selection,
+      axis: .vertical
     )
     .textStyle(TextStyles.bodyLarge)
     .lineLimit(1...6)
@@ -243,13 +293,9 @@ struct ComposerView: View {
           .onEnded { _ in
             let cancelled = -dragOffset >= Self.cancelDistance
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { dragOffset = 0 }
-            guard let recording = recorder.stop(keep: !cancelled) else { return }
-            Task {
-              await viewModel.send(
-                attachment: .voice(duration: recording.duration, waveform: recording.waveform),
-                fileURL: recording.url, mimeType: "audio/mp4", size: nil)
-              try? FileManager.default.removeItem(at: recording.url.deletingLastPathComponent())
-            }
+            guard let recording = viewModel.releaseRecording(recorder, cancelled: cancelled)
+            else { return }
+            Task { await viewModel.send(voice: recording) }
           }
       )
       .opacity(callCenter.call == nil ? 1 : 0.4)
@@ -259,7 +305,7 @@ struct ComposerView: View {
 
   private func holdDidEnd() {
     Task {
-      recorder.holdChanged(false)
+      viewModel.stopRecording(recorder)
       withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { dragOffset = 0 }
     }
   }
@@ -303,8 +349,35 @@ struct ComposerView: View {
     .transition(.move(edge: .trailing).combined(with: .opacity))
   }
 
-  private var isEditing: Bool {
-    if case .edit = viewModel.composerMode { true } else { false }
+  private func unsentVoiceRow(_ recording: VoiceRecorder.Recording) -> some View {
+    HStack(spacing: 8) {
+      Label(localized("Voice message not sent"), systemImage: "mic")
+        .labelStyle(.titleAndIcon)
+        .textStyle(TextStyles.bodyMedium)
+      Text(AudioMessageRow.time(recording.duration))
+        .textStyle(TextStyles.bodyMedium)
+        .monospacedDigit()
+      Spacer()
+      Button(localized("Delete voice message"), systemImage: "trash", role: .destructive) {
+        viewModel.discardUnsentVoice()
+      }
+      Button(localized("Send voice message"), systemImage: "arrow.up.circle.fill") {
+        Task { await viewModel.sendUnsentVoice() }
+      }
+    }
+    .labelStyle(.iconOnly)
+    .padding(.horizontal, RoomMetrics.barInset)
+    .padding(.vertical, 4)
+  }
+
+  private var isEditing: Bool { viewModel.composerMode.isEdit }
+
+  private func captionPicture(of message: TimelineMessage) -> MediaReference? {
+    guard viewModel.mediaAccess(to: message) == .shown else { return nil }
+    return switch message.body {
+    case .image, .video: message.media
+    default: nil
+    }
   }
 
   @ViewBuilder private var banner: some View {
@@ -323,6 +396,17 @@ struct ComposerView: View {
         icon: "pencil", title: localized("Edit"), text: nil, cancel: viewModel.cancelComposerMode
       )
       .transition(.move(edge: .bottom).combined(with: .opacity))
+    case .editCaption(_, let message):
+      ComposerBanner(
+        icon: "pencil",
+        title: message.body.mediaCaption == nil
+          ? localized("Add Caption") : localized("Edit Caption"),
+        text: message.body.plainText,
+        picture: captionPicture(of: message),
+        repository: viewModel.media,
+        cancel: viewModel.cancelComposerMode
+      )
+      .transition(.move(edge: .bottom).combined(with: .opacity))
     }
   }
 }
@@ -331,11 +415,19 @@ private struct ComposerBanner: View {
   let icon: String
   let title: String
   let text: String?
+  var picture: MediaReference?
+  var repository: (any MediaRepository)?
   let cancel: () -> Void
 
   var body: some View {
     HStack(spacing: 8) {
       Image(systemName: icon).foregroundStyle(SysColors.primary)
+      if let picture, let repository {
+        RemoteImage(media: picture, size: CGSize(width: 36, height: 36), repository: repository)
+          .frame(width: 36, height: 36)
+          .clipShape(.rect(cornerRadius: 6))
+          .accessibilityHidden(true)
+      }
       VStack(alignment: .leading, spacing: 0) {
         Text(title).textStyle(TextStyles.labelLarge).foregroundStyle(SysColors.primary)
         if let text {
@@ -477,4 +569,9 @@ struct CommandSuggestions: View {
     }
     .background(.bar)
   }
+}
+
+private struct HintKey: Equatable {
+  let draft: String
+  let mode: RoomViewModel.ComposerMode
 }

@@ -8,13 +8,17 @@ extension RoomViewModel {
   @discardableResult
   public func createPoll(_ draft: PollDraft) async -> Bool {
     guard draft.canSend else { return false }
+    beginSend()
+    defer { endSend() }
     errorMessage = nil
     do {
+      await SendTurns.pass(roomId)
       try await repository.createPoll(draft)
+      returnToLiveForSend()
       sendCount += 1
       return true
     } catch {
-      errorMessage = localized("Could not send the poll.")
+      errorMessage = Self.sendFailure(error, else: localized("Could not send the poll."))
       return false
     }
   }
@@ -25,7 +29,7 @@ extension RoomViewModel {
     do {
       try await repository.vote(poll.selection(tapping: answerId), in: eventId)
     } catch {
-      errorMessage = localized("Could not send your vote.")
+      errorMessage = Self.sendFailure(error, else: localized("Could not send your vote."))
     }
   }
 
@@ -39,7 +43,7 @@ extension RoomViewModel {
     do {
       try await repository.endPoll(eventId)
     } catch {
-      errorMessage = localized("Could not end the poll.")
+      errorMessage = Self.sendFailure(error, else: localized("Could not end the poll."))
     }
   }
 }

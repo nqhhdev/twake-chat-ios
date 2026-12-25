@@ -30,6 +30,8 @@ public enum SettingsError: Error, Sendable, Equatable {
   case requestFailed
   case wrongCode
   case phoneNotSupported
+  case inCall
+  case syncStillRunning
 }
 
 /// What the Settings tab needs about the signed-in account: its display name, its encryption recovery, and its default
@@ -42,6 +44,7 @@ public protocol AccountSettingsRepository: Sendable {
   func avatar() async -> MediaReference?
   /// The people the user blocked (Matrix "ignored users"), by name.
   func blockedUsers() async throws(SettingsError) -> [BlockedUser]
+  func block(userId: String) async throws(SettingsError)
   /// Unblocks someone: their messages and invitations show again.
   func unblock(userId: String) async throws(SettingsError)
   /// Changes the user's display name, as others see it.
@@ -55,6 +58,8 @@ public protocol AccountSettingsRepository: Sendable {
 
   /// Restores the keys from the backup with the recovery key, so older encrypted messages can be read.
   func recover(recoveryKey: String) async throws(SettingsError)
+
+  func isDeviceVerified() async -> Bool
 
   /// Sets up key backup and recovery, and returns the new recovery key to show the user once.
   func enableRecovery() async throws(SettingsError) -> String
@@ -119,7 +124,16 @@ public protocol AccountSettingsRepository: Sendable {
   func cacheSize() async -> Int?
 
   /// Empties the cached messages and media; they load again from the server. Keys and the session stay.
-  func clearCache() async throws(SettingsError)
+  func clearCache(unless isInCall: @escaping @Sendable () async -> Bool)
+    async throws(SettingsError)
+
+  func isOffline() async -> Bool
+
+  func unsentWork() async -> UnsentWork?
+
+  func mediaRetention() async -> MediaRetention?
+
+  func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError)
 
   /// The user's status message (Matrix presence `status_msg`), or `nil`.
   func statusMessage() async -> String?
@@ -129,6 +143,7 @@ public protocol AccountSettingsRepository: Sendable {
 }
 
 extension AccountSettingsRepository {
+  public func block(userId: String) async throws(SettingsError) { throw .requestFailed }
   public func isDoNotDisturbOn() async -> Bool { false }
   public func setDoNotDisturb(_ on: Bool) async throws(SettingsError) { throw .requestFailed }
   public func startIdentityReset() async throws(SettingsError) -> IdentityResetStep {
@@ -172,7 +187,17 @@ extension AccountSettingsRepository {
     throw .requestFailed
   }
   public func cacheSize() async -> Int? { nil }
-  public func clearCache() async throws(SettingsError) { throw .requestFailed }
+  public func clearCache(
+    unless isInCall: @escaping @Sendable () async -> Bool
+  ) async throws(SettingsError) {
+    throw .requestFailed
+  }
+  public func isOffline() async -> Bool { false }
+  public func unsentWork() async -> UnsentWork? { UnsentWork() }
+  public func mediaRetention() async -> MediaRetention? { nil }
+  public func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError) {
+    throw .requestFailed
+  }
   public func statusMessage() async -> String? { nil }
   public func setStatusMessage(_ message: String) async throws(SettingsError) {
     throw .requestFailed

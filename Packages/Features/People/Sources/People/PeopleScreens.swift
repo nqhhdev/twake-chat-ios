@@ -7,9 +7,14 @@ struct PeopleSearchList: View {
   @Bindable var viewModel: PeopleSearchViewModel
   var phoneContacts: PhoneContactsViewModel?
   var twakeContacts: TwakeContactsViewModel?
+  var caller: PersonCaller?
+  @State private var callsAvailable = false
+
+  private var availableCaller: PersonCaller? { callsAvailable ? caller : nil }
 
   var body: some View {
     list
+      .task { callsAvailable = await caller?.isAvailable() ?? false }
       .sheet(
         isPresented: Binding(
           get: { viewModel.consent != nil }, set: { if !$0 { viewModel.declineConsent() } })
@@ -101,6 +106,8 @@ struct PeopleSearchList: View {
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier(A11yIdentifiers.newChat.person(person.id))
+          .modifier(
+            ContactCallMenu(person: person, search: viewModel, caller: availableCaller))
         }
       } footer: {
         if viewModel.query.isEmpty {
@@ -150,13 +157,16 @@ struct PeopleSearchList: View {
         .transition(.opacity)
       }
       if let twakeContacts, viewModel.mode == .direct {
-        AddressBookSection(contacts: twakeContacts, search: viewModel)
+        AddressBookSection(
+          contacts: twakeContacts, search: viewModel, caller: availableCaller)
         if let message = twakeContacts.errorMessage {
           Section { Text(message).foregroundStyle(SysColors.error) }
         }
       }
       if let phoneContacts, viewModel.mode == .direct {
-        PhoneContactsSections(contacts: phoneContacts, search: viewModel, twake: twakeContacts)
+        PhoneContactsSections(
+          contacts: phoneContacts, search: viewModel, twake: twakeContacts,
+          caller: availableCaller)
       }
       if let message = viewModel.errorMessage {
         Section { Text(message).foregroundStyle(SysColors.error) }
@@ -213,6 +223,34 @@ public struct NewChatScreen: View {
             .padding(.horizontal, 16)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
+        if viewModel.mode == .group, viewModel.offersPublicGroup {
+          VStack(alignment: .leading, spacing: 4) {
+            Toggle(localized("Public group"), isOn: $viewModel.isPublicGroup)
+              .textStyle(TextStyles.bodyLarge)
+              .disabled(viewModel.isCreating)
+            Text(
+              viewModel.publicGroupOption?.federates == true
+                ? localized("Anyone can find and join. Messages are not end-to-end encrypted.")
+                : localized(
+                  "Anyone on this server can find and join. People from other servers cannot. Messages are not end-to-end encrypted."
+                )
+            )
+            .textStyle(TextStyles.bodySmall)
+            .foregroundStyle(SysColors.textSecondary)
+            if !viewModel.peopleWhoCannotJoin.isEmpty {
+              let names = viewModel.peopleWhoCannotJoin.map(\.name).formatted(.list(type: .and))
+              Text(
+                localized(
+                  "\(names) cannot join: this group is closed to other servers. Remove them or turn off Public group."
+                )
+              )
+              .textStyle(TextStyles.bodySmall)
+              .foregroundStyle(SysColors.error)
+            }
+          }
+          .padding(.horizontal, 16)
+          .padding(.top, 8)
+        }
         if viewModel.mode == .broadcast {
           BroadcastForm(viewModel: viewModel)
             .transition(.move(edge: .top).combined(with: .opacity))
@@ -221,6 +259,7 @@ public struct NewChatScreen: View {
       }
       .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.mode)
       .background(SysColors.background)
+      .task { await viewModel.loadPublicGroupOption() }
       .twakeTitle(localized("New chat"))
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
@@ -250,11 +289,13 @@ public struct ContactsScreen: View {
   let phoneContacts: PhoneContactsViewModel?
   let twakeContacts: TwakeContactsViewModel?
   @State private var isAddingContact = false
+  private let caller: PersonCaller?
 
   public init(
     viewModel: PeopleSearchViewModel, phoneContacts: PhoneContactsViewModel? = nil,
-    twakeContacts: TwakeContactsViewModel? = nil
+    twakeContacts: TwakeContactsViewModel? = nil, caller: PersonCaller? = nil
   ) {
+    self.caller = caller
     self.viewModel = viewModel
     self.phoneContacts = phoneContacts
     self.twakeContacts = twakeContacts
@@ -262,9 +303,11 @@ public struct ContactsScreen: View {
 
   public var body: some View {
     PeopleSearchList(
-      viewModel: viewModel, phoneContacts: phoneContacts, twakeContacts: twakeContacts
+      viewModel: viewModel, phoneContacts: phoneContacts, twakeContacts: twakeContacts,
+      caller: caller
     )
     .refreshable { await phoneContacts?.refresh() }
+    .onDisappear { viewModel.cancelCall() }
     .scrollContentBackground(.hidden)
     .background(SysColors.background)
     .twakeTitle(localized("Contacts"))

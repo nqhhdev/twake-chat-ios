@@ -13,17 +13,17 @@ struct ThumbnailImage: Sendable {
 
   @concurrent func load(from repository: any MediaRepository) async -> UIImage? {
     if prefersOriginal, let data = try? await repository.content(media),
-      let image = decoded(data)
+      let image = await decoded(data)
     {
       return image
     }
     guard !Task.isCancelled,
       let data = try? await repository.thumbnail(media, width: width, height: height)
     else { return nil }
-    return decoded(data)
+    return await decoded(data)
   }
 
-  private func decoded(_ data: Data) -> UIImage? {
+  @ImageDecodeWork private func decoded(_ data: Data) -> UIImage? {
     Task.isCancelled ? nil : decode(data, maxPixelSize)
   }
 }

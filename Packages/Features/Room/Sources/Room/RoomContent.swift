@@ -40,10 +40,16 @@ public final class RoomContentViewModel {
   public private(set) var reachedStart = false
   public private(set) var failed = false
   public private(set) var errorMessage: String?
+  public private(set) var hidesUncheckedGifs = false
+  @ObservationIgnored private var isGifRuleUnknown = false
+  @ObservationIgnored private var hasGifAnswer = false
 
   @ObservationIgnored private let repository: any TimelineRepository
   @ObservationIgnored let media: any MediaRepository
+  @ObservationIgnored var mediaGate = MediaGate()
   @ObservationIgnored private var isOpen = false
+  @ObservationIgnored private var items: [TimelineItem] = []
+  @ObservationIgnored private var gifsOff = true
   @ObservationIgnored private var isLoadingOlder = false
 
   public init(
@@ -64,10 +70,22 @@ public final class RoomContentViewModel {
       return
     }
     isOpen = true
-    let gifsOff = !(await repository.gifsEnabled())
+    let previews = Task { [mediaGate, repository] in
+      await mediaGate.follow(joinRuleOf: repository)
+    }
+    defer { previews.cancel() }
+    let network = Task { [mediaGate] in await mediaGate.followNetwork() }
+    defer { network.cancel() }
+    let rule = Task { [weak self, repository] in
+      let changes = await repository.gifRuleChanges()
+      await self?.loadGifRule()
+      for await _ in changes { await self?.loadGifRule() }
+    }
+    defer { rule.cancel() }
     var askedForOlderPage = false
     for await list in items {
-      entries = Self.entries(in: list, kind: kind, gifsOff: gifsOff)
+      self.items = list
+      show()
       if list.contains(where: { $0.kind == .timelineStart }) { reachedStart = true }
       if !askedForOlderPage, !reachedStart, !list.isEmpty {
         askedForOlderPage = true
@@ -76,6 +94,24 @@ public final class RoomContentViewModel {
     }
     isOpen = false
     await repository.close()
+  }
+
+  func loadGifRule() async {
+    if !hasGifAnswer, let remembered = await repository.rememberedGifRule(), !hasGifAnswer {
+      gifsOff = !remembered
+      show()
+    }
+    let enabled = await repository.gifsEnabled()
+    hasGifAnswer = true
+    gifsOff = enabled != true
+    isGifRuleUnknown = enabled == nil
+    show()
+  }
+
+  private func show() {
+    entries = Self.entries(in: items, kind: kind, gifsOff: gifsOff)
+    hidesUncheckedGifs =
+      isGifRuleUnknown && entries.count < Self.entries(in: items, kind: kind).count
   }
 
   public func loadOlderWhileVisible() async {
@@ -117,7 +153,21 @@ public final class RoomContentViewModel {
 
   /// The pictures of the Media tab, for the full-screen viewer; videos play on their own.
   var pictures: [RoomContentEntry] {
-    entries.filter { if case .image = $0.message.body { true } else { false } }
+    entries.filter {
+      if case .image = $0.message.body { !isBlurred($0) && !isHeld($0) } else { false }
+    }
+  }
+
+  func isPending(_ entry: RoomContentEntry) -> Bool {
+    mediaGate.access(of: entry.message, gifsOff: false) == .pending
+  }
+
+  func isBlurred(_ entry: RoomContentEntry) -> Bool {
+    !mediaGate.access(of: entry.message, gifsOff: false).isPermitted
+  }
+
+  func isHeld(_ entry: RoomContentEntry) -> Bool {
+    mediaGate.access(of: entry.message, gifsOff: false) == .needsDownload
   }
 
   /// Downloads an entry's file; `nil`, with an error message, when it fails.
@@ -217,13 +267,22 @@ struct RoomContentScreen: View {
       .fullScreenCover(item: $viewer) { opened in
         ImageViewer(
           pictures: opened.pictures, startIndex: opened.index, repository: viewModel.media,
-          title: viewModel.kind.title)
+          title: viewModel.kind.title,
+          preloadsNeighbours: viewModel.mediaGate.network.downloadsMedia,
+          mayCopy: { picture in viewModel.pictures.contains { $0.message.media == picture } })
       }
       .fullScreenCover(item: playedVideo) { file in VideoPlayerScreen(url: file.url) }
+      .onChange(of: viewModel.mediaGate.showsByPolicy) { _, shows in
+        if !shows { viewer = nil }
+      }
       .sheet(item: sharedDownload) { file in ShareSheetLink(url: file.url) }
   }
 
   @ViewBuilder private var content: some View {
+    if viewModel.hidesUncheckedGifs {
+      HiddenGifNotice(reason: .unchecked, retry: { Task { await viewModel.loadGifRule() } })
+        .padding(.top, 8)
+    }
     if viewModel.failed {
       ContentUnavailableView(
         localized("Could not load this chat"), systemImage: "exclamationmark.triangle")
@@ -280,13 +339,26 @@ struct RoomContentScreen: View {
         .aspectRatio(1, contentMode: .fit)
         .overlay {
           if let reference = entry.message.media {
-            RemoteImage(
-              media: reference, size: CGSize(width: 160, height: 160), repository: viewModel.media)
+            if viewModel.isPending(entry) {
+              PendingMediaView()
+            } else if viewModel.isBlurred(entry) {
+              HiddenMediaView(
+                media: reference, label: HiddenMediaView.label(of: entry.message.body))
+            } else if viewModel.isHeld(entry) {
+              HiddenMediaView(
+                media: reference, label: HiddenMediaView.downloadLabel(of: entry.message.body),
+                downloadSize: RoomViewModel.sizeText(reference.size), isDownload: true)
+            } else {
+              RemoteImage(
+                media: reference, size: CGSize(width: 160, height: 160),
+                repository: viewModel.media,
+                onLoaded: { viewModel.mediaGate.keep(reference.source) })
+            }
           }
         }
         .clipped()
         .overlay(alignment: .bottomLeading) {
-          if case .video = entry.message.body {
+          if case .video = entry.message.body, !viewModel.isBlurred(entry) {
             Image(systemName: downloading == entry.id ? "hourglass" : "video.fill")
               .font(.caption)
               .foregroundStyle(.white)
@@ -297,7 +369,7 @@ struct RoomContentScreen: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(isVideo(entry) ? localized("Video") : localized("Picture"))
+    .accessibilityLabel(cellLabel(of: entry))
     .accessibilityValue(entry.message.date.formatted(date: .abbreviated, time: .shortened))
   }
 
@@ -389,6 +461,16 @@ struct RoomContentScreen: View {
     return parts.joined(separator: " · ")
   }
 
+  private func cellLabel(of entry: RoomContentEntry) -> String {
+    if viewModel.isHeld(entry) {
+      return [
+        HiddenMediaView.downloadLabel(of: entry.message.body),
+        RoomViewModel.sizeText(entry.message.media?.size),
+      ].compactMap { $0 }.joined(separator: ", ")
+    }
+    return isVideo(entry) ? localized("Video") : localized("Picture")
+  }
+
   private func isVideo(_ entry: RoomContentEntry) -> Bool {
     if case .video = entry.message.body { true } else { false }
   }
@@ -412,6 +494,15 @@ struct RoomContentScreen: View {
   }
 
   private func open(_ entry: RoomContentEntry) {
+    if viewModel.isPending(entry) { return }
+    if viewModel.isBlurred(entry) {
+      viewModel.mediaGate.reveal([entry.message])
+      return
+    }
+    if viewModel.isHeld(entry) {
+      viewModel.mediaGate.download([entry.message])
+      return
+    }
     switch entry.message.body {
     case .image:
       // The viewer gets the pictures loaded so far: older pages keep coming while it is open.

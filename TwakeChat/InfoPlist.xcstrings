@@ -17,9 +17,9 @@
     },
     "NSCameraUsageDescription": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Twake Chat uses the camera to take pictures and videos you send in a chat, and to scan QR codes." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat utilise l’appareil photo pour prendre des photos et des vidéos que vous envoyez dans une discussion, et pour scanner des codes QR." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat dùng camera để chụp ảnh và quay video bạn gửi trong cuộc trò chuyện, và để quét mã QR." } }
+        "en": { "stringUnit": { "state": "translated", "value": "Twake Chat uses the camera for video calls, to take pictures and videos you send in a chat, and to scan QR codes." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat utilise l’appareil photo pour les appels vidéo, pour prendre des photos et des vidéos que vous envoyez dans une discussion, et pour scanner des codes QR." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat dùng camera cho cuộc gọi video, để chụp ảnh và quay video bạn gửi trong cuộc trò chuyện, và để quét mã QR." } }
       }
     },
     "NSSpeechRecognitionUsageDescription": {
@@ -31,9 +31,9 @@
     },
     "NSMicrophoneUsageDescription": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Twake Chat records voice messages with the microphone while you hold the record button." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat enregistre les messages vocaux avec le micro pendant que vous maintenez le bouton d’enregistrement." } },
-        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat ghi tin nhắn thoại bằng micro khi bạn giữ nút ghi âm." } }
+        "en": { "stringUnit": { "state": "translated", "value": "Twake Chat uses the microphone for calls, and to record voice messages while you hold the record button." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat utilise le micro pour les appels, et pour enregistrer les messages vocaux pendant que vous maintenez le bouton d’enregistrement." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat dùng micro cho cuộc gọi, và để ghi tin nhắn thoại khi bạn giữ nút ghi âm." } }
       }
     },
     "NSContactsUsageDescription": {

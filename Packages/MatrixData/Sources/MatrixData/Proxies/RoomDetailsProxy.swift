@@ -1,31 +1,40 @@
 import Domain
 import Foundation
 import MatrixRustSDK
+import Synchronization
 
 /// `RoomDetailsRepository` on the SDK room (ADR 0006): room info, members and leaving. Nothing here logs.
 public actor RoomDetailsProxy: RoomDetailsRepository {
   /// How many members one read takes from the SDK's member iterator.
   static let chunkSize: UInt32 = 500
 
-  private let clientProxy: @Sendable () async -> ClientProxy?
+  let clientProxy: @Sendable () async -> ClientProxy?
+  private let mustEncrypt: MustEncryptRooms
+  private let leaving: RoomLeaving
   private let presenceStore: PresenceStore
-  private let capabilities: (any ServerCapabilitiesRepository)?
+  let capabilities: (any ServerCapabilitiesRepository)?
   private let mutualRooms = MutualRoomsLookup()
   private let index: MessageIndex?
+  public nonisolated let reports: (any ReportRepository)?
 
   public init(
     authentication: MatrixAuthenticationRepository,
     capabilities: (any ServerCapabilitiesRepository)? = nil,
     index: MessageIndex? = nil,
-    isActive: @escaping @Sendable () -> Bool = { true }
+    reports: (any ReportRepository)? = nil,
+    isActive: @escaping @Sendable () -> Bool = { true },
+    isPresencePaused: @escaping @Sendable () async -> Bool = { false }
   ) {
+    self.reports = reports
     let clientProxy: @Sendable () async -> ClientProxy? = { await authentication.clientProxy }
     self.clientProxy = clientProxy
+    mustEncrypt = authentication.mustEncryptRooms
+    leaving = RoomLeaving(authentication: authentication)
     self.capabilities = capabilities
     self.index = index
     presenceStore = PresenceStore(
       read: { userId in await Self.readPresence(userId, clientProxy: clientProxy) },
-      isActive: isActive)
+      isActive: isActive, isPaused: isPresencePaused)
   }
 
   private static func readPresence(
@@ -112,7 +121,11 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
         canNotifyRoom: !info.isDirect
           && (powerLevels?.canOwnUserTriggerRoomNotification() ?? false),
         isBroadcast: !info.isDirect && !info.isSpace
-          && (powerLevels?.values().eventsDefault ?? 0) >= 50
+          && (powerLevels?.values().eventsDefault ?? 0) >= 50,
+        canPin: powerLevels?.canOwnUserPinUnpin() ?? true,
+        historyVisibility: Self.historyVisibility(info.historyVisibility),
+        canChangeHistoryVisibility: !info.isDirect && !info.isSpace
+          && (powerLevels?.canOwnUserSendState(stateEvent: .roomHistoryVisibility) ?? false)
       )
     } catch {
       throw .requestFailed
@@ -120,9 +133,19 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   }
 
   public func members(roomId: String) async throws(RoomDetailsError) -> [Domain.RoomMember] {
+    try await readMembers(roomId: roomId, sync: true)
+  }
+
+  public func membersNoSync(roomId: String) async throws(RoomDetailsError) -> [Domain.RoomMember] {
+    try await readMembers(roomId: roomId, sync: false)
+  }
+
+  private func readMembers(roomId: String, sync: Bool) async throws(RoomDetailsError)
+    -> [Domain.RoomMember]
+  {
     let room = try await room(roomId)
     do {
-      let iterator = try await room.members()
+      let iterator = sync ? try await room.members() : try await room.membersNoSync()
       var all: [MatrixRustSDK.RoomMember] = []
       while let chunk = iterator.nextChunk(chunkSize: Self.chunkSize) { all += chunk }
       let ownUserId = room.ownUserId()
@@ -162,7 +185,8 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     let room = try await room(roomId)
     let info = try? await room.roomInfo()
     do {
-      try await room.leave()
+      try await leaving.leave(room)
+      mustEncrypt.remove(roomId)
     } catch {
       throw .requestFailed
     }
@@ -170,6 +194,18 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     if let client = await clientProxy()?.client {
       await ArchiveAccountData.archive(room, info: info, client: client)
     }
+  }
+
+  public func leaveStanding(roomId: String) async -> LeaveStanding? {
+    await leaving.standing(roomId: roomId)
+  }
+
+  public func unsentInRooms(_ roomIds: [String]) async -> [String: LeaveUnsent]? {
+    await leaving.unsent(in: roomIds)
+  }
+
+  public func scheduledCounts(in roomIds: [String]) async -> [String: Int]? {
+    await leaving.scheduledCounts(in: roomIds)
   }
 
   public func notificationMode(roomId: String) async throws(RoomDetailsError)
@@ -296,6 +332,40 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
       case .public: .public
       }
     do { try await room.updateJoinRules(newRule: sdkRule) } catch { throw .requestFailed }
+  }
+
+  public func setHistoryVisibility(
+    _ visibility: RoomDetails.HistoryVisibility, roomId: String
+  ) async throws(RoomDetailsError) {
+    guard let sdkVisibility = Self.sdkHistoryVisibility(visibility) else { throw .requestFailed }
+    let room = try await room(roomId)
+    do { try await room.updateHistoryVisibility(visibility: sdkVisibility) } catch {
+      throw .requestFailed
+    }
+  }
+
+  static func historyVisibility(_ visibility: RoomHistoryVisibility)
+    -> RoomDetails.HistoryVisibility
+  {
+    switch visibility {
+    case .joined: .joined
+    case .invited: .invited
+    case .shared: .shared
+    case .worldReadable: .worldReadable
+    case .custom(let value): .unknown(value)
+    }
+  }
+
+  static func sdkHistoryVisibility(_ visibility: RoomDetails.HistoryVisibility)
+    -> RoomHistoryVisibility?
+  {
+    switch visibility {
+    case .joined: .joined
+    case .invited: .invited
+    case .shared: .shared
+    case .worldReadable: .worldReadable
+    case .unknown: nil
+    }
   }
 
   public func enableEncryption(roomId: String) async throws(RoomDetailsError) {
@@ -471,30 +541,64 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
       avatar: info.flatMap(RoomSummaryMapper.avatar(of:)))
   }
 
-  /// The SDK reports a new room info for each change of the room's state, members included (twake-on-matrix #2233,
-  /// #1154: the member list stayed stale until the screen was reopened).
-  public func changes(roomId: String) async -> AsyncStream<Void> {
+  public func changes(roomId: String) async -> AsyncStream<RoomChange> {
     guard let room = try? await room(roomId) else { return AsyncStream { $0.finish() } }
-    let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-    let handle = room.subscribeToRoomInfoUpdates(listener: RoomInfoChanges { continuation.yield() })
-    continuation.onTermination = { _ in handle.cancel() }
+    let (stream, continuation) = AsyncStream<RoomChange>.makeStream()
+    let info = room.subscribeToRoomInfoUpdates(
+      listener: RoomInfoChanges { continuation.yield($0) })
+    let members = room.subscribeToMembersUpdates(
+      listener: MembersChanges { continuation.yield(.members) })
+    continuation.onTermination = { _ in
+      info.cancel()
+      members.cancel()
+    }
     return stream
   }
 
-  private func room(_ roomId: String) async throws(RoomDetailsError) -> Room {
+  func room(_ roomId: String) async throws(RoomDetailsError) -> Room {
     guard let client = await clientProxy() else { throw .notSignedIn }
     guard let room = try? client.client.getRoom(roomId: roomId) else { throw .roomNotFound }
     return room
   }
 }
 
-/// Passes each room info the SDK reports on as a bare change.
+struct RoomMemberTally: Equatable, Sendable {
+  let joined: UInt64
+  let invited: UInt64
+  let levels: [String: Int64]
+
+  func changes(since previous: RoomMemberTally?) -> [RoomChange] {
+    guard let previous, previous != self else { return [.info] }
+    return [.members, .info]
+  }
+}
+
 private final class RoomInfoChanges: RoomInfoListener {
+  private let previous = Mutex<RoomMemberTally?>(nil)
+  private let onChange: @Sendable (RoomChange) -> Void
+
+  init(onChange: @escaping @Sendable (RoomChange) -> Void) {
+    self.onChange = onChange
+  }
+
+  func call(roomInfo: RoomInfo) {
+    let tally = RoomMemberTally(
+      joined: roomInfo.joinedMembersCount, invited: roomInfo.invitedMembersCount,
+      levels: roomInfo.powerLevels?.userPowerLevels() ?? [:])
+    let before = previous.withLock { previous in
+      defer { previous = tally }
+      return previous
+    }
+    tally.changes(since: before).forEach(onChange)
+  }
+}
+
+private final class MembersChanges: RoomMembersUpdatesListener {
   private let onChange: @Sendable () -> Void
 
   init(onChange: @escaping @Sendable () -> Void) {
     self.onChange = onChange
   }
 
-  func call(roomInfo: RoomInfo) { onChange() }
+  func onUpdate() { onChange() }
 }

@@ -8,7 +8,13 @@ public struct ChatDisplaySettings: Sendable, Equatable {
   /// Hides events the app cannot show.
   public var hidesUnknownEvents: Bool
 
-  public init(hidesUnimportantEvents: Bool = true, hidesUnknownEvents: Bool = true) {
+  public var playsNextVoiceMessage: Bool
+
+  public init(
+    hidesUnimportantEvents: Bool = true, hidesUnknownEvents: Bool = true,
+    playsNextVoiceMessage: Bool = true
+  ) {
+    self.playsNextVoiceMessage = playsNextVoiceMessage
     self.hidesUnimportantEvents = hidesUnimportantEvents
     self.hidesUnknownEvents = hidesUnknownEvents
   }

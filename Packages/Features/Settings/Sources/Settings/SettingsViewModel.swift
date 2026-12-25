@@ -32,6 +32,17 @@ public final class SettingsViewModel {
   public var chatDisplay: ChatDisplaySettings {
     didSet { if chatDisplay != oldValue { chatDisplayStore?.save(chatDisplay) } }
   }
+  public var mediaAutoDownload: MediaAutoDownload? {
+    didSet {
+      if let mediaAutoDownload { dataSaver?.autoDownload = mediaAutoDownload }
+    }
+  }
+  public var mediaQuality: MediaQuality? {
+    didSet {
+      if let mediaQuality { dataSaver?.mediaQuality = mediaQuality }
+    }
+  }
+  @ObservationIgnored private let dataSaver: DataSaver?
   /// Face ID, Touch ID or the passcode when the app opens; `nil` hides it.
   @ObservationIgnored public let appLock: (any AppLockSettings)?
   /// Where the chat display settings are kept; `nil` hides the Chat page.
@@ -39,6 +50,7 @@ public final class SettingsViewModel {
 
   public var deleteAccount: DeleteAccountViewModel?
   public var help: HelpViewModel?
+  public var notificationSchedule: NotificationScheduleViewModel?
   public var usageAnalytics: UsageAnalyticsViewModel?
   public var appGrid: AppGridViewModel?
   @ObservationIgnored private let repository: any AccountSettingsRepository
@@ -49,10 +61,13 @@ public final class SettingsViewModel {
     media: (any MediaRepository)? = nil,
     verification: VerificationViewModel? = nil, devices: DevicesViewModel? = nil,
     chatDisplay: (any ChatDisplaySettingsStore)? = nil,
-    appLock: (any AppLockSettings)? = nil,
+    appLock: (any AppLockSettings)? = nil, dataSaver: DataSaver? = nil,
     logOut: @escaping @MainActor () async -> Bool
   ) {
     self.appLock = appLock
+    self.dataSaver = dataSaver
+    mediaAutoDownload = dataSaver?.autoDownload
+    mediaQuality = dataSaver?.mediaQuality
     self.chatDisplayStore = chatDisplay
     self.chatDisplay = chatDisplay?.load() ?? ChatDisplaySettings()
     self.verification = verification
@@ -366,16 +381,165 @@ public final class SettingsViewModel {
     cacheSize = await repository.cacheSize()
   }
 
-  public func clearCache() async {
-    guard !isClearingCache else { return }
+  public struct ClearPrompt: Equatable {
+    public let lost: UnsentWork?
+    public var isOffline = false
+
+    public var losesNothing: Bool { lost?.isEmpty == true }
+  }
+
+  public private(set) var clearPrompt: ClearPrompt?
+  @ObservationIgnored public var isInCall: @MainActor @Sendable () -> Bool = { false }
+
+  public func askToClearCache() async {
+    guard !isClearingCache, mayClearCache() else { return }
     isClearingCache = true
     defer { isClearingCache = false }
+    clearPrompt = await currentPrompt()
+  }
+
+  private func currentPrompt() async -> ClearPrompt {
+    ClearPrompt(lost: await repository.unsentWork(), isOffline: await repository.isOffline())
+  }
+
+  public func cancelClearingCache() {
+    clearPrompt = nil
+  }
+
+  private func mayClearCache() -> Bool {
     errorMessage = nil
-    do {
-      try await repository.clearCache()
+    guard !isInCall() else {
+      errorMessage = localized("End the call before clearing the cache.")
+      return false
+    }
+    return true
+  }
+
+  public func clearCache() async {
+    let agreed = clearPrompt
+    clearPrompt = nil
+    guard !isClearingCache, mayClearCache() else { return }
+    isClearingCache = true
+    defer { isClearingCache = false }
+    let current = await currentPrompt()
+    guard current.losesNothing || current.lost == agreed?.lost && agreed != nil else {
+      clearPrompt = current
+      return
+    }
+    do throws(SettingsError) {
+      try await repository.clearCache(unless: { [isInCall] in await isInCall() })
       cacheSize = await repository.cacheSize()
     } catch {
-      errorMessage = localized("Could not clear the cache. Please try again.")
+      errorMessage =
+        switch error {
+        case .inCall: localized("End the call before clearing the cache.")
+        case .syncStillRunning:
+          localized("Syncing did not stop, so nothing was cleared. Please try again.")
+        default: localized("Could not clear the cache. Please try again.")
+        }
+    }
+  }
+
+  public var mediaPreviews: (any MediaPreviewRepository)? {
+    didSet { mediaPreviewConfig = mediaPreviews?.lastKnown() }
+  }
+  public private(set) var mediaPreviewConfig: MediaPreviewConfig?
+  public private(set) var mediaPreviewError: String?
+
+  public func followMediaPreviews() async {
+    guard let mediaPreviews else { return }
+    for await config in await mediaPreviews.changes() { mediaPreviewConfig = config }
+  }
+
+  public func setMediaPreviews(_ previews: MediaPreviews) async {
+    await changeMediaPreviews { config in
+      config.previews = previews
+    } save: { repository throws(SettingsError) in
+      try await repository.setPreviews(previews)
+    }
+  }
+
+  public func setShowsInviteAvatars(_ shows: Bool) async {
+    await changeMediaPreviews { config in
+      config.showsInviteAvatars = shows
+    } save: { repository throws(SettingsError) in
+      try await repository.setShowsInviteAvatars(shows)
+    }
+  }
+
+  private func changeMediaPreviews(
+    _ edit: (inout MediaPreviewConfig) -> Void,
+    save: @MainActor (any MediaPreviewRepository) async throws(SettingsError) -> Void
+  ) async {
+    guard let mediaPreviews, let previous = mediaPreviewConfig else { return }
+    var next = previous
+    edit(&next)
+    mediaPreviewConfig = next
+    mediaPreviewError = nil
+    do throws(SettingsError) {
+      try await save(mediaPreviews)
+    } catch {
+      mediaPreviewConfig = mediaPreviews.lastKnown() ?? previous
+      mediaPreviewError = localized("Could not change the media setting. Please try again.")
+    }
+  }
+
+  public var activitySharing: (any ActivitySharingRepository)?
+  public private(set) var sharesActivity: Bool?
+  public private(set) var activitySharingError: String?
+  public private(set) var isLoadingActivitySharing = true
+  private var savedSharing: Bool?
+  private var sharingChoices = 0
+  private var sharingWrite: Task<Void, Never>?
+
+  public func loadActivitySharing() async {
+    await sharingWrite?.value
+    let choices = sharingChoices
+    let value = await activitySharing?.sharesActivity()
+    guard choices == sharingChoices else { return }
+    savedSharing = value
+    sharesActivity = value
+    isLoadingActivitySharing = false
+  }
+
+  public func setSharesActivity(_ shares: Bool) async {
+    guard let activitySharing, sharesActivity != nil else { return }
+    sharesActivity = shares
+    activitySharingError = nil
+    sharingChoices += 1
+    let choice = sharingChoices
+    let previous = sharingWrite
+    let write = Task {
+      await previous?.value
+      guard choice == sharingChoices else { return }
+      do throws(SettingsError) {
+        try await activitySharing.setSharesActivity(shares)
+        savedSharing = shares
+      } catch {
+        guard choice == sharingChoices else { return }
+        sharesActivity = savedSharing
+        activitySharingError = localized("Could not change the privacy setting. Please try again.")
+      }
+    }
+    sharingWrite = write
+    await write.value
+  }
+
+  public private(set) var mediaRetention: MediaRetention?
+
+  public func loadMediaRetention() async {
+    mediaRetention = await repository.mediaRetention()
+  }
+
+  public func setMediaRetention(_ retention: MediaRetention) async {
+    let previous = mediaRetention
+    mediaRetention = retention
+    errorMessage = nil
+    do {
+      try await repository.setMediaRetention(retention)
+    } catch {
+      mediaRetention = previous
+      errorMessage = localized("Could not change how long media is kept. Please try again.")
     }
   }
 
@@ -427,7 +591,12 @@ public final class SettingsViewModel {
     errorMessage = nil
     do {
       try await repository.recover(recoveryKey: key)
-      didRecover = true
+      didRecover = await repository.isDeviceVerified()
+      if !didRecover {
+        errorMessage = localized(
+          "The recovery key was accepted, but this device is still not verified. Verify it with another device."
+        )
+      }
       recoveryStatus = await repository.recoveryStatus()
       NotificationCenter.default.post(name: .encryptionKeysImported, object: nil)
     } catch .wrongRecoveryKey {

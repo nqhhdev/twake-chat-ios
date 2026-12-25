@@ -20,4 +20,5 @@ public enum TimelineError: Error, Sendable, Equatable {
   case forbidden
   /// The attachment could not be read, described or uploaded.
   case uploadFailed
+  case notEncrypted
 }

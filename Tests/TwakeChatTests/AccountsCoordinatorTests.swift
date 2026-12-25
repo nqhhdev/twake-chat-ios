@@ -10,9 +10,9 @@ import MatrixData
 import RoomTestSupport
 import Settings
 import Testing
-import os
 import UIKit
 import UserNotifications
+import os
 
 @testable import Room
 @testable import TwakeChat
@@ -119,6 +119,10 @@ struct AccountsCoordinatorTests {
     UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
   }
 
+  private func silentReporter() -> CallKitReporter {
+    CallKitReporter(provider: FakeCallProvider(), clock: TestClock())
+  }
+
   private func twoAccounts(_ roots: Roots, center: CallCenter = CallCenter()) async throws
     -> (AccountsCoordinator, AccountSlot)
   {
@@ -139,21 +143,62 @@ struct AccountsCoordinatorTests {
     clock: any Clock<Duration> = TestClock(), stored: [UUID] = [],
     messageTexts: MessageTextCache? = nil, images: DecodedImageCache? = nil,
     background: any BackgroundAssertions = RecordingAssertions(),
-    calls: AccountCallAvailability? = nil,
+    calls: AccountCallAvailability? = nil, scrollPlaces: ScrollPlaceStore? = nil,
     callAvailability: (any CallAvailabilitySource)? = nil,
-    callDeclining: (any CallDeclining)? = nil
+    callDeclining: (any CallDeclining)? = nil, leftovers: LeftoverStoreSweep? = nil
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
       registry: registry, legacyUserId: legacyUserId, badges: badges, calls: calls,
-      callAvailability: callAvailability, callDeclining: callDeclining, inbox: inbox,
+      scrollPlaces: scrollPlaces, callAvailability: callAvailability, callDeclining: callDeclining, inbox: inbox,
       callCenter: callCenter,
-      callSystem: callSystem ?? CallKitReporter(provider: FakeCallProvider()), clock: clock,
+      callSystem: callSystem ?? silentReporter(), clock: clock,
       temporaryFiles: temporaryFiles, storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
       messageTexts: messageTexts ?? MessageTextCache(), images: images ?? DecodedImageCache(),
-      background: background,
+      background: background, leftovers: leftovers,
       makeRoot: roots.make)
+  }
+
+  private func leftoverStore(_ slot: AccountSlot) throws -> (LeftoverStoreSweep, URL) {
+    let group = try #require(
+      Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String)
+    let items = InMemoryKeychainItems()
+    let store = registry.storeDirectory(for: slot)
+    try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
+    let sweep = LeftoverStoreSweep(registry: registry) {
+      KeychainSessionStore(
+        service: "app.twake.ios.chat.tests.accounts", accessGroup: group,
+        account: $0.keychainAccount, items: items)
+    }
+    return (sweep, store)
+  }
+
+  @Test(arguments: [true, false])
+  func aLaunchRemovesALeftoverStoreOnlyWhenTheListWasRead(hasList: Bool) async throws {
+    defer { cleanUp() }
+    if hasList { try registry.save(AccountList()) }
+    let (leftovers, store) = try leftoverStore(.fresh())
+
+    let accounts = coordinator(Roots(inbox: inbox), leftovers: leftovers)
+    await accounts.leftoverSweep?.value
+
+    #expect(FileManager.default.fileExists(atPath: store.path(percentEncoded: false)) == !hasList)
+  }
+
+  @Test
+  func anAccountBeingAddedAtLaunchKeepsTheFirstSlot() async throws {
+    defer { cleanUp() }
+    let slot = AccountSlot.fresh()
+    try registry.save(AccountList(accounts: [AccountRecord(userId: "@bob:b", slot: slot)]))
+    let (leftovers, store) = try leftoverStore(.legacy)
+
+    let accounts = coordinator(Roots(inbox: inbox), legacyUserId: nil, leftovers: leftovers)
+    accounts.startAddingAccount()
+    await accounts.leftoverSweep?.value
+
+    #expect(accounts.addingSlot == .legacy)
+    #expect(FileManager.default.fileExists(atPath: store.path(percentEncoded: false)))
   }
 
   enum WayOut: CaseIterable {
@@ -190,7 +235,7 @@ struct AccountsCoordinatorTests {
           refreshToken: nil))
     let accounts = AccountsCoordinator(
       registry: registry, legacyUserId: "@alice:a", badges: badges, inbox: inbox,
-      callCenter: CallCenter(), callSystem: CallKitReporter(provider: FakeCallProvider()),
+      callCenter: CallCenter(), callSystem: silentReporter(),
       temporaryFiles: TemporaryFiles(root: root.appending(path: "Temporary")),
       storedWebData: { [] }, removeWebData: { _ in }, messageTexts: texts,
       images: images,
@@ -287,7 +332,7 @@ struct AccountsCoordinatorTests {
         refreshToken: nil))
     let accounts = AccountsCoordinator(
       registry: registry, legacyUserId: "@alice:a", badges: badges, inbox: inbox,
-      callCenter: CallCenter(), callSystem: CallKitReporter(provider: FakeCallProvider()),
+      callCenter: CallCenter(), callSystem: silentReporter(),
       temporaryFiles: TemporaryFiles(root: root.appending(path: "Temporary")),
       storedWebData: { [] }, removeWebData: { _ in }, messageTexts: MessageTextCache(),
       makeRoot: { _, _ in
@@ -353,6 +398,7 @@ struct AccountsCoordinatorTests {
   private final class SilentSession: CallWidgetSession {
     let url = URL(string: "https://call.example.org/room")!
     let userId = "@alice:a"
+    let widgetId: String? = nil
     func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
     func receiveFromWidget(_ message: String) async {}
     func end() async {}
@@ -477,6 +523,48 @@ struct AccountsCoordinatorTests {
     #expect(roots.made.count == count)
   }
 
+  @Test(arguments: [false, true])
+  func aClearedCacheRebuildsOnlyTheAccountOnScreen(failed: Bool) async throws {
+    defer { cleanUp() }
+    let roots = Roots(inbox: inbox)
+    let (accounts, slot) = try await twoAccounts(roots)
+    let old = accounts.root
+    old.unsavedRecoveryKey = "key"
+    let listed = accounts.list
+    let count = roots.made.count
+
+    await accounts.sessionChanged(.storeCleared(failed: failed), in: slot)
+
+    #expect(accounts.root !== old)
+    #expect(accounts.rootSlot == slot)
+    #expect(accounts.root.unsavedRecoveryKey == "key")
+    #expect(accounts.list == listed)
+    #expect(roots.made.count == count + 1)
+    #expect(roots.made.last?.slot == slot)
+    #expect(accounts.notice == (failed ? .cacheNotCleared : nil))
+
+    await accounts.sessionChanged(.storeCleared(failed: false), in: .legacy)
+    #expect(roots.made.count == count + 1)
+  }
+
+  @Test func theRebuildAfterClearingKeepsACallAndTheRoomToOpen() async {
+    defer { cleanUp() }
+    let center = CallCenter()
+    let accounts = coordinator(Roots(inbox: inbox), callCenter: center)
+    await center.start(
+      ActiveCall(session: SilentSession(), title: "Team", meetBase: nil),
+      roomId: "!room:a", system: nil)
+    let old = accounts.root
+    old.push.pendingRoomId = "!room:a"
+
+    await accounts.sessionChanged(.storeCleared(failed: false), in: .legacy)
+
+    #expect(accounts.root !== old)
+    #expect(center.call != nil)
+    #expect(accounts.root.push.pendingRoomId == "!room:a")
+    await center.end()
+  }
+
   @Test func signingOutOfTheAccountOnScreenOpensTheNextOne() async throws {
     defer { cleanUp() }
     let accounts = coordinator(Roots(inbox: inbox))
@@ -576,6 +664,20 @@ struct AccountsCoordinatorTests {
     #expect(badges.count(for: slot) == 0)
   }
 
+  @Test func signingOutRemovesOnlyThatAccountsScrollPlaces() async throws {
+    defer { cleanUp() }
+    let places = try #require(ScrollPlaceStore(suiteName: suite))
+    let accounts = coordinator(Roots(inbox: inbox), scrollPlaces: places)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    places.record(ScrollPlace(roomId: "!a", eventId: "$1"), for: .legacy)
+    places.record(ScrollPlace(roomId: "!b", eventId: nil), for: slot)
+    await accounts.sessionChanged(.signedOut(userId: "@bob:b"), in: slot)
+    #expect(places.places(for: slot).isEmpty)
+    #expect(places.places(for: .legacy) == [ScrollPlace(roomId: "!a", eventId: "$1")])
+  }
+
   @Test func theAccountOnScreenNamesItsShareSuggestions() async throws {
     defer { cleanUp() }
     let (accounts, _) = try await twoAccounts(Roots(inbox: inbox))
@@ -587,7 +689,7 @@ struct AccountsCoordinatorTests {
   private func ring(account: String?) -> CallRing {
     CallRing(
       roomId: "!call:a", eventId: "$ring", roomName: "Team", isVoice: false,
-      expiresAt: Date().addingTimeInterval(30), accountUserId: account)
+      expiresAt: Date().addingTimeInterval(CallRing.maximumRingTime), accountUserId: account)
   }
 
   @Test func answeringARingOfAnotherAccountSwitchesAndOpensItsRoomToJoin() async throws {
@@ -608,6 +710,31 @@ struct AccountsCoordinatorTests {
     await accounts.answer(ring(account: "@bob:b"))
     #expect(accounts.rootSlot == slot)
     #expect(center.pendingJoinRoomId == "!call:a")
+  }
+
+  @Test func answeringAVoiceRingKeepsItsKind() async throws {
+    defer { cleanUp() }
+    let center = CallCenter()
+    let (accounts, _) = try await twoAccounts(Roots(inbox: inbox), center: center)
+    await accounts.answer(
+      CallRing(
+        roomId: "!call:a", eventId: "$voice", roomName: "Team", isVoice: true,
+        expiresAt: Date().addingTimeInterval(CallRing.maximumRingTime),
+        accountUserId: "@bob:b"))
+    #expect(center.answeredKind(roomId: "!call:a") == true)
+  }
+
+  @Test func answeringARingOfUnknownKindDoesNotCallItVideo() async throws {
+    defer { cleanUp() }
+    let center = CallCenter()
+    let (accounts, _) = try await twoAccounts(Roots(inbox: inbox), center: center)
+    await accounts.answer(
+      CallRing(
+        roomId: "!call:a", eventId: "$unknown", roomName: "Team", isVoice: false,
+        expiresAt: Date().addingTimeInterval(CallRing.maximumRingTime),
+        accountUserId: "@bob:b", isKindKnown: false))
+    #expect(center.pendingJoinRoomId == "!call:a")
+    #expect(center.answeredKind(roomId: "!call:a") == nil)
   }
 
   @Test func decliningRecordsTheRingOnTheInjectedCenter() async throws {
@@ -652,15 +779,14 @@ struct AccountsCoordinatorTests {
     let roots = Roots(inbox: inbox)
     roots.roomCalls = calls
     roots.sync = RecordingSync(log: log)
-    let reporter = CallKitReporter(provider: FakeCallProvider())
+    let reporter = silentReporter()
     let accounts = coordinator(roots, callSystem: reporter, background: background)
     let lifecycle = accounts.root.lifecycle
     lifecycle.isInBackground = { inBackground }
     lifecycle.isSyncNeeded = { callRuns }
     let ring = ring(account: nil)
     #expect(await reporter.reportIncoming(ring) == .ringing)
-    var watches = calls.watches.makeAsyncIterator()
-    #expect(await watches.next() == "$ring")
+    await waitUntil { await calls.watched == ["$ring"] }
     #expect(await log.snapshot().isEmpty)
 
     await background.expire()
@@ -680,17 +806,16 @@ struct AccountsCoordinatorTests {
     let calls = RecordingRoomCalls()
     let roots = Roots(inbox: inbox)
     roots.roomCalls = calls
-    let reporter = CallKitReporter(provider: FakeCallProvider())
+    let reporter = silentReporter()
     let accounts = coordinator(roots, callSystem: reporter)
     accounts.startAddingAccount()
     let slot = try #require(accounts.addingSlot)
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
-    var watches = calls.watches.makeAsyncIterator()
     #expect(await reporter.reportIncoming(ring(account: "@bob:b")) == .ringing)
-    #expect(await watches.next() == "$ring")
+    await waitUntil { await calls.watched == ["$ring"] }
     await accounts.switchTo(userId: "@alice:a")
     await accounts.switchTo(userId: "@bob:b")
-    #expect(await watches.next() == "$ring")
+    await waitUntil { await calls.watched == ["$ring", "$ring"] }
   }
 
   @Test func tappingARingingNotificationAnswersIt() async throws {
@@ -969,7 +1094,7 @@ struct AccountsCoordinatorTests {
     let decliner = ScriptedDecliner()
     if elsewhere { decliner.answerElsewhere() }
     let store = MemoryCallHistory()
-    let reporter = CallKitReporter(provider: FakeCallProvider(), clock: TestClock())
+    let reporter = silentReporter()
     let background = RecordingAssertions()
     let accounts = coordinator(
       Roots(inbox: inbox), callCenter: CallCenter(history: store), callSystem: reporter,
@@ -1050,18 +1175,13 @@ private final class RecordingAssertions: BackgroundAssertions {
 
 private actor RecordingRoomCalls: RoomCallRepository {
   var declined: [(String, String)] = []
-  nonisolated let watches: AsyncStream<String>
-  private let watched: AsyncStream<String>.Continuation
+  var watched: [String] = []
   private var kept: [AsyncStream<IncomingRingSignal>.Continuation] = []
-
-  init() {
-    (watches, watched) = AsyncStream<String>.makeStream()
-  }
 
   func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
     let (signals, continuation) = AsyncStream<IncomingRingSignal>.makeStream()
     kept.append(continuation)
-    watched.yield(ringEventId)
+    watched.append(ringEventId)
     return IncomingRingWatch(signals: signals) { continuation.finish() }
   }
 
@@ -1075,7 +1195,8 @@ private actor RecordingRoomCalls: RoomCallRepository {
     AsyncStream { $0.finish() }
   }
 
-  func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
+  func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+    async throws(RoomCallError)
     -> any CallWidgetSession
   {
     throw .failed
@@ -1107,6 +1228,7 @@ private actor RecordingSync: SyncLifecycle {
 private final class HoldingCallSession: CallWidgetSession, @unchecked Sendable {
   let url = URL(string: "https://call.example.org/room")!
   let userId = "@me:example.org"
+  let widgetId: String? = nil
   let log: EventLog
   private let entered = Signal()
   private let release = Gate()
@@ -1160,7 +1282,9 @@ private final class Gate: @unchecked Sendable {
   private let opened = OSAllocatedUnfairLock(initialState: false)
 
   func wait(sourceLocation: SourceLocation = #_sourceLocation) async {
-    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) { opened.withLock { $0 } }
+    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) {
+      opened.withLock { $0 }
+    }
   }
 
   func open() {

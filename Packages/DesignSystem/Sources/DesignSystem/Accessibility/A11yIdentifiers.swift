@@ -46,9 +46,9 @@ public enum A11yIdentifiers {
     public let composer = "room.composer"
     public let send = "room.send"
     public let callButton = "room.call"
+    public let voiceCallButton = "room.voiceCall"
     public let confirmEndCall = "room.confirmEndCall"
-    /// A row of the message actions menu, by its English title ("Reply", "Edit", "Delete"…).
-    public func action(_ title: String) -> String { "room.action.\(title)" }
+    public func action(_ kind: String) -> String { "room.action.\(kind)" }
     /// A reaction of the quick reaction bar, by its emoji.
     public func reaction(_ key: String) -> String { "room.reaction.\(key)" }
     public let attach = "room.attach"

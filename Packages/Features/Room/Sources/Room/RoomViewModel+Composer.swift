@@ -47,33 +47,36 @@ extension RoomViewModel {
     attachment kind: OutgoingAttachment.Kind, fileURL: URL, mimeType: String?, size: Int?,
     caption: String? = nil, batchId: String? = nil
   ) async {
-    if gifsOff, Self.isGif(mimeType: mimeType) {
-      errorMessage = Self.gifsOffRefusal
-      return
-    }
+    if await refusesGif(mimeType: mimeType, fileURL: fileURL) { return }
+    beginSend()
+    defer { endSend() }
+    let reply = takeReply()
     let item = AttachmentLoader.Loaded(
       kind: kind, fileURL: fileURL, mimeType: mimeType, size: size)
     let ready: AttachmentLoader.Loaded
     do {
       ready = try await prepared(item)
     } catch is CancellationError {
+      giveBack(reply, caption: caption ?? "")
       return
     } catch {
+      giveBack(reply, caption: caption ?? "")
       errorMessage = Self.refusalMessage([MediaPreparer.refusal(for: error)])
       return
     }
-    await upload(
+    let isSent = await upload(
       attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType, size: ready.size,
-      caption: caption, batchId: batchId)
+      caption: caption, replyTo: Self.eventId(of: reply), batchId: batchId)
+    if !isSent { giveBack(reply, caption: caption ?? "") }
     if ready.fileURL != fileURL { AttachmentLoader.remove(ready) }
   }
 
-  func prepared(_ item: AttachmentLoader.Loaded) async throws -> AttachmentLoader.Loaded {
+  func prepared(
+    _ item: AttachmentLoader.Loaded, quality: MediaQuality = .optimised
+  ) async throws -> AttachmentLoader.Loaded {
     uploadCount += 1
     defer { uploadCount -= 1 }
-    let ready = try await MediaPreparer.prepare(
-      item.fileURL, kind: item.kind, mimeType: item.mimeType, size: item.size,
-      in: outgoingDirectory)
+    let ready = try await cancellablePreparation(of: item, quality: quality)
     guard ready.isCopy else { return item }
     return AttachmentLoader.Loaded(
       id: item.id, kind: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
@@ -93,21 +96,16 @@ extension RoomViewModel {
       : localized("\(count) files were not sent: their location could not be removed.")
   }
 
+  @discardableResult
   func upload(
     attachment kind: OutgoingAttachment.Kind, fileURL: URL, mimeType: String?, size: Int?,
-    caption: String? = nil, batchId: String? = nil
-  ) async {
-    if gifsOff, Self.isGif(mimeType: mimeType) {
-      errorMessage = Self.gifsOffRefusal
-      return
-    }
-    var replyTo: String?
-    if case .reply(let eventId, _) = composerMode {
-      replyTo = eventId
-      composerMode = .new
-    }
+    caption: String? = nil, replyTo: String? = nil, batchId: String? = nil
+  ) async -> Bool {
+    if await refusesGif(mimeType: mimeType, fileURL: fileURL) { return false }
     errorMessage = nil
+    await SendTurns.pass(roomId)
     uploadCount += 1
+    returnToLiveForSend()
     sendCount += 1
     let upload = UUID()
     currentUpload = upload
@@ -119,6 +117,7 @@ extension RoomViewModel {
         uploadProgress = nil
       }
     }
+    await timelineToOpen()
     do {
       try await repository.sendAttachment(
         OutgoingAttachment(
@@ -127,8 +126,10 @@ extension RoomViewModel {
       ) { [weak self] fraction in
         Task { @MainActor in self?.report(upload, didReach: fraction) }
       }
+      return true
     } catch {
       errorMessage = Self.attachmentFailureMessage(error)
+      return false
     }
   }
 
@@ -139,6 +140,16 @@ extension RoomViewModel {
     uploadProgress = max(uploadProgress ?? 0, fraction)
   }
 
+  static var notEncryptedRefusal: String {
+    localized(
+      "This chat is not encrypted yet, so nothing was sent. Turn on encryption in the chat info, or leave the chat."
+    )
+  }
+
+  static func sendFailure(_ error: TimelineError, else message: String) -> String {
+    error == .notEncrypted ? notEncryptedRefusal : message
+  }
+
   /// Why an attachment was not sent, as the composer shows it.
   static func attachmentFailureMessage(_ error: TimelineError) -> String {
     switch error {
@@ -147,6 +158,7 @@ extension RoomViewModel {
     case .network: localized("Could not reach the server. Check your connection and try again.")
     case .forbidden: localized("You are not allowed to send files in this chat.")
     case .uploadFailed: localized("Could not upload the file. Please try again.")
+    case .notEncrypted: notEncryptedRefusal
     case .notSignedIn, .roomNotFound, .unavailable, .requestFailed:
       localized("Could not send the attachment. Please try again.")
     }
@@ -156,21 +168,25 @@ extension RoomViewModel {
   /// last one, as the Flutter upload manager does. The composer's draft, which the preview offered as the caption, is
   /// cleared; the copied files are deleted once sent.
   func send(
-    batch: [AttachmentLoader.Loaded], caption: String, descriptions: [UUID: String] = [:]
+    batch: [AttachmentLoader.Loaded], caption: String, descriptions: [UUID: String] = [:],
+    quality: MediaQuality = .optimised
   ) async {
+    beginSend()
+    defer { endSend() }
     let caption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+    let reply = takeReply()
     draft = ""
     let limit = await media.maxUploadSize()
     var ready: [AttachmentLoader.Loaded] = []
     var refused: [MediaPreparer.Refusal] = []
     for item in batch {
       do {
-        let one = try await prepared(item)
+        let one = try await prepared(item, quality: quality)
         if one.fileURL != item.fileURL { AttachmentLoader.remove(item) }
         ready.append(one)
       } catch is CancellationError {
         (batch + ready).forEach(AttachmentLoader.remove)
-        if draft.isEmpty { draft = caption }
+        giveBack(reply, caption: caption)
         return
       } catch {
         AttachmentLoader.remove(item)
@@ -181,7 +197,6 @@ extension RoomViewModel {
     let tooLarge = batch.filter { item in limit.map { (item.size ?? 0) > $0 } ?? false }
     for item in tooLarge { AttachmentLoader.remove(item) }
     let kept = batch.filter { item in !tooLarge.contains { $0.id == item.id } }
-    if kept.isEmpty, draft.isEmpty { draft = caption }
     var limitMessage: String?
     if let limit, !tooLarge.isEmpty {
       let size = Self.sizeText(limit) ?? localized("\(limit) bytes")
@@ -191,15 +206,19 @@ extension RoomViewModel {
         : localized("\(tooLarge.count) files are larger than the server allows (\(size)).")
     }
     let batchId = Self.albumId(for: kept)
+    var sent = 0
     for (index, item) in kept.enumerated() {
       let isLast = index == kept.count - 1
-      await upload(
+      let isSent = await upload(
         attachment: item.kind, fileURL: item.fileURL, mimeType: item.mimeType, size: item.size,
         caption: Self.caption(
           of: item, descriptions: descriptions, batchCaption: isLast ? caption : ""),
+        replyTo: index == 0 ? Self.eventId(of: reply) : nil,
         batchId: item.isVisual ? batchId : nil)
+      if isSent { sent += 1 }
       AttachmentLoader.remove(item)
     }
+    if sent == 0 { giveBack(reply, caption: caption) }
     if let limitMessage { errorMessage = limitMessage }
     if !refused.isEmpty { errorMessage = Self.refusalMessage(refused) }
   }
@@ -219,7 +238,12 @@ extension RoomViewModel {
   }
 
   public var canSend: Bool {
-    !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || removesCaption
+  }
+
+  private var removesCaption: Bool {
+    guard case .editCaption(_, let message) = composerMode else { return false }
+    return message.body.mediaCaption != nil
   }
 
   /// The text after "@" at the end of the draft, while the user is typing a mention; `nil` otherwise.
@@ -233,24 +257,56 @@ extension RoomViewModel {
     return String(query)
   }
 
-  /// The members whose name or Matrix id contains the mention query, at most six. Someone who may notify the room
-  /// is also offered « Notify everyone » (`@room`).
-  public var mentionSuggestions: [RoomMember] {
+  func updateMentionSuggestions() {
+    let suggestions = currentMentionSuggestions()
+    if suggestions != mentionSuggestions { mentionSuggestions = suggestions }
+  }
+
+  private func currentMentionSuggestions() -> [RoomMember] {
     guard let query = mentionQuery?.lowercased() else { return [] }
-    let found = members.filter { member in
-      query.isEmpty || member.name.lowercased().contains(query)
-        || member.id.lowercased().contains(query)
-    }
-    guard canNotifyRoom else { return Array(found.prefix(6)) }
+    let directory = memberDirectory ?? MemberDirectory(members)
+    memberDirectory = directory
+    let found = directory.suggestions(query, limit: 6)
+    guard canNotifyRoom else { return found }
     if RoomMember.offersEveryoneFirst(for: query) { return [.everyone] + found.prefix(5) }
-    return query.isEmpty ? Array(found.prefix(5)) + [.everyone] : Array(found.prefix(6))
+    return query.isEmpty ? Array(found.prefix(5)) + [.everyone] : found
   }
 
   /// Loads the members for the @ suggestions, once, when the user starts a mention.
   public func loadMembersIfNeeded() async {
-    guard mentionQuery != nil, !didLoadMembers, let detailsRepository else { return }
+    guard mentionQuery != nil, !didLoadMembers, detailsRepository != nil else { return }
     didLoadMembers = true
-    members = (try? await detailsRepository.members(roomId: roomId)) ?? []
+    await reloadAllMembers()
+  }
+
+  private func reloadAllMembers() async {
+    guard let detailsRepository else { return }
+    let load = memberLoads.start()
+    guard let loaded = try? await detailsRepository.members(roomId: roomId) else { return }
+    hasAllMembers = true
+    if memberLoads.accepts(load) { members = loaded }
+  }
+
+  public func followMemberChanges(settle: Duration = .milliseconds(300)) async {
+    guard let detailsRepository else { return }
+    let changes = await detailsRepository.changes(roomId: roomId)
+    if didLoadMembers { await reloadLiveMembers() }
+    let reload = Debounce(settle: settle, clock: reloadClock)
+    for await change in changes where change == .members {
+      guard didLoadMembers || !members.isEmpty else { continue }
+      reload { [weak self] in await self?.reloadLiveMembers() }
+    }
+    await reload.finish()
+  }
+
+  private func reloadLiveMembers() async {
+    guard hasAllMembers else { return await reloadAllMembers() }
+    guard let detailsRepository else { return }
+    let load = memberLoads.start()
+    guard let loaded = try? await detailsRepository.membersNoSync(roomId: roomId),
+      memberLoads.accepts(load)
+    else { return }
+    members = loaded
   }
 
   /// Replaces the "@query" at the end of the draft with "@Name " and remembers the person.
@@ -281,7 +337,15 @@ extension RoomViewModel {
   /// Sends the draft as a new message, a reply or an edit; the draft is cleared at once and put back if sending fails.
   public func send() async {
     let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !typed.isEmpty else { return }
+    guard !isPreparingText else { return }
+    guard !typed.isEmpty else {
+      if removesCaption { isConfirmingCaptionRemoval = true }
+      return
+    }
+    let line = SendTurns.textLine(roomId)
+    let waits = typed.utf16.count > MessageSplitter.maxUnits || SendTurns.isBusy(line)
+    beginSend()
+    defer { endSend() }
     let mode = composerMode
     // A new message that starts with « / » is a bot's command, a client command (`/me`, `/shrug`), or a mistake
     // that is not sent, as on the web.
@@ -295,10 +359,50 @@ extension RoomViewModel {
           "This command does not exist. Start with “//” to send a text that starts with “/”.")
       return
     }
+    let splitter = messageSplitter
+    var parts: [MessageSplitter.Part] = []
+    switch mode {
+    case .edit, .editCaption:
+      guard splitter.fits(typed, maxBytes: MessageSplitter.maxEditBytes) else {
+        if case .editCaption = mode {
+          errorMessage = localized("This caption is too long. Shorten it.")
+        } else {
+          errorMessage = localized("This edit is too long. Shorten it or send it as a new message.")
+        }
+        return
+      }
+    case .reply:
+      guard let pieces = await split(typed) else { return }
+      parts = pieces
+    case .new:
+      if case .message(let body) = prepared, !typed.hasPrefix("/") || typed.hasPrefix("//"),
+        BotCommand.command(for: typed, in: botCommands) == nil
+      {
+        guard let pieces = await split(body) else { return }
+        parts = pieces
+      } else if !splitter.fits(typed) {
+        errorMessage = localized("This command is too long. Shorten it.")
+        return
+      }
+    }
     let picked = mentions
     mentions = []
+    if !mode.isEdit { returnToLiveForSend() }
     sendCount += 1
     draft = ""
+    let place = SendTurns.reserve(line)
+    if parts.count > 1 {
+      composerMode = .new
+      errorMessage = nil
+      await SendTurns.wait(for: place)
+      await send(parts: parts, typed: typed, mentions: picked, mode: mode)
+      SendTurns.release(line)
+      restoreHeldDraft()
+      await notices().stop()
+      return
+    }
+    await SendTurns.wait(for: place)
+    defer { SendTurns.release(line) }
     await notices().stop()
     composerMode = .new
     errorMessage = nil
@@ -314,14 +418,28 @@ extension RoomViewModel {
         }
       case .reply(let eventId, _):
         try await repository.reply(text: Self.applyingMentions(picked, to: typed), to: eventId)
-      case .edit(let eventId):
-        try await repository.edit(eventId: eventId, text: Self.applyingMentions(picked, to: typed))
+      case .edit(let eventId, let isEmote):
+        let text = Self.applyingMentions(picked, to: typed)
+        try await repository.edit(eventId: eventId, content: isEmote ? .emote(text) : .text(text))
+      case .editCaption(let eventId, _):
+        try await repository.edit(
+          eventId: eventId, content: .caption(Self.applyingMentions(picked, to: typed)))
       }
+      restoreHeldDraft()
     } catch {
-      draft = typed
+      let isEditingAnother = waits && isEditing
+      if !waits {
+        draft = typed
+      } else if mode.isEdit, !isEditing {
+        heldDraft = Self.joined(heldDraft, draft)
+        draft = typed
+      } else {
+        giveBack(unsent: typed)
+      }
       mentions = picked
-      composerMode = mode
-      errorMessage = localized("Could not send your message. Please try again.")
+      if !isEditingAnother { composerMode = mode }
+      errorMessage = Self.sendFailure(error, else: Self.messageFailure(error))
+      if waits { await repository.saveDraft(draftToKeep()) }
     }
   }
 
@@ -360,22 +478,90 @@ extension RoomViewModel {
 
   public func reply(to message: TimelineMessage) {
     guard let eventId = message.eventId else { return }
+    if isEditing { cancelComposerMode() }
     composerMode = .reply(
       eventId: eventId, to: .init(senderName: message.senderName, text: Self.text(of: message.body))
     )
   }
 
-  /// Puts the user's own text message in the composer to edit it.
   public func edit(_ message: TimelineMessage) {
-    guard message.isOwn, let eventId = message.eventId, case .text(let text) = message.body else {
-      return
+    guard message.isOwn, let eventId = message.eventId else { return }
+    switch message.body {
+    case .text(let text): startEditing(.edit(eventId: eventId), text: text)
+    case .emote(let text): startEditing(.edit(eventId: eventId, isEmote: true), text: text)
+    default: return
     }
+  }
+
+  private func startEditing(_ mode: ComposerMode, text: String) {
+    if !isEditing {
+      heldDraft = Self.joined(heldDraft, draft)
+      heldMentions += mentions.filter { !heldMentions.contains($0) }
+    }
+    mentions = []
+    composerMode = mode
     draft = text
-    composerMode = .edit(eventId: eventId)
   }
 
   public func cancelComposerMode() {
-    if case .edit = composerMode { draft = "" }
+    if isEditing {
+      draft = ""
+      mentions = []
+    }
     composerMode = .new
+    restoreHeldDraft()
+  }
+}
+
+extension RoomViewModel {
+  static func isCaptionable(_ message: TimelineMessage) -> Bool {
+    switch message.body {
+    case .image, .video, .file: true
+    case .audio: message.voice == nil
+    default: false
+    }
+  }
+
+  static func shownCaption(of message: TimelineMessage) -> String? {
+    guard let caption = message.body.mediaCaption else { return nil }
+    guard let formatted = message.formatted, formatted.hasSpoiler else { return caption }
+    return MessageBody.spoken(formatted)
+  }
+
+  static func caption(in media: [TimelineMessage]) -> String? {
+    media.filter(isCaptionable).compactMap(shownCaption).last
+  }
+
+  static func hasSpoiler(_ message: TimelineMessage) -> Bool {
+    message.formatted?.hasSpoiler == true
+  }
+
+  func mayEditCaption(_ message: TimelineMessage) -> Bool {
+    message.isOwn && message.eventId != nil && message.batchId == nil
+      && Self.isCaptionable(message) && !isArchived && !isComposerReplaced
+  }
+
+  public func editCaption(_ message: TimelineMessage) {
+    guard mayEditCaption(message), !Self.hasSpoiler(message), let eventId = message.eventId else {
+      return
+    }
+    startEditing(
+      .editCaption(eventId: eventId, message: message), text: message.body.mediaCaption ?? "")
+  }
+
+  public func removeCaption(_ message: TimelineMessage) async {
+    guard mayEditCaption(message), let eventId = message.eventId else { return }
+    errorMessage = nil
+    do {
+      try await repository.edit(eventId: eventId, content: .caption(nil))
+      if case .editCaption(eventId, _) = composerMode { cancelComposerMode() }
+    } catch {
+      errorMessage = Self.sendFailure(error, else: Self.messageFailure(error))
+    }
+  }
+
+  func confirmCaptionRemoval() async {
+    guard case .editCaption(_, let message) = composerMode else { return }
+    await removeCaption(message)
   }
 }

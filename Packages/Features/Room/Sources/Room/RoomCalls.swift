@@ -9,14 +9,28 @@ struct RoomCallButton: View {
   let calls: RoomCallViewModel
   let title: String
 
+  let isDirect: Bool
+
   var body: some View {
     if calls.isOpening {
       ProgressView()
     } else {
-      Button(calls.actionTitle, systemImage: calls.state.isActive ? "video.fill" : "video") {
+      ForEach(calls.headerButtons(isDirect: isDirect), id: \.self) { button($0) }
+    }
+  }
+
+  @ViewBuilder
+  private func button(_ kind: CallHeaderButton) -> some View {
+    if kind == .voice {
+      Button(localized("Voice call"), systemImage: "phone") {
+        Task { await calls.open(title: title, isVoice: true) }
+      }
+      .accessibilityIdentifier(A11yIdentifiers.room.voiceCallButton)
+    } else {
+      Button(calls.actionTitle, systemImage: kind == .join ? "video.fill" : "video") {
         Task { await calls.open(title: title) }
       }
-      .tint(calls.state.isActive ? .green : nil)
+      .tint(kind == .join ? .green : nil)
       .accessibilityIdentifier(A11yIdentifiers.room.callButton)
     }
   }
@@ -25,24 +39,33 @@ struct RoomCallButton: View {
 struct ActiveCallBanner: View {
   let calls: RoomCallViewModel
   let title: String
+  let picture: @Sendable (MediaReference) async -> Data?
+
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    HStack(spacing: 12) {
-      Image(systemName: "video.fill")
-        .foregroundStyle(.white)
-        .frame(width: 32, height: 32)
-        .background(Circle().fill(.green))
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(localized("Call in progress"))
-          .textStyle(TextStyles.titleSmall)
-          .foregroundStyle(SysColors.onSurface)
-        Text(participants)
-          .textStyle(TextStyles.bodySmall)
-          .foregroundStyle(SysColors.textSecondary)
+    layout {
+      HStack(spacing: 12) {
+        Image(systemName: "video.fill")
+          .foregroundStyle(.white)
+          .frame(width: 32, height: 32)
+          .background(Circle().fill(.green))
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(localized("Call in progress"))
+            .textStyle(TextStyles.titleSmall)
+            .foregroundStyle(SysColors.onSurface)
+          if calls.faces.isEmpty {
+            Text(participants)
+              .textStyle(TextStyles.bodySmall)
+              .foregroundStyle(SysColors.textSecondary)
+          } else {
+            CallFaces(faces: calls.faces, hidden: calls.hiddenCount, picture: picture)
+          }
+        }
       }
-      Spacer(minLength: 8)
-      Button(calls.activeCall == nil ? localized("Join") : localized("Return to call")) {
+      if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+      Button(calls.bannerAction) {
         Task { await calls.open(title: title) }
       }
       .buttonStyle(.borderedProminent)
@@ -50,10 +73,18 @@ struct ActiveCallBanner: View {
       .controlSize(.small)
       .disabled(calls.isOpening)
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
     .background(.bar)
     .accessibilityElement(children: .combine)
+    .accessibilityLabel(calls.bannerLabel)
+  }
+
+  private var layout: AnyLayout {
+    typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+      : AnyLayout(HStackLayout(spacing: 12))
   }
 
   private var participants: String {
@@ -64,36 +95,65 @@ struct ActiveCallBanner: View {
   }
 }
 
-public struct CallOverlay: View {
-  static let minimizedSize = CGSize(width: 120, height: 180)
+private struct CallFaces: View {
+  let faces: [CallParticipant]
+  let hidden: Int
+  let picture: @Sendable (MediaReference) async -> Data?
 
+  var body: some View {
+    HStack(spacing: 4) {
+      HStack(spacing: -6) {
+        ForEach(faces) { face in
+          TwakeAvatar(
+            name: face.name, size: 24, pictureID: face.avatar?.source,
+            load: face.avatar.map { reference in
+              { @Sendable [picture] in await picture(reference) }
+            })
+        }
+      }
+      if hidden > 0 {
+        Text(verbatim: "+\(hidden.formatted())")
+          .textStyle(TextStyles.bodySmall)
+          .foregroundStyle(SysColors.textSecondary)
+      }
+    }
+  }
+}
+
+struct CallOverlay: View {
   let center: CallCenter
+  let model: CallWindowModel
 
-  public init(center: CallCenter) {
-    self.center = center
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @GestureState private var drag = CGSize.zero
+
+  private struct Placement: Equatable {
+    let minimized: Bool
+    let corner: CallWindowCorner
+    let geometry: CallWindowGeometry
+    let isDragging: Bool
   }
 
-  public var body: some View {
+  var body: some View {
     if let call = center.call {
       let minimized = center.isMinimized
+      let frame = model.geometry.frame(at: model.corner)
       page(of: call)
         .id(call.id)
         .background(Color.black)
         .accessibilityHidden(minimized)
         .frame(
-          width: minimized ? Self.minimizedSize.width : nil,
-          height: minimized ? Self.minimizedSize.height : nil
+          width: minimized ? frame.width : nil,
+          height: minimized ? frame.height : nil
         )
         .clipShape(RoundedRectangle(cornerRadius: minimized ? 12 : 0))
         .overlay {
-          if minimized {
-            Color.clear
-              .contentShape(Rectangle())
-              .onTapGesture { center.restore() }
-              .accessibilityElement()
-              .accessibilityLabel(localized("Return to call"))
-              .accessibilityAddTraits(.isButton)
-              .accessibilityAction { center.restore() }
+          if minimized { miniWindow(of: call, frame: frame) }
+        }
+        .overlay(alignment: .bottomTrailing) {
+          if minimized, center.showsMutedMicrophone {
+            UnmuteButton(showsTitle: false) { center.unmuteMicrophone() }
+              .padding(4)
           }
         }
         .overlay {
@@ -103,15 +163,55 @@ public struct CallOverlay: View {
           if !minimized { controls }
         }
         .shadow(radius: minimized ? 8 : 0)
-        .padding(.trailing, minimized ? 16 : 0)
-        .padding(.bottom, minimized ? 96 : 0)
+        .offset(
+          x: minimized ? frame.minX + drag.width : 0,
+          y: minimized ? frame.minY + drag.height : 0
+        )
         .frame(
           maxWidth: .infinity, maxHeight: .infinity,
-          alignment: minimized ? .bottomTrailing : .center
+          alignment: minimized ? .topLeading : .center
         )
-        .ignoresSafeArea(edges: minimized ? [] : .all)
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: minimized)
+        .ignoresSafeArea()
+        .animation(
+          reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85),
+          value: Placement(
+            minimized: minimized, corner: model.corner, geometry: model.geometry,
+            isDragging: drag != .zero)
+        )
+        .accessibilityAddTraits(minimized ? [] : .isModal)
+        .task(id: call.id) { await call.watchPeople() }
+        .onChange(of: center.showsMutedMicrophone, initial: true) {
+          if center.takeMuteAnnouncement() {
+            AccessibilityNotification.Announcement(localized("Microphone muted")).post()
+          }
+        }
     }
+  }
+
+  private func miniWindow(of call: ActiveCall, frame: CGRect) -> some View {
+    Color.clear
+      .contentShape(Rectangle())
+      .onTapGesture { center.restore() }
+      .gesture(
+        DragGesture(coordinateSpace: .global)
+          .updating($drag) { value, drag, _ in drag = value.translation }
+          .onEnded { value in
+            model.corner = model.geometry.corner(
+              nearest: CGPoint(
+                x: frame.midX + value.predictedEndTranslation.width,
+                y: frame.midY + value.predictedEndTranslation.height))
+          }
+      )
+      .accessibilityElement()
+      .accessibilityLabel(localized("Return to call"))
+      .accessibilityValue(
+        call.participantCount > 0 ? localized("\(call.participantCount) people") : ""
+      )
+      .accessibilityAddTraits(.isButton)
+      .accessibilityAction { center.restore() }
+      .accessibilityAction(named: Text(localized("Leave call"))) {
+        Task { await center.end() }
+      }
   }
 
   @ViewBuilder
@@ -136,6 +236,10 @@ public struct CallOverlay: View {
       }
       .accessibilityLabel(localized("Minimize call"))
       Spacer()
+      if center.showsMutedMicrophone {
+        UnmuteButton(showsTitle: true) { center.unmuteMicrophone() }
+        Spacer()
+      }
       CallRoutePicker()
         .frame(width: 44, height: 44)
       Button {
@@ -149,6 +253,33 @@ public struct CallOverlay: View {
     }
     .padding(.horizontal, 8)
     .safeAreaPadding(.top)
+  }
+}
+
+private struct UnmuteButton: View {
+  let showsTitle: Bool
+  let unmute: () -> Void
+
+  var body: some View {
+    Button(action: unmute) {
+      HStack(spacing: 6) {
+        Image(systemName: "mic.slash.fill")
+        if showsTitle {
+          Text(localized("Unmute"))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+        }
+      }
+      .font(.body.weight(.semibold))
+      .foregroundStyle(.white)
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .padding(.horizontal, showsTitle ? 14 : 0)
+      .frame(minWidth: 44, minHeight: 44)
+      .background(Capsule().fill(.black.opacity(0.75)))
+      .overlay(Capsule().strokeBorder(.white.opacity(0.6)))
+    }
+    .accessibilityLabel(localized("Unmute"))
+    .accessibilityValue(localized("Microphone muted"))
   }
 }
 
@@ -185,6 +316,17 @@ private struct CallRoutePicker: UIViewRepresentable {
   }
 
   func updateUIView(_ picker: AVRoutePickerView, context: Context) {}
+}
+
+extension WKWebView {
+  func releaseCallMedia() {
+    navigationDelegate = nil
+    uiDelegate = nil
+    stopLoading()
+    setMicrophoneCaptureState(.none)
+    setCameraCaptureState(.none)
+    if let blank = URL(string: "about:blank") { load(URLRequest(url: blank)) }
+  }
 }
 
 struct ElementCallWebView: UIViewRepresentable {
@@ -251,6 +393,7 @@ struct ElementCallWebView: UIViewRepresentable {
       call.deliverToWidget = { [weak self] message in
         self?.send(message)
       }
+      call.releaseMedia = { [weak webView] in webView?.releaseCallMedia() }
       forwarding = Task { [weak self] in
         for await message in await session.messagesToWidget() {
           self?.send(message)
@@ -260,6 +403,8 @@ struct ElementCallWebView: UIViewRepresentable {
 
     func stop() {
       call.deliverToWidget = nil
+      call.releaseMedia = nil
+      webView?.releaseCallMedia()
       forwarding?.cancel()
       forwarding = nil
     }
@@ -297,23 +442,54 @@ private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
   }
 }
 
+extension CallTextSize {
+  init(_ size: DynamicTypeSize) {
+    self =
+      switch size {
+      case .xSmall: .xSmall
+      case .small: .small
+      case .medium: .medium
+      case .large: .large
+      case .xLarge: .xLarge
+      case .xxLarge: .xxLarge
+      case .xxxLarge: .xxxLarge
+      case .accessibility1: .accessibility1
+      case .accessibility2: .accessibility2
+      case .accessibility3: .accessibility3
+      case .accessibility4: .accessibility4
+      case .accessibility5: .accessibility5
+      @unknown default: .large
+      }
+  }
+}
+
 struct RoomCallPresentation: ViewModifier {
   let calls: RoomCallViewModel?
   let roomId: String
   let title: String
 
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   func body(content: Content) -> some View {
     content
+      .onChange(of: colorScheme, initial: true) { _, scheme in
+        calls?.colorScheme = scheme == .light ? .light : .dark
+      }
+      .onChange(of: typeSize, initial: true) { _, size in
+        calls?.textSize = CallTextSize(size)
+      }
       .task(id: roomId) {
         guard let calls else { return }
         await calls.load()
-        guard calls.isAvailable else { return }
-        await calls.joinIfAnswered(title: title)
         await calls.watch()
+      }
+      .task(id: roomId) {
+        await calls?.joinWhenAvailable(title: title)
       }
       .onChange(of: calls?.center.pendingJoinRoomId) { _, pending in
         guard pending == roomId else { return }
-        Task { await calls?.joinIfAnswered(title: title) }
+        Task { await calls?.joinWhenAvailable(title: title) }
       }
       .alert(
         calls?.errorMessage ?? "",

@@ -18,7 +18,7 @@ struct TwakeChatApp: App {
       preconditionFailure("The app's entitlements give it no App Group or Keychain access group.")
     }
     let composition = AppComposition(
-      registry: registry, accessGroup: accessGroup, appLock: AppLock(),
+      registry: registry, accessGroup: accessGroup, appLock: AppLock(shared: .inAppGroup()),
       badges: AccountBadges.inAppGroup(), calls: AccountCallAvailability.inAppGroup())
     #if DEBUG
       E2EHarness.resetIfAsked(
@@ -30,12 +30,13 @@ struct TwakeChatApp: App {
         registry: registry,
         legacyUserId: try? composition.sessionStore(.legacy).load()?.userId,
         badges: composition.badges, calls: composition.calls,
+        scrollPlaces: ScrollPlaceStore.inAppGroup(),
         callAvailability: composition.callAvailability(),
         callDeclining: composition.callDecliner(),
-        callCenter: CallCenter(
-          audio: AppComposition.audioSession, system: AppComposition.callSystem,
-          history: CallHistoryFileStore.standard),
+        missedCalls: composition.missedCallCheck(),
+        callCenter: composition.callCenter(),
         callSystem: AppComposition.callSystem,
+        leftovers: LeftoverStoreSweep(registry: registry, sessionStore: composition.sessionStore),
         makeRoot: composition.root(for:onSessionChange:)))
   }
 

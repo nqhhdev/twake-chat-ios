@@ -11,6 +11,7 @@ struct MessageBody: View {
   /// This device is verified, which decides the help under a message that cannot be decrypted.
   var isDeviceVerified = true
   var emotes: RoomViewModel?
+  var showsEmoteImages = true
   var cache = MessageTextCache.shared
   @State private var parsedInBackground: (source: String, text: AttributedString)?
   @State private var held = HeldText()
@@ -40,6 +41,13 @@ struct MessageBody: View {
     return result
   }
 
+  nonisolated static func spoken(_ text: AttributedString) -> String {
+    text.runs.map { run in
+      run[SpoilerAttribute.self] == true
+        ? localized("Spoiler") : String(text[run.range].characters)
+    }.joined()
+  }
+
   /// A formatted text, its spoilers covered until the reader taps it.
   @ViewBuilder private func rich(_ text: AttributedString) -> some View {
     if text.hasSpoiler {
@@ -48,12 +56,15 @@ struct MessageBody: View {
         .onTapGesture {
           withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { revealsSpoilers.toggle() }
         }
+        .accessibilityLabel(
+          Text(revealsSpoilers ? String(text.characters) : Self.spoken(text))
+        )
         .accessibilityHint(
           revealsSpoilers ? localized("Hides the spoiler") : localized("Shows the spoiler")
         )
         .accessibilityAddTraits(.isButton)
     } else if text.hasEmotes, let emotes {
-      EmoteText(text: text, viewModel: emotes)
+      EmoteText(text: text, viewModel: emotes, showsImages: showsEmoteImages)
     } else {
       Text(text)
     }
@@ -127,7 +138,7 @@ struct MessageBody: View {
       case .image(let caption): Label(caption ?? localized("Picture"), systemImage: "photo")
       case .video(let caption): Label(caption ?? localized("Video"), systemImage: "video")
       case .audio(let caption): Label(caption ?? localized("Audio"), systemImage: "waveform")
-      case .file(let name): Label(name, systemImage: "doc")
+      case .file(let name, _): Label(name, systemImage: "doc")
       case .location(let text, let place):
         if let place {
           LocationCard(text: text, place: place)
@@ -249,38 +260,68 @@ struct WrappingStack: Layout {
   }
 }
 
-/// The card under a message's first web link (Flutter `TwakeLinkPreview`): the page's picture, site, title and
-/// description, as the homeserver previews it. It shows nothing until the preview arrives, or when there is none; a tap
-/// opens the link.
-struct LinkPreviewCard: View {
+struct LinkPreviewTask: ViewModifier {
+  let url: URL?
+  let viewModel: RoomViewModel
+
+  private struct Request: Equatable {
+    let url: URL?
+    let downloads: Bool
+  }
+
+  func body(content: Content) -> some View {
+    content.task(id: Request(url: url, downloads: viewModel.mediaGate.network.downloadsMedia)) {
+      guard let url else { return }
+      await viewModel.loadLinkPreview(of: url)
+    }
+  }
+}
+
+struct LinkPreviewSlot: View {
   let url: URL
   let width: CGFloat
   let viewModel: RoomViewModel
-  @State private var preview: LinkPreview?
+  let showsPicture: Bool
+
+  var body: some View {
+    if let preview = viewModel.shownPreview(of: url) {
+      LinkPreviewCard(
+        preview: preview, width: width, viewModel: viewModel, showsPicture: showsPicture
+      )
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.height
+      } action: {
+        viewModel.noteCardHeight($0, of: url, width: width)
+      }
+      .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+    } else if let height = viewModel.reservedCardHeight(of: url, width: width) {
+      Color.clear
+        .frame(width: width, height: height)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+struct LinkPreviewCard: View {
+  let preview: LinkPreview
+  let width: CGFloat
+  let viewModel: RoomViewModel
+  var showsPicture = true
   @Environment(\.openURL) private var openURL
 
   var body: some View {
-    Group {
-      if let preview {
-        Button {
-          guard viewModel.focus == nil else { return }
-          openURL(preview.url)
-        } label: {
-          card(preview)
-        }
-        .buttonStyle(.plain)
-        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-      }
+    Button {
+      guard viewModel.focus == nil else { return }
+      openURL(preview.url)
+    } label: {
+      card(preview)
     }
-    .task(id: url) {
-      let loaded = await viewModel.linkPreview(of: url)
-      withAnimation(.easeOut(duration: 0.2)) { preview = loaded }
-    }
+    .buttonStyle(.plain)
   }
 
   private func card(_ preview: LinkPreview) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      if let image = preview.image {
+      if showsPicture, let image = preview.image {
         let height = min(160, width * (image.aspectRatio ?? 0.52))
         RemoteImage(
           media: image, size: CGSize(width: width, height: height), repository: viewModel.media

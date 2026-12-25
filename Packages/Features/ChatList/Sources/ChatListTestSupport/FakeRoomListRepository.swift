@@ -7,6 +7,8 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
   private let lock = NSLock()
   private var _startError: RoomListError?
   private var _continuation: AsyncStream<[RoomSummary]>.Continuation?
+  private var _typing: AsyncStream<[String: [String]]>.Continuation?
+  private var _typingStream: AsyncStream<[String: [String]]>?
   private var _startCallCount = 0
   private var _stopCallCount = 0
 
@@ -29,13 +31,26 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     _ = lock.withLock { _continuation }?.yield(rooms)
   }
 
+  public func sendTyping(_ names: [String: [String]]) {
+    _ = lock.withLock { _typing }?.yield(names)
+  }
+
+  public func typing() async -> AsyncStream<[String: [String]]> {
+    lock.withLock { _typingStream } ?? AsyncStream { $0.finish() }
+  }
+
   /// Ends the started stream, as the SDK list ending would.
   public func finish() {
-    let continuation = lock.withLock {
-      defer { _continuation = nil }
-      return _continuation
+    let (continuation, typing) = lock.withLock {
+      defer {
+        _continuation = nil
+        _typing = nil
+        _typingStream = nil
+      }
+      return (_continuation, _typing)
     }
     continuation?.finish()
+    typing?.finish()
   }
 
   private var _decisions: [String] = []
@@ -63,12 +78,61 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     lock.withLock { _decisions.append("\(muted ? "mute" : "unmute") \(roomId)") }
   }
 
+  private var _standings: [String: LeaveStanding] = [:]
+  private var _unsent: [String: LeaveUnsent] = [:]
+  private var _checkedRooms: [String] = []
+
+  public var standings: [String: LeaveStanding] {
+    get { lock.withLock { _standings } }
+    set { lock.withLock { _standings = newValue } }
+  }
+
+  public var unsent: [String: LeaveUnsent] {
+    get { lock.withLock { _unsent } }
+    set { lock.withLock { _unsent = newValue } }
+  }
+
+  public var checkedRooms: [String] { lock.withLock { _checkedRooms } }
+
+  public func leaveStanding(roomId: String) async -> LeaveStanding? {
+    lock.withLock { _checkedRooms.append(roomId) }
+    await standingGate?()
+    return standings[roomId]
+  }
+
+  private var _standingGate: (@Sendable () async -> Void)?
+
+  public var standingGate: (@Sendable () async -> Void)? {
+    get { lock.withLock { _standingGate } }
+    set { lock.withLock { _standingGate = newValue } }
+  }
+
+  public func unsentInRooms(_ roomIds: [String]) async -> [String: LeaveUnsent]? { unsent }
+
+  public func scheduledCounts(in roomIds: [String]) async -> [String: Int]? { [:] }
+
   public func leave(roomId: String) async throws(RoomListError) {
     lock.withLock { _decisions.append("leave \(roomId)") }
   }
 
+  private var _declineFails = false
+  private var _stays: [String: RoomStay] = [:]
+
+  public var stays: [String: RoomStay] {
+    get { lock.withLock { _stays } }
+    set { lock.withLock { _stays = newValue } }
+  }
+
+  public func stay(roomId: String) async -> RoomStay? { stays[roomId] }
+
+  public var declineFails: Bool {
+    get { lock.withLock { _declineFails } }
+    set { lock.withLock { _declineFails = newValue } }
+  }
+
   public func decline(roomId: String) async throws(RoomListError) {
     lock.withLock { _decisions.append("decline \(roomId)") }
+    if declineFails { throw .requestFailed }
   }
 
   private var _retriedDecryption: [[String]] = []
@@ -128,7 +192,12 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     if let error { throw error }
     finish()
     let (stream, continuation) = AsyncStream<[RoomSummary]>.makeStream()
-    lock.withLock { _continuation = continuation }
+    let (typingStream, typing) = AsyncStream<[String: [String]]>.makeStream()
+    lock.withLock {
+      _continuation = continuation
+      _typing = typing
+      _typingStream = typingStream
+    }
     return stream
   }
 

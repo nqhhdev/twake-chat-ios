@@ -1,7 +1,18 @@
+import DesignSystem
 import Domain
 import Foundation
 import Observation
 import SwiftUI
+
+public struct LeaveRequest: Sendable, Equatable {
+  public let rooms: [RoomSummary]
+  public let warning: LeaveWarning
+
+  var title: String {
+    if rooms.count == 1, let room = rooms.first { return localized("Leave \(room.name)?") }
+    return localized("Leave \(rooms.count) chats?")
+  }
+}
 
 /// The chat list: the joined rooms, as the repository orders them (most recent activity first), kept up to date, and
 /// the Log out action. Logging out is the app's job: the coordinator passes it in, so this feature does not know the
@@ -25,6 +36,7 @@ public final class ChatListViewModel {
       pageForSelectedFolder()
     }
   }
+  public private(set) var typing: [String: [String]] = [:]
   /// The search field's text; it filters the rooms by name.
   public var query = "" {
     didSet {
@@ -72,6 +84,10 @@ public final class ChatListViewModel {
   public private(set) var logOutErrorMessage: String?
 
   @ObservationIgnored private let repository: any RoomListRepository
+  public var leaveRequest: LeaveRequest?
+  public private(set) var leftRoomIds: Set<String> = []
+  public private(set) var isCheckingLeave = false
+  @ObservationIgnored private var leaveCheck = 0
   @ObservationIgnored private let logOutAction: @MainActor () async -> Bool
   /// Loads room pictures; `nil` shows initials only.
   @ObservationIgnored public let media: (any MediaRepository)?
@@ -102,17 +118,23 @@ public final class ChatListViewModel {
     threadPrefs: (any ThreadPrefsRepository)? = nil,
     activityReactions: (any ActivityReactionsRepository)? = nil,
     people: (any PeopleRepository)? = nil,
+    reports: (any ReportRepository)? = nil,
+    block: (@Sendable (String) async -> Bool)? = nil,
     openPerson: (@MainActor (String) async -> Bool)? = nil,
     previewTimeline: (@MainActor (String) -> any TimelineRepository)? = nil,
     presence: (@Sendable (String) async -> Presence?)? = nil,
     folders: (any FoldersRepository)? = nil,
+    calls: (any RoomCallRepository)? = nil,
     activityClock: any Clock<Duration> = ContinuousClock(),
     logOut: @escaping @MainActor () async -> Bool
   ) {
     self.foldersRepository = folders
+    self.calls = calls
     self.presence = presence
     self.previewTimeline = previewTimeline
     self.people = people
+    self.reports = reports
+    self.blockPerson = block
     self.openPerson = openPerson
     self.saved = saved
     self.threadPrefs = threadPrefs
@@ -128,11 +150,19 @@ public final class ChatListViewModel {
     self.logOutAction = logOut
   }
 
+  @ObservationIgnored private let calls: (any RoomCallRepository)?
+  private(set) var callsAvailable = false
+  @ObservationIgnored private var isCheckingCalls = false
+  public var isInCall: @MainActor (String) -> Bool = { _ in false }
   @ObservationIgnored private let messageSearch: (any RoomSearchRepository)?
   @ObservationIgnored let saved: (any SavedMessagesRepository)?
   @ObservationIgnored let threadPrefs: (any ThreadPrefsRepository)?
   @ObservationIgnored let activity: ActivityStore
   @ObservationIgnored private let people: (any PeopleRepository)?
+  @ObservationIgnored private let reports: (any ReportRepository)?
+  @ObservationIgnored private let blockPerson: (@Sendable (String) async -> Bool)?
+  public private(set) var canReportRooms = false
+  public var inviteReport: ReportFlow?
   @ObservationIgnored private let openPerson: (@MainActor (String) async -> Bool)?
   /// The people the search text finds (the user directory and ToM contacts), for the global search.
   public private(set) var peopleResults: [Person] = []
@@ -347,9 +377,45 @@ public final class ChatListViewModel {
     archive.map(ArchivedChatsViewModel.init(repository:))
   }
 
+  public func refreshReportSupport() async {
+    guard let reports else { return }
+    canReportRooms = await reports.roomReportSupport() == .supported
+  }
+
+  public func openReport(of invite: RoomSummary) async {
+    guard let reports, canReportRooms else { return }
+    let inviter = await reports.inviter(roomId: invite.id)
+    let target = ReportTarget.invitation(invite.id)
+    let remaining = await reports.remainingSteps(of: target)
+    guard inviteReport == nil else { return }
+    let decline = ReportStep(.decline) { [weak self] in
+      await self?.answerInvite(invite, accept: false) ?? false
+    }
+    var choices: [ReportChoice] = []
+    if let inviter, let blockPerson {
+      let block = ReportStep(.block) { await blockPerson(inviter.id) }
+      choices = [ReportChoice(localized("Block \(inviter.name)"), isOn: false, step: block)]
+    }
+    inviteReport = ReportFlow(
+      title: localized("Report invitation"), steps: [decline], choices: choices,
+      resuming: remaining.map(\.stepKind),
+      keep: { await reports.keepRemaining($0.map(\.followUp), of: target) },
+      send: { [weak self] reason in
+        do throws(ReportError) {
+          try await reports.reportRoom(roomId: invite.id, reason: reason)
+          return .sent
+        } catch {
+          guard error == .unsupported else { return .failed }
+          self?.canReportRooms = false
+          return .unsupported
+        }
+      })
+  }
+
   /// Joins the invited room (`accept`) or refuses it; the room list then shows the room joined, or drops it.
-  public func answerInvite(_ room: RoomSummary, accept: Bool) async {
-    guard !answering.contains(room.id) else { return }
+  @discardableResult
+  public func answerInvite(_ room: RoomSummary, accept: Bool) async -> Bool {
+    guard !answering.contains(room.id) else { return false }
     answering.insert(room.id)
     defer { answering.remove(room.id) }
     inviteErrorMessage = nil
@@ -363,10 +429,59 @@ public final class ChatListViewModel {
       inviteErrorMessage =
         accept
         ? localized("Could not join the room.") : localized("Could not decline the invitation.")
+      return false
+    }
+    await reports?.dropKeptSteps(roomId: room.id)
+    return true
+  }
+
+  func dropGoneReports() async {
+    guard let reports else { return }
+    for target in await reports.keptTargets() {
+      let roomId: String
+      let kept: RoomStay
+      switch target {
+      case .room(let id): (roomId, kept) = (id, .joined)
+      case .invitation(let id): (roomId, kept) = (id, .invited)
+      case .person: continue
+      }
+      if let now = await repository.stay(roomId: roomId), now != kept {
+        await reports.keepRemaining([], of: target)
+      }
     }
   }
 
   /// Loads a room's picture as data, for the avatar.
+  public var mediaPreviews: (any MediaPreviewRepository)? {
+    didSet {
+      showsInviteAvatars =
+        mediaPreviews.map { $0.lastKnown()?.showsInviteAvatars ?? false } ?? true
+    }
+  }
+  public private(set) var showsInviteAvatars = true
+  @ObservationIgnored public var dataSaver: DataSaver?
+  private(set) var pausesPresence = false
+
+  func followNetwork() async {
+    guard let dataSaver else { return }
+    for await policy in dataSaver.changes() where policy.pollsPresence == pausesPresence {
+      pausesPresence = !policy.pollsPresence
+      presenceDots = [:]
+      presenceFetchedAt = [:]
+    }
+  }
+
+  func avatar(of room: RoomSummary) -> MediaReference? {
+    room.isInvite && !showsInviteAvatars ? nil : room.avatar
+  }
+
+  private func followMediaPreviews() async {
+    guard let mediaPreviews else { return }
+    for await config in await mediaPreviews.changes() {
+      showsInviteAvatars = config.showsInviteAvatars
+    }
+  }
+
   public func picture(_ reference: MediaReference) async -> Data? {
     try? await media?.thumbnail(reference, width: 112, height: 112)
   }
@@ -379,6 +494,7 @@ public final class ChatListViewModel {
     pagedRoomCount = 0
     let thisStart = startCount
     state = .loading
+    typing = [:]
     let rooms: AsyncStream<[RoomSummary]>
     do {
       rooms = try await repository.start()
@@ -386,10 +502,43 @@ public final class ChatListViewModel {
       if thisStart == startCount { state = .failed(localized("Could not load your rooms.")) }
       return
     }
+    let previews = Task { [weak self] in
+      await self?.followMediaPreviews()
+    }
+    defer { previews.cancel() }
+    let network = Task { [weak self] in
+      await self?.followNetwork()
+    }
+    defer { network.cancel() }
+    let typingUpdates = Task { [weak self, repository] in
+      for await names in await repository.typing() {
+        guard let self, self.startCount == thisStart else { return }
+        self.typing = names
+      }
+    }
+    defer { typingUpdates.cancel() }
+    checkCallAvailability()
     for await list in rooms where thisStart == startCount {
       state = list.isEmpty ? .empty : .loaded(list)
+      if list.contains(where: \.hasActiveCall) { checkCallAvailability() }
+      await dropGoneReports()
     }
     if thisStart == startCount { await repository.stop() }
+  }
+
+  private func checkCallAvailability() {
+    guard let calls, !callsAvailable, !isCheckingCalls else { return }
+    isCheckingCalls = true
+    Task { [weak self] in
+      let available = await calls.passiveAvailability() == .available
+      self?.callsAvailable = available
+      self?.isCheckingCalls = false
+    }
+  }
+
+  func showsCall(in room: RoomSummary) -> Bool {
+    guard callsAvailable, !room.isInvite, !room.isArchived, !room.isSpace else { return false }
+    return RoomCallState.isLive(hasRoomCall: room.hasActiveCall, isOwnCall: isInCall(room.id))
   }
 
   public func logOut() async {
@@ -509,17 +658,41 @@ public final class ChatListViewModel {
     selection = []
   }
 
-  /// Leaves every picked chat, then ends select mode.
-  public func leaveSelection() async {
-    for room in selectedRooms { await leave(room) }
+  public func askToLeave(_ rooms: [RoomSummary]) async {
+    guard !isCheckingLeave, !rooms.isEmpty else { return }
+    isCheckingLeave = true
+    leaveCheck += 1
+    let check = leaveCheck
+    leftRoomIds.subtract(rooms.map(\.id))
+    let warning = await LeaveCheck.warning(
+      for: rooms.map { LeaveCandidate(id: $0.id, name: $0.name) }, in: repository)
+    guard check == leaveCheck else { return }
+    isCheckingLeave = false
+    leaveRequest = LeaveRequest(rooms: rooms, warning: warning)
+  }
+
+  public func cancelLeaveCheck() {
+    leaveCheck += 1
+    isCheckingLeave = false
+  }
+
+  public func askToLeaveSelection() async {
+    await askToLeave(selectedRooms)
+  }
+
+  public func confirmLeave(_ request: LeaveRequest) async {
+    leaveRequest = nil
+    for room in request.rooms { await leave(room) }
     selection = []
   }
 
   /// Leaves a room.
   public func leave(_ room: RoomSummary) async {
     await act(localized("Could not leave the chat.")) {
-      [repository] () async throws(RoomListError) in
+      [self, repository, reports] () async throws(RoomListError) in
       try await repository.leave(roomId: room.id)
+      self.leftRoomIds.insert(room.id)
+      await reports?.dropKeptSteps(roomId: room.id)
     }
   }
 
@@ -595,9 +768,9 @@ public final class ChatListViewModel {
 
   /// Who types in the room, in place of its last message: "typing…" in a direct chat, where only one person can, and
   /// the names in a group.
-  public static func typingLine(of room: RoomSummary) -> String? {
-    guard !room.typingNames.isEmpty else { return nil }
-    return room.isDirect ? localized("typing…") : TypingText.line(for: room.typingNames)
+  public func typingLine(of room: RoomSummary) -> String? {
+    guard let names = typing[room.id], !names.isEmpty else { return nil }
+    return room.isDirect ? localized("typing…") : TypingText.line(for: names)
   }
 
   /// The last message as the row names it: its text, or what it is when it has none to show (a picture without a
@@ -636,5 +809,25 @@ public final class ChatListViewModel {
       return date.formatted(style.day().month(.abbreviated))
     }
     return date.formatted(style.day().month(.twoDigits).year(.twoDigits))
+  }
+}
+
+extension ReportFollowUp {
+  fileprivate var stepKind: ReportStepKind {
+    switch self {
+    case .leave: .leave
+    case .decline: .decline
+    case .block: .block
+    }
+  }
+}
+
+extension ReportStepKind {
+  fileprivate var followUp: ReportFollowUp {
+    switch self {
+    case .leave: .leave
+    case .decline: .decline
+    case .block: .block
+    }
   }
 }

@@ -105,7 +105,33 @@ public final class FakeAccountSettingsRepository: AccountSettingsRepository, @un
 
   public func cacheSize() async -> Int? { cacheBytes }
 
-  public func clearCache() async throws(SettingsError) { cacheBytes = 0 }
+  public var clearFailure: SettingsError?
+
+  public func clearCache(
+    unless isInCall: @escaping @Sendable () async -> Bool
+  ) async throws(SettingsError) {
+    if let clearFailure { throw clearFailure }
+    if await isInCall() { throw .inCall }
+    cacheBytes = 0
+  }
+
+  public var offline = false
+
+  public func isOffline() async -> Bool { offline }
+
+  public var unsent: UnsentWork? = UnsentWork()
+
+  public func unsentWork() async -> UnsentWork? { unsent }
+
+  public var retention: MediaRetention? = .standard
+  public var retentionFails = false
+
+  public func mediaRetention() async -> MediaRetention? { retention }
+
+  public func setMediaRetention(_ retention: MediaRetention) async throws(SettingsError) {
+    if retentionFails { throw .requestFailed }
+    self.retention = retention
+  }
 
   /// What `startIdentityReset` answers; the password `finishIdentityReset` got.
   public var resetStep: IdentityResetStep = .password
@@ -219,6 +245,15 @@ public final class FakeAccountSettingsRepository: AccountSettingsRepository, @un
     self.name = name
   }
   public func recoveryStatus() async -> RecoveryStatus { status }
+
+  private var _isVerified = true
+
+  public var isVerified: Bool {
+    get { lock.withLock { _isVerified } }
+    set { lock.withLock { _isVerified = newValue } }
+  }
+
+  public func isDeviceVerified() async -> Bool { isVerified }
 
   public func recover(recoveryKey: String) async throws(SettingsError) {
     try recoverResult.get()

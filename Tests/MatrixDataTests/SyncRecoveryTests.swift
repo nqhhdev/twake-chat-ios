@@ -1,3 +1,4 @@
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -30,19 +31,12 @@ struct SyncRecoveryTests {
     }
   }
 
-  private func until(_ condition: () async -> Bool) async {
-    for _ in 0..<10_000 {
-      if await condition() { return }
-      await Task.yield()
-    }
-  }
-
   @Test func errorRestartsAfterTheBackoff() async {
     let recorder = Recorder()
     let recovery = SyncRecovery(
       start: { await recorder.start() }, sleep: { await recorder.note($0) })
     await recovery.receive(.error)
-    await until { await recorder.starts == 1 }
+    await waitUntil { await recorder.starts == 1 }
     #expect(await recorder.delays == [.seconds(1)])
     #expect(await recorder.starts == 1)
   }
@@ -53,7 +47,7 @@ struct SyncRecoveryTests {
       start: { await recorder.start() }, sleep: { await recorder.note($0) })
     for expected in 1...5 {
       await recovery.receive(.error)
-      await until { await recorder.starts == expected }
+      await waitUntil { await recorder.starts == expected }
     }
     #expect(
       await recorder.delays == [.seconds(1), .seconds(2), .seconds(5), .seconds(30), .seconds(30)])
@@ -64,10 +58,10 @@ struct SyncRecoveryTests {
     let recovery = SyncRecovery(
       start: { await recorder.start() }, sleep: { await recorder.note($0) })
     await recovery.receive(.error)
-    await until { await recorder.starts == 1 }
+    await waitUntil { await recorder.starts == 1 }
     await recovery.receive(.running)
     await recovery.receive(.error)
-    await until { await recorder.starts == 2 }
+    await waitUntil { await recorder.starts == 2 }
     #expect(await recorder.delays == [.seconds(1), .seconds(1)])
   }
 
@@ -101,7 +95,7 @@ struct SyncRecoveryTests {
         await gate.wait()
       })
     await recovery.receive(.error)
-    await until { await gate.parked == 1 }
+    await waitUntil { await gate.parked == 1 }
     await recovery.receive(.terminated)
     await gate.release()
     for _ in 0..<100 { await Task.yield() }

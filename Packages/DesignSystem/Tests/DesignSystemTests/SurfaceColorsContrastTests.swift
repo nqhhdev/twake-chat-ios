@@ -56,6 +56,17 @@ struct SurfaceColorsContrastTests {
     }
   }
 
+  @Test func theSendStateIconIsReadableOnTheOwnBubbleInDark() {
+    let bubble = channels(SysColors.primaryContainer.dark)
+    #expect(contrast(SurfaceColors.secondaryText, on: bubble, .dark) >= 4.5)
+  }
+
+  @Test func theThreadSummaryIsReadableInDark() {
+    let capsule = channels(SysColors.surface.dark)
+    #expect(contrast(SurfaceColors.secondaryText, on: capsule, .dark) >= 4.5)
+    #expect(contrast(SurfaceColors.accent, on: capsule, .dark) >= 4.5)
+  }
+
   @Test func theTintedButtonLabelIsReadableOnItsFillInDark() {
     let bubble = channels(SurfaceColors.incomingBubble.dark)
     let fill = blend(SurfaceColors.tintedButton, 0.25, over: bubble, .dark)

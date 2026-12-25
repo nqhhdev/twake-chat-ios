@@ -4,7 +4,6 @@ import SwiftUI
 
 struct StorageSettingsScreen: View {
   let viewModel: SettingsViewModel
-  @State private var isConfirming = false
   @State private var isAddingEmail = false
   @State private var newEmail = ""
   @State private var isAddingPhone = false
@@ -66,14 +65,73 @@ struct StorageSettingsScreen: View {
             ProgressView()
           }
         }
-        Button(localized("Clear Cache"), role: .destructive) { isConfirming = true }
-          .disabled(viewModel.isClearingCache)
+        Button(localized("Clear Cache"), role: .destructive) {
+          Task { await viewModel.askToClearCache() }
+        }
+        .disabled(viewModel.isClearingCache)
       } footer: {
         Text(
           localized(
             "Messages and media load again from the server. Your keys and session stay on this device."
           )
         )
+      }
+      if let autoDownload = viewModel.mediaAutoDownload {
+        Section {
+          Picker(
+            localized("Download media automatically"),
+            selection: Binding(
+              get: { autoDownload },
+              set: { viewModel.mediaAutoDownload = $0 })
+          ) {
+            Text(localized("Wi-Fi only")).tag(MediaAutoDownload.wifiOnly)
+            Text(localized("Wi-Fi and cellular")).tag(MediaAutoDownload.wifiAndCellular)
+            Text(localized("Never")).tag(MediaAutoDownload.never)
+          }
+        } footer: {
+          Text(
+            localized(
+              "Pictures, videos, stickers and link previews follow this choice and are not downloaded automatically in Low Data Mode. Profile pictures and emotes always are. Tap a picture to download it."
+            ))
+        }
+      }
+      if let quality = viewModel.mediaQuality {
+        Section {
+          Picker(
+            localized("Media quality"),
+            selection: Binding(
+              get: { quality },
+              set: { viewModel.mediaQuality = $0 })
+          ) {
+            Text(localized("Optimised")).tag(MediaQuality.optimised)
+            Text(localized("Original")).tag(MediaQuality.original)
+          }
+        } footer: {
+          Text(
+            localized(
+              "Optimised sends smaller photos and videos. In Low Data Mode, sending starts with Optimised. Location is removed either way."
+            ))
+        }
+      }
+      if let retention = viewModel.mediaRetention {
+        Section {
+          Picker(
+            localized("Keep media"),
+            selection: Binding(
+              get: { retention },
+              set: { new in Task { await viewModel.setMediaRetention(new) } })
+          ) {
+            Text(localized("7 days")).tag(MediaRetention.week)
+            Text(localized("30 days")).tag(MediaRetention.month)
+            Text(localized("90 days")).tag(MediaRetention.quarter)
+            Text(localized("Forever")).tag(MediaRetention.forever)
+          }
+        } footer: {
+          Text(
+            localized(
+              "Media not opened for this long is removed from this device, and the cache is kept under 1 GB. Files above 100 MB are not kept on this device. Removed media is downloaded again when you open it, unless the server has deleted it."
+            ))
+        }
       }
       if let message = viewModel.errorMessage {
         Section { Text(message).foregroundStyle(SysColors.error) }
@@ -88,13 +146,10 @@ struct StorageSettingsScreen: View {
       async let size: Void = viewModel.loadCacheSize()
       async let addresses: Void = viewModel.loadLinkedAddresses()
       async let visibility: Void = viewModel.loadContactsVisibility()
-      _ = await (size, addresses, visibility)
+      async let retention: Void = viewModel.loadMediaRetention()
+      _ = await (size, addresses, visibility, retention)
     }
-    .confirmationDialog(
-      localized("Clear the cache?"), isPresented: $isConfirming, titleVisibility: .visible
-    ) {
-      Button(localized("Clear Cache"), role: .destructive) { Task { await viewModel.clearCache() } }
-    }
+    .modifier(ClearCacheDialog(viewModel: viewModel))
     .overlay { if viewModel.isChangingAddresses { ProgressView().controlSize(.large) } }
     .modifier(LinkedAddressDialogs(viewModel: viewModel))
     .alert(localized("Add an e-mail"), isPresented: $isAddingEmail) {
@@ -136,6 +191,54 @@ struct StorageSettingsScreen: View {
     } message: {
       Text(localized("People will no longer find you by it."))
     }
+  }
+}
+
+private struct ClearCacheDialog: ViewModifier {
+  let viewModel: SettingsViewModel
+
+  func body(content: Content) -> some View {
+    content.alert(
+      localized("Clear the cache?"),
+      isPresented: Binding(
+        get: { viewModel.clearPrompt != nil },
+        set: { _ in }),
+      presenting: viewModel.clearPrompt
+    ) { prompt in
+      Button(
+        prompt.losesNothing ? localized("Clear Cache") : localized("Delete and clear"),
+        role: .destructive
+      ) {
+        Task { await viewModel.clearCache() }
+      }
+      Button(localized("Cancel"), role: .cancel) { viewModel.cancelClearingCache() }
+    } message: { prompt in
+      Text(Self.message(for: prompt))
+    }
+  }
+
+  private static func message(for prompt: SettingsViewModel.ClearPrompt) -> String {
+    var lines: [String] = []
+    if let lost = prompt.lost {
+      if lost.sending > 0 { lines.append(localized("Files still being sent: \(lost.sending).")) }
+      if lost.messages > 0 || lost.drafts > 0 {
+        lines.append(
+          localized("Messages not sent yet: \(lost.messages). Drafts: \(lost.drafts)."))
+      }
+      if !lost.isEmpty { lines.append(localized("Clearing the cache deletes them for good.")) }
+    } else {
+      lines.append(
+        localized(
+          "Could not check for messages not sent yet or drafts. Clearing the cache may delete them."
+        ))
+    }
+    lines.append(
+      localized(
+        "Drafts in threads saved by an older version of the app are not counted and may be lost."))
+    if prompt.isOffline {
+      lines.append(localized("You are offline: chats stay empty until there is a connection."))
+    }
+    return lines.joined(separator: "\n\n")
   }
 }
 

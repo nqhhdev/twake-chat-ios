@@ -3,6 +3,16 @@ import Foundation
 import ImageIO
 import UIKit
 
+@globalActor
+actor ImageDecodeWork {
+  static let shared = ImageDecodeWork()
+
+  private let queue = DispatchSerialQueue(
+    label: "app.twake.ios.chat.image-decode", qos: .userInitiated)
+
+  nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+}
+
 enum ImageDecoding: Sendable {
   static let viewerNeighborMaxPixelSize = 1200
 

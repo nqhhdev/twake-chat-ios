@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 import UIKit
@@ -62,14 +63,6 @@ private final class GatedThumbnails: MediaFiles, @unchecked Sendable {
 }
 
 struct MediaThumbnailCancelTests {
-  private func until(_ condition: () async -> Bool) async {
-    for _ in 0..<5_000 {
-      if await condition() { return }
-      try? await Task.sleep(for: .milliseconds(1))
-    }
-    Issue.record("the condition was never met")
-  }
-
   private func load(_ source: String, from proxy: MediaProxy) -> Task<Data, any Error> {
     Task {
       try await proxy.thumbnail(
@@ -82,9 +75,9 @@ struct MediaThumbnailCancelTests {
     let proxy = MediaProxy(files: files)
     let first = load("mxc://example.org/a", from: proxy)
     let second = load("mxc://example.org/b", from: proxy)
-    await until { files.thumbnails.count == 2 }
+    await waitUntil { files.thumbnails.count == 2 }
     let third = load("mxc://example.org/c", from: proxy)
-    await until { await proxy.queuedThumbnails == 1 }
+    await waitUntil { await proxy.queuedThumbnails == 1 }
     third.cancel()
     files.open()
     _ = try await first.value
@@ -102,7 +95,7 @@ struct MediaThumbnailCancelTests {
     let files = GatedThumbnails(original: original)
     let proxy = MediaProxy(files: files)
     let row = load("mxc://example.org/a", from: proxy)
-    await until { files.contents == 1 }
+    await waitUntil { files.contents == 1 }
     row.cancel()
     files.open()
     await #expect(throws: MediaError.downloadFailed) { try await row.value }
