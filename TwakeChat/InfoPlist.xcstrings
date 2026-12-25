@@ -49,6 +49,13 @@
         "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat enregistre dans Photos les images et vidéos que vous choisissez." } },
         "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat lưu ảnh và video bạn chọn vào ứng dụng Ảnh." } }
       }
+    },
+    "NSLocationWhenInUseUsageDescription": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Twake Chat uses your location only when you share it in a chat." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Twake Chat utilise votre position uniquement quand vous la partagez dans une discussion." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Twake Chat chỉ dùng vị trí của bạn khi bạn chia sẻ vị trí trong cuộc trò chuyện." } }
+      }
     }
   },
   "version": "1.0"

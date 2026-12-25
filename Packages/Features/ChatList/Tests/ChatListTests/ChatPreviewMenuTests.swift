@@ -33,6 +33,9 @@ actor PreviewTimeline: TimelineRepository {
     _ attachment: OutgoingAttachment, progress: @escaping UploadProgress
   ) async throws(TimelineError) {}
   func createPoll(_ draft: PollDraft) async throws(TimelineError) {}
+  func sendLocation(
+    _ location: LocationShare, replyTo eventId: String?
+  ) async throws(TimelineError) {}
   func vote(_ answerIds: [String], in pollEventId: String) async throws(TimelineError) {}
   func endPoll(_ pollEventId: String) async throws(TimelineError) {}
   func setTyping(_ isTyping: Bool) async {}

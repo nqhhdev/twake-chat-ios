@@ -203,6 +203,15 @@ struct RoomViewModelTests {
     #expect(repository.calls.last == .endPoll("$q"))
   }
 
+  @Test func aLocationIsSentAsChosen() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    let location = LocationShare(point: GeoPoint(latitude: 48.85, longitude: 2.35), kind: .pin)
+    await viewModel.send(location: location)
+    #expect(repository.calls == [.location(location, nil)])
+    #expect(viewModel.errorMessage == nil)
+  }
+
   @Test func aPollNeedsTwoAnswersToBeSent() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
