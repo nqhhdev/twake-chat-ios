@@ -114,11 +114,12 @@ struct ChatShell: View {
       // A request from another of the user's devices opens the verification sheet wherever the user is.
       .task { await settings.verification?.follow() }
       .task { _ = await roomCalls?.isAvailable() }
-      .task {
+      .task(id: layout.isTwoColumn) {
         for await level in MemoryPressure.levels() {
           guard let room,
             Self.releasesRoom(
-              on: level, isRoomPushed: isRoomPushed, holdsNothingUnsaved: room.holdsNothingUnsaved)
+              on: level, isRoomPushed: isRoomPushed, isTwoColumn: layout.isTwoColumn,
+              holdsNothingUnsaved: room.holdsNothingUnsaved)
           else { continue }
           self.room = nil
         }
@@ -498,9 +499,10 @@ struct ChatShell: View {
   }
 
   static func releasesRoom(
-    on level: MemoryPressureLevel, isRoomPushed: Bool, holdsNothingUnsaved: Bool
+    on level: MemoryPressureLevel, isRoomPushed: Bool, isTwoColumn: Bool,
+    holdsNothingUnsaved: Bool
   ) -> Bool {
-    level == .critical && !isRoomPushed && holdsNothingUnsaved
+    level == .critical && !isRoomPushed && !isTwoColumn && holdsNothingUnsaved
   }
 
   private static func close(_ room: Binding<RoomViewModel?>, pushed: Binding<Bool>) {

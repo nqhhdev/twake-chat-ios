@@ -104,4 +104,18 @@ struct ChatListSectionsTests {
     #expect(asked == matched.filter { !$0.isMultiple(of: 13) }.map { "!\($0)" })
     #expect(sections.visibleRooms.map(\.id) == matched.map { "!\($0)" })
   }
+
+  @Test func filteringTwoThousandRoomsDoesNotGrowQuadratically() {
+    let rooms = (0..<2_000).map { room("!\($0)", "Room \($0)") }
+    let folds = rooms.map { ChatListSections.FoldedName(name: $0.name) }
+    let clock = ContinuousClock()
+    let fastest = (0..<5).map { _ in
+      clock.measure {
+        _ = ChatListSections.partition(rooms: rooms, foldedNames: folds, query: "Room") { _ in
+          true
+        }
+      }
+    }.min()
+    #expect(fastest.map { $0 < .milliseconds(200) } == true)
+  }
 }

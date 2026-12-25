@@ -42,13 +42,18 @@ struct ChatShellLayoutTests {
   }
 
   @MainActor @Test func onlyCriticalPressureReleasesARoomThatIsNotOnScreen() {
-    #expect(
-      ChatShell.releasesRoom(on: .critical, isRoomPushed: false, holdsNothingUnsaved: true))
-    #expect(
-      !ChatShell.releasesRoom(on: .warning, isRoomPushed: false, holdsNothingUnsaved: true))
-    #expect(
-      !ChatShell.releasesRoom(on: .critical, isRoomPushed: true, holdsNothingUnsaved: true))
-    #expect(
-      !ChatShell.releasesRoom(on: .critical, isRoomPushed: false, holdsNothingUnsaved: false))
+    func releases(
+      _ level: MemoryPressureLevel, pushed: Bool = false, twoColumn: Bool = false,
+      nothingUnsaved: Bool = true
+    ) -> Bool {
+      ChatShell.releasesRoom(
+        on: level, isRoomPushed: pushed, isTwoColumn: twoColumn,
+        holdsNothingUnsaved: nothingUnsaved)
+    }
+    #expect(releases(.critical))
+    #expect(!releases(.warning))
+    #expect(!releases(.critical, pushed: true))
+    #expect(!releases(.critical, twoColumn: true))
+    #expect(!releases(.critical, nothingUnsaved: false))
   }
 }

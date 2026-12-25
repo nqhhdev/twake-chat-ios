@@ -478,7 +478,7 @@ struct MatrixAuthenticationRepositoryTests {
     try sessionStore.save(
       StoredSession(
         userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
-        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "none"))
     let factory = RestoreFactory(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app")
     let (asked, continuation) = AsyncStream<URL>.makeStream()

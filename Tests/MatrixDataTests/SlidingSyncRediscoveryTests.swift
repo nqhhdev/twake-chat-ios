@@ -25,9 +25,8 @@ struct SlidingSyncRediscoveryTests {
 
   private let supported =
     #"{"versions":["v1.11"],"unstable_features":{"org.matrix.simplified_msc3575":true}}"#
-  private let unsupported = #"{"versions":["v1.11"]}"#
 
-  @Test func aChangedAnswerIsAppliedToTheNextRestore() async throws {
+  @Test func aServerThatNowHasSlidingSyncIsAppliedToTheNextRestore() async throws {
     defer { try? FileManager.default.removeItem(at: directory) }
     let stored = session("none")
 
@@ -37,20 +36,30 @@ struct SlidingSyncRediscoveryTests {
     #expect(next.slidingSyncVersion == "native")
     #expect(next.accessToken == "access")
     #expect(next.refreshToken == "refresh")
-
-    try await rediscovery(answering: unsupported).run(for: stored)
-
-    #expect(try rediscovery(answering: nil).applied(to: stored).slidingSyncVersion == "none")
   }
 
-  @Test(arguments: [nil, "<html>", "{}"])
-  func noUsableAnswerKeepsWhatIsStored(body: String?) async throws {
+  @Test(arguments: [nil, "<html>", "{}", #"{"versions":["v1.11"]}"#])
+  func noAnswerWithSlidingSyncKeepsWhatIsStored(body: String?) async throws {
     defer { try? FileManager.default.removeItem(at: directory) }
-    let stored = session("native")
+    let stored = session("none")
 
     try await rediscovery(answering: body).run(for: stored)
 
     #expect(try rediscovery(answering: nil).applied(to: stored) == stored)
+  }
+
+  @Test(arguments: [nil, "native"])
+  func aSessionWithSlidingSyncNeverAsksTheServer(version: String?) async throws {
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let rediscovery = SlidingSyncRediscovery(storeDirectory: directory) { _ in
+      Issue.record("asked the server")
+      return Data(#"{"versions":["v1.11"]}"#.utf8)
+    }
+
+    await rediscovery.run(for: session(version))
+
+    #expect(rediscovery.applied(to: session(version)) == session(version))
   }
 
   @Test func theAnswerOfAnotherDeviceIsIgnored() async throws {

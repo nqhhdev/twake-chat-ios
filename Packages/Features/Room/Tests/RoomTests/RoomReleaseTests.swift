@@ -31,4 +31,14 @@ struct RoomReleaseTests {
     #expect(!editing.holdsNothingUnsaved)
     #expect(!sending.holdsNothingUnsaved)
   }
+
+  @Test func aRunningSendOrUploadKeepsTheRoomUntilItEnds() {
+    let room = viewModel()
+
+    room.beginSend()
+    #expect(!room.holdsNothingUnsaved)
+
+    room.endSend()
+    #expect(room.holdsNothingUnsaved)
+  }
 }

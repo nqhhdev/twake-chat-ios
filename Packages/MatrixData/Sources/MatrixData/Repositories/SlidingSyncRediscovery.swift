@@ -30,20 +30,19 @@ struct SlidingSyncRediscovery: Sendable {
 
   func run(for stored: StoredSession) async {
     let url = stored.homeserverURL.appending(path: "_matrix/client/versions")
-    guard let data = await fetch(url), let found = Self.version(in: data) else { return }
-    let kept = applied(to: stored).slidingSyncVersion ?? UserSessionMapper.slidingSyncNative
-    guard found != kept else { return }
-    let answer = Answer(userId: stored.userId, deviceId: stored.deviceId, version: found)
+    guard applied(to: stored).slidingSyncVersion == UserSessionMapper.slidingSyncNone,
+      let data = await fetch(url), Self.advertisesSlidingSync(data)
+    else { return }
+    let answer = Answer(
+      userId: stored.userId, deviceId: stored.deviceId,
+      version: UserSessionMapper.slidingSyncNative)
     try? JSONEncoder().encode(answer).write(to: file, options: .atomic)
   }
 
-  static func version(in data: Data) -> String? {
-    guard let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      answer["versions"] is [String]
-    else { return nil }
-    let features = answer["unstable_features"] as? [String: Any]
+  static func advertisesSlidingSync(_ data: Data) -> Bool {
+    let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    let features = answer?["unstable_features"] as? [String: Any]
     return features?[feature] as? Bool == true
-      ? UserSessionMapper.slidingSyncNative : UserSessionMapper.slidingSyncNone
   }
 
   static func serverVersions(_ url: URL) async -> Data? {
