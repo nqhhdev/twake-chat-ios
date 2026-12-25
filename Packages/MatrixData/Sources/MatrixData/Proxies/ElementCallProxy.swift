@@ -100,7 +100,8 @@ public actor ElementCallProxy: RoomCallRepository {
   }
 
   public func runningCallWindow(roomId: String) async -> RunningCallWindow? {
-    guard let room = try? client.client.getRoom(roomId: roomId) else { return nil }
+    guard let client = await clientProxy(), let room = try? client.client.getRoom(roomId: roomId)
+    else { return nil }
     return RunningCallWindow(members: await Self.callMembers(of: room), now: Date())
   }
 
