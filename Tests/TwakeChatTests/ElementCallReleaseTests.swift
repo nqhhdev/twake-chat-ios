@@ -105,12 +105,12 @@ struct ElementCallReleaseTests {
     try await withCalls(isDirect: true) { calls, client, base, _ in
       let session = try await calls.session(
         roomId: Self.roomId, intent: .join,
-        presentation: CallPresentation(colorScheme: .light, skipLobby: true, isVoice: true),
+        presentation: CallPresentation(colorScheme: .light, isVoice: true),
         client: client, base: base)
       let fragment = try #require(session.url.fragment())
       let parameters = fragment.split(separator: "&").map(String.init)
       #expect(parameters.contains { $0.hasSuffix("intent=join_existing_dm_voice") })
-      #expect(parameters.contains { $0.hasSuffix("skipLobby=true") })
+      #expect(!parameters.contains { $0.contains("skipLobby") })
       #expect(parameters.contains { $0.hasSuffix("theme=light") })
       await session.end()
     }

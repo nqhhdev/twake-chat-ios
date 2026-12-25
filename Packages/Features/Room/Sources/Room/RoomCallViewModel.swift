@@ -158,13 +158,15 @@ struct VoiceCameraGate {
     state = isVoice ? .armed : .open
   }
 
-  mutating func joined() {
+  mutating func joined() -> Reaction {
+    let isUnconfirmed = state == .turningOff
     state = .open
+    return isUnconfirmed ? .turnOff : .ignore
   }
 
   mutating func camera(enabled: Bool) -> Reaction {
     switch (state, enabled) {
-    case (.armed, true):
+    case (.armed, true), (.turningOff, true):
       state = .turningOff
       return .turnOff
     case (.turningOff, false):

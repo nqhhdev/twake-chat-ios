@@ -157,7 +157,9 @@ public final class CallCenter {
     let joined = await call.fromWidget(message)
     guard self.call?.id == callId else { return }
     if joined {
-      camera.joined()
+      if camera.joined() == .turnOff {
+        call.postToWidget(CallWidgetAction.cameraOff(answering: message))
+      }
       connected = true
       system?.reportConnected(callId)
     }

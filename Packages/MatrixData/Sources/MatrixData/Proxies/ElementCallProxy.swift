@@ -268,7 +268,7 @@ public actor ElementCallProxy: RoomCallRepository {
       sentryDsn: nil, sentryEnvironment: nil)
     let config = VirtualElementCallWidgetConfig(
       intent: Self.widgetIntent(intent, isDirect: isDirect, isVoice: presentation.isVoice),
-      skipLobby: Self.skipsLobby(presentation, isDirect: isDirect), header: .appBar,
+      skipLobby: presentation.skipLobby, header: .appBar,
       hideHeader: nil, preload: nil, appPrompt: false, confineToRoom: true,
       hideScreensharing: true, controlledAudioDevices: true,
       sendNotificationType: intent == .start ? .ring : nil)
@@ -299,10 +299,6 @@ public actor ElementCallProxy: RoomCallRepository {
     case (.start, true): isVoice ? .startCallDmVoice : .startCallDm
     case (.join, true): isVoice ? .joinExistingDmVoice : .joinExistingDm
     }
-  }
-
-  static func skipsLobby(_ presentation: CallPresentation, isDirect: Bool) -> Bool? {
-    presentation.skipLobby.map { $0 && (isDirect || !presentation.isVoice) }
   }
 
   private func callURL(_ client: ClientProxy) async -> URL? {

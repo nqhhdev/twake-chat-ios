@@ -109,14 +109,4 @@ struct ElementCallDiscoveryTests {
     let widget = ElementCallProxy.widgetIntent(intent, isDirect: isDirect, isVoice: isVoice)
     #expect(String(describing: widget) == expected)
   }
-
-  @Test func aVoiceRingInAGroupKeepsTheLobby() {
-    let video = CallPresentation(skipLobby: true)
-    let voice = CallPresentation(skipLobby: true, isVoice: true)
-    #expect(ElementCallProxy.skipsLobby(video, isDirect: false) == true)
-    #expect(ElementCallProxy.skipsLobby(video, isDirect: true) == true)
-    #expect(ElementCallProxy.skipsLobby(voice, isDirect: true) == true)
-    #expect(ElementCallProxy.skipsLobby(voice, isDirect: false) == false)
-    #expect(ElementCallProxy.skipsLobby(CallPresentation(), isDirect: true) == nil)
-  }
 }

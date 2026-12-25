@@ -181,22 +181,59 @@ struct VoiceCallTests {
     #expect(harness.startedWithVideo == [!isVoice])
   }
 
-  @Test func aCameraOnBeforeTheJoinOfAVoiceCallIsTurnedOffWithoutARouteChange() async {
+  private func voiceCallInTheLobby() async -> Harness {
     let harness = await Harness()
     await harness.model.open(title: "Alice", isVoice: true)
     harness.startFromSystem()
-    let changes = harness.session.categoryChanges
     await harness.camera(false)
     #expect(harness.cameraOffCount == 0)
     await harness.camera(true)
-    await harness.camera(true)
     #expect(harness.cameraOffCount == 1)
+    return harness
+  }
+
+  @Test func aLostCameraOffIsSentAgainWithoutARouteChange() async {
+    let harness = await voiceCallInTheLobby()
+    let changes = harness.session.categoryChanges
+    await harness.camera(true)
+    #expect(harness.cameraOffCount == 2)
     #expect(harness.session.categoryChanges == changes)
     #expect(harness.session.mode == .voiceChat)
     await harness.camera(false)
+    await harness.join()
+    #expect(harness.cameraOffCount == 2)
+  }
+
+  @Test func aCameraOffStillUnconfirmedAtTheJoinIsSentOnceMore() async {
+    let harness = await voiceCallInTheLobby()
+    await harness.join()
+    #expect(harness.cameraOffCount == 2)
+    await harness.join()
+    await harness.camera(true)
+    #expect(harness.cameraOffCount == 2)
+  }
+
+  @Test func aRefusedCameraOffIsSentAgain() async {
+    let harness = await voiceCallInTheLobby()
+    await harness.center.fromWidget(
+      #"{"api":"toWidget","widgetId":"w1","action":"io.element.device_mute","#
+        + #""response":{"error":{"message":"refused"}}}"#,
+      callId: harness.center.call?.id ?? UUID())
+    #expect(harness.cameraOffCount == 1)
+    await harness.camera(true)
+    #expect(harness.cameraOffCount == 2)
+    await harness.join()
+    #expect(harness.cameraOffCount == 3)
+  }
+
+  @Test func aConfirmedCameraOffIsNeverSentAgain() async {
+    let harness = await voiceCallInTheLobby()
+    await harness.camera(false)
+    await harness.camera(true)
+    #expect(harness.session.mode == .videoChat)
+    await harness.join()
     await harness.camera(true)
     #expect(harness.cameraOffCount == 1)
-    #expect(harness.session.mode == .videoChat)
   }
 
   @Test func aTappedVoiceRingTurnsTheLobbyCameraOff() async {
