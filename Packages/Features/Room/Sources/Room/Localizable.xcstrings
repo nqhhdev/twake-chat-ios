@@ -73,6 +73,18 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Không thể thay đổi địa chỉ. Vui lòng thử lại." } }
       }
     },
+    "This address is too long.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette adresse est trop longue." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Địa chỉ này quá dài." } }
+      }
+    },
+    "Could not load the public directory settings.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de charger les réglages de l’annuaire public." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể tải cài đặt danh bạ công khai." } }
+      }
+    },
     "Smileys & People": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Smileys et personnes" } },

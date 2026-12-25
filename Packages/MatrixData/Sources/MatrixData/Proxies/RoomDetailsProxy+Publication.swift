@@ -3,14 +3,17 @@ import Foundation
 import MatrixRustSDK
 
 extension RoomDetailsProxy {
-  public func publication(roomId: String) async -> RoomPublication? {
+  public func publication(roomId: String) async throws(RoomDetailsError) -> RoomPublication? {
     guard let capabilities,
-      await capabilities.current().twakeChat.publicGroups.isEnabled,
-      let client = await clientProxy(), let room = try? await room(roomId),
-      let info = try? await room.roomInfo(), !info.isDirect, !info.isSpace,
+      await capabilities.current().twakeChat.publicGroups.isEnabled
+    else { return nil }
+    let room = try await room(roomId)
+    guard let client = await clientProxy(), let info = try? await room.roomInfo(),
       let powerLevels = try? await room.getPowerLevels(),
-      powerLevels.canOwnUserSendState(stateEvent: .roomCanonicalAlias),
       let serverName = ServerCapabilitiesParser.serverName(ofUserId: room.ownUserId())
+    else { throw .requestFailed }
+    guard !info.isDirect, !info.isSpace,
+      powerLevels.canOwnUserSendState(stateEvent: .roomCanonicalAlias)
     else { return nil }
     let host = SDKRoomAddressHost(client: client, room: room, roomId: roomId)
     let addresses = try? await host.addresses()

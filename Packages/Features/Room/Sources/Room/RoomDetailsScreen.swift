@@ -92,7 +92,7 @@ public struct RoomDetailsScreen: View {
           .listRowBackground(Color.clear)
         }
         Section {
-          if let alias = details.alias, viewModel.publication.publication == nil {
+          if let alias = details.alias, !viewModel.publication.showsAddress(for: details) {
             LabeledContent(localized("Address"), value: alias)
           }
           if details.canEnableEncryption {

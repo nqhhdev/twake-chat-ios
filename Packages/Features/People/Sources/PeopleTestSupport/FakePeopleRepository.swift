@@ -10,7 +10,7 @@ public final class FakePeopleRepository: PeopleRepository, @unchecked Sendable {
   private var _directs: [String] = []
   private var _broadcasts: [(draft: BroadcastDraft, userIds: [String])] = []
   private var _fails = false
-  private var _offersPublic = false
+  private var _publicOption: PublicGroupOption?
   private var _publicCreated: [(name: String, userIds: [String])] = []
   private var _existing: [String: String] = [:]
   private var _started: [(userId: String, message: String)] = []
@@ -38,15 +38,15 @@ public final class FakePeopleRepository: PeopleRepository, @unchecked Sendable {
     lock.withLock { _broadcasts }
   }
 
-  public var offersPublic: Bool {
-    get { lock.withLock { _offersPublic } }
-    set { lock.withLock { _offersPublic = newValue } }
+  public var publicOption: PublicGroupOption? {
+    get { lock.withLock { _publicOption } }
+    set { lock.withLock { _publicOption = newValue } }
   }
   public var createdPublicGroups: [(name: String, userIds: [String])] {
     lock.withLock { _publicCreated }
   }
 
-  public func offersPublicGroups() async -> Bool { offersPublic }
+  public func publicGroupOption() async -> PublicGroupOption? { publicOption }
 
   public func createPublicGroup(name: String, inviting userIds: [String]) async throws(PeopleError)
     -> String

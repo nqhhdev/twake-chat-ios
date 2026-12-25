@@ -21,7 +21,12 @@ public final class PeopleSearchViewModel {
   }
   public var groupName = ""
   public var isPublicGroup = false
-  public private(set) var offersPublicGroup = false
+  public private(set) var publicGroupOption: PublicGroupOption?
+  public var offersPublicGroup: Bool { publicGroupOption != nil }
+  public var peopleWhoCannotJoin: [Person] {
+    guard isPublicGroup, let publicGroupOption else { return [] }
+    return selected.filter { !publicGroupOption.canJoin($0.id) }
+  }
   /// The Broadcast being written, in `.broadcast` mode. Its address follows the name until it is edited.
   public var broadcast = BroadcastDraft() {
     didSet {
@@ -319,6 +324,7 @@ public final class PeopleSearchViewModel {
   public var canCreateGroup: Bool {
     (!selected.isEmpty || !selectedAddresses.isEmpty)
       && !groupName.trimmingCharacters(in: .whitespaces).isEmpty && !isCreating
+      && peopleWhoCannotJoin.isEmpty
   }
 
   public var canCreateBroadcast: Bool { broadcast.canCreate && !isCreating }
@@ -340,7 +346,7 @@ public final class PeopleSearchViewModel {
   }
 
   public func loadPublicGroupOption() async {
-    offersPublicGroup = await repository.offersPublicGroups()
+    publicGroupOption = await repository.publicGroupOption()
     if !offersPublicGroup { isPublicGroup = false }
   }
 

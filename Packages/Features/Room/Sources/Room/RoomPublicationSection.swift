@@ -21,16 +21,22 @@ struct RoomPublicationSection: View {
   let details: RoomDetails
 
   var body: some View {
-    if let publication = viewModel.publication,
-      viewModel.showsListing(for: details) || viewModel.showsAddress(for: details)
-        || viewModel.errorMessage != nil
+    if viewModel.showsListing(for: details) || viewModel.showsAddress(for: details)
+      || viewModel.errorMessage != nil || viewModel.loadFailed
     {
       Section {
-        if viewModel.showsListing(for: details) {
-          listing(publication.listing)
+        if let publication = viewModel.publication {
+          if viewModel.showsListing(for: details) {
+            listing(publication.listing)
+          }
+          if viewModel.showsAddress(for: details) {
+            address(publication)
+          }
         }
-        if viewModel.showsAddress(for: details) {
-          address(publication)
+        if viewModel.loadFailed {
+          Text(localized("Could not load the public directory settings."))
+            .foregroundStyle(SysColors.error)
+          Button(localized("Try again")) { Task { await viewModel.load() } }
         }
       } footer: {
         if let message = viewModel.errorMessage {
@@ -55,6 +61,9 @@ struct RoomPublicationSection: View {
   }
 
   @ViewBuilder private func address(_ publication: RoomPublication) -> some View {
+    if let address = publication.address {
+      LabeledContent(localized("Address"), value: address)
+    }
     VStack(alignment: .leading, spacing: 4) {
       Text(localized("Room address"))
       HStack(spacing: 2) {
@@ -69,17 +78,11 @@ struct RoomPublicationSection: View {
       }
     }
     Button(localized("Save address")) { Task { await viewModel.saveAddress() } }
-      .disabled(viewModel.addressDraft.isEmpty || isCurrentAddress(publication))
+      .disabled(!viewModel.canSaveAddress)
     if publication.address != nil {
       Button(localized("Remove address"), role: .destructive) {
         Task { await viewModel.removeAddress() }
       }
     }
-  }
-
-  private func isCurrentAddress(_ publication: RoomPublication) -> Bool {
-    let draft = RoomAddress.alias(
-      localPart: viewModel.addressDraft, serverName: publication.serverName)
-    return publication.address == draft
   }
 }

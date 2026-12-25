@@ -125,4 +125,64 @@ struct RoomPublicationViewModelTests {
     #expect(viewModel.addressDraft == "team")
     #expect(viewModel.publication?.address == nil)
   }
+
+  @Test func anAddressOfAnotherServerIsShownWholeAndNothingIsWrittenUnasked() async {
+    let repository = repository(address: "#team:elsewhere.org")
+    let viewModel = await model(repository)
+
+    #expect(viewModel.publication?.address == "#team:elsewhere.org")
+    #expect(viewModel.addressDraft.isEmpty)
+    #expect(!viewModel.canSaveAddress)
+    await viewModel.saveAddress()
+    #expect(repository.changes.isEmpty)
+    #expect(viewModel.errorMessage == nil)
+  }
+
+  @Test func anOwnAddressFillsTheDraftAndSavingItAgainWritesNothing() async {
+    let repository = repository(address: "#team:example.org")
+    let viewModel = await model(repository)
+
+    #expect(viewModel.addressDraft == "team")
+    #expect(!viewModel.canSaveAddress)
+    await viewModel.saveAddress()
+    #expect(repository.changes.isEmpty)
+  }
+
+  @Test func aTooLongAddressSaysItIsTooLong() async {
+    let repository = repository()
+    let viewModel = await model(repository)
+    viewModel.addressDraft = String(repeating: "a", count: RoomAddress.byteLimit)
+
+    await viewModel.saveAddress()
+
+    #expect(viewModel.errorMessage == "This address is too long.")
+    #expect(repository.changes.isEmpty)
+  }
+
+  @Test func aChangeThatComesDuringAWriteIsReadAfterIt() async {
+    let repository = repository()
+    let viewModel = await model(repository)
+    repository.duringWrite = {
+      repository.currentPublication?.address = "#other:example.org"
+      await viewModel.load()
+    }
+
+    await viewModel.setListed(true, for: details())
+
+    #expect(viewModel.publication?.listing == .listed)
+    #expect(viewModel.publication?.address == "#other:example.org")
+  }
+
+  @Test func aFailedLoadCanBeTriedAgain() async {
+    let repository = repository()
+    repository.publicationFails = true
+    let viewModel = await model(repository)
+    #expect(viewModel.loadFailed)
+
+    repository.publicationFails = false
+    await viewModel.load()
+
+    #expect(!viewModel.loadFailed)
+    #expect(viewModel.publication?.listing == .unlisted)
+  }
 }

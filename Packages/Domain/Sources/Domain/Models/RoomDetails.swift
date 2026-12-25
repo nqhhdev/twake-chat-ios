@@ -190,7 +190,9 @@ extension RoomDetailsRepository {
   public var reports: (any ReportRepository)? { nil }
 
   public func spaceAccess(roomId: String) async -> RoomSpaceAccess { RoomSpaceAccess() }
-  public func publication(roomId: String) async -> RoomPublication? { nil }
+  public func publication(roomId: String) async throws(RoomDetailsError) -> RoomPublication? {
+    nil
+  }
   public func setListed(_ listed: Bool, roomId: String) async throws(RoomDetailsError) {
     throw .requestFailed
   }
@@ -256,7 +258,7 @@ public protocol RoomDetailsRepository: LeaveCheckRepository {
   func setHistoryVisibility(_ visibility: RoomDetails.HistoryVisibility, roomId: String)
     async throws(RoomDetailsError)
   func spaceAccess(roomId: String) async -> RoomSpaceAccess
-  func publication(roomId: String) async -> RoomPublication?
+  func publication(roomId: String) async throws(RoomDetailsError) -> RoomPublication?
   func setListed(_ listed: Bool, roomId: String) async throws(RoomDetailsError)
   func setAddress(_ localPart: String?, roomId: String) async throws(RoomDetailsError)
   func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError)

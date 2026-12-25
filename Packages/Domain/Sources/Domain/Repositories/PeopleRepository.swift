@@ -14,6 +14,20 @@ public struct Person: Sendable, Equatable, Identifiable, Hashable {
   public var name: String { displayName.flatMap { $0.isEmpty ? nil : $0 } ?? id }
 }
 
+public struct PublicGroupOption: Sendable, Equatable {
+  public let serverName: String
+  public let federates: Bool
+
+  public init(serverName: String, federates: Bool) {
+    self.serverName = serverName
+    self.federates = federates
+  }
+
+  public func canJoin(_ userId: String) -> Bool {
+    federates || userId.drop { $0 != ":" }.dropFirst() == serverName[...]
+  }
+}
+
 public enum PeopleError: Error, Sendable, Equatable {
   case notSignedIn
   case requestFailed
@@ -41,7 +55,7 @@ public protocol PeopleRepository: Sendable {
   /// A new private, encrypted group named `name` that invites `userIds`. Returns the room id.
   func createGroup(name: String, inviting userIds: [String]) async throws(PeopleError) -> String
 
-  func offersPublicGroups() async -> Bool
+  func publicGroupOption() async -> PublicGroupOption?
 
   func createPublicGroup(name: String, inviting userIds: [String]) async throws(PeopleError)
     -> String
@@ -53,7 +67,7 @@ public protocol PeopleRepository: Sendable {
 }
 
 extension PeopleRepository {
-  public func offersPublicGroups() async -> Bool { false }
+  public func publicGroupOption() async -> PublicGroupOption? { nil }
 
   public func createPublicGroup(name: String, inviting userIds: [String]) async throws(PeopleError)
     -> String

@@ -26,9 +26,17 @@ public enum RoomAddress {
   }
 
   public static func isValid(localPart: String, serverName: String) -> Bool {
+    !serverName.isEmpty && hasValidCharacters(localPart)
+      && !isTooLong(localPart: localPart, serverName: serverName)
+  }
+
+  public static func hasValidCharacters(_ localPart: String) -> Bool {
     let allowed = "abcdefghijklmnopqrstuvwxyz0123456789._-"
-    return !localPart.isEmpty && !serverName.isEmpty && localPart.allSatisfy(allowed.contains)
-      && alias(localPart: localPart, serverName: serverName).utf8.count <= byteLimit
+    return !localPart.isEmpty && localPart.allSatisfy(allowed.contains)
+  }
+
+  public static func isTooLong(localPart: String, serverName: String) -> Bool {
+    alias(localPart: localPart, serverName: serverName).utf8.count > byteLimit
   }
 
   public static func localPart(of alias: String) -> String? {

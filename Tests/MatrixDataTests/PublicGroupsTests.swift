@@ -28,18 +28,40 @@ struct PublicGroupsTests {
     #expect(enabled == ServerCapabilities.PublicGroups(isEnabled: true, serverACL: false))
   }
 
+  private func body(isEnabled: Bool, serverACL: Bool) -> [String: Any]? {
+    PeopleProxy.publicGroupBody(
+      name: " Team ", inviting: ["@a:example.org"],
+      publicGroups: ServerCapabilities.PublicGroups(isEnabled: isEnabled, serverACL: serverACL))
+  }
+
   @Test(arguments: [true, false])
   func aPublicGroupIsListedUnencryptedAndFederatesOnlyWithServerACL(_ serverACL: Bool) {
-    let body = PeopleProxy.publicGroupBody(
-      name: " Team ", inviting: ["@a:example.org"], serverACL: serverACL)
+    let body = body(isEnabled: true, serverACL: serverACL)
 
-    #expect(body["name"] as? String == "Team")
-    #expect(body["preset"] as? String == "public_chat")
-    #expect(body["visibility"] as? String == "public")
-    #expect(body["invite"] as? [String] == ["@a:example.org"])
-    #expect(body["initial_state"] == nil)
-    let federate = (body["creation_content"] as? [String: Bool])?["m.federate"]
+    #expect(body?["name"] as? String == "Team")
+    #expect(body?["preset"] as? String == "public_chat")
+    #expect(body?["visibility"] as? String == "public")
+    #expect(body?["invite"] as? [String] == ["@a:example.org"])
+    #expect(body?["initial_state"] == nil)
+    let federate = (body?["creation_content"] as? [String: Bool])?["m.federate"]
     #expect(federate == (serverACL ? nil : false))
+  }
+
+  @Test func noPublicGroupIsAskedForWhenTheServerHasTheFlagOff() {
+    #expect(body(isEnabled: false, serverACL: true) == nil)
+  }
+
+  @Test func onlyARoomKnownToBeUnencryptedCanBeListed() {
+    #expect(RoomDetailsProxy.allowsListing(.notEncrypted))
+    #expect(!RoomDetailsProxy.allowsListing(.encrypted))
+    #expect(!RoomDetailsProxy.allowsListing(.unknown))
+  }
+
+  @Test func anUnreadableVisibilityIsUnknown() {
+    #expect(RoomDetailsProxy.listing(.public) == .listed)
+    #expect(RoomDetailsProxy.listing(.private) == .unlisted)
+    #expect(RoomDetailsProxy.listing(.custom(value: "other")) == .unknown)
+    #expect(RoomDetailsProxy.listing(nil) == .unknown)
   }
 }
 

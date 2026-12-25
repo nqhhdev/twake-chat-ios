@@ -110,35 +110,41 @@ public actor PeopleProxy: PeopleRepository {
       historyVisibilityOverride: .joined)
   }
 
-  public func offersPublicGroups() async -> Bool {
-    await capabilities.current().twakeChat.publicGroups.isEnabled
+  public func publicGroupOption() async -> PublicGroupOption? {
+    let publicGroups = await capabilities.current().twakeChat.publicGroups
+    guard publicGroups.isEnabled, let client = await clientProxy(),
+      let userId = try? client.userId,
+      let serverName = ServerCapabilitiesParser.serverName(ofUserId: userId)
+    else { return nil }
+    return PublicGroupOption(serverName: serverName, federates: publicGroups.serverACL)
   }
 
   public func createPublicGroup(name: String, inviting userIds: [String]) async throws(PeopleError)
     -> String
   {
     let client = try await client()
-    let publicGroups = await capabilities.current().twakeChat.publicGroups
-    guard publicGroups.isEnabled,
+    guard
+      let body = Self.publicGroupBody(
+        name: name, inviting: userIds,
+        publicGroups: await capabilities.current().twakeChat.publicGroups),
       let request = ClientServerRequest.make(
-        client: client.client, path: "createRoom", method: "POST",
-        json: Self.publicGroupBody(
-          name: name, inviting: userIds, serverACL: publicGroups.serverACL)),
+        client: client.client, path: "createRoom", method: "POST", json: body),
       let roomId = await ClientServerRequest.object(request)?["room_id"] as? String
     else { throw .requestFailed }
     return roomId
   }
 
-  static func publicGroupBody(name: String, inviting userIds: [String], serverACL: Bool)
-    -> [String: Any]
-  {
+  static func publicGroupBody(
+    name: String, inviting userIds: [String], publicGroups: ServerCapabilities.PublicGroups
+  ) -> [String: Any]? {
+    guard publicGroups.isEnabled else { return nil }
     var body: [String: Any] = [
       "name": name.trimmingCharacters(in: .whitespacesAndNewlines),
       "preset": "public_chat",
       "visibility": "public",
       "invite": userIds,
     ]
-    if !serverACL { body["creation_content"] = ["m.federate": false] }
+    if !publicGroups.serverACL { body["creation_content"] = ["m.federate": false] }
     return body
   }
 
