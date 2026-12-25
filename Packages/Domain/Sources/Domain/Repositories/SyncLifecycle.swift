@@ -8,4 +8,14 @@ public protocol SyncLifecycle: Sendable {
   func pauseSync() async
   func resumeSync() async
   func setSendQueueForeground(_ active: Bool) async
+  func pendingSendCounts() async -> AsyncStream<Int>
+}
+
+extension SyncLifecycle {
+  public func pendingSendCounts() async -> AsyncStream<Int> {
+    AsyncStream {
+      $0.yield(0)
+      $0.finish()
+    }
+  }
 }

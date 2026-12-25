@@ -400,7 +400,9 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   public func clearCache(
     unless isInCall: @escaping @Sendable () async -> Bool
   ) async throws(SettingsError) {
+    let userId = try? await clientProxy()?.userId
     try await authentication.clearCache(unless: isInCall)
+    if let userId { contactMatches?.remove(userId) }
   }
 
   public func isOffline() async -> Bool {
