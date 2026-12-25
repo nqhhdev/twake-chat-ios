@@ -6,6 +6,7 @@ extension RoomViewModel {
 
   func refreshPresence(of userId: String, now: ContinuousClock.Instant = .now) async {
     guard let detailsRepository else { return }
+    guard mediaGate.network.pollsPresence else { return }
     if let fetched = presenceFetchedAt[userId], now - fetched < Self.presenceFreshness { return }
     presenceFetchedAt[userId] = now
     let dot = await detailsRepository.presence(of: userId)?.dot

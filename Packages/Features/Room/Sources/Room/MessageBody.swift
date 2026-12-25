@@ -254,8 +254,13 @@ struct LinkPreviewTask: ViewModifier {
   let url: URL?
   let viewModel: RoomViewModel
 
+  private struct Request: Equatable {
+    let url: URL?
+    let downloads: Bool
+  }
+
   func body(content: Content) -> some View {
-    content.task(id: url) {
+    content.task(id: Request(url: url, downloads: viewModel.mediaGate.network.downloadsMedia)) {
       guard let url else { return }
       await viewModel.loadLinkPreview(of: url)
     }

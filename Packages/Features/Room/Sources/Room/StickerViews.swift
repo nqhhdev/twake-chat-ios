@@ -71,6 +71,7 @@ struct StickerMessage: View {
   let repository: any MediaRepository
   var access = MessageMediaAccess.shown
   var show: () -> Void = {}
+  var shown: () -> Void = {}
 
   static let side: CGFloat = 160
 
@@ -94,8 +95,19 @@ struct StickerMessage: View {
             .clipShape(.rect(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+      } else if access == .needsDownload {
+        Button(action: show) {
+          HiddenMediaView(
+            media: media, label: HiddenMediaView.downloadLabel(of: message.body),
+            downloadSize: RoomViewModel.sizeText(media.size), isDownload: true
+          )
+          .frame(width: size.width, height: size.height)
+          .clipShape(.rect(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
       } else {
         StickerImage(media: media, repository: repository)
+          .onAppear(perform: shown)
           .frame(width: size.width, height: size.height)
           .accessibilityElement()
           .accessibilityLabel(Text(localized("Sticker \(Self.text(of: message))")))

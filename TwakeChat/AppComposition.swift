@@ -15,6 +15,7 @@ struct AppComposition: Sendable {
   let calls: AccountCallAvailability?
 
   @MainActor static let audioSession = AudioSessionCoordinator(session: SystemAudioSession())
+  @MainActor static let network = NetworkPathWatcher()
   @MainActor static let callSystem = CallKitReporter(
     provider: CallKitProvider(), audio: audioSession)
 
@@ -168,7 +169,7 @@ struct AppComposition: Sendable {
       capabilities: capabilities, accountDeletion: devices,
       analytics: AnalyticsProxy(authentication: repository),
       knockRequests: KnockRequestsProxy(authentication: repository),
-      mediaPreviews: mediaPreviews, client: repository,
+      mediaPreviews: mediaPreviews, dataSaver: Self.network.dataSaver, client: repository,
       messageIndex: messageIndex)
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }

@@ -289,9 +289,9 @@ public final class RoomViewModel {
     gifs: (any GifRepository)? = nil,
     drive: DriveAccess? = nil,
     knockRequests: (any KnockRequestsRepository)? = nil,
-    mediaPreviews: (any MediaPreviewRepository)? = nil
+    mediaPreviews: (any MediaPreviewRepository)? = nil, dataSaver: DataSaver? = nil
   ) {
-    mediaGate = MediaGate(repository: mediaPreviews)
+    mediaGate = MediaGate(repository: mediaPreviews, dataSaver: dataSaver)
     self.gifs = gifs
     self.drive = drive
     self.scrollMemory = scrollMemory
@@ -392,7 +392,9 @@ public final class RoomViewModel {
   }
 
   func loadLinkPreview(of url: URL) async {
-    guard shownPreview(of: url) == nil, let linkPreviews else { return }
+    guard shownPreview(of: url) == nil, mediaGate.network.downloadsMedia, let linkPreviews else {
+      return
+    }
     let preview = await linkPreviews.preview(of: url, inRoom: roomId)
     guard !Task.isCancelled else { return }
     let key = url.absoluteString
@@ -404,7 +406,7 @@ public final class RoomViewModel {
 
   func reservedCardHeight(of url: URL, width: CGFloat) -> CGFloat? {
     let key = url.absoluteString
-    guard previewsWithoutCard[key] != true,
+    guard previewsWithoutCard[key] != true, mediaGate.network.downloadsMedia,
       let height = linkPreviews?.cardHeight(of: url, inRoom: roomId, width: Double(width))
     else { return nil }
     reservedPreviews.insert(key)
@@ -455,6 +457,8 @@ public final class RoomViewModel {
       await mediaGate.follow(joinRuleOf: repository)
     }
     defer { previews.cancel() }
+    let network = Task { [mediaGate] in await mediaGate.followNetwork() }
+    defer { network.cancel() }
     isTimelineClosed = false
     stopUnreadHold()
     await prepareUnread()

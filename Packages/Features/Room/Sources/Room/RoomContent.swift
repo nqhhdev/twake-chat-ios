@@ -74,6 +74,8 @@ public final class RoomContentViewModel {
       await mediaGate.follow(joinRuleOf: repository)
     }
     defer { previews.cancel() }
+    let network = Task { [mediaGate] in await mediaGate.followNetwork() }
+    defer { network.cancel() }
     let rule = Task { [weak self, repository] in
       let changes = await repository.gifRuleChanges()
       await self?.loadGifRule()
@@ -152,7 +154,7 @@ public final class RoomContentViewModel {
   /// The pictures of the Media tab, for the full-screen viewer; videos play on their own.
   var pictures: [RoomContentEntry] {
     entries.filter {
-      if case .image = $0.message.body { !isBlurred($0) } else { false }
+      if case .image = $0.message.body { !isBlurred($0) && !isHeld($0) } else { false }
     }
   }
 
@@ -161,7 +163,11 @@ public final class RoomContentViewModel {
   }
 
   func isBlurred(_ entry: RoomContentEntry) -> Bool {
-    mediaGate.access(of: entry.message, gifsOff: false) != .shown
+    !mediaGate.access(of: entry.message, gifsOff: false).isPermitted
+  }
+
+  func isHeld(_ entry: RoomContentEntry) -> Bool {
+    mediaGate.access(of: entry.message, gifsOff: false) == .needsDownload
   }
 
   /// Downloads an entry's file; `nil`, with an error message, when it fails.
@@ -262,6 +268,7 @@ struct RoomContentScreen: View {
         ImageViewer(
           pictures: opened.pictures, startIndex: opened.index, repository: viewModel.media,
           title: viewModel.kind.title,
+          preloadsNeighbours: viewModel.mediaGate.network.downloadsMedia,
           mayCopy: { picture in viewModel.pictures.contains { $0.message.media == picture } })
       }
       .fullScreenCover(item: playedVideo) { file in VideoPlayerScreen(url: file.url) }
@@ -337,10 +344,16 @@ struct RoomContentScreen: View {
             } else if viewModel.isBlurred(entry) {
               HiddenMediaView(
                 media: reference, label: HiddenMediaView.label(of: entry.message.body))
+            } else if viewModel.isHeld(entry) {
+              HiddenMediaView(
+                media: reference, label: HiddenMediaView.downloadLabel(of: entry.message.body),
+                downloadSize: RoomViewModel.sizeText(reference.size), isDownload: true)
             } else {
               RemoteImage(
                 media: reference, size: CGSize(width: 160, height: 160),
-                repository: viewModel.media)
+                repository: viewModel.media
+              )
+              .onAppear { viewModel.mediaGate.keep(reference.source) }
             }
           }
         }
@@ -357,7 +370,7 @@ struct RoomContentScreen: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(isVideo(entry) ? localized("Video") : localized("Picture"))
+    .accessibilityLabel(cellLabel(of: entry))
     .accessibilityValue(entry.message.date.formatted(date: .abbreviated, time: .shortened))
   }
 
@@ -449,6 +462,16 @@ struct RoomContentScreen: View {
     return parts.joined(separator: " · ")
   }
 
+  private func cellLabel(of entry: RoomContentEntry) -> String {
+    if viewModel.isHeld(entry) {
+      return [
+        HiddenMediaView.downloadLabel(of: entry.message.body),
+        RoomViewModel.sizeText(entry.message.media?.size),
+      ].compactMap { $0 }.joined(separator: ", ")
+    }
+    return isVideo(entry) ? localized("Video") : localized("Picture")
+  }
+
   private func isVideo(_ entry: RoomContentEntry) -> Bool {
     if case .video = entry.message.body { true } else { false }
   }
@@ -475,6 +498,10 @@ struct RoomContentScreen: View {
     if viewModel.isPending(entry) { return }
     if viewModel.isBlurred(entry) {
       viewModel.mediaGate.reveal([entry.message])
+      return
+    }
+    if viewModel.isHeld(entry) {
+      viewModel.mediaGate.download([entry.message])
       return
     }
     switch entry.message.body {

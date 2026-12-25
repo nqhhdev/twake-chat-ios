@@ -36,7 +36,7 @@ extension RoomViewModel {
     guard threadRootId == nil, let detailsRepository else { return }
     var waits = 0
     while !Task.isCancelled {
-      guard isActive() else {
+      guard isActive(), mediaGate.network.pollsPresence else {
         try? await Task.sleep(for: isLowPower() ? lowPowerInterval : interval)
         continue
       }
