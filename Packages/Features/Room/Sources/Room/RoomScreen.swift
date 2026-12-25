@@ -340,8 +340,9 @@ public struct RoomScreen: View {
         }
         // As in the Flutter chat: a call needs a Meet server and the right to post, since it is a message.
         if let roomCall, roomCall.isAvailable, !viewModel.isArchived {
-          ToolbarItem(placement: .topBarTrailing) {
-            RoomCallButton(calls: roomCall, title: viewModel.roomName)
+          ToolbarItemGroup(placement: .topBarTrailing) {
+            RoomCallButton(
+              calls: roomCall, title: viewModel.roomName, isDirect: viewModel.isDirect)
           }
         } else if let calls, calls.baseURL != nil, viewModel.canSendMessages, !viewModel.isArchived
         {

@@ -131,6 +131,7 @@ struct NotificationAction: Sendable, Equatable {
   let title: String
   let userId: String?
   let ring: CallRing?
+  let isVoice: Bool?
 
   init?(
     actionIdentifier: String, userText: String?, userInfo: [AnyHashable: Any], title: String
@@ -156,6 +157,7 @@ struct NotificationAction: Sendable, Equatable {
     userId = PushPayload.userId(in: userInfo)
     ring = (userInfo[CallRingPayload.userInfoKey] as? [AnyHashable: Any]).flatMap(
       CallRing.init(payload:))
+    isVoice = userInfo[MissedCall.isVoiceKey] as? Bool
     self.title = title
   }
 

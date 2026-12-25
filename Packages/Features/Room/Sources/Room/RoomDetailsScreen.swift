@@ -154,6 +154,15 @@ public struct RoomDetailsScreen: View {
             .accessibilityValue(localized("\(joinRequests.requests.count) people want to join"))
           }
         }
+        if !details.isDirect, !viewModel.members.isEmpty {
+          Section {
+            NavigationLink {
+              RoomRolesScreen(viewModel: viewModel.rolesModel())
+            } label: {
+              Label(localized("Roles & permissions"), systemImage: "person.badge.shield.checkmark")
+            }
+          }
+        }
         if details.canBan {
           Section {
             NavigationLink {

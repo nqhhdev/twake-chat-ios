@@ -240,7 +240,7 @@ final class AccountsCoordinator {
       await switchTo(userId: userId)
       guard userId == activeUserId else { return }
     }
-    callCenter.requestCallBack(roomId: action.roomId)
+    callCenter.requestCallBack(roomId: action.roomId, isVoice: action.isVoice)
     if !action.title.isEmpty { root.push.pendingRoomName = action.title }
     root.push.pendingRoomId = action.roomId
     joinExpiry?.cancel()

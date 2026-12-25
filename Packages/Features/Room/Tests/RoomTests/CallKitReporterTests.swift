@@ -341,7 +341,7 @@ struct CallKitReporterTests {
     let id = UUID()
     var endedBySystem: [UUID] = []
     harness.reporter.onEndedBySystem = { endedBySystem.append($0) }
-    await harness.reporter.reportStarted(id, roomId: "!a", title: "Team")
+    await harness.reporter.reportStarted(id, roomId: "!a", title: "Team", hasVideo: true)
     harness.reporter.reportConnected(id)
     let update = CallProviderUpdate(handle: "!a", title: "Team", hasVideo: true)
     #expect(
@@ -358,7 +358,7 @@ struct CallKitReporterTests {
     let harness = Harness()
     let id = UUID()
     harness.provider.endRequestFails = true
-    await harness.reporter.reportStarted(id, roomId: "!a", title: "Team")
+    await harness.reporter.reportStarted(id, roomId: "!a", title: "Team", hasVideo: true)
     await harness.reporter.reportEnded(id)
     #expect(harness.provider.endReasons(of: id) == [.remoteEnded])
   }
@@ -370,7 +370,7 @@ struct CallKitReporterTests {
     var routes: [CallOutputRoute] = []
     harness.reporter.onMicrophoneMuted = { muted.append($0) }
     harness.reporter.onOutputRoute = { routes.append($0) }
-    await harness.reporter.reportStarted(id, roomId: "!a", title: "Team")
+    await harness.reporter.reportStarted(id, roomId: "!a", title: "Team", hasVideo: true)
     harness.reporter.reportMicrophoneMuted(true)
     _ = await harness.provider.first { $0 == .muted(id, true) }
     harness.reporter.providerMuted(true)

@@ -34,6 +34,7 @@ public final class CallCenter {
   @ObservationIgnored private var startedAt: Date?
   @ObservationIgnored private var outcome = CallHistoryOutcome.outgoing
   @ObservationIgnored private var hasVideo = true
+  @ObservationIgnored private var camera = VoiceCameraGate(isVoice: false)
   @ObservationIgnored private var connected = false
   @ObservationIgnored private var incomingRings: [String: IncomingRingWatch] = [:]
   @ObservationIgnored private let clock: any Clock<Duration>
@@ -133,12 +134,12 @@ public final class CallCenter {
     pendingJoin?.roomId == roomId ? pendingJoin?.isVoice : nil
   }
 
-  public func requestCallBack(roomId: String) {
-    pendingJoin = PendingJoin(roomId: roomId, isCallBack: true)
+  public func requestCallBack(roomId: String, isVoice: Bool? = nil) {
+    pendingJoin = PendingJoin(roomId: roomId, isCallBack: true, isVoice: isVoice)
   }
 
   public func isCallBack(roomId: String) -> Bool {
-    pendingJoin == PendingJoin(roomId: roomId, isCallBack: true)
+    pendingJoin?.roomId == roomId && pendingJoin?.isCallBack == true
   }
 
   public func takePendingJoin(roomId: String) -> Bool {
@@ -161,6 +162,9 @@ public final class CallCenter {
     let joined = await call.fromWidget(message)
     guard self.call?.id == callId else { return }
     if joined {
+      if camera.joined() == .turnOff {
+        call.postToWidget(CallWidgetAction.cameraOff(widgetId: call.session.widgetId))
+      }
       connect(call)
     }
     if let answer = CallWidgetAction.muteAnswer(message), answer.requestId == muteCheck?.requestId {
@@ -168,6 +172,14 @@ public final class CallCenter {
     }
     if let enabled = CallWidgetAction.audioEnabled(message, api: "fromWidget") {
       noteWidgetMicrophone(muted: !enabled)
+    }
+    if let enabled = CallWidgetAction.videoEnabled(message, api: "fromWidget") {
+      switch camera.camera(enabled: enabled) {
+      case .turnOff:
+        call.postToWidget(CallWidgetAction.cameraOff(widgetId: call.session.widgetId))
+      case .follow: system?.reportCameraOn(callId)
+      case .ignore: break
+      }
     }
     guard call.hasEnded, !call.isDeclined else { return }
     await serialized {
@@ -273,6 +285,7 @@ public final class CallCenter {
     self.system = system
     self.outcome = outcome
     self.hasVideo = hasVideo
+    camera = VoiceCameraGate(isVoice: !hasVideo)
     connected = false
     heldMute = false
     muteWish = nil
@@ -283,7 +296,7 @@ public final class CallCenter {
     outputRoute = system?.currentOutputRoute() ?? .speaker
     let id = call.id
     watchPeer(of: call)
-    await system?.reportStarted(id, roomId: roomId, title: call.title)
+    await system?.reportStarted(id, roomId: roomId, title: call.title, hasVideo: hasVideo)
     if self.call?.id == id {
       outputRoute = system?.currentOutputRoute() ?? outputRoute
     }

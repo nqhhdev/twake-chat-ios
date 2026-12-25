@@ -28,7 +28,7 @@ private final class EndingSystem: CallSystemReporting {
   var onMicrophoneMuted: (@MainActor (Bool) -> Void)?
   var onOutputRoute: (@MainActor (CallOutputRoute) -> Void)?
 
-  func reportStarted(_ id: UUID, roomId: String, title: String) async {}
+  func reportStarted(_ id: UUID, roomId: String, title: String, hasVideo: Bool) async {}
   func reportConnected(_ id: UUID) {}
   func reportEnded(_ id: UUID) async {}
 }

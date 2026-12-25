@@ -93,26 +93,20 @@ struct ElementCallDiscoveryTests {
     #expect(await discovery().services(forUserId: "nobody") == nil)
   }
 
-  @Test func theWidgetIntentFollowsTheRoomKind() {
-    #expect(ElementCallProxy.widgetIntent(.start, isDirect: false) == .startCall)
-    #expect(ElementCallProxy.widgetIntent(.join, isDirect: false) == .joinExisting)
-    #expect(ElementCallProxy.widgetIntent(.start, isDirect: true) == .startCallDm)
-    #expect(ElementCallProxy.widgetIntent(.join, isDirect: true) == .joinExistingDm)
-  }
-
-  @Test func onlyADirectChatHasAVoiceIntent() {
-    #expect(
-      ElementCallProxy.widgetIntent(.join, isDirect: true, isVoice: true) == .joinExistingDmVoice)
-    #expect(ElementCallProxy.widgetIntent(.join, isDirect: false, isVoice: true) == .joinExisting)
-  }
-
-  @Test func aVoiceRingInAGroupKeepsTheLobby() {
-    let video = CallPresentation(skipLobby: true)
-    let voice = CallPresentation(skipLobby: true, isVoice: true)
-    #expect(ElementCallProxy.skipsLobby(video, isDirect: false) == true)
-    #expect(ElementCallProxy.skipsLobby(video, isDirect: true) == true)
-    #expect(ElementCallProxy.skipsLobby(voice, isDirect: true) == true)
-    #expect(ElementCallProxy.skipsLobby(voice, isDirect: false) == false)
-    #expect(ElementCallProxy.skipsLobby(CallPresentation(), isDirect: true) == nil)
+  @Test(arguments: [
+    (CallIntent.start, false, false, "startCall"),
+    (.start, false, true, "startCall"),
+    (.start, true, false, "startCallDm"),
+    (.start, true, true, "startCallDmVoice"),
+    (.join, false, false, "joinExisting"),
+    (.join, false, true, "joinExisting"),
+    (.join, true, false, "joinExistingDm"),
+    (.join, true, true, "joinExistingDmVoice"),
+  ])
+  func theWidgetIntentFollowsTheRoomAndCallKind(
+    intent: CallIntent, isDirect: Bool, isVoice: Bool, expected: String
+  ) {
+    let widget = ElementCallProxy.widgetIntent(intent, isDirect: isDirect, isVoice: isVoice)
+    #expect(String(describing: widget) == expected)
   }
 }

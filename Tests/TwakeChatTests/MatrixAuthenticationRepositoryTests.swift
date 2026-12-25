@@ -574,7 +574,7 @@ struct FakeHomeserverOrderTests {
 
 /// A homeserver on the loopback interface for the tests above: `GET …/versions` advertises native sliding sync,
 /// `…/logout` fails with `400 M_UNKNOWN`, anything else is `404 M_UNRECOGNIZED`. `responses` replaces the answer for
-/// a path suffix (for example `/login`). It records each request line and body.
+/// a path suffix (for example `/login`), or for one method of it (`PUT /login`). It records each request line and body.
 /// Plain BSD sockets (re-exported by Foundation), one thread per connection; nothing leaves the machine.
 /// Internal, not private: the TWAK-65 root lifecycle tests reuse it.
 final class FakeHomeserver: @unchecked Sendable {
@@ -752,11 +752,7 @@ final class FakeHomeserver: @unchecked Sendable {
       // The homeserver picker reads the login flows first: a password-only server.
       status = "200 OK"
       body = #"{"flows":[{"type":"m.login.password"}]}"#
-    } else if let override = lock.withLock({
-      responses.first(where: {
-        path.hasSuffix($0.key) || $0.key.hasSuffix("*") && path.contains($0.key.dropLast())
-      })?.value
-    }) {
+    } else if let override = response(method: method, path: path) {
       status = override.status
       body = override.body
     } else if path.hasSuffix("/_matrix/client/versions") {
@@ -773,6 +769,19 @@ final class FakeHomeserver: @unchecked Sendable {
       body = #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#
     }
     return Self.response(status, body)
+  }
+
+  private func response(method: String, path: String) -> (status: String, body: String)? {
+    lock.withLock {
+      let prefix = "\(method) "
+      let forMethod = responses.first {
+        $0.key.hasPrefix(prefix) && path.hasSuffix(String($0.key.dropFirst(prefix.count)))
+      }
+      return forMethod?.value
+        ?? responses.first(where: {
+          path.hasSuffix($0.key) || $0.key.hasSuffix("*") && path.contains($0.key.dropLast())
+        })?.value
+    }
   }
 
   private static func response(_ status: String, _ body: String) -> String {
