@@ -56,7 +56,12 @@ actor ContactMatcher {
     if let stored, !isFullPass {
       pepper = stored.pepper
     } else {
-      pepper = try await server.pepper()
+      do {
+        pepper = try await server.pepper()
+      } catch {
+        if error == .unavailable { cache.discard(userId, ifStill: generation) }
+        throw error
+      }
     }
     var seen = Set<ContactAddress>()
     let addresses = request.addresses.filter { seen.insert($0).inserted }
@@ -100,6 +105,7 @@ actor ContactMatcher {
           done.formUnion(batch)
           answeredNow = true
         case .invalidPepper:
+          cache.discard(userId, ifStill: generation)
           pepper = try await server.pepper()
           isFullPass = true
           continue attempts

@@ -61,7 +61,8 @@ The owner's direction of 2026-11-25, verbatim:
    the address hashes with the matched Matrix id or "no match", the pepper, the identity server, the time of the last
    full lookup and the Contacts history token, never a phone number, e-mail address or name. Only addresses it does not
    know are looked up; everything is looked up again after 24 hours, on a new pepper or identity server, and when the
-   history token has expired. It is emptied on sign-out, when the Contacts permission is revoked or a limited selection
+   history token has expired. It is emptied on sign-out, on Clear Cache, when the identity server's terms are not
+   accepted, on a hash algorithm the app does not know, when the Contacts permission is revoked or a limited selection
    shrinks, and when contacts visibility is set to nobody. A permission taken away is noticed at the next start of the
    app or visit of the tab. The accepted-terms status is kept for the session and read again after
    `M_TERMS_NOT_SIGNED`.
