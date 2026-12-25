@@ -26,6 +26,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     case resolve(String, SendResolution)
     case ignore(String)
     case createPoll(PollDraft)
+    case location(LocationShare, String?)
     case vote([String], String)
     case endPoll(String)
     case acceptIdentity(String)
@@ -302,8 +303,11 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     return stream
   }
 
+  public var beforeOlderAnswers: (@Sendable () async -> Void)?
+
   public func loadOlder() async throws(TimelineError) -> Bool {
     record(.loadOlder)
+    await beforeOlderAnswers?()
     let delay = lock.withLock { loadOlderDelay }
     if delay > .zero { try? await Task.sleep(for: delay) }
     return reachesStart
@@ -511,6 +515,13 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {
     record(.resolve(transactionId, action))
     await onResolve?()
+    try actionResult.get()
+  }
+
+  public func sendLocation(
+    _ location: LocationShare, replyTo eventId: String?
+  ) async throws(TimelineError) {
+    record(.location(location, eventId))
     try actionResult.get()
   }
 
