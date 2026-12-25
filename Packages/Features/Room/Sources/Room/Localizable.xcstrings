@@ -9232,6 +9232,20 @@
         "fr": { "stringUnit": { "state": "translated", "value": "Impossible d’envoyer la position. Veuillez réessayer." } },
         "vi": { "stringUnit": { "state": "translated", "value": "Không gửi được vị trí. Vui lòng thử lại." } }
       }
+    },
+    "Dropped pin": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Dropped pin" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Repère" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Điểm đã ghim" } }
+      }
+    },
+    "Location Services are off on this device. Turn them on in Settings, Privacy & Security, or share a pin.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Location Services are off on this device. Turn them on in Settings, Privacy & Security, or share a pin." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le service de localisation est désactivé sur cet appareil. Activez-le dans Réglages, Confidentialité et sécurité, ou partagez un repère." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Dịch vụ định vị đang tắt trên thiết bị này. Hãy bật trong Cài đặt, Quyền riêng tư & Bảo mật, hoặc chia sẻ một điểm ghim." } }
+      }
     }
   },
   "version": "1.0"

@@ -9,34 +9,84 @@ struct ShareLocationSheet: View {
   let viewModel: RoomViewModel
 
   @State private var model = LocationShareModel(locator: SystemLocator())
-  @State private var camera = MapCameraPosition.automatic
-  @State private var center: CLLocationCoordinate2D?
+  @State private var camera: MapCameraPosition
+  @State private var center: CLLocationCoordinate2D
+  @State private var followsNextFix = true
+  @State private var height: CGFloat = 0
+  @State private var controlsHeight: CGFloat = 0
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
+  @Environment(\.scenePhase) private var scenePhase
+
+  init(viewModel: RoomViewModel) {
+    self.viewModel = viewModel
+    let opening = LocationShareModel.openingCenter(
+      secondsFromGMT: TimeZone.current.secondsFromGMT())
+    let center = CLLocationCoordinate2D(latitude: opening.latitude, longitude: opening.longitude)
+    _center = State(initialValue: center)
+    _camera = State(
+      initialValue: .region(
+        MKCoordinateRegion(
+          center: center, span: MKCoordinateSpan(latitudeDelta: 90, longitudeDelta: 90))))
+  }
 
   var body: some View {
     NavigationStack {
-      map
-        .safeAreaInset(edge: .bottom) { controls }
-        .navigationTitle(localized("Location"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .cancellationAction) {
-            Button(localized("Cancel")) { dismiss() }
-          }
-          ToolbarItem(placement: .primaryAction) {
-            Button(localized("Show my position"), systemImage: "location") {
-              model.locate()
-              centerOnFix()
-            }
-            .disabled(model.access == .denied)
+      VStack(spacing: 0) {
+        map
+        ScrollView {
+          controls.onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            controlsHeight = $0
           }
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(controlsHeight, height / 2))
+        .background(.bar)
+      }
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.height
+      } action: {
+        height = $0
+      }
+      .navigationTitle(localized("Location"))
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button(localized("Cancel")) { dismiss() }
+        }
+        ToolbarItem(placement: .primaryAction) {
+          Button(localized("Show my position"), systemImage: "location") {
+            followsNextFix = true
+            model.locate()
+            centerOnFix()
+          }
+          .disabled(!model.canAskOwnPosition)
+        }
+      }
     }
     .onAppear { model.start() }
     .onDisappear { model.stop() }
+    .task(id: model.access) { await model.checkSystemLocation() }
+    .task(id: model.fix?.date) {
+      guard let lifetime = model.remainingFixLifetime else { return }
+      try? await Task.sleep(for: .seconds(lifetime))
+      if !Task.isCancelled { model.dropStaleFix() }
+    }
+    .onChange(of: scenePhase) {
+      switch scenePhase {
+      case .background:
+        model.leave()
+      case .active:
+        model.comeBack()
+        Task { await model.checkSystemLocation() }
+      default:
+        break
+      }
+    }
     .onChange(of: model.fix) {
-      if model.pin == nil { centerOnFix() }
+      if followsNextFix { centerOnFix() }
     }
   }
 
@@ -51,15 +101,12 @@ struct ShareLocationSheet: View {
           .tint(.blue)
         }
         if let pin = model.pin {
-          Marker(localized("Pin"), coordinate: coordinate(pin))
+          Marker(localized("Dropped pin"), coordinate: coordinate(pin))
         }
       }
       .onMapCameraChange { center = $0.region.center }
       .onTapGesture { position in
         if let tapped = proxy.convert(position, from: .local) { drop(tapped) }
-      }
-      .accessibilityAction(named: localized("Drop a pin in the middle of the map")) {
-        if let center { drop(center) }
       }
     }
   }
@@ -68,7 +115,12 @@ struct ShareLocationSheet: View {
     VStack(spacing: 8) {
       note
       Button {
-        send(model.ownPosition)
+        if let location = model.shareOwnPosition() {
+          send(location)
+        } else {
+          followsNextFix = true
+          model.locate()
+        }
       } label: {
         HStack(spacing: 8) {
           if model.isLocating { ProgressView() }
@@ -77,23 +129,37 @@ struct ShareLocationSheet: View {
         .frame(maxWidth: .infinity)
       }
       .buttonStyle(.borderedProminent)
-      .disabled(model.ownPosition == nil)
+      .disabled(!model.canAskOwnPosition || model.isLocating || model.hasShared)
       Button {
-        send(model.pinnedPlace)
+        drop(center)
+      } label: {
+        Text(localized("Drop a pin in the middle of the map"))
+          .frame(maxWidth: .infinity)
+      }
+      .buttonStyle(.bordered)
+      Button {
+        if let location = model.sharePin() { send(location) }
       } label: {
         Text(localized("Share this place"))
           .frame(maxWidth: .infinity)
       }
       .buttonStyle(.bordered)
-      .disabled(model.pinnedPlace == nil)
+      .disabled(model.pin == nil || model.hasShared)
     }
     .controlSize(.large)
     .padding()
-    .background(.bar)
   }
 
   @ViewBuilder private var note: some View {
-    if model.access == .denied {
+    if model.isSystemLocationOff {
+      Text(
+        localized(
+          "Location Services are off on this device. Turn them on in Settings, Privacy & Security, or share a pin."
+        )
+      )
+      .textStyle(TextStyles.bodySmall)
+      .multilineTextAlignment(.center)
+    } else if model.access == .denied {
       Text(localized("Location access is off. Tap the map to share a place."))
         .textStyle(TextStyles.bodySmall)
         .multilineTextAlignment(.center)
@@ -122,18 +188,19 @@ struct ShareLocationSheet: View {
   }
 
   private func drop(_ place: CLLocationCoordinate2D) {
+    followsNextFix = false
     model.pin = GeoPoint(latitude: place.latitude, longitude: place.longitude)
   }
 
   private func centerOnFix() {
     guard let fix = model.fix else { return }
+    followsNextFix = false
     camera = .region(
       MKCoordinateRegion(
         center: coordinate(fix.point), latitudinalMeters: 800, longitudinalMeters: 800))
   }
 
-  private func send(_ location: LocationShare?) {
-    guard let location else { return }
+  private func send(_ location: LocationShare) {
     dismiss()
     Task { await viewModel.send(location: location) }
   }

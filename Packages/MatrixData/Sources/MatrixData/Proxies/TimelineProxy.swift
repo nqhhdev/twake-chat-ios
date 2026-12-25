@@ -330,7 +330,7 @@ public actor TimelineProxy: TimelineRepository {
     do {
       try await timeline.sendLocation(
         body: location.body, geoUri: location.geoUri, description: nil, zoomLevel: 15,
-        assetType: location.kind == .pin ? .pin : .sender, repliedToEventId: eventId)
+        assetType: LocationSend.assetType(of: location.kind), repliedToEventId: eventId)
     } catch {
       throw Self.failure("sendLocation", error)
     }

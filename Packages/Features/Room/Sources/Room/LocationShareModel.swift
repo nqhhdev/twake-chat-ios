@@ -1,26 +1,30 @@
 import Domain
+import Foundation
 import Observation
 
 @MainActor
 @Observable
 final class LocationShareModel {
+  static let fixLifetime: TimeInterval = 60
+
   private(set) var access = LocationAccess.undetermined
   private(set) var fix: DeviceFix?
   private(set) var hasFailed = false
+  private(set) var isSystemLocationOff = false
+  private(set) var hasShared = false
   var pin: GeoPoint?
 
+  private var isAway = false
   private let locator: any DeviceLocating
+  private let now: () -> Date
 
-  init(locator: any DeviceLocating) {
+  init(locator: any DeviceLocating, now: @escaping () -> Date = Date.init) {
     self.locator = locator
+    self.now = now
   }
 
-  var ownPosition: LocationShare? {
-    fix.map { LocationShare(point: $0.point, accuracy: $0.accuracy, kind: .ownPosition) }
-  }
-
-  var pinnedPlace: LocationShare? {
-    pin.map { LocationShare(point: $0, kind: .pin) }
+  static func openingCenter(secondsFromGMT: Int) -> GeoPoint {
+    GeoPoint(latitude: 25, longitude: min(180, max(-180, Double(secondsFromGMT) / 240)))
   }
 
   var isApproximate: Bool { access == .granted(isApproximate: true) }
@@ -30,17 +34,40 @@ final class LocationShareModel {
     return fix == nil && !hasFailed
   }
 
+  var canAskOwnPosition: Bool { access != .denied && !isSystemLocationOff }
+
+  var remainingFixLifetime: TimeInterval? {
+    fix.map { max(0, Self.fixLifetime - now().timeIntervalSince($0.date)) }
+  }
+
   func start() {
     locator.onEvent = { [weak self] in self?.receive($0) }
     access = locator.access
-    locate()
+    refresh()
   }
 
   func stop() {
     locator.onEvent = nil
   }
 
+  func leave() {
+    isAway = true
+    fix = nil
+  }
+
+  func comeBack() {
+    guard isAway else { return }
+    isAway = false
+    access = locator.access
+    refresh()
+  }
+
+  func checkSystemLocation() async {
+    isSystemLocationOff = await locator.isSystemLocationOff()
+  }
+
   func locate() {
+    guard !isAway else { return }
     hasFailed = false
     switch access {
     case .undetermined: locator.requestAccess()
@@ -49,16 +76,52 @@ final class LocationShareModel {
     }
   }
 
+  func dropStaleFix() {
+    guard let fix, isStale(fix) else { return }
+    self.fix = nil
+    refresh()
+  }
+
+  func shareOwnPosition() -> LocationShare? {
+    dropStaleFix()
+    guard let fix else { return nil }
+    return share(LocationShare(point: fix.point, accuracy: fix.accuracy, kind: .ownPosition))
+  }
+
+  func sharePin() -> LocationShare? {
+    guard let pin else { return nil }
+    return share(LocationShare(point: pin, kind: .pin))
+  }
+
+  private func share(_ location: LocationShare) -> LocationShare? {
+    guard !hasShared else { return nil }
+    hasShared = true
+    return location
+  }
+
+  private func refresh() {
+    if case .granted = access { locate() }
+  }
+
+  private func isStale(_ fix: DeviceFix) -> Bool {
+    now().timeIntervalSince(fix.date) >= Self.fixLifetime
+  }
+
   private func receive(_ event: DeviceLocationEvent) {
     switch event {
     case .access(let new):
       guard new != access else { return }
       access = new
       fix = nil
-      if case .granted = new { locate() }
+      refresh()
     case .fix(let new):
-      fix = new
-      hasFailed = false
+      guard !isAway else { return }
+      if isStale(new) {
+        hasFailed = fix == nil
+      } else {
+        fix = new
+        hasFailed = false
+      }
     case .failed:
       hasFailed = fix == nil
     }

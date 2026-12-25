@@ -1,5 +1,6 @@
 import CoreLocation
 import Domain
+import Foundation
 
 enum LocationAccess: Equatable {
   case undetermined
@@ -10,6 +11,7 @@ enum LocationAccess: Equatable {
 struct DeviceFix: Equatable {
   let point: GeoPoint
   let accuracy: Double
+  let date: Date
 }
 
 enum DeviceLocationEvent: Equatable {
@@ -24,6 +26,7 @@ protocol DeviceLocating: AnyObject {
   var access: LocationAccess { get }
   func requestAccess()
   func requestFix()
+  func isSystemLocationOff() async -> Bool
 }
 
 @MainActor
@@ -54,6 +57,10 @@ final class SystemLocator: NSObject, DeviceLocating, @preconcurrency CLLocationM
     manager.requestLocation()
   }
 
+  func isSystemLocationOff() async -> Bool {
+    await Task.detached { !CLLocationManager.locationServicesEnabled() }.value
+  }
+
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
     onEvent?(.access(access))
   }
@@ -65,7 +72,7 @@ final class SystemLocator: NSObject, DeviceLocating, @preconcurrency CLLocationM
         DeviceFix(
           point: GeoPoint(
             latitude: location.coordinate.latitude, longitude: location.coordinate.longitude),
-          accuracy: location.horizontalAccuracy)))
+          accuracy: location.horizontalAccuracy, date: location.timestamp)))
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {

@@ -1,5 +1,5 @@
 import Domain
-import RoomTestSupport
+import Foundation
 import Testing
 
 @testable import Room
@@ -8,6 +8,7 @@ import Testing
 private final class FakeLocator: DeviceLocating {
   var onEvent: ((DeviceLocationEvent) -> Void)?
   var access: LocationAccess
+  var isOff = false
   private(set) var accessRequests = 0
   private(set) var fixRequests = 0
 
@@ -17,6 +18,7 @@ private final class FakeLocator: DeviceLocating {
 
   func requestAccess() { accessRequests += 1 }
   func requestFix() { fixRequests += 1 }
+  func isSystemLocationOff() async -> Bool { isOff }
 
   func change(to new: LocationAccess) {
     access = new
@@ -25,65 +27,122 @@ private final class FakeLocator: DeviceLocating {
 }
 
 @MainActor
-struct LocationShareModelTests {
-  private let fix = DeviceFix(point: GeoPoint(latitude: 48.85, longitude: 2.35), accuracy: 12)
+private final class Clock {
+  var now = Date(timeIntervalSince1970: 1_000)
+}
 
-  @Test func nothingIsAskedBeforeTheSheetOpens() {
-    let locator = FakeLocator(.undetermined)
-    let model = LocationShareModel(locator: locator)
-    #expect(locator.accessRequests == 0)
-    #expect(locator.fixRequests == 0)
+@MainActor
+struct LocationShareModelTests {
+  private let clock = Clock()
+  private let point = GeoPoint(latitude: 48.85, longitude: 2.35)
+
+  private func model(_ locator: FakeLocator) -> LocationShareModel {
+    let model = LocationShareModel(locator: locator, now: { [clock] in clock.now })
     model.start()
+    return model
+  }
+
+  private func fix() -> DeviceFix {
+    DeviceFix(point: point, accuracy: 12, date: clock.now)
+  }
+
+  @Test func permissionIsAskedOnlyWhenThePersonAsksForTheirPosition() {
+    let locator = FakeLocator(.undetermined)
+    let model = model(locator)
+    #expect(locator.accessRequests == 0)
+    #expect(model.shareOwnPosition() == nil)
+    model.locate()
     #expect(locator.accessRequests == 1)
     #expect(locator.fixRequests == 0)
   }
 
-  @Test func grantedAccessGivesAPositionToShare() {
+  @Test func grantedAccessGivesAPositionToShareOnce() {
     let locator = FakeLocator(.undetermined)
-    let model = LocationShareModel(locator: locator)
-    model.start()
+    let model = model(locator)
+    model.locate()
     locator.change(to: .granted(isApproximate: false))
     #expect(locator.fixRequests == 1)
-    #expect(model.ownPosition == nil)
     #expect(model.isLocating)
-    locator.onEvent?(.fix(fix))
+    locator.onEvent?(.fix(fix()))
     #expect(
-      model.ownPosition
-        == LocationShare(point: fix.point, accuracy: 12, kind: .ownPosition))
-    #expect(!model.isLocating)
+      model.shareOwnPosition()
+        == LocationShare(point: point, accuracy: 12, kind: .ownPosition))
+    #expect(model.shareOwnPosition() == nil)
+    model.pin = point
+    #expect(model.sharePin() == nil)
   }
 
   @Test func deniedAccessLeavesThePinAndSendsNothingUntilItIsPlaced() {
     let locator = FakeLocator(.denied)
-    let model = LocationShareModel(locator: locator)
-    model.start()
+    let model = model(locator)
+    model.locate()
     #expect(locator.accessRequests == 0)
     #expect(locator.fixRequests == 0)
-    #expect(model.ownPosition == nil)
-    #expect(model.pinnedPlace == nil)
-    model.pin = fix.point
-    #expect(model.pinnedPlace == LocationShare(point: fix.point, kind: .pin))
+    #expect(!model.canAskOwnPosition)
+    #expect(model.shareOwnPosition() == nil)
+    #expect(model.sharePin() == nil)
+    model.pin = point
+    #expect(model.sharePin() == LocationShare(point: point, kind: .pin))
+  }
+
+  @Test func leavingTheAppForgetsThePositionAndComingBackAsksAgain() {
+    let locator = FakeLocator(.granted(isApproximate: false))
+    let model = model(locator)
+    locator.onEvent?(.fix(fix()))
+    model.leave()
+    locator.onEvent?(.fix(fix()))
+    #expect(model.fix == nil)
+    #expect(locator.fixRequests == 1)
+    model.comeBack()
+    #expect(model.fix == nil)
+    #expect(locator.fixRequests == 2)
+  }
+
+  @Test func aPositionOlderThanAMinuteIsNotShared() {
+    let locator = FakeLocator(.granted(isApproximate: false))
+    let model = model(locator)
+    let old = fix()
+    locator.onEvent?(.fix(old))
+    clock.now += 61
+    #expect(model.shareOwnPosition() == nil)
+    #expect(model.fix == nil)
+    #expect(locator.fixRequests == 2)
+    locator.onEvent?(.fix(old))
+    #expect(model.fix == nil)
+    #expect(model.hasFailed)
   }
 
   @Test func approximateAccessIsSaidAndARevokedOneForgetsThePosition() {
     let locator = FakeLocator(.granted(isApproximate: true))
-    let model = LocationShareModel(locator: locator)
-    model.start()
+    let model = model(locator)
     #expect(model.isApproximate)
-    locator.onEvent?(.fix(fix))
+    locator.onEvent?(.fix(fix()))
     locator.change(to: .denied)
-    #expect(model.ownPosition == nil)
+    #expect(model.fix == nil)
     #expect(!model.isApproximate)
+  }
+
+  @Test func locationServicesOffForTheDeviceAreSaid() async {
+    let locator = FakeLocator(.denied)
+    locator.isOff = true
+    let model = model(locator)
+    await model.checkSystemLocation()
+    #expect(model.isSystemLocationOff)
+    #expect(!model.canAskOwnPosition)
   }
 
   @Test func aFailedFixIsSaidAndCanBeAskedAgain() {
     let locator = FakeLocator(.granted(isApproximate: false))
-    let model = LocationShareModel(locator: locator)
-    model.start()
+    let model = model(locator)
     locator.onEvent?(.failed)
     #expect(model.hasFailed)
     model.locate()
     #expect(!model.hasFailed)
     #expect(locator.fixRequests == 2)
+  }
+
+  @Test func theMapOpensOverTheTimeZoneOfTheDevice() {
+    #expect(LocationShareModel.openingCenter(secondsFromGMT: 7 * 3600).longitude == 105)
+    #expect(LocationShareModel.openingCenter(secondsFromGMT: 0).longitude == 0)
   }
 }
