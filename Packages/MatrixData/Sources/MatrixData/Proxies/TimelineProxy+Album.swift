@@ -7,12 +7,13 @@ extension TimelineProxy {
     _ attachment: OutgoingAttachment, batchId: String, progress: @escaping UploadProgress
   ) async throws(TimelineError) {
     let opened = try openedState()
-    let uploader = Self.uploader(for: opened.client.client)
+    let gate = opened.client.uploads
+    let uploader = Self.uploader(for: opened.client.client, gate: gate)
+    let room = opened.room
     let url = attachment.fileURL
     guard FileManager.default.isReadableFile(atPath: url.path(percentEncoded: false)) else {
       throw .uploadFailed
     }
-    let isEncrypted = (try? await opened.room.latestEncryptionState()) != .notEncrypted
     let mimeType = Self.mimeType(for: attachment)
     var isVideo = false
     var visual: AttachmentMetadata.Visual
@@ -31,14 +32,21 @@ extension TimelineProxy {
     }
     defer { if let thumbnail { try? FileManager.default.removeItem(at: thumbnail.url) } }
     do {
-      let media = try await Self.upload(
-        url, mimeType: mimeType, encrypted: isEncrypted, uploader: uploader, progress: progress)
-      var thumbnailMedia: AlbumItemContent.Media?
+      let (media, thumbnailMedia) = try await Self.uploadedForRoom(
+        isEncrypted: { (try? await room.latestEncryptionState()) != .notEncrypted },
+        upload: { encrypted in
+          let media = try await Self.upload(
+            url, mimeType: mimeType, encrypted: encrypted, uploader: uploader, progress: progress)
+          var thumbnailMedia: AlbumItemContent.Media?
+          if let thumbnail {
+            thumbnailMedia = try await Self.upload(
+              thumbnail.url, mimeType: "image/jpeg", encrypted: encrypted, uploader: uploader,
+              progress: nil)
+          }
+          return (media, thumbnailMedia)
+        })
       var thumbnailInfo: [String: Any]?
       if let thumbnail {
-        thumbnailMedia = try await Self.upload(
-          thumbnail.url, mimeType: "image/jpeg", encrypted: isEncrypted, uploader: uploader,
-          progress: nil)
         thumbnailInfo = [
           "mimetype": "image/jpeg", "size": thumbnail.size, "w": thumbnail.width,
           "h": thumbnail.height,
@@ -53,11 +61,22 @@ extension TimelineProxy {
       let content = AlbumItemContent.content(
         item, batchId: batchId, replyTo: attachment.replyTo, threadRoot: threadRoot)
       let json = try JSONSerialization.data(withJSONObject: content)
-      _ = try await opened.room.sendRaw(
+      try gate.check()
+      _ = try await room.sendRaw(
         eventType: "m.room.message", content: String(decoding: json, as: UTF8.self))
     } catch {
       throw Self.failure("sendAlbumItem", error)
     }
+  }
+
+  static func uploadedForRoom<T>(
+    isolation: isolated (any Actor)? = #isolation, isEncrypted: () async -> Bool,
+    upload: (Bool) async throws -> T
+  ) async throws -> T {
+    let wasEncrypted = await isEncrypted()
+    let uploaded = try await upload(wasEncrypted)
+    guard !wasEncrypted, await isEncrypted() else { return uploaded }
+    return try await upload(true)
   }
 
   static func upload(
@@ -83,7 +102,7 @@ extension TimelineProxy {
     return try await use(sealed, sealedURL)
   }
 
-  private static func uploader(for client: Client) -> MediaUpload {
+  private static func uploader(for client: Client, gate: UploadGate) -> MediaUpload {
     MediaUpload(
       account: {
         let session = try client.session()
@@ -93,6 +112,6 @@ extension TimelineProxy {
       renew: {
         guard let userId = try? client.userId() else { return }
         _ = try? await client.searchUsers(searchTerm: userId, limit: 1)
-      })
+      }, gate: gate)
   }
 }

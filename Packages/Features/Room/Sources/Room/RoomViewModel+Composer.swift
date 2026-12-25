@@ -116,7 +116,7 @@ extension RoomViewModel {
       uploadCount -= 1
       if currentUpload == upload {
         currentUpload = nil
-        uploadProgress = nil
+        uploadProgress = span.upperBound < 1 ? span.upperBound : nil
       }
     }
     await timelineToOpen()
@@ -210,15 +210,9 @@ extension RoomViewModel {
     }
     let batchId = Self.albumId(for: kept)
     var sent = 0
-    let albumCount = batchId == nil ? 0 : kept.filter(\.isVisual).count
-    var albumIndex = 0
     for (index, item) in kept.enumerated() {
       let isLast = index == kept.count - 1
-      var span: ClosedRange<Double> = 0...1
-      if albumCount > 0, item.isVisual {
-        span = Double(albumIndex) / Double(albumCount)...Double(albumIndex + 1) / Double(albumCount)
-        albumIndex += 1
-      }
+      let span = Double(index) / Double(kept.count)...Double(index + 1) / Double(kept.count)
       let isSent = await upload(
         attachment: item.kind, fileURL: item.fileURL, mimeType: item.mimeType, size: item.size,
         caption: Self.caption(
@@ -228,6 +222,7 @@ extension RoomViewModel {
       if isSent { sent += 1 }
       AttachmentLoader.remove(item)
     }
+    if currentUpload == nil { uploadProgress = nil }
     if sent == 0 { giveBack(reply, caption: caption) }
     if let limitMessage { errorMessage = limitMessage }
     if !refused.isEmpty { errorMessage = Self.refusalMessage(refused) }

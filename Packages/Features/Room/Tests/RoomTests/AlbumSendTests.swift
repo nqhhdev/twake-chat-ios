@@ -97,7 +97,7 @@ struct AlbumSendTests {
     AttachmentLoader.remove(items[1])
   }
 
-  @Test func theProgressOfAnAlbumCoversAllItsItems() async throws {
+  @Test func theProgressOfABatchNeverGoesBack() async throws {
     let repository = FakeTimelineRepository()
     let room = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
@@ -106,13 +106,18 @@ struct AlbumSendTests {
     repository.beforeAttachmentSent = {
       for await _ in gate.stream { break }
     }
-    let items = [try file("a.png"), try file("b.png")]
+    let items = [
+      try file("a.png"), try file("b.pdf", kind: .file), try file("c.png"),
+    ]
     let sending = Task { await room.send(batch: items, caption: "") }
-    while room.uploadProgress != 0.25 { await Task.yield() }
-    gate.continuation.yield()
-    while room.uploadProgress != 0.75 { await Task.yield() }
-    gate.continuation.yield()
+    var seen: [Double] = []
+    for expected in [1.0 / 6, 0.5, 5.0 / 6] {
+      while abs((room.uploadProgress ?? 0) - expected) > 0.001 { await Task.yield() }
+      seen.append(room.uploadProgress ?? 0)
+      gate.continuation.yield()
+    }
     await sending.value
+    #expect(seen == seen.sorted())
     #expect(room.uploadProgress == nil)
   }
 

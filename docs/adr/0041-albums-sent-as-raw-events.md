@@ -30,14 +30,18 @@ status: draft
 
 ## Consequences
 **Good.** Albums from iOS group on Flutter and the web. **Costly.** An album has no local echo: the composer shows
-"Sending…" with the upload progress of the whole album, and a failed file is reported, not left to retry. The app
+"Sending…" with the upload progress of the whole batch, and a failed file is reported, not left to retry. The app
 carries its own attachment encryption, tested against `openssl`. It encrypts file to file in 1 MiB chunks, so the
 clear and encrypted bytes are never both held whole in memory. The pinned SDK cannot upload from a file:
 `Client.uploadMedia` takes `Data`, and `sendImage`/`sendVideo`/`sendGallery` with a file source read the whole file
 ([`try_into_bytes_and_filename`](https://github.com/matrix-org/matrix-rust-sdk/blob/9d1a09c7908597a9f5180804d3ebe147d0a7f0b3/crates/matrix-sdk-ui/src/timeline/mod.rs#L1194-L1208)).
 So the app uploads album files itself: `POST /_matrix/media/v3/upload` with `URLSession` from the clear or encrypted
-file, with the session's access token. On 401 it makes one SDK request so the SDK refreshes the token, and it tries
-429 and 502–504 answers and lost connections up to three times. A single file keeps the SDK's send and is still held
+file, with the session's access token. It follows no redirect. On 401 it makes one SDK request so the SDK refreshes
+the token. It tries up to three times on 429 and 503, and on 502, 504 and lost connections only while the body has not
+been sent whole, so a slow server does not get the file twice; it waits for an answer for five minutes. It honours
+`Retry-After` and `retry_after_ms` up to 30 seconds and fails the file beyond that. Sign-out and account switch cancel
+the upload. The room's encryption is read again after the upload, and a file uploaded in the clear for a room that has
+become encrypted is sealed and uploaded again. A single file keeps the SDK's send and is still held
 whole in memory. Files
 waiting to be sent, clear and encrypted, live in the temporary `twake-chat/outgoing/<account slot>` folder, removed
 after the send and at that account's sign-out; leftovers are removed at launch. **Alternatives rejected.** `sendGallery`: no other client reads it. Editing each picture after

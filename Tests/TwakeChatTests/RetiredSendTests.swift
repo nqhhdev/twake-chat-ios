@@ -143,6 +143,26 @@ struct RetiredSendTests {
     await waitUntil(within: .seconds(60)) { retiring.client == nil }
   }
 
+  @Test(arguments: [true, false])
+  func switchingAwayOrSigningOutEndsTheUploads(signsOut: Bool) async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let repository = repository()
+    _ = try await signIn(repository)
+    let client = try #require(await repository.clientProxy)
+    try client.uploads.check()
+
+    if signsOut {
+      try? await repository.logout()
+    } else {
+      await repository.close()
+    }
+
+    #expect(throws: CancellationError.self) { try client.uploads.check() }
+    await RetiringClients.end(at: storeDirectory)
+  }
+
   @Test
   func anUnansweredSendIsGivenUpAfterTheLimit() async throws {
     defer { cleanUp() }
