@@ -20,6 +20,7 @@ struct TimelineScroll: View {
 
   @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
   @State private var isAtBottom = true
+  @State private var isShort = false
   /// The newest row when the user scrolled up; what arrives after it is counted on the scroll-down button.
   @State private var lastSeenRowId: String?
   /// The row at the top of the viewport when a page was asked for, so a prepend keeps it there.
@@ -33,6 +34,15 @@ struct TimelineScroll: View {
 
   private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
 
+  private var needsOlder: Bool {
+    guard case .loaded = viewModel.state else { return false }
+    return switch viewModel.placeholder {
+    case .loading: true
+    case .paused: false
+    case nil: isShort && !viewModel.reachedStart
+    }
+  }
+
   var body: some View {
     let rows = viewModel.rows
     let newCount = ChatRow.incomingCount(after: lastSeenRowId, in: rows)
@@ -45,9 +55,6 @@ struct TimelineScroll: View {
           // No message to show yet: say so in the middle of the screen instead of a small spinner at its top.
           TimelinePlaceholderView(placeholder: placeholder, bubbleWidth: bubbleWidth) {
             Task { await viewModel.resumeHistory() }
-          }
-          .task(id: placeholder) {
-            if placeholder == .loading { await viewModel.loadOlderWhileVisible() }
           }
         } else if !viewModel.reachedStart {
           if viewModel.isHistoryPaused {
@@ -148,9 +155,8 @@ struct TimelineScroll: View {
       withAnimation(.easeOut(duration: 0.2)) { isAtBottom = geometry.isAtBottom }
       viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
       if viewModel.isFocused, geometry.isNearBottom { Task { await viewModel.loadNewer() } }
-      if geometry.isShort, !viewModel.reachedStart, viewModel.placeholder == nil {
-        Task { await viewModel.loadOlderWhileVisible() }
-      } else if !geometry.isShort {
+      isShort = geometry.isShort
+      if !geometry.isShort {
         if geometry.isNearTop {
           if paginationAnchorId == nil {
             paginationAnchorId =
@@ -161,6 +167,9 @@ struct TimelineScroll: View {
         }
         Task { await viewModel.topZoneChanged(isNearTop: geometry.isNearTop) }
       }
+    }
+    .task(id: needsOlder) {
+      if needsOlder { await viewModel.loadOlderWhileVisible() }
     }
     .onChange(of: viewModel.rows.map(\.id)) { old, new in
       restorePaginationAnchor(from: old, to: new)

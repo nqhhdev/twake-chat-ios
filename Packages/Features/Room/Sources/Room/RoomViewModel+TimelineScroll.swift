@@ -19,7 +19,9 @@ extension RoomViewModel {
         } else {
           try await repository.loadOlder()
         }
-      if epoch == timelineEpoch { reachedStart = reachesStart }
+      if epoch == timelineEpoch, place != nil || threadRootId != nil {
+        reachedStart = reachesStart
+      }
       return true
     } catch {
       // Scrolling up again tries once more.
