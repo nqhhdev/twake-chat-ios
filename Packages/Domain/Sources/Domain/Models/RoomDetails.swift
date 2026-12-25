@@ -38,6 +38,31 @@ public struct RoomDetails: Sendable, Equatable {
   /// Only moderators and administrators post (`events_default` 50 or more): a Broadcast, as `RoomSummary.isBroadcast`.
   public let isBroadcast: Bool
   public let canPin: Bool
+  public let historyVisibility: HistoryVisibility
+  public let canChangeHistoryVisibility: Bool
+
+  public enum HistoryVisibility: Sendable, Hashable {
+    case joined
+    case invited
+    case shared
+    case worldReadable
+    case unknown(String)
+
+    private var reach: Int? {
+      switch self {
+      case .joined: 0
+      case .invited: 1
+      case .shared: 2
+      case .worldReadable: 3
+      case .unknown: nil
+      }
+    }
+
+    public func opensFurther(than other: HistoryVisibility) -> Bool {
+      guard let reach, let otherReach = other.reach else { return false }
+      return reach > otherReach
+    }
+  }
 
   /// Who can join a room.
   public enum JoinRule: Sendable, Equatable, CaseIterable {
@@ -56,8 +81,11 @@ public struct RoomDetails: Sendable, Equatable {
     avatar: MediaReference? = nil, joinRule: JoinRule? = nil, canChangeAccess: Bool = false,
     canEnableEncryption: Bool = false, canBan: Bool = false, canRedactOthers: Bool = false,
     successorRoomId: String? = nil, directUserId: String? = nil, canSendMessages: Bool = true,
-    canNotifyRoom: Bool = false, isBroadcast: Bool = false, canPin: Bool = true
+    canNotifyRoom: Bool = false, isBroadcast: Bool = false, canPin: Bool = true,
+    historyVisibility: HistoryVisibility = .shared, canChangeHistoryVisibility: Bool = false
   ) {
+    self.historyVisibility = historyVisibility
+    self.canChangeHistoryVisibility = canChangeHistoryVisibility
     self.canPin = canPin
     self.canNotifyRoom = canNotifyRoom
     self.isBroadcast = isBroadcast
@@ -205,6 +233,8 @@ public protocol RoomDetailsRepository: LeaveCheckRepository {
     async throws(RoomDetailsError)
   /// Changes who can join.
   func setJoinRule(_ rule: RoomDetails.JoinRule, roomId: String) async throws(RoomDetailsError)
+  func setHistoryVisibility(_ visibility: RoomDetails.HistoryVisibility, roomId: String)
+    async throws(RoomDetailsError)
   func spaceAccess(roomId: String) async -> RoomSpaceAccess
   func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError)
   /// Turns end-to-end encryption on; it cannot be turned off.

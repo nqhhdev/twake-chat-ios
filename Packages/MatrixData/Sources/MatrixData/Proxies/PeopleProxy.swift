@@ -97,13 +97,17 @@ public actor PeopleProxy: PeopleRepository {
     let client = try await client()
     do {
       return try await client.client.createRoom(
-        request: CreateRoomParameters(
-          name: name.trimmingCharacters(in: .whitespacesAndNewlines), isEncrypted: true,
-          isDirect: false,
-          visibility: .private, preset: .privateChat, invite: userIds))
+        request: Self.groupParameters(name: name, inviting: userIds))
     } catch {
       throw .requestFailed
     }
+  }
+
+  static func groupParameters(name: String, inviting userIds: [String]) -> CreateRoomParameters {
+    CreateRoomParameters(
+      name: name.trimmingCharacters(in: .whitespacesAndNewlines), isEncrypted: true,
+      isDirect: false, visibility: .private, preset: .privateChat, invite: userIds,
+      historyVisibilityOverride: .joined)
   }
 
   /// Over `/createRoom`: the SDK's `CreateRoomParameters` has no room type.
