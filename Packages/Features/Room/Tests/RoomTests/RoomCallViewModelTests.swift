@@ -74,7 +74,7 @@ struct RoomCallViewModelTests {
 
     func pendingAnswer(roomId: String) -> UUID? { answer }
 
-    func reportStarted(_ id: UUID, roomId: String, title: String) async {
+    func reportStarted(_ id: UUID, roomId: String, title: String, hasVideo: Bool) async {
       events.append("started \(title)")
     }
     func reportConnected(_ id: UUID) { events.append("connected") }
@@ -109,7 +109,7 @@ struct RoomCallViewModelTests {
     let viewModel = RoomCallViewModel(
       roomId: "!r", repository: calls, system: system, center: CallCenter())
     await viewModel.load()
-    #expect(viewModel.actionTitle == "Start call")
+    #expect(viewModel.actionTitle == "Video call")
     await viewModel.open(title: "Room")
     #expect(await calls.opened == [.start])
     #expect(viewModel.activeCall?.url.absoluteString == "https://call.example.org/room")
@@ -406,7 +406,9 @@ struct RoomCallViewModelTests {
       roomId: "!r", repository: calls, system: system, center: center)
     await room.load()
     await room.joinIfAnswered(title: "Room")
-    #expect(await calls.presentations == [CallPresentation(skipLobby: true, isVoice: isVoice)])
+    #expect(
+      await calls.presentations
+        == [CallPresentation(skipLobby: isVoice ? nil : true, isVoice: isVoice)])
   }
 
   @Test(arguments: [false, true])
@@ -436,13 +438,14 @@ struct RoomCallViewModelTests {
   }
 
   @Test(arguments: [false, true])
-  func theCallButtonSaysNothingAboutTheLobby(isCallRunning: Bool) async {
+  func theCallButtonAsksForTheLobbyOnlyForARunningCallOfUnknownKind(isCallRunning: Bool) async {
     let calls = FakeCalls(states: isCallRunning ? [Self.active] : [])
     let room = RoomCallViewModel(roomId: "!r", repository: calls, center: CallCenter())
     await room.load()
     await room.watch()
     await room.open(title: "Room")
-    #expect(await calls.presentations == [CallPresentation()])
+    #expect(
+      await calls.presentations == [CallPresentation(skipLobby: isCallRunning ? false : nil)])
   }
 
   @Test func aCallBackSaysNothingAboutTheLobby() async {

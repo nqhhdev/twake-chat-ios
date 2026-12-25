@@ -11,6 +11,7 @@ enum MissedCall {
   static let category = "missed-call"
   static let callBackAction = "call-back"
   static let messageAction = "message"
+  static let isVoiceKey = "missed_call_is_voice"
 
   static func identifier(eventId: String) -> String { "missed-call.\(eventId)" }
 
@@ -26,10 +27,12 @@ enum MissedCall {
     content.sound = .default
     content.threadIdentifier = ring.roomId
     content.categoryIdentifier = category
-    content.userInfo = [
+    var userInfo: [String: Any] = [
       PushPayload.roomIdKey: ring.roomId, PushPayload.eventIdKey: ring.eventId,
       PushPayload.userIdKey: userId,
     ]
+    if ring.isKindKnown { userInfo[isVoiceKey] = ring.isVoice }
+    content.userInfo = userInfo
     return UNNotificationRequest(
       identifier: identifier(eventId: ring.eventId), content: content, trigger: nil)
   }

@@ -249,6 +249,40 @@ struct MissedCallTests {
     #expect(accounts.root.push.pendingRoomId == "!room:a")
     #expect(center.pendingJoinRoomId == "!room:a")
     #expect(center.isCallBack(roomId: "!room:a"))
+    #expect(center.answeredKind(roomId: "!room:a") == false)
+  }
+
+  @Test func callBackOfAMissedVoiceCallAsksForAVoiceCall() async throws {
+    defer { cleanUp() }
+    let accounts = coordinator(ScriptedCheck())
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+    let request = MissedCall.request(ring(isVoice: true), userId: "@alice:a", accountLabel: nil)
+    let action = try #require(
+      NotificationAction(
+        actionIdentifier: MissedCall.callBackAction, userText: nil,
+        userInfo: request.content.userInfo, title: request.content.title))
+    await accounts.handle(action)
+
+    #expect(center.answeredKind(roomId: "!room:a") == true)
+  }
+
+  @Test(arguments: [(false, true, false), (true, true, true), (false, false, nil)])
+  func callBackKeepsTheKindOfTheMissedCall(isVoice: Bool, isKindKnown: Bool, expected: Bool?)
+    throws
+  {
+    defer { cleanUp() }
+    let missed = CallRing(
+      roomId: "!room:a", eventId: "$ring", roomName: "Team", isVoice: isVoice,
+      expiresAt: Date(), accountUserId: "@alice:a", isKindKnown: isKindKnown)
+    let request = MissedCall.request(missed, userId: "@alice:a", accountLabel: nil)
+    let action = try #require(
+      NotificationAction(
+        actionIdentifier: MissedCall.callBackAction, userText: nil,
+        userInfo: request.content.userInfo, title: request.content.title))
+    #expect(action.isVoice == expected)
+    #expect(action.ring == nil)
   }
 
   private func callBackAction() throws -> NotificationAction {

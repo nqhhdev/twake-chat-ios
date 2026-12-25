@@ -12,9 +12,47 @@ public struct CallMemberEvent: Sendable, Equatable {
   }
 }
 
+private enum CallMembershipContent {
+  static let defaultExpiry: TimeInterval = 4 * 60 * 60
+
+  static func memberships(in contentJSON: String) -> [[String: Any]] {
+    guard
+      let object = try? JSONSerialization.jsonObject(with: Data(contentJSON.utf8)) as? [String: Any]
+    else { return [] }
+    return object["memberships"] as? [[String: Any]] ?? [object]
+  }
+
+  static func created(_ membership: [String: Any], sentAt: Date) -> Date {
+    seconds(membership["created_ts"]).map(Date.init(timeIntervalSince1970:)) ?? sentAt
+  }
+
+  static func expiry(_ membership: [String: Any]) -> TimeInterval {
+    seconds(membership["expires"]) ?? defaultExpiry
+  }
+
+  private static func seconds(_ milliseconds: Any?) -> TimeInterval? {
+    (milliseconds as? NSNumber).map { $0.doubleValue / 1000 }
+  }
+}
+
+public enum RunningCallKind {
+  public static func isVoice(members: [CallMemberEvent], now: Date) -> Bool? {
+    let intents = members.flatMap { event in
+      CallMembershipContent.memberships(in: event.contentJSON)
+        .filter { membership in
+          membership["device_id"] is String
+            && CallMembershipContent.created(membership, sentAt: event.sentAt)
+              .addingTimeInterval(CallMembershipContent.expiry(membership)) > now
+        }
+        .map { $0["m.call.intent"] as? String }
+    }
+    if intents.contains("audio") { return true }
+    return !intents.isEmpty && intents.allSatisfy { $0 == "video" } ? false : nil
+  }
+}
+
 public struct OwnDeviceRingRule: Sendable {
   private static let serverClockSkew: TimeInterval = 5
-  private static let defaultExpiry: TimeInterval = 4 * 60 * 60
 
   public let userId: String
   public let deviceId: String
@@ -37,30 +75,15 @@ public struct OwnDeviceRingRule: Sendable {
     let earliest = ringSentAt.addingTimeInterval(-Self.serverClockSkew)
     return members.contains { event in
       event.sender == userId
-        && memberships(in: event.contentJSON).contains { membership in
+        && CallMembershipContent.memberships(in: event.contentJSON).contains { membership in
           guard let device = membership["device_id"] as? String, device != deviceId else {
             return false
           }
-          let created = date(milliseconds: membership["created_ts"]) ?? event.sentAt
-          let expiry = seconds(milliseconds: membership["expires"]) ?? Self.defaultExpiry
+          let created = CallMembershipContent.created(membership, sentAt: event.sentAt)
+          let expiry = CallMembershipContent.expiry(membership)
           return created >= earliest && created.addingTimeInterval(expiry) > now
         }
     }
-  }
-
-  private func memberships(in contentJSON: String) -> [[String: Any]] {
-    guard
-      let object = try? JSONSerialization.jsonObject(with: Data(contentJSON.utf8)) as? [String: Any]
-    else { return [] }
-    return object["memberships"] as? [[String: Any]] ?? [object]
-  }
-
-  private func seconds(milliseconds value: Any?) -> TimeInterval? {
-    (value as? NSNumber).map { $0.doubleValue / 1000 }
-  }
-
-  private func date(milliseconds value: Any?) -> Date? {
-    seconds(milliseconds: value).map(Date.init(timeIntervalSince1970:))
   }
 }
 

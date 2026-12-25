@@ -9,14 +9,28 @@ struct RoomCallButton: View {
   let calls: RoomCallViewModel
   let title: String
 
+  let isDirect: Bool
+
   var body: some View {
     if calls.isOpening {
       ProgressView()
     } else {
-      Button(calls.actionTitle, systemImage: calls.state.isActive ? "video.fill" : "video") {
+      ForEach(calls.headerButtons(isDirect: isDirect), id: \.self) { button($0) }
+    }
+  }
+
+  @ViewBuilder
+  private func button(_ kind: CallHeaderButton) -> some View {
+    if kind == .voice {
+      Button(localized("Voice call"), systemImage: "phone") {
+        Task { await calls.open(title: title, isVoice: true) }
+      }
+      .accessibilityIdentifier(A11yIdentifiers.room.voiceCallButton)
+    } else {
+      Button(calls.actionTitle, systemImage: kind == .join ? "video.fill" : "video") {
         Task { await calls.open(title: title) }
       }
-      .tint(calls.state.isActive ? .green : nil)
+      .tint(kind == .join ? .green : nil)
       .accessibilityIdentifier(A11yIdentifiers.room.callButton)
     }
   }

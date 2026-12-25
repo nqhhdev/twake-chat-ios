@@ -2372,6 +2372,22 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Thoại" } }
       }
     },
+    "Voice call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel vocal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gọi thoại"
+          }
+        }
+      }
+    },
     "Call in progress": {
       "localizations": {
         "fr": {
@@ -7396,22 +7412,6 @@
         }
       }
     },
-    "Start call": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Démarrer un appel"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bắt đầu cuộc gọi"
-          }
-        }
-      }
-    },
     "Start video call": {
       "localizations": {
         "fr": {
@@ -8500,6 +8500,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Video"
+          }
+        }
+      }
+    },
+    "Video call": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appel vidéo"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gọi video"
           }
         }
       }
