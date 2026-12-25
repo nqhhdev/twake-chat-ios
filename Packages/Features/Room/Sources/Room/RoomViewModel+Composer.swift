@@ -136,10 +136,7 @@ extension RoomViewModel {
           kind: kind, fileURL: fileURL, mimeType: mimeType, size: size, caption: caption,
           replyTo: replyTo, batchId: batchId),
         progress: { [weak self] fraction in
-          Task { @MainActor in
-            continued?.uploaded(fraction)
-            self?.report(upload, didReach: fraction)
-          }
+          Task { @MainActor in self?.report(upload, didReach: fraction, to: continued) }
         },
         uploaded: continued.map { send -> UploadProgress in
           { fraction in Task { @MainActor in send.uploaded(fraction) } }
@@ -154,7 +151,10 @@ extension RoomViewModel {
 
   var outgoingDirectory: URL { media.outgoingDirectory }
 
-  private func report(_ upload: UUID, didReach fraction: Double) {
+  private func report(
+    _ upload: UUID, didReach fraction: Double, to continued: (any ContinuedSend)?
+  ) {
+    continued?.uploaded(fraction)
     guard currentUpload == upload else { return }
     uploadProgress = max(uploadProgress ?? 0, fraction)
   }

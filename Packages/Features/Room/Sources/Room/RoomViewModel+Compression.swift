@@ -20,10 +20,7 @@ extension RoomViewModel {
     let id = UUID()
     let directory = outgoingDirectory
     let report: @Sendable (Double) -> Void = { [weak self] fraction in
-      Task { @MainActor in
-        continued?.compressed(fraction)
-        self?.compression(id, didReach: fraction)
-      }
+      Task { @MainActor in self?.compression(id, didReach: fraction, to: continued) }
     }
     let task = Task {
       try await MediaPreparer.prepare(
@@ -50,7 +47,10 @@ extension RoomViewModel {
     return ready
   }
 
-  private func compression(_ id: UUID, didReach fraction: Double) {
+  private func compression(
+    _ id: UUID, didReach fraction: Double, to continued: (any ContinuedSend)?
+  ) {
+    continued?.compressed(fraction)
     guard preparations[id] != nil else { return }
     compressions[id] = fraction
     showCompression()
