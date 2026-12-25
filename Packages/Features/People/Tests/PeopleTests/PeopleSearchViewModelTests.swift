@@ -17,6 +17,105 @@ struct PeopleSearchViewModelTests {
       mode: mode, repository: repository, debounce: .seconds(60), onOpen: opened)
   }
 
+  private let federated = PublicGroupOption(serverName: "example.org", federates: true)
+  private let closed = PublicGroupOption(serverName: "example.org", federates: false)
+  private let carol = Person(id: "@carol:elsewhere.org", displayName: "Carol")
+
+  private func groupModel(_ repository: FakePeopleRepository) async -> PeopleSearchViewModel {
+    let viewModel = viewModel(repository, mode: .group)
+    await viewModel.loadPublicGroupOption()
+    viewModel.groupName = "Team"
+    await viewModel.tap(alice)
+    return viewModel
+  }
+
+  @Test func thePublicSwitchIsHiddenAndTheGroupPrivateWhenTheServerDoesNotOfferIt() async {
+    let repository = FakePeopleRepository()
+    let viewModel = await groupModel(repository)
+    viewModel.isPublicGroup = true
+
+    await viewModel.createGroup()
+
+    #expect(!viewModel.offersPublicGroup)
+    #expect(repository.createdPublicGroups.isEmpty)
+    #expect(repository.createdGroups.map(\.name) == ["Team"])
+  }
+
+  @Test func aPublicDraftCreatesAPublicGroup() async {
+    let repository = FakePeopleRepository()
+    repository.publicOption = federated
+    let viewModel = await groupModel(repository)
+    viewModel.isPublicGroup = true
+
+    await viewModel.createGroup()
+
+    #expect(repository.createdPublicGroups.map(\.name) == ["Team"])
+    #expect(repository.createdGroups.isEmpty)
+  }
+
+  @Test func turningTheSwitchOffAgainAfterAFailureCreatesAPrivateGroup() async {
+    let repository = FakePeopleRepository()
+    repository.publicOption = federated
+    let viewModel = await groupModel(repository)
+    viewModel.isPublicGroup = true
+    repository.fails = true
+    await viewModel.createGroup()
+    #expect(viewModel.isPublicGroup)
+
+    repository.fails = false
+    viewModel.isPublicGroup = false
+    await viewModel.createGroup()
+
+    #expect(repository.createdPublicGroups.isEmpty)
+    #expect(repository.createdGroups.count == 1)
+  }
+
+  @Test func theSwitchResetsWhenTheServerStopsOfferingPublicGroups() async {
+    let repository = FakePeopleRepository()
+    repository.publicOption = federated
+    let viewModel = await groupModel(repository)
+    viewModel.isPublicGroup = true
+
+    repository.publicOption = nil
+    await viewModel.loadPublicGroupOption()
+
+    #expect(!viewModel.isPublicGroup)
+  }
+
+  @Test func aClosedPublicGroupIsNotCreatedWhileSomeoneFromAnotherServerIsPicked() async {
+    let repository = FakePeopleRepository()
+    repository.publicOption = closed
+    let viewModel = await groupModel(repository)
+    await viewModel.tap(carol)
+    viewModel.isPublicGroup = true
+
+    #expect(viewModel.peopleWhoCannotJoin == [carol])
+    #expect(!viewModel.canCreateGroup)
+    await viewModel.createGroup()
+    #expect(repository.createdPublicGroups.isEmpty)
+    #expect(repository.createdGroups.isEmpty)
+    #expect(viewModel.selected == [alice, carol])
+
+    await viewModel.tap(carol)
+    await viewModel.createGroup()
+    #expect(repository.createdPublicGroups.map(\.userIds) == [[alice.id]])
+  }
+
+  @Test func peopleFromOtherServersCanBeInvitedWhenTheGroupFederatesOrIsPrivate() async {
+    let repository = FakePeopleRepository()
+    repository.publicOption = federated
+    let viewModel = await groupModel(repository)
+    await viewModel.tap(carol)
+    viewModel.isPublicGroup = true
+    #expect(viewModel.peopleWhoCannotJoin.isEmpty)
+
+    repository.publicOption = closed
+    await viewModel.loadPublicGroupOption()
+    viewModel.isPublicGroup = false
+    #expect(viewModel.peopleWhoCannotJoin.isEmpty)
+    #expect(viewModel.canCreateGroup)
+  }
+
   @Test func searchingShowsThePeopleFound() async {
     let repository = FakePeopleRepository()
     repository.people = [alice, bob]

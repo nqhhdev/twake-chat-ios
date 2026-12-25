@@ -49,6 +49,22 @@
         }
       }
     },
+    "%@ cannot join: this group is closed to other servers. Remove them or turn off Public group.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ : impossible de rejoindre, ce groupe est fermé aux autres serveurs. Retirez ces personnes ou désactivez Groupe public."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ không thể tham gia: nhóm này đóng với các máy chủ khác. Hãy bỏ họ ra hoặc tắt Nhóm công khai."
+          }
+        }
+      }
+    },
     "%@ is already in your contacts.": {
       "localizations": {
         "fr": {
@@ -157,6 +173,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mọi người"
+          }
+        }
+      }
+    },
+    "Anyone can find and join. Messages are not end-to-end encrypted.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout le monde peut le trouver et le rejoindre. Les messages ne sont pas chiffrés de bout en bout."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai cũng có thể tìm thấy và tham gia. Tin nhắn không được mã hóa đầu cuối."
+          }
+        }
+      }
+    },
+    "Anyone on this server can find and join. People from other servers cannot. Messages are not end-to-end encrypted.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout le monde sur ce serveur peut le trouver et le rejoindre. Les personnes d’autres serveurs ne le peuvent pas. Les messages ne sont pas chiffrés de bout en bout."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi người trên máy chủ này đều có thể tìm thấy và tham gia. Người ở máy chủ khác thì không. Tin nhắn không được mã hóa đầu cuối."
           }
         }
       }
@@ -1197,6 +1245,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Những người bạn mời qua email, SMS hoặc liên kết sẽ hiện ở đây."
+          }
+        }
+      }
+    },
+    "Public group": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groupe public"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhóm công khai"
           }
         }
       }

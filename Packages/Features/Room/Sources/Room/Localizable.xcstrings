@@ -131,6 +131,78 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Tìm biểu tượng cảm xúc" } }
       }
     },
+    "Listed in the public directory": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Visible dans l’annuaire public" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hiển thị trong danh bạ công khai" } }
+      }
+    },
+    "Room address": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Adresse du salon" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Địa chỉ phòng" } }
+      }
+    },
+    "address": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "adresse" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "dia-chi" } }
+      }
+    },
+    "Save address": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Enregistrer l’adresse" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Lưu địa chỉ" } }
+      }
+    },
+    "Remove address": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimer l’adresse" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Xóa địa chỉ" } }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Inconnu" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không xác định" } }
+      }
+    },
+    "Could not change the directory listing. The server may not allow it.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de modifier la visibilité dans l’annuaire. Le serveur ne l’autorise peut-être pas." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể thay đổi hiển thị trong danh bạ. Máy chủ có thể không cho phép." } }
+      }
+    },
+    "Use lowercase letters, digits, dots, dashes and underscores.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Utilisez des minuscules, des chiffres, des points, des tirets et des tirets bas." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Dùng chữ thường, chữ số, dấu chấm, gạch ngang và gạch dưới." } }
+      }
+    },
+    "This address is already taken.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette adresse est déjà prise." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Địa chỉ này đã được dùng." } }
+      }
+    },
+    "Could not change the address. Please try again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de modifier l’adresse. Veuillez réessayer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể thay đổi địa chỉ. Vui lòng thử lại." } }
+      }
+    },
+    "This address is too long.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette adresse est trop longue." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Địa chỉ này quá dài." } }
+      }
+    },
+    "Could not load the public directory settings.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de charger les réglages de l’annuaire public." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể tải cài đặt danh bạ công khai." } }
+      }
+    },
     "Smileys & People": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Smileys et personnes" } },

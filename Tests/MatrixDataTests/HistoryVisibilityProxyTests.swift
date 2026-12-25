@@ -7,6 +7,8 @@ struct HistoryVisibilityProxyTests {
   @Test func aNewEncryptedGroupShowsItsHistoryFromTheJoin() {
     let request = PeopleProxy.groupParameters(name: " Team ", inviting: ["@bob:example.org"])
     #expect(request.isEncrypted)
+    #expect(String(describing: request.visibility) == "private")
+    #expect(String(describing: request.preset) == "privateChat")
     let sent = request.historyVisibilityOverride.map { RoomDetailsProxy.historyVisibility($0) }
     #expect(sent == .joined)
     #expect(request.name == "Team")
