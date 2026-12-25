@@ -13,6 +13,7 @@ struct MessageMediaView: View {
   let viewModel: RoomViewModel
 
   @State private var isViewerShown = false
+  @State private var retry = PictureRetry()
   @State private var downloaded: DownloadedFile?
   @State private var isDownloading = false
   @State private var downloadTask: Task<Void, Never>?
@@ -113,13 +114,13 @@ struct MessageMediaView: View {
         } else {
           playVideo()
         }
-      } else {
+      } else if retry.tap() == .open {
         isViewerShown = true
       }
     } label: {
       RemoteImage(
         media: media, size: size, repository: viewModel.media,
-        prefersOriginal: Self.wasJustSent(message)
+        prefersOriginal: Self.wasJustSent(message), retry: retriesPicture ? $retry : nil
       )
       .frame(width: size.width, height: size.height)
       .clipShape(.rect(cornerRadius: 12))
@@ -144,7 +145,13 @@ struct MessageMediaView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(Self.accessibilityLabel(of: message.body))
+    .accessibilityLabel(
+      retriesPicture && retry.hasFailed
+        ? localized("Picture failed to load") : Self.accessibilityLabel(of: message.body)
+    )
+    .accessibilityHint(
+      retriesPicture && retry.hasFailed ? localized("Double-tap to retry") : ""
+    )
     .accessibilityActions {
       if downloadTask != nil {
         Button(localized("Cancel")) { cancelDownload() }
@@ -156,6 +163,10 @@ struct MessageMediaView: View {
         pictures: [media], startIndex: 0, repository: viewModel.media, title: message.senderName)
     }
     .sheet(item: sharedDownload) { file in ShareSheetLink(url: file.url) }
+  }
+
+  private var retriesPicture: Bool {
+    if case .video = message.body { false } else { true }
   }
 
   private var isAudio: Bool {
@@ -345,6 +356,7 @@ struct RemoteImage: View {
   /// to the thumbnail.
   var prefersOriginal = false
   var images = DecodedImageCache.shared
+  var retry: Binding<PictureRetry>?
 
   @State private var image: Loaded?
   @State private var failed: Request?
@@ -359,11 +371,13 @@ struct RemoteImage: View {
   private struct Request: Hashable {
     let source: String
     let pixels: Int
+    let attempt: Int
   }
 
   var body: some View {
     let request = Request(
-      source: media.source, pixels: ImageDecoding.maxPixelSize(fitting: size, scale: scale))
+      source: media.source, pixels: ImageDecoding.maxPixelSize(fitting: size, scale: scale),
+      attempt: retry?.wrappedValue.attempt ?? 0)
     ZStack {
       if let shown = images.image(source: request.source, pixels: request.pixels)
         ?? stored(image, for: request)
@@ -378,7 +392,11 @@ struct RemoteImage: View {
           Rectangle().fill(SysColors.surface)
         }
         if failed == request {
-          Image(systemName: "photo").foregroundStyle(SysColors.textSecondary)
+          if retry == nil {
+            Image(systemName: "photo").foregroundStyle(SysColors.textSecondary)
+          } else {
+            RetryPictureBadge()
+          }
         } else {
           ProgressView()
         }
@@ -395,8 +413,11 @@ struct RemoteImage: View {
     if let cached = images.image(source: request.source, pixels: request.pixels) {
       image = Loaded(source: request.source, image: cached)
       failed = nil
+      retry?.wrappedValue.finished(isShown: true)
       return
     }
+    retry?.wrappedValue.started()
+    failed = nil
     let hash = media.blurhash
     if stored(image, for: request) == nil, let hash {
       let drawn = await Task.detached(priority: .userInitiated) {
@@ -418,6 +439,26 @@ struct RemoteImage: View {
       }
     }
     failed = loaded == nil ? request : nil
+    retry?.wrappedValue.finished(isShown: loaded != nil || stored(image, for: request) != nil)
+  }
+}
+
+struct RetryPictureBadge: View {
+  var body: some View {
+    ViewThatFits {
+      Label(localized("Tap to retry"), systemImage: "arrow.clockwise")
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
+      Image(systemName: "arrow.clockwise")
+        .padding(10)
+        .background(.regularMaterial, in: Circle())
+    }
+    .textStyle(TextStyles.labelMedium)
+    .foregroundStyle(SysColors.onSurface)
+    .padding(4)
   }
 }
 
@@ -429,6 +470,7 @@ struct ImageViewer: View {
   let repository: any MediaRepository
   let title: String
   let library: any PhotoLibrarySaving
+  let pasteboard: any PasteboardWriting
 
   let startIndex: Int
 
@@ -437,13 +479,15 @@ struct ImageViewer: View {
   @State private var pages: AlbumImageCache
   @State private var memoryGeneration = 0
   @State private var isSaving = false
-  /// What the last Save to Photos did, shown as a toast for two seconds.
-  @State private var saveOutcome: SaveToPhotosOutcome?
+  @State private var isCopying = false
+  @State private var notice: ViewerNotice?
 
   init(
     pictures: [MediaReference], startIndex: Int, repository: any MediaRepository, title: String,
-    library: any PhotoLibrarySaving = SystemPhotoLibrary()
+    library: any PhotoLibrarySaving = SystemPhotoLibrary(),
+    pasteboard: any PasteboardWriting = SystemPasteboard()
   ) {
+    self.pasteboard = pasteboard
     self.pictures = pictures
     self.repository = repository
     self.title = title
@@ -513,6 +557,15 @@ struct ImageViewer: View {
             .accessibilityLabel(localized("Share"))
           }
           ToolbarItem(placement: .bottomBar) {
+            if isCopying {
+              ProgressView().tint(.white).accessibilityLabel(localized("Loading"))
+            } else {
+              Button(localized("Copy Picture"), systemImage: "doc.on.doc") {
+                Task { await copy(pictures[currentIndex]) }
+              }
+            }
+          }
+          ToolbarItem(placement: .bottomBar) {
             Button(localized("Save to Photos"), systemImage: "square.and.arrow.down") {
               Task { await save(pictures[currentIndex]) }
             }
@@ -522,22 +575,23 @@ struct ImageViewer: View {
       }
     }
     .overlay(alignment: .top) {
-      if let saveOutcome {
+      if let notice {
         Toast(
-          text: saveOutcome.text,
-          systemImage: saveOutcome.isSaved ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
+          text: notice.text,
+          systemImage: notice.isSuccess ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
         )
       }
     }
-    .animation(.spring(response: 0.4, dampingFraction: 0.8), value: saveOutcome)
-    .sensoryFeedback(trigger: saveOutcome) { _, new in
+    .animation(.spring(response: 0.4, dampingFraction: 0.8), value: notice)
+    .sensoryFeedback(trigger: notice) { _, new in
       guard let new else { return nil }
-      return new.isSaved ? .success : .error
+      return new.isSuccess ? .success : .error
     }
-    .task(id: saveOutcome) {
-      guard saveOutcome != nil else { return }
+    .task(id: notice) {
+      guard let notice else { return }
+      AccessibilityNotification.Announcement(notice.text).post()
       try? await Task.sleep(for: .seconds(2))
-      if !Task.isCancelled { saveOutcome = nil }
+      if !Task.isCancelled { self.notice = nil }
     }
   }
 
@@ -545,8 +599,22 @@ struct ImageViewer: View {
     guard !isSaving else { return }
     isSaving = true
     defer { isSaving = false }
-    saveOutcome = await .saving(picture: picture, from: repository, to: library)
+    let outcome = await SaveToPhotosOutcome.saving(picture: picture, from: repository, to: library)
+    notice = ViewerNotice(text: outcome.text, isSuccess: outcome.isSaved)
   }
+
+  private func copy(_ picture: MediaReference) async {
+    guard !isCopying else { return }
+    isCopying = true
+    defer { isCopying = false }
+    let outcome = await PictureCopy.copy(picture, from: repository, to: pasteboard)
+    notice = ViewerNotice(text: outcome.text, isSuccess: outcome == .copied)
+  }
+}
+
+struct ViewerNotice: Equatable {
+  let text: String
+  let isSuccess: Bool
 }
 
 /// One picture of the viewer: it loads, fades in, and zooms with a pinch or a double tap.
@@ -587,7 +655,7 @@ struct ZoomablePicture: View {
   let onLoad: (UIImage) -> Void
 
   @State private var image: UIImage?
-  @State private var failed = false
+  @State private var retry = PictureRetry()
   @State private var zoom: CGFloat = 1
   @State private var lastZoom: CGFloat = 1
 
@@ -615,9 +683,22 @@ struct ZoomablePicture: View {
             lastZoom = zoom
           }
           .transition(.opacity.combined(with: .scale(scale: 0.96)))
-      } else if failed {
-        Label(localized("Could not load the picture."), systemImage: "photo").foregroundStyle(
-          .white)
+      } else if retry.hasFailed {
+        Button {
+          _ = retry.tap()
+        } label: {
+          VStack(spacing: 12) {
+            Label(localized("Could not load the picture."), systemImage: "photo")
+            Label(localized("Tap to retry"), systemImage: "arrow.clockwise")
+          }
+          .multilineTextAlignment(.center)
+          .foregroundStyle(.white)
+          .padding(24)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(localized("Picture failed to load"))
+        .accessibilityHint(localized("Double-tap to retry"))
       } else {
         ProgressView().tint(.white)
       }
@@ -628,12 +709,12 @@ struct ZoomablePicture: View {
       zoom = 1
       lastZoom = 1
     }
-    .task(id: "\(media.source)-\(load)-\(showsFullSize)-\(memoryGeneration)") {
+    .task(id: "\(media.source)-\(load)-\(showsFullSize)-\(memoryGeneration)-\(retry.attempt)") {
       guard load else {
         image = nil
-        failed = false
         return
       }
+      retry.started()
       do {
         let data = try await repository.content(media)
         let fullSize = showsFullSize
@@ -645,10 +726,10 @@ struct ZoomablePicture: View {
           return ImageDecoding.thumbnail(data: data, maxPixelSize: limit)
         }.value
         withAnimation(.easeOut(duration: 0.25)) { image = loaded }
-        failed = loaded == nil
+        retry.finished(isShown: loaded != nil)
         if let loaded { onLoad(loaded) }
       } catch {
-        failed = true
+        if !Task.isCancelled { retry.finished(isShown: image != nil) }
       }
     }
   }
@@ -744,35 +825,53 @@ struct AlbumGrid: View {
           .frame(width: width, height: height)
           .clipped()
       } else {
-        Button {
-          guard viewModel.focus == nil else { return }
+        AlbumCell(width: width, height: height, media: entry.element, viewModel: viewModel) {
           viewerStart = ViewerStart(index: entry.offset)
-        } label: {
-          cellImage(entry, width: width, height: height)
+        } overlay: {
+          moreBadge(at: entry.offset)
         }
-        .buttonStyle(.plain)
       }
     }
   }
 
-  private func cellImage(
-    _ entry: (offset: Int, element: MediaReference), width: CGFloat, height: CGFloat
-  ) -> some View {
-    RemoteImage(
-      media: entry.element, size: CGSize(width: width, height: height), repository: viewModel.media
-    )
-    .frame(width: width, height: height)
-    .clipped()
-    .overlay {
-      let hidden = pictures.count - Self.maxCells
-      if entry.offset == Self.maxCells - 1, hidden > 0 {
-        ZStack {
-          Color.black.opacity(0.45)
-          Text(verbatim: "+\(hidden)").textStyle(TextStyles.headlineSmall).foregroundStyle(.white)
-        }
+  @ViewBuilder private func moreBadge(at offset: Int) -> some View {
+    let hidden = pictures.count - Self.maxCells
+    if offset == Self.maxCells - 1, hidden > 0 {
+      ZStack {
+        Color.black.opacity(0.45)
+        Text(verbatim: "+\(hidden)").textStyle(TextStyles.headlineSmall).foregroundStyle(.white)
       }
     }
-    .contentShape(Rectangle())
+  }
+}
+
+private struct AlbumCell<Overlay: View>: View {
+  let width: CGFloat
+  let height: CGFloat
+  let media: MediaReference
+  let viewModel: RoomViewModel
+  let open: () -> Void
+  @ViewBuilder let overlay: () -> Overlay
+
+  @State private var retry = PictureRetry()
+
+  var body: some View {
+    Button {
+      guard viewModel.focus == nil else { return }
+      if retry.tap() == .open { open() }
+    } label: {
+      RemoteImage(
+        media: media, size: CGSize(width: width, height: height), repository: viewModel.media,
+        retry: $retry
+      )
+      .frame(width: width, height: height)
+      .clipped()
+      .overlay { if !retry.hasFailed { overlay() } }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(localized("Picture failed to load"), isEnabled: retry.hasFailed)
+    .accessibilityHint(retry.hasFailed ? localized("Double-tap to retry") : "")
   }
 }
 
