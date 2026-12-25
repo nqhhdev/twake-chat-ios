@@ -160,18 +160,17 @@ jobs:
           xcode-version: ${{ env.XCODE_VERSION }}
           cache-name: unit-tests
 
-      - name: Boot the simulator early
-        continue-on-error: true
-        timeout-minutes: 3
-        run: |
-          mkdir -p build
-          udid="$(scripts/boot-simulator.sh "$SIMULATOR_DESTINATION" build/simulator-boot.log)"
-          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
-
       - name: Host tests (Domain, AppShared)
         run: |
           swift test --package-path Packages/Domain --enable-code-coverage
           swift test --package-path Packages/AppShared --enable-code-coverage
+
+      - name: Boot the simulator and stop unused services
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          udid="$(scripts/quiet-simulator.sh "$SIMULATOR_DESTINATION")"
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
 
       - name: Simulator tests (TwakeChat test plan)
         timeout-minutes: 30
@@ -195,11 +194,12 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         run: |
-          echo "Booted early: ${SIMULATOR_UDID:-none}"
-          grep -a 'boot started\|boot finished' build/simulator-boot.log || true
+          echo "Booted before the tests: ${SIMULATOR_UDID:-none}"
           xcrun simctl list devices booted
           echo "Test clones:"
           xcrun simctl --set testing list devices
+          echo "Largest processes (resident KB):"
+          ps -A -o rss= -o comm= | sort -rn | sed -n '1,30s|/.*/||p'
 
       - name: Coverage report (#351)
         if: success() || failure()
