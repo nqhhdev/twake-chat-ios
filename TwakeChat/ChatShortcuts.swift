@@ -173,8 +173,8 @@ final class ShellWindow {
   weak var anchor: UIView?
 
   var isSomethingPresented: Bool {
-    let root = anchor?.window?.rootViewController
-    guard let presented = root?.presentedViewController else { return false }
+    guard let window = anchor?.window else { return true }
+    guard let presented = window.rootViewController?.presentedViewController else { return false }
     return !(presented is UISearchController)
   }
 }

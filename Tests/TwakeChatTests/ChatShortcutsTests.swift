@@ -121,7 +121,10 @@ struct ChatShortcutsTests {
     #expect(Set(keys).count == keys.count)
   }
 
-  @Test func onlyThePresentationInItsOwnWindowTurnsTheShortcutsOff() throws {
+  @Test(arguments: [UIModalPresentationStyle.pageSheet, .fullScreen])
+  func onlyThePresentationInItsOwnWindowTurnsTheShortcutsOff(
+    style: UIModalPresentationStyle
+  ) throws {
     let scene = try #require(
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let own = UIWindow(windowScene: scene)
@@ -141,7 +144,25 @@ struct ChatShortcutsTests {
 
     other.rootViewController?.present(UIViewController(), animated: false)
     #expect(!shell.isSomethingPresented)
-    own.rootViewController?.present(UIViewController(), animated: false)
+    let cover = UIViewController()
+    cover.modalPresentationStyle = style
+    own.rootViewController?.present(cover, animated: false)
     #expect(shell.isSomethingPresented)
+  }
+
+  @Test func shortcutsWaitUntilTheShellIsInAWindow() throws {
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let shell = ShellWindow()
+    #expect(shell.isSomethingPresented)
+    let anchor = UIView()
+    shell.anchor = anchor
+    #expect(shell.isSomethingPresented)
+    let window = UIWindow(windowScene: scene)
+    defer { window.isHidden = true }
+    window.rootViewController = UIViewController()
+    window.isHidden = false
+    window.rootViewController?.view.addSubview(anchor)
+    #expect(!shell.isSomethingPresented)
   }
 }
