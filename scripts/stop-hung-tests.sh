@@ -36,6 +36,7 @@ tries=0
 stall=0
 counters=""
 width=""
+exec 3>&1
 
 stopped() {
   kill $(jobs -p) 2>/dev/null
@@ -46,7 +47,7 @@ stopped() {
   fi
   print_vitals
   exit 0
-}
+} >&3
 trap stopped TERM INT
 
 count() {
@@ -60,7 +61,7 @@ count() {
 bounded() {
   local job polls=0 status
   rm -f "$scratch"
-  "$@" >"$scratch" 2>/dev/null &
+  "$@" >"$scratch" 2>/dev/null 3>&- &
   job=$!
   while kill -0 "$job" 2>/dev/null; do
     if ((polls++ >= command_limit * 10)); then
@@ -197,14 +198,14 @@ take() {
   trap 'kill $samples $deadline 2>/dev/null; exit 0' TERM
   mkdir -p "$out"
   for pid in "$@"; do
-    nice -n 10 sample "$pid" "$seconds" -file "$out/$name-$pid.txt" >/dev/null 2>&1 &
+    nice -n 10 sample "$pid" "$seconds" -file "$out/$name-$pid.txt" >/dev/null 2>&1 3>&- &
     samples="$samples $!"
   done
   (
     trap 'kill $! 2>/dev/null; exit 0' TERM
     sleep "$each" &
     wait $! && kill -9 $samples
-  ) >/dev/null 2>&1 &
+  ) >/dev/null 2>&1 3>&- &
   deadline=$!
   wait $samples
   kill "$deadline" 2>/dev/null
@@ -221,7 +222,7 @@ take() {
 
 while ((SECONDS < limit)); do
   left=$((limit - SECONDS))
-  sleep $((left < interval ? left : interval)) &
+  sleep $((left < interval ? left : interval)) 3>&- &
   wait $!
   ((SECONDS < limit)) || break
   record
@@ -256,13 +257,13 @@ while ((SECONDS < limit)); do
   {
     take 1 "host-$taken" $pids
     print_stack "host-$taken" $pids
-  } &
+  } 3>&- &
   sampler=$!
 done
 
 echo "::error::Tests still running after ${limit}s: interrupting xcodebuild. Stacks are in $out."
 mkdir -p "$out"
-pids="$(bounded pgrep -f 'TwakeChat\.app/TwakeChat|Agents/xctest')" && take 5 sample $pids &
+pids="$(bounded pgrep -f 'TwakeChat\.app/TwakeChat|Agents/xctest')" && take 5 sample $pids 3>&- &
 wait
 print_vitals
 bounded pkill -INT -P "$PPID" -x xcodebuild

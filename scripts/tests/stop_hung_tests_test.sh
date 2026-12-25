@@ -176,4 +176,24 @@ started=$SECONDS
 SAMPLE_LIMIT=1 "$script" 1 "$work/stuck" "$work/output" >"$work/stuck.log" 2>/dev/null
 ((SECONDS - started < 30)) || fail "a stuck sample is stopped"
 grep -q -- "-INT" "$work/killed" || fail "the interrupt comes after a stuck sample"
+
+cat >"$work/bin/uptime" <<STUB
+#!/bin/sh
+echo >>"$work/uptimes"
+[ "\$(wc -l <"$work/uptimes")" -ne 2 ] || { touch "$work/recording"; sleep 2; }
+echo "load average: 1.00"
+STUB
+chmod +x "$work/bin/uptime"
+SAMPLE_INTERVAL=1 "$script" 60 "$work/redirected" "$work/output" >"$work/redirected.log" 2>/dev/null &
+watchdog=$!
+for _ in $(seq 200); do
+  [[ -e "$work/recording" ]] && break
+  sleep 0.1
+done
+[[ -e "$work/recording" ]] || fail "the watchdog records a second time"
+kill "$watchdog"
+wait "$watchdog" || fail "redirected: a stopped watchdog exits 0"
+grep -q 'Memory, swap and disk' "$work/redirected.log" ||
+  fail "a stop while the load is written still reports to the job log"
+rm "$work/bin/uptime"
 echo "OK"
