@@ -13,7 +13,7 @@ public actor TimelineProxy: TimelineRepository {
   let roomId: String
   let content: RoomContentKind?
   let threadRoot: String?
-  var typingHandles: [TaskHandle] = []
+  var namedListeners: [(handle: TaskHandle, stop: @Sendable () -> Void)] = []
   let clientProxy: @Sendable () async -> ClientProxy?
   let mustEncrypt: MustEncryptRooms
   let threadDrafts: ThreadDrafts
@@ -349,26 +349,20 @@ public actor TimelineProxy: TimelineRepository {
     let room = opened.room
     let (stream, continuation) = AsyncStream<[IdentityWarning]>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
-    let states = IdentityStates()
-    let listener = IdentityListener { changes in
-      Task {
-        let current = await states.apply(changes)
-        var warnings: [IdentityWarning] = []
-        for (userId, kind) in current.sorted(by: { $0.key < $1.key }) {
-          let name =
-            ((try? await room.memberDisplayName(userId: userId)) ?? nil)
-            .flatMap { $0.isEmpty ? nil : $0 } ?? userId
-          warnings.append(IdentityWarning(userId: userId, name: name, kind: kind))
-        }
-        continuation.yield(warnings)
-      }
-    }
+    let feed = OrderedFeed.identityWarnings(
+      names: MemberNames(room: room, keeping: opened.client)
+    ) { continuation.yield($0) }
+    let listener = IdentityListener { feed.send($0) }
     guard let handle = try? await room.subscribeToIdentityStatusChanges(listener: listener) else {
+      feed.stop()
       continuation.finish()
       return stream
     }
-    continuation.onTermination = { _ in handle.cancel() }
-    typingHandles.append(handle)
+    continuation.onTermination = { _ in
+      handle.cancel()
+      feed.stop()
+    }
+    namedListeners.append((handle, { feed.stop() }))
     return stream
   }
 
@@ -423,19 +417,16 @@ public actor TimelineProxy: TimelineRepository {
     let ownUserId = try? opened.client.userId
     let (names, continuation) = AsyncStream<[String]>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
-    let listener = TypingListener { userIds in
-      Task {
-        var result: [String] = []
-        for userId in userIds where userId != ownUserId {
-          let name = (try? await room.memberDisplayName(userId: userId)) ?? nil
-          result.append(name.flatMap { $0.isEmpty ? nil : $0 } ?? userId)
-        }
-        continuation.yield(result)
-      }
-    }
+    let feed = OrderedFeed.typing(
+      excluding: ownUserId, names: MemberNames(room: room, keeping: opened.client)
+    ) { continuation.yield($0) }
+    let listener = TypingListener { feed.send($0) }
     let handle = room.subscribeToTypingNotifications(listener: listener)
-    continuation.onTermination = { _ in handle.cancel() }
-    typingHandles.append(handle)
+    continuation.onTermination = { _ in
+      handle.cancel()
+      feed.stop()
+    }
+    namedListeners.append((handle, { feed.stop() }))
     return names
   }
 
@@ -500,8 +491,11 @@ public actor TimelineProxy: TimelineRepository {
 
   public func close() async {
     await closeFocused()
-    for handle in typingHandles { handle.cancel() }
-    typingHandles = []
+    for listener in namedListeners {
+      listener.handle.cancel()
+      listener.stop()
+    }
+    namedListeners = []
     let feed = roomFeed
     roomFeed = nil
     feed?.finish()
