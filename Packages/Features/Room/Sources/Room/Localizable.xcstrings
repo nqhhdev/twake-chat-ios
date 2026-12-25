@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Delete this message and send a smaller file.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimez ce message et envoyez un fichier plus petit." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hãy xoá tin nhắn này và gửi tệp nhỏ hơn." } }
+      }
+    },
+    "Too large to send": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Trop volumineux pour être envoyé" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Quá lớn, không gửi được" } }
+      }
+    },
     "Delete this message and send its text in shorter parts.": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Supprimez ce message et envoyez son texte en plusieurs parties plus courtes." } },

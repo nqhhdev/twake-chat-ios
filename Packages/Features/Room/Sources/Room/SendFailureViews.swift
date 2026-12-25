@@ -40,13 +40,14 @@ struct SendFailureButton: View {
     } label: {
       Label(
         failure == .tooLong
-          ? localized("Too long to send") : localized("Not sent, tap to see why"),
+          ? viewModel.sendFailureReason(failure, of: message)
+          : localized("Not sent, tap to see why"),
         systemImage: "exclamationmark.circle"
       )
       .foregroundStyle(SysColors.error)
     }
     .buttonStyle(.plain)
-    .accessibilityHint(viewModel.sendFailureReason(failure))
+    .accessibilityHint(viewModel.sendFailureReason(failure, of: message))
   }
 }
 
@@ -62,7 +63,7 @@ struct SendFailureSheet: View {
         if let resolution = confirming {
           confirmation(of: resolution)
         } else {
-          Text(viewModel.sendFailureReason(failure))
+          Text(viewModel.sendFailureReason(failure, of: message))
             .font(.headline)
             .accessibilityAddTraits(.isHeader)
           Text(explanation)
@@ -164,7 +165,9 @@ struct SendFailureSheet: View {
     case .invalidMedia:
       localized("Delete this message and attach the file again.")
     case .tooLong:
-      localized("Delete this message and send its text in shorter parts.")
+      message.isText
+        ? localized("Delete this message and send its text in shorter parts.")
+        : localized("Delete this message and send a smaller file.")
     case .server(let detail):
       detail.isEmpty ? localized("Try to send the message again, or delete it.") : detail
     }

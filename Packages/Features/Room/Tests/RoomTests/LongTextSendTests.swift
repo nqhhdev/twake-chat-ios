@@ -89,6 +89,57 @@ struct LongTextSendTests {
         == [.send(first), .send(second + "\n" + third), .send("quick")])
   }
 
+  @Test(arguments: [true, false])
+  func leavingTheChatWaitsForAMessageStillInTheQueue(_ sends: Bool) async {
+    let repository = FakeTimelineRepository()
+    if !sends { repository.failTexts([.success(()), .success(()), .failure(.requestFailed)]) }
+    let viewModel = viewModel(repository, room: "leave\(sends)")
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    let firstPart = first
+    repository.beforeTextSent = { text in
+      if text == firstPart { for await _ in gate {} }
+    }
+    let screen = Task { await viewModel.start() }
+    while !repository.calls.contains(.open) { await Task.yield() }
+    viewModel.draft = long
+    let sending = Task { await viewModel.send() }
+    while !repository.calls.contains(.send(first)) { await Task.yield() }
+    viewModel.draft = "quick"
+    let quick = Task { await viewModel.send() }
+    while !viewModel.draft.isEmpty { await Task.yield() }
+    repository.finish()
+    for _ in 0..<50 { await Task.yield() }
+    #expect(!repository.calls.contains(.close))
+    open.finish()
+    await sending.value
+    await quick.value
+    await screen.value
+    #expect(repository.calls.contains(.send("quick")))
+    #expect(repository.draft == (sends ? nil : "quick"))
+  }
+
+  @Test func theUnsentTextDoesNotReplaceAnOpenEdit() async {
+    let repository = FakeTimelineRepository()
+    repository.failTexts([.success(()), .failure(.requestFailed)])
+    let viewModel = viewModel(repository)
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    let firstPart = first
+    repository.beforeTextSent = { text in
+      if text == firstPart { for await _ in gate {} }
+    }
+    viewModel.draft = long
+    let sending = Task { await viewModel.send() }
+    while !repository.calls.contains(.send(first)) { await Task.yield() }
+    viewModel.composerMode = .edit(eventId: "$1")
+    viewModel.draft = "edited"
+    open.finish()
+    await sending.value
+    #expect(viewModel.draft == "edited")
+    #expect(repository.draft == second + "\n" + third)
+    viewModel.cancelComposerMode()
+    #expect(viewModel.draft == second + "\n" + third)
+  }
+
   @Test func aLongEditSendsNothingAndSaysWhy() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)

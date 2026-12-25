@@ -9,6 +9,15 @@ extension TimelineMessage {
   }
 }
 
+extension TimelineMessage {
+  var isText: Bool {
+    switch body {
+    case .text, .emote, .notice: true
+    default: false
+    }
+  }
+}
+
 extension RoomViewModel {
   func showSendFailure(_ message: TimelineMessage) {
     guard message.explainedFailure != nil, let transactionId = message.transactionId else { return }
@@ -101,7 +110,7 @@ extension RoomViewModel {
     }
   }
 
-  func sendFailureReason(_ failure: SendFailure) -> String {
+  func sendFailureReason(_ failure: SendFailure, of message: TimelineMessage? = nil) -> String {
     let names = namesOfAffected(by: failure).formatted(.list(type: .and))
     return switch failure {
     case .network: localized("Waiting for network")
@@ -110,7 +119,8 @@ extension RoomViewModel {
     case .verifyThisDevice: localized("Not sent: verify this device first")
     case .sessionExpired: localized("Not sent: your session expired")
     case .invalidMedia: localized("Not sent: the attachment can't be read")
-    case .tooLong: localized("Too long to send")
+    case .tooLong:
+      message?.isText == false ? localized("Too large to send") : localized("Too long to send")
     case .server: localized("Not sent: something went wrong")
     }
   }

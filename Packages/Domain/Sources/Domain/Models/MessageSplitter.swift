@@ -7,12 +7,11 @@ public struct MessageSplitter: Sendable {
 
   public struct Part: Sendable, Equatable {
     public let text: String
-    public let remainder: String
+    public internal(set) var source: Substring
+    let prefix: String
+    let tail: Substring
 
-    public init(text: String, remainder: String) {
-      self.text = text
-      self.remainder = remainder
-    }
+    public var remainder: String { prefix + tail }
   }
 
   private let mentions: [String: Int]
@@ -30,12 +29,13 @@ public struct MessageSplitter: Sendable {
   }
 
   public func split(_ text: String) -> [Part] {
-    let whole = [Part(text: text, remainder: text)]
-    let units = text.utf16.count
-    if units <= Self.maxUnits, fits(text) { return whole }
+    let whole = [Part(text: text, source: text[...], prefix: "", tail: text[...])]
+    if fits(text) { return whole }
     let scan = Scan(text, mentions: mentions, emotes: emotes)
     var parts: [Part] = []
     var start = 0
+    var index = text.startIndex
+    var covered = text.startIndex
     while start < scan.count {
       let prefix = scan.prefix(at: start)
       let end = scan.end(from: start, prefix: prefix)
@@ -45,17 +45,24 @@ public struct MessageSplitter: Sendable {
       if end < scan.count {
         body = scan.isInFence(end) ? Self.droppingLastNewline(body) : Self.trimmingEnd(body)
       }
+      var next = end
+      while next < scan.count, !scan.isInFence(next), let after = scan.blankLineEnd(from: next) {
+        next = after
+      }
+      let nextIndex = text.utf16.index(index, offsetBy: scan.units[next] - scan.units[start])
       if !body.allSatisfy(\.isWhitespace) {
-        let rest = String(scan.characters[start...])
         parts.append(
-          Part(text: prefix + body + closer, remainder: start == 0 ? text : prefix + rest))
+          Part(
+            text: prefix + body + closer, source: text[covered..<nextIndex], prefix: prefix,
+            tail: text[index...]))
+        covered = nextIndex
       }
-      start = end
-      while start < scan.count, !scan.isInFence(start), let next = scan.blankLineEnd(from: start) {
-        start = next
-      }
+      start = next
+      index = nextIndex
     }
-    return parts.isEmpty ? whole : parts
+    guard let last = parts.indices.last else { return whole }
+    parts[last].source = text[parts[last].source.startIndex...]
+    return parts
   }
 
   private static func withoutListIndent(_ body: String) -> String {
@@ -75,13 +82,25 @@ public struct MessageSplitter: Sendable {
 }
 
 private struct Fence {
+  static let longestMark = 16
+  static let longestLanguage = 24
+
   let quote: String
   let marker: String
   let info: String
   let content: Range<Int>
+
+  var reopenedQuote: String { quote.utf16.count > Self.longestMark ? "" : quote }
+
+  var language: String {
+    let word = info.drop(while: \.isWhitespace).prefix { !$0.isWhitespace }
+    return word.utf16.count > Self.longestLanguage ? "" : String(word)
+  }
 }
 
 private struct Scan {
+  private static let longestCharacter = 1000
+
   let characters: [Character]
   let count: Int
   private(set) var units: [Int]
@@ -92,7 +111,10 @@ private struct Scan {
   private var lineStarts: [Int] = [0]
 
   init(_ text: String, mentions: [String: Int], emotes: [String: Int]) {
-    characters = Array(text)
+    characters = text.flatMap { character in
+      character.utf16.count > Self.longestCharacter
+        ? character.unicodeScalars.map(Character.init) : [character]
+    }
     count = characters.count
     units = [0]
     bytes = [0]
@@ -106,6 +128,7 @@ private struct Scan {
     }
     var extra = Array(repeating: 0, count: count)
     readFences()
+    keepLinksWhole()
     protect(text, mentions: mentions, emotes: emotes, extra: &extra)
     var added = 0
     for index in 0..<count {
@@ -137,27 +160,50 @@ private struct Scan {
     return cost
   }
 
+  private mutating func keepLinksWhole() {
+    var open: Int?
+    var failedUpTo = 0
+    var index = 0
+    while index < count {
+      let character = characters[index]
+      if character.isNewline {
+        open = nil
+      } else if character == "[" {
+        open = open ?? index
+      } else if character == "]" {
+        if let start = open, index + 2 < count, characters[index + 1] == "(",
+          index + 2 >= failedUpTo
+        {
+          var end = index + 2
+          while end < count, characters[end] != ")", !characters[end].isWhitespace { end += 1 }
+          if end < count, characters[end] == ")" {
+            keepWhole(start..<(end + 1))
+            index = end
+          } else {
+            failedUpTo = end
+          }
+        }
+        open = nil
+      }
+      index += 1
+    }
+  }
+
   private mutating func protect(
     _ text: String, mentions: [String: Int], emotes: [String: Int], extra: inout [Int]
   ) {
-    var positions: [String.Index: Int] = [:]
-    var index = text.startIndex
-    for position in 0..<count {
-      positions[index] = position
-      index = text.index(after: index)
-    }
-    positions[text.endIndex] = count
+    var positions = Array(repeating: -1, count: units[count] + 1)
+    for position in 0...count { positions[units[position]] = position }
 
     func range(_ found: Range<String.Index>) -> Range<Int>? {
-      guard let lower = positions[found.lowerBound], let upper = positions[found.upperBound]
-      else { return nil }
-      return lower..<upper
+      let lower = positions[found.lowerBound.utf16Offset(in: text)]
+      let upper = positions[found.upperBound.utf16Offset(in: text)]
+      return lower >= 0 && upper >= lower ? lower..<upper : nil
     }
-    let links = text.matches(of: /\[[^\]\n]*\]\([^)\s]*\)/).map(\.range)
     let addresses = text.matches(of: /(?:(?:https?|ftp|matrix|mxc):\/\/|www\.|mailto:)\S+/)
       .map(\.range)
     let code = text.matches(of: /`[^`\n]+`/).map(\.range)
-    for found in links + addresses + code {
+    for found in addresses + code {
       if let found = range(found) { keepWhole(found) }
     }
     for match in text.matches(of: /:([A-Za-z0-9_+\-.]+):/) {
@@ -218,6 +264,7 @@ private struct Scan {
           open = nil
         }
       } else if let match = rest.wholeMatch(of: /[ ]{0,3}(```+|~~~+)(.*)/),
+        match.output.1.utf16.count <= Fence.longestMark,
         !(match.output.1.hasPrefix("`") && match.output.2.contains("`"))
       {
         open = (quote, String(match.output.1), String(match.output.2), start, next)
@@ -238,14 +285,27 @@ private struct Scan {
     return String(match.output)
   }
 
+  private static func index<Element>(
+    of position: Int, in elements: [Element], range: (Element) -> Range<Int>
+  ) -> Int? {
+    var low = 0
+    var high = elements.count
+    while low < high {
+      let middle = (low + high) / 2
+      if range(elements[middle]).lowerBound < position { low = middle + 1 } else { high = middle }
+    }
+    guard low > 0, position < range(elements[low - 1]).upperBound else { return nil }
+    return low - 1
+  }
+
   private func fence(at position: Int) -> Fence? {
-    fences.first { $0.content.contains(position) && position > $0.content.lowerBound }
+    Self.index(of: position, in: fences) { $0.content }.map { fences[$0] }
   }
 
   func isInFence(_ position: Int) -> Bool { fence(at: position) != nil }
 
   private func isInSpoiler(_ position: Int) -> Bool {
-    spoilers.contains { $0.lowerBound < position && position < $0.upperBound }
+    Self.index(of: position, in: spoilers) { $0 } != nil
   }
 
   private func isMidLine(_ position: Int) -> Bool {
@@ -265,20 +325,21 @@ private struct Scan {
   func prefix(at position: Int) -> String {
     guard position > 0 else { return "" }
     if let fence = fence(at: position) {
-      let opener = fence.quote + fence.marker + fence.info + "\n"
-      return isMidLine(position) ? opener + fence.quote : opener
+      let quote = fence.reopenedQuote
+      let opener = quote + fence.marker + fence.language + "\n"
+      return isMidLine(position) ? opener + quote : opener
     }
     var prefix = ""
     if isMidLine(position) {
       let start = lineStart(of: position)
       let quote = Self.quote(of: String(characters[start..<position]))
-      if quote.count < position - start { prefix = quote }
+      if quote.count < position - start, quote.utf16.count <= Fence.longestMark { prefix = quote }
     }
     return isInSpoiler(position) ? prefix + "||" : prefix
   }
 
   func closer(at position: Int) -> String {
-    if let fence = fence(at: position) { return "\n" + fence.quote + fence.marker }
+    if let fence = fence(at: position) { return "\n" + fence.reopenedQuote + fence.marker }
     return isInSpoiler(position) ? "||" : ""
   }
 

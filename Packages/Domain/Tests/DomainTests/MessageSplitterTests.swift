@@ -100,11 +100,72 @@ struct MessageSplitterTests {
     #expect(parts.allSatisfy { $0.text.utf16.count <= 4096 && splitter.fits($0.text) })
   }
 
+  @Test func aLongFenceLineIsNotRepeatedInEveryPart() {
+    let info = "swift " + String(repeating: "x", count: 14_000)
+    let text = "```" + info + "\n" + String(repeating: "let a = 1\n", count: 800) + "```"
+    let parts = splitter.split(text)
+    #expect(parts.count < 10)
+    #expect(parts.allSatisfy { splitter.fits($0.text) })
+  }
+
+  @Test(arguments: ["> ", "`", "~", "["])
+  func aLongRunOfOneMarkStaysBounded(_ mark: String) {
+    let text = String(repeating: mark, count: 4000) + "\n" + String(repeating: "word ", count: 2000)
+    let parts = splitter.split(text)
+    #expect(parts.count <= text.utf16.count / 500 + 2)
+    #expect(parts.allSatisfy { splitter.fits($0.text) })
+  }
+
+  @Test func oneHugeCharacterIsStillCutUnderTheLimit() {
+    let text = "a" + String(repeating: "\u{301}", count: 20_000)
+    let parts = splitter.split(text)
+    #expect(parts.allSatisfy { $0.text.utf16.count <= 4096 })
+    #expect(parts.map(\.source).joined() == text)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: ["[", "[](", "](", "||", ":a"])
+  func unfinishedMarkupIsReadInLinearTime(_ unit: String) {
+    let parts = splitter.split(String(repeating: unit, count: 40_000))
+    #expect(parts.allSatisfy { $0.text.utf16.count <= 4096 })
+  }
+
+  @Test(arguments: 0..<60)
+  func randomTextIsCoveredOnceWithinTheLimits(_ seed: Int) {
+    var random = SeededNumbers(state: UInt64(seed) &+ 1)
+    let pieces = [
+      "a", "word ", " ", "\n", "\n\n", "```", "```swift\n", "~~~", "> ", "- ", "    ", "||", "`",
+      "[", "](",
+      ")", "https://", ":a:", "👨‍👩‍👧‍👦", "ệ", "\u{301}", "\r\n", "\u{1B}", "\"", "<", "*",
+    ]
+    var text = ""
+    let length = Int.random(in: 1...9000, using: &random)
+    while text.utf16.count < length {
+      let piece = pieces.randomElement(using: &random) ?? "a"
+      text += String(repeating: piece, count: Int.random(in: 1...40, using: &random))
+    }
+    let parts = splitter.split(text)
+    #expect(parts.map(\.source).joined() == text[...])
+    #expect(parts.count <= text.utf16.count / 500 + 2)
+    #expect(parts.allSatisfy { $0.text.utf16.count <= 4096 && splitter.fits($0.text) })
+    #expect(parts.allSatisfy { !$0.source.isEmpty })
+  }
+
   @Test func manyEmotesAreSplitBeforeTheirPicturesOutgrowAnEvent() {
     let splitter = MessageSplitter(emotes: ["a": 200])
     let text = String(repeating: ":a: ", count: 900)
     #expect(splitter.split(text).count > 1)
     #expect(splitter.split(text).allSatisfy { splitter.fits($0.text) })
     #expect(self.splitter.split(text).count == 1)
+  }
+}
+
+private struct SeededNumbers: RandomNumberGenerator {
+  var state: UInt64
+
+  mutating func next() -> UInt64 {
+    state ^= state << 13
+    state ^= state >> 7
+    state ^= state << 17
+    return state
   }
 }

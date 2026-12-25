@@ -45,6 +45,17 @@ extension RoomViewModel {
     partCount = count
   }
 
+  func split(_ text: String) async -> [MessageSplitter.Part]? {
+    let splitter = messageSplitter
+    guard text.utf16.count > MessageSplitter.maxUnits else { return splitter.split(text) }
+    isPreparingText = true
+    defer { isPreparingText = false }
+    let before = draft
+    let mode = composerMode
+    let parts = await Task.detached { splitter.split(text) }.value
+    return draft == before && composerMode == mode ? parts : nil
+  }
+
   func send(
     parts: [MessageSplitter.Part], typed: String, mentions picked: [RoomMember],
     mode: ComposerMode
@@ -55,12 +66,16 @@ extension RoomViewModel {
       sendingParts -= 1
       endSend()
     }
+    await SendTurns.take(roomId)
+    defer { SendTurns.release(roomId) }
+    var saved = ""
     for (index, part) in parts.enumerated() {
       var unsent = typed
       if index > 0 {
         unsent = part.remainder.hasPrefix("/") ? "/" + part.remainder : part.remainder
       }
-      await repository.saveDraft(joinedWithDraft(unsent))
+      saved = draftToKeep(with: unsent)
+      await repository.saveDraft(saved)
       let text = Self.applyingMentions(picked, to: part.text)
       do {
         if index == 0, case .reply(let eventId, _) = mode {
@@ -69,9 +84,10 @@ extension RoomViewModel {
           try await repository.send(text: text)
         }
       } catch {
-        draft = joinedWithDraft(unsent)
+        let wasEditing = isEditing
+        giveBack(unsent: unsent)
         mentions = picked + mentions.filter { !picked.contains($0) }
-        if index == 0 { composerMode = mode }
+        if index == 0, !wasEditing { composerMode = mode }
         errorMessage = Self.sendFailure(
           error,
           else: index == 0
@@ -80,13 +96,43 @@ extension RoomViewModel {
         break
       }
     }
-    if case .edit = composerMode { return }
-    await repository.saveDraft(draft)
+    let kept = draftToKeep()
+    if kept.isEmpty, let current = await repository.loadDraft(), current != saved { return }
+    await repository.saveDraft(kept)
   }
 
-  private func joinedWithDraft(_ unsent: String) -> String {
-    if case .edit = composerMode { return unsent }
-    return draft.isEmpty ? unsent : unsent + "\n" + draft
+  var isEditing: Bool {
+    if case .edit = composerMode { true } else { false }
+  }
+
+  private static func joined(_ first: String, _ second: String) -> String {
+    [first, second].filter { !$0.isEmpty }.joined(separator: "\n")
+  }
+
+  func draftToKeep(with unsent: String = "") -> String {
+    Self.joined(unsent, isEditing ? heldDraft : draft)
+  }
+
+  func giveBack(unsent: String) {
+    if isEditing {
+      heldDraft = Self.joined(unsent, heldDraft)
+    } else {
+      draft = Self.joined(unsent, draft)
+    }
+  }
+
+  func restoreHeldDraft() {
+    guard !isEditing, !heldDraft.isEmpty else { return }
+    draft = Self.joined(heldDraft, draft)
+    heldDraft = ""
+  }
+
+  func restoreSavedDraft(afterSending: Bool) async {
+    await SendTurns.pass(roomId)
+    guard !Task.isCancelled, afterSending || draft.isEmpty,
+      let saved = await repository.loadDraft(), saved != draft
+    else { return }
+    giveBack(unsent: saved)
   }
 
   static func messageFailure(_ error: TimelineError) -> String {
@@ -97,8 +143,7 @@ extension RoomViewModel {
 
   func sendDraftAsTextFile() async {
     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    if case .edit = composerMode { return }
-    guard !text.isEmpty else { return }
+    guard !isEditing, !text.isEmpty else { return }
     beginSend()
     defer { endSend() }
     let data = Data(text.utf8)
@@ -123,7 +168,7 @@ extension RoomViewModel {
       attachment: .file, fileURL: file, mimeType: "text/plain", size: data.count,
       replyTo: Self.eventId(of: reply))
     guard !isSent else { return }
-    draft = joinedWithDraft(typed)
+    giveBack(unsent: typed)
     mentions = picked + mentions.filter { !picked.contains($0) }
     if let reply, composerMode == .new { composerMode = reply }
   }

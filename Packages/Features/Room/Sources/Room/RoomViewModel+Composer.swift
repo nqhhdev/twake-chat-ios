@@ -300,7 +300,10 @@ extension RoomViewModel {
   /// Sends the draft as a new message, a reply or an edit; the draft is cleared at once and put back if sending fails.
   public func send() async {
     let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !typed.isEmpty else { return }
+    guard !typed.isEmpty, !isPreparingText else { return }
+    let waits = typed.utf16.count > MessageSplitter.maxUnits || SendTurns.isBusy(roomId)
+    if waits { beginSend() }
+    defer { if waits { endSend() } }
     let mode = composerMode
     // A new message that starts with « / » is a bot's command, a client command (`/me`, `/shrug`), or a mistake
     // that is not sent, as on the web.
@@ -323,12 +326,14 @@ extension RoomViewModel {
         return
       }
     case .reply:
-      parts = splitter.split(typed)
+      guard let pieces = await split(typed) else { return }
+      parts = pieces
     case .new:
       if case .message(let body) = prepared, !typed.hasPrefix("/") || typed.hasPrefix("//"),
         BotCommand.command(for: typed, in: botCommands) == nil
       {
-        parts = splitter.split(body)
+        guard let pieces = await split(body) else { return }
+        parts = pieces
       } else if !splitter.fits(typed) {
         errorMessage = localized("This command is too long. Shorten it.")
         return
@@ -339,15 +344,18 @@ extension RoomViewModel {
     if case .edit = mode {} else { returnToLiveForSend() }
     sendCount += 1
     draft = ""
-    composerMode = .new
-    errorMessage = nil
-    await SendTurns.take(roomId)
-    defer { SendTurns.release(roomId) }
-    await notices().stop()
     if parts.count > 1 {
+      composerMode = .new
+      errorMessage = nil
       await send(parts: parts, typed: typed, mentions: picked, mode: mode)
+      restoreHeldDraft()
+      await notices().stop()
       return
     }
+    await notices().stop()
+    composerMode = .new
+    errorMessage = nil
+    await SendTurns.pass(roomId)
     do {
       switch mode {
       case .new:
@@ -363,11 +371,21 @@ extension RoomViewModel {
       case .edit(let eventId):
         try await repository.edit(eventId: eventId, text: Self.applyingMentions(picked, to: typed))
       }
+      restoreHeldDraft()
     } catch {
-      draft = typed
+      let isEditingAnother = waits && isEditing
+      if !waits {
+        draft = typed
+      } else if case .edit = mode, !isEditing {
+        heldDraft = draft
+        draft = typed
+      } else {
+        giveBack(unsent: typed)
+      }
       mentions = picked
-      composerMode = mode
+      if !isEditingAnother { composerMode = mode }
       errorMessage = Self.sendFailure(error, else: Self.messageFailure(error))
+      if waits { await repository.saveDraft(draftToKeep()) }
     }
   }
 
@@ -423,5 +441,6 @@ extension RoomViewModel {
   public func cancelComposerMode() {
     if case .edit = composerMode { draft = "" }
     composerMode = .new
+    restoreHeldDraft()
   }
 }
