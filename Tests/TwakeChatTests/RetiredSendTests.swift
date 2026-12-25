@@ -75,7 +75,7 @@ struct RetiredSendTests {
     _ = try #require(try await repository.restoreSession())
     let client = try #require(await repository.clientProxy)
     _ = try await client.startSync()
-    _ = try await client.room(id: Self.roomId)
+    try await client.waitForJoinedRoom(id: Self.roomId)
     let retiring = Retiring()
     retiring.client = client
     return retiring
