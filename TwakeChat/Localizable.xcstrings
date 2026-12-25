@@ -481,6 +481,22 @@
         }
       }
     },
+    "Sending attachment": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoi d’une pièce jointe"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang gửi tệp đính kèm"
+          }
+        }
+      }
+    },
     "Settings": {
       "localizations": {
         "fr": {
@@ -653,6 +669,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mở khóa tin nhắn được mã hóa"
+          }
+        }
+      }
+    },
+    "Upload in progress": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléversement en cours"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang tải lên"
           }
         }
       }

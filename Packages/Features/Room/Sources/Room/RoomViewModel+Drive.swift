@@ -147,11 +147,13 @@ extension RoomViewModel {
         isRefused = await refusesGif(mimeType: loaded.mimeType, fileURL: loaded.fileURL)
       }
       if !isRefused {
+        let continued = continuedSend(of: loaded)
         do {
-          let ready = try await prepared(loaded, quality: mediaGate.sendQuality)
+          let ready = try await prepared(
+            loaded, quality: mediaGate.sendQuality, continued: continued)
           let isSent = await upload(
             attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
-            size: ready.size, replyTo: Self.eventId(of: reply))
+            size: ready.size, replyTo: Self.eventId(of: reply), continued: continued)
           if isSent { reply = nil }
           AttachmentLoader.remove(ready)
         } catch is CancellationError {

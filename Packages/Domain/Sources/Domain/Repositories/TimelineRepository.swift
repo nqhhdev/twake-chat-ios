@@ -27,6 +27,9 @@ public protocol TimelineRepository: Sendable {
   func sendAttachment(
     _ attachment: OutgoingAttachment, progress: @escaping UploadProgress
   ) async throws(TimelineError)
+  func sendAttachment(
+    _ attachment: OutgoingAttachment, progress: @escaping UploadProgress, uploaded: UploadProgress?
+  ) async throws(TimelineError)
 
   /// Sends a poll (MSC3381).
   func createPoll(_ draft: PollDraft) async throws(TimelineError)
@@ -311,6 +314,12 @@ public struct ThreadListEntry: Sendable, Equatable, Identifiable {
 }
 
 extension TimelineRepository {
+  public func sendAttachment(
+    _ attachment: OutgoingAttachment, progress: @escaping UploadProgress, uploaded: UploadProgress?
+  ) async throws(TimelineError) {
+    try await sendAttachment(attachment, progress: progress)
+  }
+
   public func sendAttachment(_ attachment: OutgoingAttachment) async throws(TimelineError) {
     try await sendAttachment(attachment) { _ in }
   }

@@ -114,6 +114,7 @@ public final class RoomViewModel {
   /// The other members typing now, by name.
   public private(set) var typingNames: [String] = []
   /// How many attachments are uploading.
+  @ObservationIgnored public var continuedSends: (any SendContinuing)?
   public internal(set) var uploadCount = 0
   public internal(set) var uploadProgress: Double?
   @ObservationIgnored var currentUpload: UUID?
@@ -369,6 +370,7 @@ public final class RoomViewModel {
       linkPreviews: linkPreviews, checkSession: nil, display: display, blocking: blocking,
       saved: saved, threadTimeline: nil, threadRootId: eventId, threadPrefs: threadPrefs,
       gifs: gifs, drive: drive, knockRequests: nil)
+    thread.continuedSends = continuedSends
     thread.onFixSession = onFixSession
     thread.mediaGate = mediaGate
     return thread

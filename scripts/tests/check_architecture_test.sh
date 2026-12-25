@@ -105,6 +105,10 @@ rule_case edge-rule1-root-manifest 1 Package.swift ".package(url: \"$sdk_url\", 
 rule_case edge-rule2-attribute 2 Packages/Domain/Sources/Domain/A.swift '@available(iOS 26, *) struct A {}'
 rule_case edge-rule2-app 2 TwakeChat/A.swift 'func f() { if #available(iOS 26, *) {} }'
 rule_case edge-rule2-matrixdata 2 Packages/MatrixData/Sources/MatrixData/A.swift 'func f() { guard #available(iOS 26, *) else { return } }'
+put edge-rule2-continued-tasks TwakeChat/SystemContinuedTasks.swift 'func f() { guard #available(iOS 26, *) else { return } }'
+clean_case edge-rule2-continued-tasks
+rule_case edge-rule2-continued-tasks-elsewhere 2 Packages/MatrixData/Sources/MatrixData/SystemContinuedTasks.swift \
+  '@available(iOS 26, *) struct A {}'
 
 # Rule 3: every package's forbidden local dependencies.
 rule_case edge-rule3-domain 3 Packages/Domain/Package.swift '.package(path: "../AppShared")'

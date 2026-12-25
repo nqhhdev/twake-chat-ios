@@ -29,12 +29,14 @@ extension RoomViewModel {
         failure = errorMessage
       } else {
         let isOverLimit = limit.map { (loaded.size ?? 0) > $0 } ?? false
+        let continued = continuedSend(of: loaded)
         do {
           let ready = try await prepared(
-            loaded, quality: isOverLimit ? .optimised : mediaGate.sendQuality)
+            loaded, quality: isOverLimit ? .optimised : mediaGate.sendQuality,
+            continued: continued)
           let isSent = await upload(
             attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
-            size: ready.size, replyTo: Self.eventId(of: reply))
+            size: ready.size, replyTo: Self.eventId(of: reply), continued: continued)
           if isSent { reply = nil } else { failure = errorMessage }
           AttachmentLoader.remove(ready)
         } catch is CancellationError {
