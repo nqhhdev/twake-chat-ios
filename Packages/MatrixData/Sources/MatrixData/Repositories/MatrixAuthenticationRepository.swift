@@ -56,6 +56,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private static let storeRemovalPause = Duration.milliseconds(200)
   let retentionSettings: MediaRetentionSettings
   nonisolated let sends = SendRegister()
+  nonisolated let sharingLoader = ActivitySharingLoader()
   private var isClearing = false
   let applyMediaPolicy: MediaPolicyApplier
   var appliesMediaRetention: Bool { lockHolderName == "app" }
