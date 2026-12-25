@@ -125,7 +125,7 @@ struct EventMarksTests {
     #expect(map("📅 standup", reads: reads, marks: marks)?.meeting?.title == "Sync")
 
     edits.json =
-      #"{"content":{"m.new_content":{"msgtype":"m.text","body":"x","app.twake.chat.meeting":{"title":"Moved","start":0,"end":1}}}}"#
+      #"{"content":{"m.new_content":{"msgtype":"m.text","body":"x","app.twake.chat.meeting":{"title":"Moved","start":"2026-03-03","end":"2026-03-04"}}}}"#
     let edited = {
       self.map("moved now", isEdited: true, reads: reads, marks: marks)?.meeting?.title
     }

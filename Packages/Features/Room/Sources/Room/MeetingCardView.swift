@@ -16,7 +16,11 @@ struct MeetingCardView: View {
   static func join(_ link: URL?, meetBase: URL?) -> Join? {
     guard let link else { return nil }
     if let meetBase, MeetLink.isSameOrigin(link, base: meetBase) { return .meet(link) }
-    return .link(link, host: link.host(percentEncoded: true) ?? link.absoluteString)
+    return .link(link, host: host(of: link))
+  }
+
+  static func host(of link: URL) -> String {
+    link.host(percentEncoded: true) ?? link.absoluteString
   }
 
   var body: some View {
@@ -29,6 +33,11 @@ struct MeetingCardView: View {
       .accessibilityLabel(meeting.summary())
       .accessibilityIdentifier(A11yIdentifiers.room.meetingCard)
       joinButton
+      if let link = meeting.calendarLink {
+        hostLink(
+          link, host: Self.host(of: link), image: "calendar",
+          identifier: A11yIdentifiers.room.meetingCalendar)
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -78,22 +87,26 @@ struct MeetingCardView: View {
       .disabled(isPreview)
       .accessibilityIdentifier(A11yIdentifiers.room.meetingJoin)
     case .link(let link, let host):
-      Button {
-        openURL(link)
-      } label: {
-        Label(host, systemImage: "link")
-          .textStyle(TextStyles.bodySmall)
-          .lineLimit(1)
-          .truncationMode(.head)
-      }
-      .buttonStyle(.borderless)
-      .tint(SurfaceColors.accent)
-      .disabled(isPreview)
-      .accessibilityRemoveTraits(.isButton)
-      .accessibilityAddTraits(.isLink)
-      .accessibilityIdentifier(A11yIdentifiers.room.meetingJoin)
+      hostLink(link, host: host, image: "link", identifier: A11yIdentifiers.room.meetingJoin)
     case nil:
       EmptyView()
     }
+  }
+
+  private func hostLink(_ link: URL, host: String, image: String, identifier: String) -> some View {
+    Button {
+      openURL(link)
+    } label: {
+      Label(host, systemImage: image)
+        .textStyle(TextStyles.bodySmall)
+        .lineLimit(1)
+        .truncationMode(.head)
+    }
+    .buttonStyle(.borderless)
+    .tint(SurfaceColors.accent)
+    .disabled(isPreview)
+    .accessibilityRemoveTraits(.isButton)
+    .accessibilityAddTraits(.isLink)
+    .accessibilityIdentifier(identifier)
   }
 }

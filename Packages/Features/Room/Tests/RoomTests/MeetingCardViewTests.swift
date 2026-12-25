@@ -2,7 +2,9 @@ import Domain
 import DomainTestSupport
 import Foundation
 import RoomTestSupport
+import SwiftUI
 import Testing
+import UIKit
 
 @testable import Room
 
@@ -51,5 +53,74 @@ struct MeetingCardViewTests {
     #expect(model.canTranslate(message(own: false, meeting: nil)))
     model.edit(own)
     #expect(!model.isEditing)
+  }
+
+  private func setAutomation(_ isOn: Bool) throws {
+    let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
+    let library = try #require(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_NOW))
+    let symbol = try #require(dlsym(library, "_AXSSetAutomationEnabled"))
+    typealias Setter = @convention(c) (Int32) -> Void
+    unsafeBitCast(symbol, to: Setter.self)(isOn ? 1 : 0)
+  }
+
+  private func elements(in object: NSObject, seen: inout Set<ObjectIdentifier>) -> [String: Bool] {
+    guard seen.insert(ObjectIdentifier(object)).inserted else { return [:] }
+    var found: [String: Bool] = [:]
+    if object.responds(to: NSSelectorFromString("accessibilityIdentifier")),
+      let identifier = object.value(forKey: "accessibilityIdentifier") as? String,
+      identifier.hasPrefix("room.meeting")
+    {
+      found[identifier] = !object.accessibilityTraits.contains(.notEnabled)
+    }
+    var children = (object.accessibilityElements as? [NSObject]) ?? []
+    if children.isEmpty {
+      let count = object.accessibilityElementCount()
+      if count != NSNotFound, count > 0 {
+        children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject }
+      }
+    }
+    children += (object as? UIView)?.subviews ?? []
+    for child in children {
+      found.merge(elements(in: child, seen: &seen)) { first, _ in first }
+    }
+    return found
+  }
+
+  private func shownInRow(isPreview: Bool) async -> [String: Bool] {
+    let meeting = MeetingCard(
+      title: "Weekly sync", schedule: card.schedule,
+      joinLink: URL(string: "https://meet.example.org/abc-defg-hij"),
+      calendarLink: URL(string: "https://calendar.example.org/e/1"))
+    let row = MessageRow(
+      message: message(own: false, meeting: meeting),
+      position: GroupPosition(isFirst: true, isLast: true), isRead: false, bubbleWidth: 300,
+      viewModel: viewModel(), isPreview: isPreview)
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+    window.rootViewController = UIHostingController(rootView: row)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    var found: [String: Bool] = [:]
+    await waitUntil {
+      try? await Task.sleep(for: .milliseconds(20))
+      window.layoutIfNeeded()
+      var seen: Set<ObjectIdentifier> = []
+      found = elements(in: window, seen: &seen)
+      return found.count == 3
+    }
+    return found
+  }
+
+  @Test func aMeetingRowShowsTheCardWithItsLinksOffInThePreview() async throws {
+    try setAutomation(true)
+    defer { try? setAutomation(false) }
+
+    let live = await shownInRow(isPreview: false)
+    let preview = await shownInRow(isPreview: true)
+
+    #expect(live["room.meeting"] != nil)
+    #expect(live["room.meeting.join"] == true)
+    #expect(live["room.meeting.calendar"] == true)
+    #expect(preview["room.meeting.join"] == false)
+    #expect(preview["room.meeting.calendar"] == false)
   }
 }

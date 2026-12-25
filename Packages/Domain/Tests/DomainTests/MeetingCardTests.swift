@@ -64,11 +64,24 @@ struct MeetingCardTests {
       read(["start": start])?.schedule == timed("2026-03-03T09:00:00Z", "2026-03-03T10:00:00Z"))
   }
 
-  @Test func readsEpochMilliseconds() {
-    let start = date("2026-03-03T09:00:00Z").timeIntervalSince1970 * 1000
+  @Test func showsThePlainBodyForASeries() {
+    let series: [String: Any] = ["rrule": "FREQ=WEEKLY", "exdates": [String](), "overrides": []]
 
-    #expect(
-      read(["start": start])?.schedule == timed("2026-03-03T09:00:00Z", "2026-03-03T10:00:00Z"))
+    #expect(read(["recurrence": series]) == nil)
+    #expect(read(["recurrence": "FREQ=WEEKLY"]) == nil)
+    #expect(read(["recurrence": NSNull()])?.title == "Weekly sync")
+  }
+
+  @Test func readsAnHttpsCalendarLinkOnly() {
+    #expect(read()?.calendarLink?.absoluteString == "https://calendar.example.org/e/1")
+    for link in [
+      "http://calendar.example.org/e/1", "https://user@calendar.example.org/e/1",
+      "javascript:alert(1)",
+    ] {
+      let card = read(["url": link])
+      #expect(card != nil)
+      #expect(card?.calendarLink == nil)
+    }
   }
 
   @Test func readsADateTimeWithoutOffsetAcrossDaylightSaving() {
@@ -92,8 +105,7 @@ struct MeetingCardTests {
 
   @Test func refusesWrongTypes() {
     #expect(read(["start": true]) == nil)
-    #expect(read(["start": -1]) == nil)
-    #expect(read(["start": 1e30]) == nil)
+    #expect(read(["start": 1_772_528_400_000]) == nil)
     #expect(read(["end": nil]) == nil)
     #expect(read(["all_day": "yes"]) == nil)
     #expect(read(["all_day": 1]) == nil)

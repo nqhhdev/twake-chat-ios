@@ -8,7 +8,6 @@ extension MeetingCard {
   private static let scalarsPerCharacter = 4
   private static let linkLimit = 2048
   private static let eventLimit = 131_072
-  private static let lastMillisecond = 253_402_300_799_999.0
 
   public static func read(originalJSON: String?, latestEditJSON: String? = nil) -> MeetingCard? {
     let edited = content(of: latestEditJSON)?["m.new_content"] as? [String: Any]
@@ -27,14 +26,21 @@ extension MeetingCard {
   }
 
   private static func card(_ meeting: [String: Any]) -> MeetingCard? {
-    guard let title = text(meeting["title"]), !title.isEmpty,
+    guard isAbsent(meeting["recurrence"]), let title = text(meeting["title"]), !title.isEmpty,
       let schedule = schedule(meeting)
     else { return nil }
     let attendees = (meeting["attendees"] as? [Any] ?? []).prefix(attendeeLimit)
       .compactMap(attendee)
+    let calendarLink = link(meeting["url"]).flatMap {
+      $0.scheme?.lowercased() == "https" ? $0 : nil
+    }
     return MeetingCard(
       title: title, schedule: schedule, joinLink: link(meeting["video_conference_url"]),
-      attendees: attendees)
+      calendarLink: calendarLink, attendees: attendees)
+  }
+
+  private static func isAbsent(_ value: Any?) -> Bool {
+    value == nil || value is NSNull
   }
 
   private static func text(_ value: Any?) -> String? {
@@ -109,13 +115,6 @@ extension MeetingCard {
   }
 
   private static func instant(_ value: Any?, zone: TimeZone?) -> Instant? {
-    if let number = value as? NSNumber {
-      let milliseconds = number.doubleValue
-      guard !isBoolean(number), milliseconds >= 0, milliseconds <= lastMillisecond else {
-        return nil
-      }
-      return Instant(date: Date(timeIntervalSince1970: milliseconds / 1000), isDateOnly: false)
-    }
     let pattern =
       /([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:?[0-9]{2})?)?/
     guard let text = value as? String, text.utf8.count <= 40,
