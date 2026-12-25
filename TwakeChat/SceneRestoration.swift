@@ -59,6 +59,20 @@ final class SceneRestoration {
     return place
   }
 
+  struct Choice: Equatable {
+    var tab: String
+    var filter: String?
+    var folderId: String?
+    var roomId: String?
+    var isSearching = false
+  }
+
+  func personChose(_ choice: Choice) {
+    guard let pending else { return }
+    let restored = Choice(tab: pending.tab, filter: pending.filter, folderId: pending.folderId)
+    if choice != restored { cancel() }
+  }
+
   func cancel() {
     isSpent = true
     pending = nil

@@ -97,7 +97,12 @@ struct ChatShell: View {
         KeepsPlace(
           place: place(isTwoColumn: layout.isTwoColumn),
           isReady: SceneRestoration.canRestore(isLocked: isLocked, phase: scenePhase),
-          begin: beginRestoring, restore: restoreChat, save: { storedPlace = $0.encoded })
+          begin: beginRestoring, restore: restoreChat, save: { storedPlace = $0.encoded },
+          choice: SceneRestoration.Choice(
+            tab: destination.rawValue, filter: chatList.filter.rawValue,
+            folderId: chatList.selectedFolderId, roomId: room?.roomId,
+            isSearching: !chatList.query.isEmpty),
+          chose: { restoration?.personChose($0) })
       )
       // A request from another of the user's devices opens the verification sheet wherever the user is.
       .task { await settings.verification?.follow() }
@@ -455,7 +460,6 @@ struct ChatShell: View {
 
   /// Opens a room; with an event, scrolls to that message once the room shows (a link to a message).
   private func open(_ summary: RoomSummary, at eventId: String? = nil) {
-    restoration?.cancel()
     push.openRoomId = summary.id
     if let room, room.roomId == summary.id {
       if let eventId { Task { await room.jump(toEvent: eventId, maxPages: 50) } }
@@ -481,6 +485,8 @@ private struct KeepsPlace: ViewModifier {
   let begin: @MainActor () -> Void
   let restore: @MainActor () async -> Void
   let save: @MainActor (SavedPlace) -> Void
+  let choice: SceneRestoration.Choice
+  let chose: @MainActor (SceneRestoration.Choice) -> Void
 
   func body(content: Content) -> some View {
     content
@@ -491,6 +497,7 @@ private struct KeepsPlace: ViewModifier {
       .onChange(of: place) { _, place in
         if let place { save(place) }
       }
+      .onChange(of: choice) { _, choice in chose(choice) }
   }
 }
 

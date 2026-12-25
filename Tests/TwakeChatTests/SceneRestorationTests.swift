@@ -107,6 +107,27 @@ struct SceneRestorationTests {
     #expect(SceneRestoration.canRestore(isLocked: false, phase: .active))
   }
 
+  @Test(arguments: [
+    SceneRestoration.Choice(tab: "settings", filter: "unread"),
+    SceneRestoration.Choice(tab: "chats", filter: "all"),
+    SceneRestoration.Choice(tab: "chats", filter: "unread", folderId: "work"),
+    SceneRestoration.Choice(tab: "chats", filter: "unread", roomId: "!b"),
+    SceneRestoration.Choice(tab: "chats", filter: "unread", isSearching: true),
+  ])
+  func whatThePersonChoosesWhileWaitingCancels(choice: SceneRestoration.Choice) async {
+    let restoration = SceneRestoration()
+    _ = restoration.begin(Self.stored, slot: Self.slot)
+    #expect(await opened(restoration, whileWaiting: { restoration.personChose(choice) }).isEmpty)
+    #expect(!restoration.isPending)
+  }
+
+  @Test func theRestoredTabAndFilterDoNotCancel() {
+    let restoration = SceneRestoration()
+    _ = restoration.begin(Self.stored, slot: Self.slot)
+    restoration.personChose(SceneRestoration.Choice(tab: "chats", filter: "unread"))
+    #expect(restoration.isPending)
+  }
+
   @Test func unreadableStoredPlacesAreIgnored() {
     let restoration = SceneRestoration()
     #expect(restoration.begin("{broken", slot: Self.slot) == nil)
