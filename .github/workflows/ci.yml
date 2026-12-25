@@ -198,8 +198,6 @@ jobs:
           xcrun simctl list devices booted
           echo "Test clones:"
           xcrun simctl --set testing list devices
-          echo "Largest processes (resident KB):"
-          ps -A -o rss= -o comm= | sort -rn | sed -n '1,30s|/.*/||p'
 
       - name: Coverage report (#351)
         if: success() || failure()

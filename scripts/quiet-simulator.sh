@@ -15,8 +15,6 @@ udid="$(xcrun simctl list devices available --json |
   date -u '+%H:%M:%S boot started'
   xcrun simctl bootstatus "$udid" -b
   date -u '+%H:%M:%S boot finished'
-  echo "Services before:"
-  xcrun simctl spawn "$udid" launchctl list || true
   for service in $services; do
     (
       label="com.apple.$service"
@@ -25,8 +23,6 @@ udid="$(xcrun simctl list devices available --json |
     ) &
   done
   wait
-  echo "Services after:"
-  xcrun simctl spawn "$udid" launchctl list || true
   date -u '+%H:%M:%S services stopped'
 } >&2
 echo "$udid"
