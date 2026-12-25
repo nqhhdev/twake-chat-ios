@@ -62,7 +62,7 @@ struct ChatShellRestorationTests {
     defer { window.isHidden = true }
     window.rootViewController = UIHostingController(
       rootView: shell.environment(CallCenter()).environment(restoration))
-    window.makeKeyAndVisible()
+    window.isHidden = false
     window.layoutIfNeeded()
     try await Task.sleep(for: .milliseconds(100))
     #expect(restoration.isPending)
