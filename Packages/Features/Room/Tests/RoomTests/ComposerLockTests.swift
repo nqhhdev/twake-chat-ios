@@ -10,16 +10,7 @@ import UIKit
 @testable import Room
 
 @MainActor
-@Suite(.serialized)
 struct ComposerLockTests {
-  private func setAutomation(_ isOn: Bool) throws {
-    let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
-    let library = try #require(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_NOW))
-    let symbol = try #require(dlsym(library, "_AXSSetAutomationEnabled"))
-    typealias Setter = @convention(c) (Int32) -> Void
-    unsafeBitCast(symbol, to: Setter.self)(isOn ? 1 : 0)
-  }
-
   private func elements(in object: NSObject, seen: inout [ObjectIdentifier: NSObject]) -> [NSObject]
   {
     guard seen.updateValue(object, forKey: ObjectIdentifier(object)) == nil else { return [] }
@@ -46,7 +37,7 @@ struct ComposerLockTests {
 
   @Test(arguments: [false, true])
   func theSendButtonIsDisabledWhileTheAppIsLocked(isLocked: Bool) async throws {
-    defer { try? setAutomation(false) }
+    try turnOnAccessibilityAutomation()
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: FakeTimelineRepository(),
       media: FakeMediaRepository())
@@ -62,7 +53,6 @@ struct ComposerLockTests {
     var seenOnScreen: [String] = []
 
     await waitUntil {
-      try? setAutomation(true)
       try? await Task.sleep(for: .milliseconds(20))
       window.layoutIfNeeded()
       var seen: [ObjectIdentifier: NSObject] = [:]
