@@ -569,6 +569,27 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     return timeline
   }
 
+  private let playback = OSAllocatedUnfairLock(
+    initialState: (gone: Set<String>(), fails: false, checks: [String]()))
+
+  public func forbidPlayback(_ eventOrSenderId: String) {
+    playback.withLock { _ = $0.gone.insert(eventOrSenderId) }
+  }
+
+  public func failPlaybackChecks() {
+    playback.withLock { $0.fails = true }
+  }
+
+  public var playbackChecks: [String] { playback.withLock { $0.checks } }
+
+  public func canStillPlay(eventId: String, senderId: String) async -> VoicePlayability {
+    playback.withLock {
+      $0.checks.append(eventId)
+      if $0.fails { return .unreadable }
+      return $0.gone.contains(eventId) || $0.gone.contains(senderId) ? .gone : .playable
+    }
+  }
+
   public func ignore(userId: String) async throws(TimelineError) {
     record(.ignore(userId))
     try actionResult.get()

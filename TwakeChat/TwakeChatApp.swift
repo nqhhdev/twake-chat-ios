@@ -33,9 +33,7 @@ struct TwakeChatApp: App {
         callAvailability: composition.callAvailability(),
         callDeclining: composition.callDecliner(),
         missedCalls: composition.missedCallCheck(),
-        callCenter: CallCenter(
-          audio: AppComposition.audioSession, system: AppComposition.callSystem,
-          history: CallHistoryFileStore.standard),
+        callCenter: composition.callCenter(),
         callSystem: AppComposition.callSystem,
         leftovers: LeftoverStoreSweep(registry: registry, sessionStore: composition.sessionStore),
         makeRoot: composition.root(for:onSessionChange:)))

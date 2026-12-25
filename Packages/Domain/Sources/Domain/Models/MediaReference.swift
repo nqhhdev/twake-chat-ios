@@ -81,8 +81,10 @@ public protocol MediaRepository: Sendable {
   func file(_ media: MediaReference, filename: String) async throws(MediaError) -> DownloadedMedia
   /// The largest file the homeserver accepts, in bytes (`/_matrix/client/v1/media/config`); `nil` when unknown.
   func maxUploadSize() async -> Int?
+  func hasFile(_ media: MediaReference) async -> Bool
 }
 
 extension MediaRepository {
   public func maxUploadSize() async -> Int? { nil }
+  public func hasFile(_ media: MediaReference) async -> Bool { false }
 }

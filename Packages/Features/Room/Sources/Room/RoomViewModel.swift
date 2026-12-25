@@ -238,6 +238,7 @@ public final class RoomViewModel {
   @ObservationIgnored var sentReceipts = false
   @ObservationIgnored var isTimelineShown = false
   @ObservationIgnored var isLeft = false
+  @ObservationIgnored var isOnScreen = false
   @ObservationIgnored var unreadVisit = 0
   @ObservationIgnored var now: () -> Date = { Date() }
   @ObservationIgnored var isHoldingForUnread = false
@@ -269,7 +270,7 @@ public final class RoomViewModel {
   public private(set) var sessionWarning: SessionWarning?
   @ObservationIgnored private let checkSession: (@Sendable () async -> SessionWarning?)?
   /// Which room events the chat shows, from Settings; the rows follow a change at once.
-  @ObservationIgnored private let display: @MainActor () -> ChatDisplaySettings
+  @ObservationIgnored let display: @MainActor () -> ChatDisplaySettings
   /// The banner's action: the app opens Privacy & Security, where the session is verified or the key entered.
   @ObservationIgnored public var onFixSession: (@MainActor () -> Void)?
   @ObservationIgnored public var personVerification: (any PersonVerification)?

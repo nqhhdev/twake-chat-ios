@@ -434,7 +434,7 @@ private struct StopsVoiceOnLeavingRoom: ViewModifier {
   func body(content: Content) -> some View {
     content
       .onChange(of: roomId) { closed, _ in
-        if let closed { player.stop(roomId: closed) }
+        if let closed { player.leftRoom(closed) }
       }
       .onDisappear { player.stop() }
   }

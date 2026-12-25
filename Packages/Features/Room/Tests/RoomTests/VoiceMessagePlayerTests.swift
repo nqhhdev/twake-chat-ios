@@ -12,6 +12,7 @@ struct VoiceMessagePlayerTests {
     var duration: TimeInterval = 10
     var rate: Float = 1
     var onFinished: (@MainActor () -> Void)?
+    var onFailed: (@MainActor () -> Void)?
     private(set) var isPlaying = false
     private(set) var isStopped = false
     var refusesToPlay = false
@@ -47,9 +48,10 @@ struct VoiceMessagePlayerTests {
 
     @discardableResult
     func play(_ id: String, in room: String = "!a") async -> Bool {
-      await player.toggle(id, in: room, rate: 1) {
-        DownloadedMedia(url: URL(filePath: "/dev/null"))
-      }
+      let track = VoiceTrack(
+        id: id, roomId: room, senderName: "Alice", roomName: "Team",
+        load: { DownloadedMedia(url: URL(filePath: "/dev/null")) })
+      return await player.toggle(track, rate: 1)
     }
   }
 
@@ -82,9 +84,10 @@ struct VoiceMessagePlayerTests {
     let harness = Harness()
     await harness.play("one", in: "!a")
 
-    harness.player.stop(roomId: "!b")
+    harness.player.leftRoom("!b")
     #expect(harness.player.isPlaying)
-    harness.player.stop(roomId: "!a")
+    harness.player.pause()
+    harness.player.leftRoom("!a")
     #expect(!harness.player.isPlaying)
     #expect(harness.playbacks.last?.isStopped == true)
   }
@@ -115,10 +118,13 @@ struct VoiceMessagePlayerTests {
     let harness = Harness()
     let audio = harness.audio
 
-    let played = await harness.player.toggle("one", in: "!a", rate: 1) {
-      audio.holdCall()
-      return DownloadedMedia(url: URL(filePath: "/dev/null"))
-    }
+    let track = VoiceTrack(
+      id: "one", roomId: "!a", senderName: "Alice", roomName: "Team",
+      load: {
+        audio.holdCall()
+        return DownloadedMedia(url: URL(filePath: "/dev/null"))
+      })
+    let played = await harness.player.toggle(track, rate: 1)
 
     #expect(!played)
     #expect(!harness.player.isPlaying)

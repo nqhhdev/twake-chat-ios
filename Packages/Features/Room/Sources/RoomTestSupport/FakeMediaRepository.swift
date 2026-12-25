@@ -30,6 +30,16 @@ public final class FakeMediaRepository: MediaRepository, @unchecked Sendable {
 
   public var pairsDownloads = false
 
+  private var _onDevice: Set<String> = []
+
+  public func keepOnDevice(_ source: String) {
+    lock.withLock { _ = _onDevice.insert(source) }
+  }
+
+  public func hasFile(_ media: MediaReference) async -> Bool {
+    lock.withLock { _onDevice.contains(media.source) }
+  }
+
   public var maxInFlight: Int { lock.withLock { _maxInFlight } }
 
   public func thumbnail(_ media: MediaReference, width: Int, height: Int) async throws(MediaError)
