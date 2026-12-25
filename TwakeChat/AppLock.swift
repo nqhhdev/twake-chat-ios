@@ -47,9 +47,13 @@ final class AppLock: AppLockSettings {
   private var stored: Bool?
   @ObservationIgnored private var isAssumedOff = false
   /// The lock screen covers the app.
-  private(set) var isLocked: Bool
+  private(set) var isLocked: Bool {
+    didSet { windows.refresh() }
+  }
   /// The app is not active and the lock is on: its content is covered.
-  private(set) var isCovered = false
+  private(set) var isCovered = false {
+    didSet { windows.refresh() }
+  }
   private(set) var isUnlocking = false
   /// The next time the app is active, ask at once: after a launch or a return, not after a failed try.
   @ObservationIgnored private var asksWhenActive: Bool
@@ -60,6 +64,7 @@ final class AppLock: AppLockSettings {
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let shared: SharedAppLock?
   @ObservationIgnored var onChange: (@MainActor () -> Void)?
+  @ObservationIgnored private(set) lazy var windows = LockWindows(lock: self)
 
   init(
     check: any DeviceOwnerCheck = SystemDeviceOwnerCheck(), defaults: UserDefaults = .standard,

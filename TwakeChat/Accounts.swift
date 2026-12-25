@@ -543,6 +543,7 @@ struct AccountsView: View {
     RootView(coordinator: accounts.root)
       .id(ObjectIdentifier(accounts.root))
       .environment(restoration)
+      .lockWindow(accounts.root.appLock)
       .callWindow(accounts.callCenter)
       .environment(accounts)
       .environment(accounts.callCenter)

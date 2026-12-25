@@ -8,6 +8,7 @@ import SwiftUI
 struct ComposerView: View {
   @Bindable var viewModel: RoomViewModel
   @Environment(CallCenter.self) private var callCenter
+  @Environment(\.isAppLocked) private var isAppLocked
   @FocusState private var isFocused: Bool
   @State private var recorder = VoiceRecorder()
   @State private var selection: TextSelection?
@@ -260,6 +261,7 @@ struct ComposerView: View {
     }
     .buttonStyle(PressScaleButtonStyle())
     .keyboardShortcut(.return, modifiers: .command)
+    .disabled(isAppLocked)
     .contextMenu {
       if viewModel.canScheduleDraft {
         Button(localized("Schedule Message"), systemImage: "clock") { isScheduling = true }
