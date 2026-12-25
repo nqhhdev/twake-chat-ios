@@ -349,7 +349,6 @@ struct RoomCallPresentation: ViewModifier {
       .task(id: roomId) {
         guard let calls else { return }
         await calls.load()
-        guard calls.isAvailable else { return }
         await calls.joinIfAnswered(title: title)
         await calls.watch()
       }

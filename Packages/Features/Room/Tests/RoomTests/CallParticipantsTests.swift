@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Testing
 
 @testable import Room
@@ -38,6 +39,7 @@ struct CallParticipantsTests {
     let calls = FakeCalls([RoomCallState(isActive: true, participants: participants)])
     let viewModel = RoomCallViewModel(roomId: "!r", repository: calls, center: CallCenter())
     await viewModel.watch()
+    await waitUntil { viewModel.faces.count == min(Set(participants).count, 3) }
     return (viewModel, calls)
   }
 

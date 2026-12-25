@@ -8,6 +8,12 @@
         "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld người khác"}}}}}
       }
     },
+    "Call in progress, %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours, %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc gọi đang diễn ra, %@"}}
+      }
+    },
     "Call in progress with %@": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours avec %@"}},

@@ -157,7 +157,9 @@ public final class RoomCallViewModel {
   public private(set) var isAvailable = false
   public private(set) var state = RoomCallState.idle
   public private(set) var isOpening = false
-  private(set) var faces: [CallParticipant] = []
+  private var loadedFaces: [CallParticipant] = []
+  @ObservationIgnored private var faceLoad: (ids: [String], task: Task<Void, Never>)?
+  @ObservationIgnored private var availabilityCheck: Task<Void, Never>?
   public var errorMessage: String?
   private(set) var replaceCallPrompt: String?
 
@@ -189,6 +191,12 @@ public final class RoomCallViewModel {
     RoomCallState.isLive(hasRoomCall: state.isActive, isOwnCall: activeCall != nil)
   }
 
+  private var faceIds: [String] { Array(state.people.prefix(Self.shownFaces)) }
+
+  var faces: [CallParticipant] {
+    loadedFaces.map(\.id) == faceIds ? loadedFaces : []
+  }
+
   var hiddenCount: Int { max(0, participantCount - faces.count) }
 
   var bannerAction: String {
@@ -208,7 +216,10 @@ public final class RoomCallViewModel {
     case (2, 1...):
       let rest = localized("\(others) others")
       return localized("Call in progress with \(names[0]), \(names[1]) and \(rest)")
-    default: return localized("Call in progress")
+    default:
+      guard participantCount > 0 else { return localized("Call in progress") }
+      let people = localized("\(participantCount) people")
+      return localized("Call in progress, \(people)")
     }
   }
 
@@ -236,13 +247,36 @@ public final class RoomCallViewModel {
       state = next
       if wasActive && !next.isActive { system?.endIncoming(roomId: roomId) }
       wasActive = next.isActive
-      await loadFaces(Array(next.people.prefix(Self.shownFaces)))
+      if next.isActive { checkAvailability() }
+      loadFaces(faceIds)
     }
   }
 
-  private func loadFaces(_ ids: [String]) async {
-    guard ids != faces.map(\.id) else { return }
-    faces = ids.isEmpty ? [] : await repository.participants(roomId: roomId, userIds: ids)
+  private func checkAvailability() {
+    guard !isAvailable, availabilityCheck == nil else { return }
+    availabilityCheck = Task { [weak self, repository] in
+      let available = await repository.isAvailable()
+      self?.isAvailable = available
+      self?.availabilityCheck = nil
+    }
+  }
+
+  private func loadFaces(_ ids: [String]) {
+    guard ids != faceLoad?.ids else { return }
+    faceLoad?.task.cancel()
+    faceLoad = nil
+    if ids.isEmpty {
+      loadedFaces = []
+      return
+    }
+    guard ids != loadedFaces.map(\.id) || !loadedFaces.allSatisfy(\.isResolved) else { return }
+    let task = Task { [weak self, repository, roomId] in
+      let loaded = await repository.participants(roomId: roomId, userIds: ids)
+      guard !Task.isCancelled else { return }
+      self?.loadedFaces = loaded
+      self?.faceLoad = nil
+    }
+    faceLoad = (ids, task)
   }
 
   public func open(title: String, joining: Bool = false) async {

@@ -10,6 +10,7 @@ public actor ElementCallProxy: RoomCallRepository {
   private let background: any BackgroundAssertions
   private let clock: any Clock<Duration>
   private var found: (userId: String, services: ElementCallDiscovery.Services)?
+  private var hold = CallAvailabilityHold()
   private(set) var watchedRooms: [String: Int] = [:]
 
   public init(
@@ -39,11 +40,16 @@ public actor ElementCallProxy: RoomCallRepository {
 
   public func availability() async -> CallAvailability {
     guard let client = await clientProxy() else { return .unknown }
-    return switch await services(for: client) {
-    case .failed: .unknown
-    case .absent: .unavailable
-    case .value(let services): services.livekitService == nil ? .unavailable : .available
-    }
+    let userId = try? client.userId
+    if let userId, let held = hold.answer(for: userId, at: .now) { return held }
+    let answer: CallAvailability =
+      switch await services(for: client) {
+      case .failed: .unknown
+      case .absent: .unavailable
+      case .value(let services): services.livekitService == nil ? .unavailable : .available
+      }
+    if let userId { hold.keep(answer, for: userId, at: .now) }
+    return answer
   }
 
   private static let readiness: Duration = .seconds(15)
@@ -86,13 +92,22 @@ public actor ElementCallProxy: RoomCallRepository {
     let room = await clientProxy().flatMap { try? $0.client.getRoom(roomId: roomId) }
     var people: [CallParticipant] = []
     for id in userIds {
-      let name = try? await room?.memberDisplayName(userId: id)
-      let avatar = try? await room?.memberAvatarUrl(userId: id)
-      people.append(
-        CallParticipant(
-          id: id, displayName: name, avatar: RoomSummaryMapper.avatar(avatar)))
+      people.append(await Self.participant(id, in: room))
     }
     return people
+  }
+
+  private static func participant(_ id: String, in room: Room?) async -> CallParticipant {
+    guard let room else { return CallParticipant(id: id, isResolved: false) }
+    do {
+      let name = try await room.memberDisplayName(userId: id)
+      let avatar = try await room.memberAvatarUrl(userId: id)
+      return CallParticipant(
+        id: id, displayName: name, avatar: RoomSummaryMapper.avatar(avatar))
+    } catch {
+      DebugLog.failure("callParticipant", error)
+      return CallParticipant(id: id, isResolved: false)
+    }
   }
 
   public func incomingRingSignals(

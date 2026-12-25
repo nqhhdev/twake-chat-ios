@@ -27,8 +27,12 @@ public struct CallParticipant: Sendable, Equatable, Identifiable {
   public let id: String
   public let displayName: String?
   public let avatar: MediaReference?
+  public let isResolved: Bool
 
-  public init(id: String, displayName: String? = nil, avatar: MediaReference? = nil) {
+  public init(
+    id: String, displayName: String? = nil, avatar: MediaReference? = nil, isResolved: Bool = true
+  ) {
+    self.isResolved = isResolved
     self.id = id
     self.displayName = displayName
     self.avatar = avatar
