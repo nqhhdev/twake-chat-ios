@@ -121,7 +121,7 @@ struct BackgroundSendTests {
     let lifecycle = lifecycle()
     lifecycle.continuedSends.isActive = { true }
     await sync.send(1)
-    _ = lifecycle.continuedSends.begin(bytes: ContinuedSendProgress.minimumBytes)
+    _ = lifecycle.continuedSends.begin(bytes: ContinuedSendProgress.minimumBytes, roomId: "!r")
     let task = tasks.launch()
     leave(lifecycle)
     passTheGracePeriod()

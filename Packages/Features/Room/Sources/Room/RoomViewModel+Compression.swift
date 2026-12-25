@@ -9,7 +9,7 @@ extension RoomViewModel {
 
   func continuedSend(of item: AttachmentLoader.Loaded) -> (any ContinuedSend)? {
     switch item.kind {
-    case .image, .video, .file: continuedSends?.begin(bytes: item.size)
+    case .image, .video, .file: continuedSends?.begin(bytes: item.size, roomId: roomId)
     case .audio, .voice: nil
     }
   }

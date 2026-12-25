@@ -24,6 +24,12 @@ final class SendRegister: Sendable {
 
   var pending: Int { state.withLock { $0.pending } }
 
+  func hasBlockedSend(in roomIds: Set<String>) -> Bool {
+    state.withLock { state in
+      state.queued.values.contains { roomIds.contains($0) && state.blocked[$0] != nil }
+    }
+  }
+
   func active(in roomId: String) -> Int { state.withLock { $0.rooms[roomId] ?? 0 } }
 
   func hasVoiceNote(in roomId: String) -> Bool {

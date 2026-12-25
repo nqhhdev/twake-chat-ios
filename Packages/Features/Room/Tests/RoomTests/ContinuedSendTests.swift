@@ -19,10 +19,12 @@ private final class RecordedSend: ContinuedSend {
 @MainActor
 private final class RecordedSends: SendContinuing {
   private(set) var sizes: [Int?] = []
+  private(set) var rooms: [String] = []
   private(set) var sends: [RecordedSend] = []
 
-  func begin(bytes: Int?) -> (any ContinuedSend)? {
+  func begin(bytes: Int?, roomId: String) -> (any ContinuedSend)? {
     sizes.append(bytes)
+    rooms.append(roomId)
     let send = RecordedSend()
     sends.append(send)
     return send
@@ -52,6 +54,7 @@ struct ContinuedSendTests {
     await room.send(attachment: .file, fileURL: try file(), mimeType: nil, size: 42)
     await waitUntil { continued.sends.first?.uploads == [0.5, 1] }
     #expect(continued.sizes == [42])
+    #expect(continued.rooms == ["!r"])
     #expect(continued.sends.first?.isAbandoned == false)
   }
 
@@ -59,6 +62,21 @@ struct ContinuedSendTests {
     let room = room()
     await room.send(attachment: .audio(duration: 1), fileURL: try file(), mimeType: nil, size: 42)
     #expect(continued.sizes.isEmpty)
+  }
+
+  @Test func aThrownAlbumUploadAbandonsEverySend() async throws {
+    repository.actionResult = .failure(.uploadFailed)
+    let pictures = try ["a.png", "b.png"].map {
+      AttachmentLoader.Loaded(
+        kind: .image(width: 1, height: 1), fileURL: try TestMedia.file(TestMedia.png, named: $0),
+        mimeType: "image/png", size: 42)
+    }
+    await room().send(batch: pictures, caption: "")
+    let albums = repository.calls.compactMap { call -> String? in
+      if case .attachment(let attachment) = call { attachment.batchId } else { nil }
+    }
+    #expect(albums.count == 2)
+    #expect(continued.sends.map(\.isAbandoned) == [true, true])
   }
 
   @Test func aFailedSendIsTakenOutOfTheProgress() async throws {

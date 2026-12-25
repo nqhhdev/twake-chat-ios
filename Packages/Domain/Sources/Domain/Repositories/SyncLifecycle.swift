@@ -9,9 +9,12 @@ public protocol SyncLifecycle: Sendable {
   func resumeSync() async
   func setSendQueueForeground(_ active: Bool) async
   func pendingSendCounts() async -> AsyncStream<Int>
+  func hasBlockedSend(in roomIds: Set<String>) async -> Bool
 }
 
 extension SyncLifecycle {
+  public func hasBlockedSend(in roomIds: Set<String>) async -> Bool { false }
+
   public func pendingSendCounts() async -> AsyncStream<Int> {
     AsyncStream {
       $0.yield(0)

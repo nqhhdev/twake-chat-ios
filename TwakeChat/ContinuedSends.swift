@@ -24,6 +24,8 @@ final class ContinuedSends: SendContinuing {
     var request = ""
     var task: (any ContinuedTask)?
     var progress = ContinuedSendProgress()
+    var rooms: Set<String> = []
+    var hasFailed = false
     var draining: Task<Void, Never>?
   }
 
@@ -47,7 +49,7 @@ final class ContinuedSends: SendContinuing {
     }
 
     func abandon() {
-      sends?.change(run) { $0.remove(id) }
+      sends?.abandoned(id, of: run)
     }
   }
 
@@ -67,12 +69,13 @@ final class ContinuedSends: SendContinuing {
     self.clock = clock
   }
 
-  func begin(bytes: Int?) -> (any ContinuedSend)? {
+  func begin(bytes: Int?, roomId: String) -> (any ContinuedSend)? {
     guard let bytes, ContinuedSendProgress.isBig(bytes: bytes), let sync, isActive() else {
       return nil
     }
     if run == nil { start(sync) }
     guard let id = run?.id, let send = run?.progress.add(bytes: bytes) else { return nil }
+    run?.rooms.insert(roomId)
     return Send(self, run: id, id: send)
   }
 
@@ -86,7 +89,7 @@ final class ContinuedSends: SendContinuing {
     run = new
     let request = tasks.submit(
       title: String(localized: "Sending attachment"),
-      subtitle: String(localized: "Upload in progress")
+      subtitle: String(localized: "Cancel does not stop the send")
     ) { [weak self] task in
       self?.started(task, for: new.id)
     }
@@ -97,8 +100,9 @@ final class ContinuedSends: SendContinuing {
     run?.request = request
     run?.draining = Task { @MainActor [weak self] in
       await self?.sendsDrained(sync)
-      guard !Task.isCancelled else { return }
-      self?.finish(success: true)
+      let isBlocked = await sync.hasBlockedSend(in: self?.run?.rooms ?? [])
+      guard !Task.isCancelled, let self, let run = self.run else { return }
+      finish(success: !isBlocked && !run.hasFailed)
     }
   }
 
@@ -122,6 +126,12 @@ final class ContinuedSends: SendContinuing {
     body(&progress)
     run?.progress = progress
     report()
+  }
+
+  private func abandoned(_ send: UUID, of id: UUID) {
+    guard run?.id == id else { return }
+    run?.hasFailed = true
+    change(id) { $0.remove(send) }
   }
 
   private func report() {

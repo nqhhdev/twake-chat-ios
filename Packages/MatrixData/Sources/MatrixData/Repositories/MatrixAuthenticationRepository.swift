@@ -517,6 +517,10 @@ extension MatrixAuthenticationRepository: SyncLifecycle {
   public func pendingSendCounts() async -> AsyncStream<Int> {
     sends.changes()
   }
+
+  public func hasBlockedSend(in roomIds: Set<String>) async -> Bool {
+    sends.hasBlockedSend(in: roomIds)
+  }
 }
 
 public enum SessionChange: Sendable, Equatable {

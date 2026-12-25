@@ -51,6 +51,13 @@ actor PendingSendsSync: SyncLifecycle {
   private(set) var calls: [String] = []
   private var pending = 1
   private var watchers: [AsyncStream<Int>.Continuation] = []
+  private var blocked: Set<String> = []
+
+  func block(_ roomId: String) { blocked.insert(roomId) }
+
+  func hasBlockedSend(in roomIds: Set<String>) async -> Bool {
+    !blocked.isDisjoint(with: roomIds)
+  }
 
   func pauseSync() async { calls.append("pause") }
   func resumeSync() async { calls.append("resume") }
@@ -94,37 +101,37 @@ struct ContinuedSendsTests {
 
   @Test func aBigSendInTheForegroundStartsOneTask() {
     let sends = sends(tasks: tasks)
-    #expect(sends.begin(bytes: big) != nil)
-    #expect(sends.begin(bytes: big) != nil)
+    #expect(sends.begin(bytes: big, roomId: "!r") != nil)
+    #expect(sends.begin(bytes: big, roomId: "!r") != nil)
     #expect(tasks.titles == ["Sending attachment"])
     #expect(sends.isContinuing)
   }
 
   @Test func aSmallSendOrOneOutsideTheForegroundStartsNothing() {
     let sends = sends(tasks: tasks)
-    #expect(sends.begin(bytes: big - 1) == nil)
-    #expect(sends.begin(bytes: nil) == nil)
+    #expect(sends.begin(bytes: big - 1, roomId: "!r") == nil)
+    #expect(sends.begin(bytes: nil, roomId: "!r") == nil)
     sends.isActive = { false }
-    #expect(sends.begin(bytes: big) == nil)
+    #expect(sends.begin(bytes: big, roomId: "!r") == nil)
     #expect(tasks.titles.isEmpty)
   }
 
   @Test func beforeIOS26NothingChanges() {
     let sends = sends(tasks: nil)
-    #expect(sends.begin(bytes: big) == nil)
+    #expect(sends.begin(bytes: big, roomId: "!r") == nil)
     #expect(!sends.isContinuing)
   }
 
   @Test func aRefusedRequestLeavesTheSendAsItWas() {
     tasks.refuses = true
     let sends = sends(tasks: tasks)
-    #expect(sends.begin(bytes: big) == nil)
+    #expect(sends.begin(bytes: big, roomId: "!r") == nil)
     #expect(!sends.isContinuing)
   }
 
   @Test func theTaskShowsCompressionAndUpload() {
     let sends = sends(tasks: tasks)
-    let send = sends.begin(bytes: big)
+    let send = sends.begin(bytes: big, roomId: "!r")
     send?.compressed(0.5)
     let task = tasks.launch()
     send?.compressed(1)
@@ -134,7 +141,7 @@ struct ContinuedSendsTests {
 
   @Test func theTaskEndsOnceWhenNothingIsLeftToSend() async {
     let sends = sends(tasks: tasks)
-    let send = sends.begin(bytes: big)
+    let send = sends.begin(bytes: big, roomId: "!r")
     let task = tasks.launch()
     await drain { !task.completions.isEmpty }
     send?.uploaded(1)
@@ -144,9 +151,29 @@ struct ContinuedSendsTests {
     #expect(!sends.isContinuing)
   }
 
+  @Test func aBlockedSendEndsTheTaskAsNotSent() async {
+    let sends = sends(tasks: tasks)
+    _ = sends.begin(bytes: big, roomId: "!r")
+    let task = tasks.launch()
+    await sync.block("!r")
+    await drain { !task.completions.isEmpty }
+    #expect(task.completions == [false])
+  }
+
+  @Test func aFailedUploadEndsTheTaskAsNotSent() async {
+    let sends = sends(tasks: tasks)
+    let failed = sends.begin(bytes: big, roomId: "!r")
+    let sent = sends.begin(bytes: big, roomId: "!r")
+    let task = tasks.launch()
+    failed?.abandon()
+    sent?.uploaded(1)
+    await drain { !task.completions.isEmpty }
+    #expect(task.completions == [false])
+  }
+
   @Test func anEarlyEndEndsOnlyTheTask() async {
     let sends = sends(tasks: tasks)
-    let send = sends.begin(bytes: big)
+    let send = sends.begin(bytes: big, roomId: "!r")
     let task = tasks.launch()
     task.endEarly()
     task.endEarly()
@@ -158,7 +185,7 @@ struct ContinuedSendsTests {
 
   @Test func endingBeforeTheTaskStartsWithdrawsTheRequest() {
     let sends = sends(tasks: tasks)
-    _ = sends.begin(bytes: big)
+    _ = sends.begin(bytes: big, roomId: "!r")
     sends.end()
     sends.end()
     #expect(tasks.withdrawn == ["request-1"])
@@ -167,10 +194,10 @@ struct ContinuedSendsTests {
 
   @Test func aLaterSendGetsItsOwnTaskAndTheOldOneIsNotTouched() {
     let sends = sends(tasks: tasks)
-    let old = sends.begin(bytes: big)
+    let old = sends.begin(bytes: big, roomId: "!r")
     let first = tasks.launch()
     sends.end()
-    _ = sends.begin(bytes: big)
+    _ = sends.begin(bytes: big, roomId: "!r")
     let second = tasks.launch(1)
     old?.uploaded(1)
     first.endEarly()
@@ -182,7 +209,7 @@ struct ContinuedSendsTests {
     let lifecycle = AppLifecycle(
       sync: sync, push: PushCenter(repository: nil), clock: clock, continuedTasks: tasks)
     lifecycle.continuedSends.isActive = { true }
-    _ = lifecycle.continuedSends.begin(bytes: big)
+    _ = lifecycle.continuedSends.begin(bytes: big, roomId: "!r")
     let task = tasks.launch()
     await lifecycle.stop()
     #expect(task.completions == [false])

@@ -7,7 +7,8 @@ status: draft
 ---
 # ADR 0048: One app file may check for iOS 26 to keep a big send going
 
-**Status:** Accepted by the project owner, 2026-12-25. Amends ADR 0002.
+**Status:** Accepted by the project owner, 2026-12-25: the feature and its iOS 26 exception, which amends ADR 0002.
+Proposed: the 10 MiB limit, the one task per account, and what Cancel in the system view does.
 
 ## Context
 The background time iOS 18 gives after the app leaves the screen is about 30 s, too short for a large video. iOS 26
@@ -20,14 +21,20 @@ system taking the time back look the same. The SDK send queue can delete a queue
 as not sent and keep it.
 
 ## Decision
+Accepted:
+
 - Exactly one app file, `TwakeChat/SystemContinuedTasks.swift`, may check for iOS 26. `scripts/check-architecture.sh`
   allows that path and no other.
 - It hides the system behind `ContinuedTaskScheduling`. Everything else is version free and tested with a fake.
+
+Proposed:
+
 - A task starts only for a send of a photo, video or file of 10 MiB or more that the person makes while the app is in
   the foreground. Each account has at most one task, which covers every such send in flight and ends when nothing is
-  left to send. A refused request changes nothing.
+  left to send. A refused request changes nothing. The task reports failure when one of its sends was not made or is
+  held back by a failure.
 - When the task ends early, for whatever reason, only the task ends. Cancel in the system view ends the background time,
-  not the send: the send goes on as on iOS 18.
+  not the send: the send goes on as on iOS 18. The system view says so in its subtitle.
 
 ## Consequences
 **Good.** A large upload keeps going after the app leaves the screen. No send is lost or cancelled by a guess.

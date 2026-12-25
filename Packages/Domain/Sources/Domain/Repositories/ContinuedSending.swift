@@ -1,6 +1,6 @@
 @MainActor
 public protocol SendContinuing: AnyObject, Sendable {
-  func begin(bytes: Int?) -> (any ContinuedSend)?
+  func begin(bytes: Int?, roomId: String) -> (any ContinuedSend)?
 }
 
 @MainActor
