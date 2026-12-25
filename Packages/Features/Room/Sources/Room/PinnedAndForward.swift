@@ -32,7 +32,7 @@ struct PinnedBanner: View {
             .textStyle(TextStyles.labelMedium)
             .foregroundStyle(SysColors.primary)
             .contentTransition(.numericText(value: Double(viewModel.pinnedIndex)))
-            Text(message.readableText ?? RoomViewModel.fileName(of: message))
+            Text(RoomViewModel.pinnedLine(of: message) ?? RoomViewModel.fileName(of: message))
               .textStyle(TextStyles.bodySmall)
               .foregroundStyle(SysColors.onSurface)
               .lineLimit(1)
@@ -127,7 +127,7 @@ struct PinnedListSheet: View {
         } label: {
           VStack(alignment: .leading, spacing: 2) {
             Text(message.senderName).font(.subheadline.weight(.semibold))
-            Text(message.readableText ?? localized("Attachment"))
+            Text(RoomViewModel.pinnedLine(of: message) ?? localized("Attachment"))
               .lineLimit(2)
               .foregroundStyle(SysColors.textSecondary)
           }

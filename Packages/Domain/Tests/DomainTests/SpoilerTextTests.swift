@@ -15,6 +15,38 @@ import Testing
     #expect(MatrixHTML.spoilerFreeText(of: html) == "He is Spoiler!")
   }
 
+  @Test(arguments: [
+    "a <span data-mx-spoiler>one<br>two</span> b",
+    "a <span data-mx-spoiler><blockquote>one<br>two</blockquote><ul><li>three</li></ul></span> b",
+  ])
+  func aSpoilerOverSeveralLinesIsOneWord(html: String) {
+    #expect(MatrixHTML.spoilerFreeText(of: html)?.components(separatedBy: "Spoiler").count == 2)
+  }
+
+  @Test func twoSpoilersStayTwoWords() {
+    let html = "<span data-mx-spoiler>a</span> <span data-mx-spoiler>b</span>"
+    #expect(MatrixHTML.spoilerFreeText(of: html) == "Spoiler Spoiler")
+  }
+
+  @Test func theStoredTextCarriesAMarkInsteadOfAWord() {
+    let shown = message(.text("a b"), html: "a <span data-mx-spoiler>b</span>")
+    #expect(shown.markedText == "a \u{1}")
+    #expect(SpoilerMark.localizing("a \u{1}") == "a Spoiler")
+    #expect(message(.text("a"), html: nil).markedText == nil)
+  }
+
+  @Test func linksAreTakenFromOutsideTheSpoilerOnly() {
+    let html = """
+      <span data-mx-spoiler>https://hidden.example</span> <a href="https://x.example">docs</a> \
+      see https://y.example
+      """
+    let source = message(.text("plain"), html: html).linkSource("plain")
+    #expect(!source.contains("hidden.example"))
+    #expect(source.contains("https://x.example"))
+    #expect(source.contains("https://y.example"))
+    #expect(message(.text("plain"), html: "<b>plain</b>").linkSource("plain") == "plain")
+  }
+
   @Test(arguments: [nil, "<b>plain</b>", "<code>data-mx-spoiler</code>"] as [String?])
   func aTextWithoutSpoilerIsLeftAsItIs(html: String?) {
     #expect(MatrixHTML.spoilerFreeText(of: html) == nil)

@@ -307,6 +307,10 @@ extension RoomViewModel {
     bytes.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
   }
 
+  static func pinnedLine(of message: TimelineMessage) -> String? {
+    message.readableText
+  }
+
   public static func text(of body: TimelineMessage.Body) -> String? {
     body.plainText
   }

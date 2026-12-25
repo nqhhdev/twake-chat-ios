@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import SQLite3
 import Testing
 
 @testable import MatrixData
@@ -24,6 +25,18 @@ struct MessageIndexTests {
       path: "message-index-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
+  }
+
+  private func storedShownText(at url: URL) -> String? {
+    var database: OpaquePointer?
+    sqlite3_open(url.path(percentEncoded: false), &database)
+    defer { sqlite3_close(database) }
+    var statement: OpaquePointer?
+    sqlite3_prepare_v2(database, "SELECT shown FROM message", -1, &statement, nil)
+    defer { sqlite3_finalize(statement) }
+    guard sqlite3_step(statement) == SQLITE_ROW, let text = sqlite3_column_text(statement, 0)
+    else { return nil }
+    return String(cString: text)
   }
 
   private func entry(
@@ -134,7 +147,8 @@ struct MessageIndexTests {
   }
 
   @Test func aSpoilerIsFoundByItsWordsAndShownCovered() async throws {
-    let (index, _) = makeIndex(at: try folder().appending(path: "index.sqlite3"))
+    let url = try folder().appending(path: "index.sqlite3")
+    let (index, _) = makeIndex(at: url)
     var secret = AttributedString("butler")
     secret[SpoilerAttribute.self] = true
     let message = TimelineMessage(
@@ -148,5 +162,6 @@ struct MessageIndexTests {
     let found = await index.search("butler", roomId: nil)
     #expect(found.map(\.text) == ["it is the Spoiler"])
     #expect(found.map(\.matchText) == ["it is the butler"])
+    #expect(storedShownText(at: url) == "it is the \u{1}")
   }
 }

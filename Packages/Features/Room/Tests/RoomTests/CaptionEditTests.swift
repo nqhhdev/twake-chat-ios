@@ -347,6 +347,10 @@ struct CaptionEditTests {
     #expect(viewModel.draft == "The ending")
   }
 
+  @Test func thePinnedLineKeepsASpoilerHidden() {
+    #expect(RoomViewModel.pinnedLine(of: spoilerCaption()) == "It is the Spoiler")
+  }
+
   @Test func aSpoilerInACaptionIsNeitherShownCopiedNorSpoken() {
     let spoiled = spoilerCaption()
     let shown = MessageRow.captionBody("It is the butler", of: spoiled)

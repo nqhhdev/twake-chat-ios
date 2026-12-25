@@ -419,6 +419,32 @@ struct MessageIndexStorageTests {
     #expect(await index.search("words", roomId: nil).map(\.text) == ["kept Spoiler"])
   }
 
+  @Test func anIndexOfVersionOneGetsTheColumnAndKeepsItsRowsWithoutRebuild() async throws {
+    let url = try database()
+    var old = Array(MessageIndex.tables)
+    old[0] = """
+      CREATE TABLE message(
+        rowid INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, room_id TEXT NOT NULL,
+        sender_id TEXT NOT NULL, sender_name TEXT NOT NULL, ts REAL NOT NULL, body TEXT NOT NULL)
+      """
+    old.append(
+      """
+      INSERT INTO message(event_id, room_id, sender_id, sender_name, ts, body)
+      VALUES ('$k', '!a', '@b:x', 'Bob', 1, 'kept words')
+      """)
+    old.append("PRAGMA user_version = 1")
+    sql(old, at: url)
+    let snapshot = ["SELECT group_concat(id || ':' || hex(block)) FROM message_fts_data"]
+    let before = sql(snapshot, at: url)
+    let index = makeIndex(at: url)
+    #expect(await index.search("kept", roomId: nil).map(\.text) == ["kept words"])
+    #expect(sql(snapshot, at: url) == before)
+    #expect(sql(["PRAGMA user_version"], at: url) == ["1"])
+    #expect(
+      sql(["SELECT name FROM pragma_table_info('message') WHERE name = 'shown'"], at: url)
+        == ["shown"])
+  }
+
   @Test func aCorruptFileIsRecreated() async throws {
     let url = try database()
     try Data(repeating: 0x5A, count: 8192).write(to: url)

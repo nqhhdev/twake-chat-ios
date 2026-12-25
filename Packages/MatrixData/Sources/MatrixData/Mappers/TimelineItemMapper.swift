@@ -23,10 +23,13 @@ enum TimelineItemMapper {
   }
 
   /// A short text made only of emojis (up to three), which the room shows large.
-  private static func isEmojiOnly(_ body: TimelineMessage.Body, _ event: EventTimelineItem) -> Bool
-  {
-    guard case .text(let text) = body, text.count <= 3 else { return false }
-    return event.lazyProvider.containsOnlyEmojis()
+  static func isEmojiOnly(
+    _ body: TimelineMessage.Body, formatted: AttributedString?, containsOnlyEmojis: () -> Bool
+  ) -> Bool {
+    guard case .text(let text) = body, text.count <= 3, formatted?.hasSpoiler != true else {
+      return false
+    }
+    return containsOnlyEmojis()
   }
 
   static func item(
@@ -137,7 +140,9 @@ enum TimelineItemMapper {
       eventId: eventId, senderId: event.sender, senderName: sender, isOwn: event.isOwn,
       date: date(event.timestamp), body: body, isEdited: isEdited, reactions: reactions,
       reply: content.inReplyTo.map(reply), sendState: sendState(event.localSendState), media: media,
-      isEmojiOnly: formatted?.hasSpoiler != true && isEmojiOnly(body, event),
+      isEmojiOnly: isEmojiOnly(
+        body, formatted: formatted,
+        containsOnlyEmojis: { event.lazyProvider.containsOnlyEmojis() }),
       senderAvatar: senderAvatar(event.senderProfile),
       readCount: event.readReceipts.keys.filter { $0 != ownUserId }.count,
       readerIds: event.readReceipts.keys.filter { $0 != ownUserId }.sorted(),
@@ -219,7 +224,7 @@ enum TimelineItemMapper {
     return rendered.characters.isEmpty ? nil : rendered
   }
 
-  static func spoilerFreeText(_ type: MessageType) -> String? {
+  static func formattedHTML(_ type: MessageType) -> String? {
     let formatted: FormattedBody? =
       switch type {
       case .text(let content): content.formatted
@@ -232,7 +237,7 @@ enum TimelineItemMapper {
       default: nil
       }
     guard let formatted, case .html = formatted.format else { return nil }
-    return MatrixHTML.spoilerFreeText(of: formatted.body)
+    return formatted.body
   }
 
   static func body(_ type: MessageType) -> TimelineMessage.Body {
@@ -318,7 +323,7 @@ enum TimelineItemMapper {
     if case .msgLike(let msgLike) = content {
       switch msgLike.kind {
       case .message(let message):
-        text = spoilerFreeText(message.msgType) ?? preview(body(message.msgType))
+        text = line(body(message.msgType), html: formattedHTML(message.msgType))
       case .sticker(let body, _, _): text = body
       case .poll(let question, _, _, _, _, _, _): text = question
       case .redacted: text = localized("This message has been deleted")
@@ -327,6 +332,11 @@ enum TimelineItemMapper {
       }
     }
     return text
+  }
+
+  static func line(_ body: TimelineMessage.Body, html: String?) -> String {
+    if case .file = body { return preview(body) }
+    return MatrixHTML.spoilerFreeText(of: html) ?? preview(body)
   }
 
   /// One line for a message body, as reply previews show it.

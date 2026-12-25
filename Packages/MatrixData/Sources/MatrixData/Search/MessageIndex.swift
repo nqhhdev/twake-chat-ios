@@ -24,7 +24,7 @@ public actor MessageIndex {
 
   static let searchLimit = 50
   static let maintenanceInterval = 1000
-  static let version = 2
+  static let version = 1
 
   private let location: @Sendable () async -> Location?
   private let roomState: @Sendable (String) async -> RoomState
@@ -161,7 +161,8 @@ public actor MessageIndex {
           eventId: IndexDatabase.text(row, 0), senderId: IndexDatabase.text(row, 2),
           senderName: IndexDatabase.text(row, 3),
           date: Date(timeIntervalSince1970: sqlite3_column_double(row, 4)),
-          text: IndexDatabase.text(row, 5), roomId: IndexDatabase.text(row, 1),
+          text: SpoilerMark.localizing(IndexDatabase.text(row, 5)),
+          roomId: IndexDatabase.text(row, 1),
           matchText: IndexDatabase.text(row, 6))
       }
     }
@@ -210,7 +211,7 @@ public actor MessageIndex {
         Entry(
           eventId: eventId, roomId: roomId, senderId: message.senderId,
           senderName: message.senderName, date: message.date, text: text,
-          shownText: message.readableText == text ? nil : message.readableText))
+          shownText: message.markedText))
     }
     return (entries, redacted)
   }
