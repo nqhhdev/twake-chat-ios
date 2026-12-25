@@ -52,8 +52,6 @@ public final class FakeFocusedTimeline: FocusedTimeline {
     return reachesEnd
   }
 
-  public func markShown() {}
-
   public func close() async {
     state.withLock { $0.closes += 1 }
     continuation.finish()

@@ -32,13 +32,6 @@ final class FocusKeys: Sendable {
     state.withLock { _ = $0.used.remove(key) }
   }
 
-  func miss(_ key: String, for target: String) {
-    state.withLock {
-      $0.used.remove(key)
-      $0.neighbours[target]?[key] = nil
-    }
-  }
-
   func note(_ items: [Domain.TimelineItem]) {
     let messages: [TimelineMessage] = items.compactMap {
       if case .message(let message) = $0.kind, message.eventId != nil { message } else { nil }
@@ -60,26 +53,22 @@ final class FocusKeys: Sendable {
 
 final class ProxyFocusedTimeline: Domain.FocusedTimeline {
   static let attempts = 3
+  static let firstListLimit: Duration = .seconds(5)
 
   let items: AsyncStream<[Domain.TimelineItem]>
   let source: any FocusSource
 
-  private let keys: FocusKeys
-  private let key: String
-  private let isSettled = OSAllocatedUnfairLock(initialState: false)
-
   private init(
-    source: any FocusSource, raw: AsyncStream<[Domain.TimelineItem]>, keys: FocusKeys,
-    key: String
+    source: any FocusSource, first: [Domain.TimelineItem],
+    rest: AsyncStream<[Domain.TimelineItem]>, keys: FocusKeys
   ) {
     self.source = source
-    self.keys = keys
-    self.key = key
     let (items, continuation) = AsyncStream<[Domain.TimelineItem]>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
     self.items = items
+    continuation.yield(first)
     Task {
-      for await list in raw {
+      for await list in rest {
         keys.note(list)
         continuation.yield(list)
       }
@@ -97,25 +86,28 @@ final class ProxyFocusedTimeline: Domain.FocusedTimeline {
       do {
         source = try await build(key)
       } catch {
-        keys.giveBack(key)
+        if !(error is WaitTimeout) { keys.giveBack(key) }
         throw error
       }
-      if await source.isOutsideThreads(target) {
-        do {
-          let raw = try await source.items()
-          return ProxyFocusedTimeline(source: source, raw: raw, keys: keys, key: key)
-        } catch {
-          await source.stop()
-          keys.giveBack(key)
-          throw error
+      let rest: AsyncStream<[Domain.TimelineItem]>
+      let first: [Domain.TimelineItem]
+      do {
+        let lists = try await source.items()
+        first = try await withTimeout(firstListLimit) {
+          for await list in lists { return list }
+          throw TimelineError.unavailable
         }
+        rest = lists
+      } catch {
+        await source.stop()
+        throw error
+      }
+      keys.note(first)
+      if await source.isOutsideThreads(target) {
+        return ProxyFocusedTimeline(source: source, first: first, rest: rest, keys: keys)
       }
       await source.stop()
-      if key == target {
-        keys.giveBack(key)
-        return nil
-      }
-      keys.miss(key, for: target)
+      if key == target { return nil }
     }
     return nil
   }
@@ -128,16 +120,7 @@ final class ProxyFocusedTimeline: Domain.FocusedTimeline {
     try await paginate(forwards: true)
   }
 
-  func markShown() {
-    isSettled.withLock { $0 = true }
-  }
-
   func close() async {
-    let isUnshown = isSettled.withLock { settled in
-      defer { settled = true }
-      return !settled
-    }
-    if isUnshown { keys.giveBack(key) }
     await source.stop()
   }
 

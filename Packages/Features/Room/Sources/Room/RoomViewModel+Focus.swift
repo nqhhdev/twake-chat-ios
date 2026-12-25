@@ -185,7 +185,6 @@ extension RoomViewModel {
 
   private func follow(_ timeline: any FocusedTimeline, from list: [TimelineItem]) {
     placeFeed?.cancel()
-    timeline.markShown()
     showFocused(list)
     let items = timeline.items
     placeFeed = Task { [weak self] in

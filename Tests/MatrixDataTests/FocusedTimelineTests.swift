@@ -54,8 +54,7 @@ struct FocusedTimelineTests {
 
     for _ in 0..<3 {
       let focus = try await ProxyFocusedTimeline.open(on: "$target", keys: keys, build: build)
-      var shown = focus?.items.makeAsyncIterator()
-      _ = await shown?.next()
+      #expect(focus != nil)
     }
     let fourth = try await ProxyFocusedTimeline.open(on: "$target", keys: keys, build: build)
 
@@ -82,44 +81,44 @@ struct FocusedTimelineTests {
 
     for target in ["$target", "$target", "$a"] {
       let focus = try await open(target, keys: keys, asked: asked, list: lists)
-      var shown = focus?.items.makeAsyncIterator()
-      _ = await shown?.next()
-      focus?.markShown()
       #expect(focus != nil)
     }
 
     #expect(asked.keys == ["$target", "$a", "$b"])
   }
 
-  @Test func aKeyOfWhichNothingWasShownIsNotUsedUp() async throws {
-    let keys = FocusKeys()
-    let asked = Asked()
-
-    let first = try await open("$target", keys: keys, asked: asked, list: [])
-    await first?.close()
-    let second = try await open("$target", keys: keys, asked: asked, list: [])
-
-    #expect(second != nil)
-    #expect(asked.keys == ["$target", "$target"])
-  }
-
-  @Test func aMissedNeighbourIsPassedOverAndStaysUsableForItself() async throws {
+  @Test func aJumpToAMissedNeighbourAsksTheServerAgain() async throws {
     let keys = FocusKeys()
     let asked = Asked()
     let lists = [message("$a"), message("$target"), message("$b")]
-    let first = try await open("$target", keys: keys, asked: asked, list: lists)
-    var shown = first?.items.makeAsyncIterator()
-    _ = await shown?.next()
-    first?.markShown()
-
+    let missed = [message("$a"), message("$m")]
+    _ = try await open("$target", keys: keys, asked: asked, list: lists)
     let second = try await ProxyFocusedTimeline.open(on: "$target", keys: keys) { key in
       asked.note(key)
-      return FakeFocusSource(stops: Stops(), isOutsideThreads: key != "$a")
+      let isMiss = key == "$a"
+      return FakeFocusSource(
+        stops: Stops(), isOutsideThreads: !isMiss, list: isMiss ? missed : lists)
     }
 
+    let third = try await open("$a", keys: keys, asked: asked, list: lists)
+
     #expect(second != nil)
-    #expect(asked.keys == ["$target", "$a", "$b"])
-    #expect(keys.claim(for: "$a") == "$a")
+    #expect(third != nil)
+    #expect(asked.keys == ["$target", "$a", "$b", "$m"])
+  }
+
+  @Test func aRetryAfterACloseBeforeAnythingWasReadAsksTheServerAgain() async throws {
+    let keys = FocusKeys()
+    let asked = Asked()
+    let lists = [message("$a"), message("$target"), message("$b")]
+
+    let first = try await open("$target", keys: keys, asked: asked, list: lists)
+    await first?.close()
+    let second = try await open("$target", keys: keys, asked: asked, list: lists)
+
+    var shown = second?.items.makeAsyncIterator()
+    #expect(await shown?.next() == lists)
+    #expect(asked.keys == ["$target", "$a"])
   }
 
   private func open(

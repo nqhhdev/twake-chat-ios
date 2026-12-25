@@ -161,8 +161,6 @@ public protocol FocusedTimeline: AnyObject, Sendable {
 
   func loadNewer() async throws(TimelineError) -> Bool
 
-  func markShown()
-
   func close() async
 }
 
