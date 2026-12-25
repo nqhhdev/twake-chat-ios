@@ -195,6 +195,7 @@ final class RootCoordinator {
         return signedIn.errorMessage == nil
       })
     viewModel.mediaPreviews = mediaPreviews
+    viewModel.dataSaver = dataSaver
     chatList = (signedIn, viewModel)
     lifecycle.unreadCount = { [weak viewModel] in
       viewModel.map { RoomSummary.appBadge(for: $0.allJoinedRooms) } ?? 0

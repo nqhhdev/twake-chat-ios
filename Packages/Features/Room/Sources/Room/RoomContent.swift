@@ -351,9 +351,8 @@ struct RoomContentScreen: View {
             } else {
               RemoteImage(
                 media: reference, size: CGSize(width: 160, height: 160),
-                repository: viewModel.media
-              )
-              .onAppear { viewModel.mediaGate.keep(reference.source) }
+                repository: viewModel.media,
+                onLoaded: { viewModel.mediaGate.keep(reference.source) })
             }
           }
         }

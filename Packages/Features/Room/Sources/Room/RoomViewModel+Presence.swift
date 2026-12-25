@@ -15,6 +15,6 @@ extension RoomViewModel {
   }
 
   func presenceDot(of userId: String) -> Presence.Dot? {
-    presenceDots[userId]
+    mediaGate.network.pollsPresence ? presenceDots[userId] : nil
   }
 }

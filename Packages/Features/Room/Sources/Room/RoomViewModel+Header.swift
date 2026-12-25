@@ -10,7 +10,7 @@ extension RoomViewModel {
   }
 
   public var headerSubtitle: String? {
-    if let presenceLine { return presenceLine }
+    if mediaGate.network.pollsPresence, let presenceLine { return presenceLine }
     guard let memberCount, memberCount > 0 else { return nil }
     return localized("\(memberCount) members")
   }
@@ -36,7 +36,7 @@ extension RoomViewModel {
     guard threadRootId == nil, let detailsRepository else { return }
     var waits = 0
     while !Task.isCancelled {
-      guard isActive(), mediaGate.network.pollsPresence else {
+      guard isActive() else {
         try? await Task.sleep(for: isLowPower() ? lowPowerInterval : interval)
         continue
       }

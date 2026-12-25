@@ -131,7 +131,8 @@ struct AppComposition: Sendable {
           }
           if Thread.isMainThread { return active() }
           return DispatchQueue.main.sync(execute: active)
-        }),
+        },
+        isPresencePaused: { await !Self.network.dataSaver.policy.pollsPresence }),
       roomSearch: RoomSearchProxy(authentication: repository, index: messageIndex),
       savedMessages: SavedMessagesProxy(authentication: repository),
       threadPrefs: ThreadPrefsProxy(authentication: repository, capabilities: capabilities),

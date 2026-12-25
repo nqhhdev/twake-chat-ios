@@ -49,7 +49,7 @@ struct MessageMediaView: View {
         .frame(width: thumbnailSize.width, height: thumbnailSize.height)
         .clipShape(.rect(cornerRadius: 12))
     case .shown:
-      content.onAppear { viewModel.mediaGate.keep(media.source) }
+      content
     }
   }
 
@@ -139,7 +139,8 @@ struct MessageMediaView: View {
     } label: {
       RemoteImage(
         media: media, size: size, repository: viewModel.media,
-        prefersOriginal: Self.wasJustSent(message), retry: retriesPicture ? $retry : nil
+        prefersOriginal: Self.wasJustSent(message), retry: retriesPicture ? $retry : nil,
+        onLoaded: { viewModel.mediaGate.keep(media.source) }
       )
       .frame(width: size.width, height: size.height)
       .clipShape(.rect(cornerRadius: 12))
@@ -377,6 +378,7 @@ struct RemoteImage: View {
   var prefersOriginal = false
   var images = DecodedImageCache.shared
   var retry: Binding<PictureRetry>?
+  var onLoaded: () -> Void = {}
 
   @State private var image: Loaded?
   @State private var failed: Request?
@@ -434,6 +436,7 @@ struct RemoteImage: View {
       image = Loaded(source: request.source, image: cached)
       failed = nil
       retry?.wrappedValue.finished(isShown: true)
+      onLoaded()
       return
     }
     retry?.wrappedValue.started()
@@ -459,6 +462,7 @@ struct RemoteImage: View {
       }
     }
     failed = loaded == nil ? request : nil
+    if loaded != nil { onLoaded() }
     retry?.wrappedValue.finished(isShown: loaded != nil || stored(image, for: request) != nil)
   }
 }
@@ -798,7 +802,10 @@ struct AlbumGrid: View {
   }
 
   private var isHeld: Bool {
-    !isBlurred && album.messages.contains { viewModel.mediaAccess(to: $0) == .needsDownload }
+    !isBlurred
+      && album.messages.prefix(Self.maxCells).contains {
+        viewModel.mediaAccess(to: $0) == .needsDownload
+      }
   }
 
   private var heldSize: String? {
@@ -852,7 +859,6 @@ struct AlbumGrid: View {
       .accessibilityHint(localized("Double-tap to download"))
     } else {
       grid
-        .onAppear { for picture in pictures { viewModel.mediaGate.keep(picture.source) } }
         .fullScreenCover(item: $viewerStart) { start in
           ImageViewer(
             pictures: pictures, startIndex: start.index, repository: viewModel.media,
@@ -956,7 +962,7 @@ private struct AlbumCell<Overlay: View>: View {
     } label: {
       RemoteImage(
         media: media, size: CGSize(width: width, height: height), repository: viewModel.media,
-        retry: $retry
+        retry: $retry, onLoaded: { viewModel.mediaGate.keep(media.source) }
       )
       .frame(width: width, height: height)
       .clipped()

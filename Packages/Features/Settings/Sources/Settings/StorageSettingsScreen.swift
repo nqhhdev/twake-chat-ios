@@ -91,7 +91,7 @@ struct StorageSettingsScreen: View {
         } footer: {
           Text(
             localized(
-              "Pictures, videos, stickers and link previews follow this choice. In Low Data Mode nothing is downloaded automatically. Tap a picture to download it."
+              "Pictures, videos, stickers and link previews follow this choice and are not downloaded automatically in Low Data Mode. Profile pictures and emotes always are. Tap a picture to download it."
             ))
         }
       }

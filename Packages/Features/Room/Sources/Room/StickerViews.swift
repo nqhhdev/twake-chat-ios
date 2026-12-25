@@ -54,6 +54,7 @@ struct StickerPickerSheet: View {
 struct StickerImage: View {
   let media: MediaReference
   let repository: any MediaRepository
+  var onLoaded: () -> Void = {}
   @State private var data: Data?
 
   var body: some View {
@@ -61,7 +62,10 @@ struct StickerImage: View {
       if data == nil { ProgressView() }
       AnimatedImagePlayerRepresentable(data: data, contentMode: .scaleAspectFit)
     }
-    .task(id: media) { data = await StickerMedia.bytes(media, repository: repository) }
+    .task(id: media) {
+      data = await StickerMedia.bytes(media, repository: repository)
+      if data != nil { onLoaded() }
+    }
   }
 }
 
@@ -106,8 +110,7 @@ struct StickerMessage: View {
         }
         .buttonStyle(.plain)
       } else {
-        StickerImage(media: media, repository: repository)
-          .onAppear(perform: shown)
+        StickerImage(media: media, repository: repository, onLoaded: shown)
           .frame(width: size.width, height: size.height)
           .accessibilityElement()
           .accessibilityLabel(Text(localized("Sticker \(Self.text(of: message))")))

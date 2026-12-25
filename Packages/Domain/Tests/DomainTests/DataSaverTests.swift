@@ -78,3 +78,43 @@ struct DataSaverTests {
     #expect(!saver.isKept("mxc://b"))
   }
 }
+
+@MainActor
+struct PausedPresenceTests {
+  private final class Server: @unchecked Sendable {
+    var isPaused = false
+    var pausesWhileReading = false
+    var reads = 0
+  }
+
+  private func store(_ server: Server) -> PresenceStore {
+    PresenceStore(
+      read: { _ in
+        await MainActor.run { () -> PresenceReading in
+          server.reads += 1
+          if server.pausesWhileReading { server.isPaused = true }
+          return .presence(Presence(isOnline: true))
+        }
+      },
+      isPaused: { await MainActor.run { server.isPaused } })
+  }
+
+  @Test func aPausedStoreAsksNothingAndGivesNoOldAnswer() async {
+    let server = Server()
+    let store = store(server)
+    #expect(await store.presence(of: "@bob:example.org") != nil)
+
+    server.isPaused = true
+
+    #expect(await store.presence(of: "@bob:example.org") == nil)
+    #expect(await store.presence(of: "@carol:example.org") == nil)
+    #expect(server.reads == 1)
+  }
+
+  @Test func anAnswerThatArrivesAfterThePauseIsDropped() async {
+    let server = Server()
+    server.pausesWhileReading = true
+
+    #expect(await store(server).presence(of: "@bob:example.org") == nil)
+  }
+}

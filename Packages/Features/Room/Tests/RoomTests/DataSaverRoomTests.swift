@@ -119,6 +119,16 @@ struct DataSaverRoomTests {
     #expect(details.presenceCalls.isEmpty)
   }
 
+  @Test func lowDataModeShowsNoOldPresence() {
+    saver.update(lowData)
+    let viewModel = room()
+    viewModel.presenceLine = "online"
+    viewModel.presenceDots["@bob:example.org"] = .online
+
+    #expect(viewModel.headerSubtitle == nil)
+    #expect(viewModel.presenceDot(of: "@bob:example.org") == nil)
+  }
+
   @Test func theViewerLoadsOnlyThePageOnScreenWhenMediaIsHeld() {
     func loads(_ position: Int, preloads: Bool, isLoaded: Bool = false) -> Bool {
       AlbumPages.loads(position, current: 1, count: 4, preloads: preloads, isLoaded: isLoaded)

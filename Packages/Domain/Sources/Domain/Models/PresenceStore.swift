@@ -29,6 +29,7 @@ public actor PresenceStore {
 
   private let read: @Sendable (String) async -> PresenceReading
   private let isActive: @Sendable () -> Bool
+  private let isPaused: @Sendable () async -> Bool
   private var cache: [String: Cached] = [:]
   private var inFlight: [String: Task<Presence?, Never>] = [:]
   private var running = 0
@@ -38,16 +39,19 @@ public actor PresenceStore {
 
   public init(
     read: @escaping @Sendable (String) async -> PresenceReading,
-    isActive: @escaping @Sendable () -> Bool = { true }
+    isActive: @escaping @Sendable () -> Bool = { true },
+    isPaused: @escaping @Sendable () async -> Bool = { false }
   ) {
     self.read = read
     self.isActive = isActive
+    self.isPaused = isPaused
   }
 
   public func presence(
     of userId: String, freshness: Duration = PresenceStore.standardFreshness,
     now: ContinuousClock.Instant = .now
   ) async -> Presence? {
+    if await isPaused() { return nil }
     if stopped { return nil }
     if !isActive() { return cache[userId]?.presence }
     if let cached = cache[userId], now >= cached.at, now - cached.at < freshness {
@@ -62,12 +66,21 @@ public actor PresenceStore {
   private func load(_ userId: String, at: ContinuousClock.Instant) async -> Presence? {
     await acquire()
     defer { release() }
+    if await isPaused() {
+      inFlight[userId] = nil
+      return nil
+    }
     if stopped || !isActive() {
       inFlight[userId] = nil
       return stopped ? nil : cache[userId]?.presence
     }
     let reading = await read(userId)
+    let paused = await isPaused()
     if stopped {
+      inFlight[userId] = nil
+      return nil
+    }
+    if paused, reading != .disabled {
       inFlight[userId] = nil
       return nil
     }
