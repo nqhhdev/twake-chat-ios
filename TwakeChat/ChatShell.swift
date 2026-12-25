@@ -90,6 +90,9 @@ struct ChatShell: View {
       // A request from another of the user's devices opens the verification sheet wherever the user is.
       .task { await settings.verification?.follow() }
       .task { _ = await roomCalls?.isAvailable() }
+      .task {
+        chatList.isInCall = { [weak callCenter] in callCenter?.isInCall(roomId: $0) ?? false }
+      }
       .sheet(
         isPresented: Binding(
           get: { settings.verification?.isPresentingRequest == true },

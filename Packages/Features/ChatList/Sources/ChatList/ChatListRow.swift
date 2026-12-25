@@ -46,6 +46,10 @@ struct ChatListRow: View {
             )
             .accessibilityLabel(localized("Muted"))
           }
+          if viewModel.showsCall(in: room) {
+            Image(systemName: "video.fill").font(.caption2).foregroundStyle(.green)
+              .accessibilityLabel(localized("Call in progress"))
+          }
           Spacer(minLength: 4)
           if let date = room.lastActivity {
             Text(ChatListViewModel.timeText(date))

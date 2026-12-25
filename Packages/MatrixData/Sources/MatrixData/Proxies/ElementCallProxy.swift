@@ -82,6 +82,19 @@ public actor ElementCallProxy: RoomCallRepository {
     return stream
   }
 
+  public func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
+    let room = await clientProxy().flatMap { try? $0.client.getRoom(roomId: roomId) }
+    var people: [CallParticipant] = []
+    for id in userIds {
+      let name = try? await room?.memberDisplayName(userId: id)
+      let avatar = try? await room?.memberAvatarUrl(userId: id)
+      people.append(
+        CallParticipant(
+          id: id, displayName: name, avatar: RoomSummaryMapper.avatar(avatar)))
+    }
+    return people
+  }
+
   public func incomingRingSignals(
     roomId: String, ringEventId: String
   ) async -> IncomingRingWatch {

@@ -157,6 +157,7 @@ public final class RoomCallViewModel {
   public private(set) var isAvailable = false
   public private(set) var state = RoomCallState.idle
   public private(set) var isOpening = false
+  private(set) var faces: [CallParticipant] = []
   public var errorMessage: String?
   private(set) var replaceCallPrompt: String?
 
@@ -180,7 +181,36 @@ public final class RoomCallViewModel {
     center.isInCall(roomId: roomId) ? center.call : nil
   }
 
-  public var participantCount: Int { state.participants.count }
+  public var participantCount: Int { state.people.count }
+
+  static let shownFaces = 3
+
+  public var isLive: Bool {
+    RoomCallState.isLive(hasRoomCall: state.isActive, isOwnCall: activeCall != nil)
+  }
+
+  var hiddenCount: Int { max(0, participantCount - faces.count) }
+
+  var bannerAction: String {
+    activeCall == nil ? localized("Join") : localized("Return to call")
+  }
+
+  var bannerLabel: String {
+    "\(bannerSentence). \(bannerAction)"
+  }
+
+  private var bannerSentence: String {
+    let names = faces.prefix(2).map(\.name)
+    let others = participantCount - names.count
+    switch (names.count, others) {
+    case (1, 0): return localized("Call in progress with \(names[0])")
+    case (2, 0): return localized("Call in progress with \(names[0]) and \(names[1])")
+    case (2, 1...):
+      let rest = localized("\(others) others")
+      return localized("Call in progress with \(names[0]), \(names[1]) and \(rest)")
+    default: return localized("Call in progress")
+    }
+  }
 
   public var microphoneMuted: Bool { center.microphoneMuted }
 
@@ -206,7 +236,13 @@ public final class RoomCallViewModel {
       state = next
       if wasActive && !next.isActive { system?.endIncoming(roomId: roomId) }
       wasActive = next.isActive
+      await loadFaces(Array(next.people.prefix(Self.shownFaces)))
     }
+  }
+
+  private func loadFaces(_ ids: [String]) async {
+    guard ids != faces.map(\.id) else { return }
+    faces = ids.isEmpty ? [] : await repository.participants(roomId: roomId, userIds: ids)
   }
 
   public func open(title: String, joining: Bool = false) async {

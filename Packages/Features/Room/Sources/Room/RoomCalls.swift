@@ -25,24 +25,33 @@ struct RoomCallButton: View {
 struct ActiveCallBanner: View {
   let calls: RoomCallViewModel
   let title: String
+  let picture: @Sendable (MediaReference) async -> Data?
+
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    HStack(spacing: 12) {
-      Image(systemName: "video.fill")
-        .foregroundStyle(.white)
-        .frame(width: 32, height: 32)
-        .background(Circle().fill(.green))
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(localized("Call in progress"))
-          .textStyle(TextStyles.titleSmall)
-          .foregroundStyle(SysColors.onSurface)
-        Text(participants)
-          .textStyle(TextStyles.bodySmall)
-          .foregroundStyle(SysColors.textSecondary)
+    layout {
+      HStack(spacing: 12) {
+        Image(systemName: "video.fill")
+          .foregroundStyle(.white)
+          .frame(width: 32, height: 32)
+          .background(Circle().fill(.green))
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(localized("Call in progress"))
+            .textStyle(TextStyles.titleSmall)
+            .foregroundStyle(SysColors.onSurface)
+          if calls.faces.isEmpty {
+            Text(participants)
+              .textStyle(TextStyles.bodySmall)
+              .foregroundStyle(SysColors.textSecondary)
+          } else {
+            CallFaces(faces: calls.faces, hidden: calls.hiddenCount, picture: picture)
+          }
+        }
       }
-      Spacer(minLength: 8)
-      Button(calls.activeCall == nil ? localized("Join") : localized("Return to call")) {
+      if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+      Button(calls.bannerAction) {
         Task { await calls.open(title: title) }
       }
       .buttonStyle(.borderedProminent)
@@ -50,16 +59,49 @@ struct ActiveCallBanner: View {
       .controlSize(.small)
       .disabled(calls.isOpening)
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
     .background(.bar)
     .accessibilityElement(children: .combine)
+    .accessibilityLabel(calls.bannerLabel)
+  }
+
+  private var layout: AnyLayout {
+    typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+      : AnyLayout(HStackLayout(spacing: 12))
   }
 
   private var participants: String {
     switch calls.participantCount {
     case 0: localized("Starting")
     default: localized("\(calls.participantCount) people")
+    }
+  }
+}
+
+private struct CallFaces: View {
+  let faces: [CallParticipant]
+  let hidden: Int
+  let picture: @Sendable (MediaReference) async -> Data?
+
+  var body: some View {
+    HStack(spacing: 4) {
+      HStack(spacing: -6) {
+        ForEach(faces) { face in
+          TwakeAvatar(
+            name: face.name, size: 24, pictureID: face.avatar?.source,
+            load: face.avatar.map { reference in
+              { @Sendable [picture] in await picture(reference) }
+            })
+        }
+      }
+      if hidden > 0 {
+        Text(verbatim: "+\(hidden.formatted())")
+          .textStyle(TextStyles.bodySmall)
+          .foregroundStyle(SysColors.textSecondary)
+      }
     }
   }
 }

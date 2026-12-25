@@ -198,6 +198,10 @@ struct RecordedRoomCalls: RoomCallRepository {
     await availability() == .available
   }
 
+  func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
+    await base.participants(roomId: roomId, userIds: userIds)
+  }
+
   func decline(roomId: String, notificationEventId: String) async {
     await base.decline(roomId: roomId, notificationEventId: notificationEventId)
   }

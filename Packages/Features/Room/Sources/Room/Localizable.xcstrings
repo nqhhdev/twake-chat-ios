@@ -1,6 +1,31 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld others": {
+      "localizations": {
+        "en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld other"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld others"}}}}},
+        "fr": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld autre"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld autres"}}}}},
+        "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "%lld người khác"}}}}}
+      }
+    },
+    "Call in progress with %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours avec %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang có cuộc gọi với %@"}}
+      }
+    },
+    "Call in progress with %@ and %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours avec %@ et %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang có cuộc gọi với %@ và %@"}}
+      }
+    },
+    "Call in progress with %@, %@ and %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours avec %@, %@ et %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang có cuộc gọi với %@, %@ và %@"}}
+      }
+    },
     "Checking before you leave": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Vérification avant de quitter" } },
