@@ -10,6 +10,8 @@ public actor ElementCallProxy: RoomCallRepository {
   private let background: any BackgroundAssertions
   private let clock: any Clock<Duration>
   private var found: (userId: String, services: ElementCallDiscovery.Services)?
+  private var hold = CallAvailabilityHold()
+  private let account: @Sendable () async -> String?
   private(set) var watchedRooms: [String: Int] = [:]
 
   public init(
@@ -23,12 +25,15 @@ public actor ElementCallProxy: RoomCallRepository {
 
   init(
     clientProxy: @escaping @Sendable () async -> ClientProxy?, fallbackURL: URL?, clientId: String,
-    background: any BackgroundAssertions, clock: any Clock<Duration>
+    background: any BackgroundAssertions, clock: any Clock<Duration>,
+    discovery: ElementCallDiscovery = ElementCallDiscovery(),
+    account: (@Sendable () async -> String?)? = nil
   ) {
+    self.account = account ?? { await clientProxy().flatMap { try? $0.userId } }
     self.clientProxy = clientProxy
     self.background = background
     self.clock = clock
-    discovery = ElementCallDiscovery()
+    self.discovery = discovery
     self.fallbackURL = fallbackURL
     self.clientId = clientId
   }
@@ -38,12 +43,24 @@ public actor ElementCallProxy: RoomCallRepository {
   }
 
   public func availability() async -> CallAvailability {
-    guard let client = await clientProxy() else { return .unknown }
-    return switch await services(for: client) {
-    case .failed: .unknown
-    case .absent: .unavailable
-    case .value(let services): services.livekitService == nil ? .unavailable : .available
+    guard let userId = await account() else { return .unknown }
+    let answer: CallAvailability =
+      switch await services(forUserId: userId) {
+      case .failed: .unknown
+      case .absent: .unavailable
+      case .value(let services): services.livekitService == nil ? .unavailable : .available
+      }
+    hold.keep(answer, for: userId, at: .now)
+    return answer
+  }
+
+  public func passiveAvailability() async -> CallAvailability {
+    if let userId = await account(), found?.userId != userId,
+      let held = hold.answer(for: userId, at: .now)
+    {
+      return held
     }
+    return await availability()
   }
 
   private static let readiness: Duration = .seconds(15)
@@ -80,6 +97,28 @@ public actor ElementCallProxy: RoomCallRepository {
       listener: CallInfoListener { state in continuation.yield(state) })
     continuation.onTermination = { _ in handle.cancel() }
     return stream
+  }
+
+  public func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
+    let room = await clientProxy().flatMap { try? $0.client.getRoom(roomId: roomId) }
+    var people: [CallParticipant] = []
+    for id in userIds {
+      people.append(await Self.participant(id, in: room))
+    }
+    return people
+  }
+
+  private static func participant(_ id: String, in room: Room?) async -> CallParticipant {
+    guard let room else { return CallParticipant(id: id, isResolved: false) }
+    do {
+      let name = try await room.memberDisplayName(userId: id)
+      let avatar = try await room.memberAvatarUrl(userId: id)
+      return CallParticipant(
+        id: id, displayName: name, avatar: RoomSummaryMapper.avatar(avatar))
+    } catch {
+      DebugLog.failure("callParticipant", error)
+      return CallParticipant(id: id, isResolved: false)
+    }
   }
 
   public func incomingRingSignals(
@@ -251,17 +290,17 @@ public actor ElementCallProxy: RoomCallRepository {
   }
 
   private func callURL(_ client: ClientProxy) async -> URL? {
-    guard case .value(let services) = await services(for: client), services.livekitService != nil
+    guard let userId = try? client.userId,
+      case .value(let services) = await services(forUserId: userId), services.livekitService != nil
     else { return nil }
     return services.widgetURL ?? fallbackURL
   }
 
-  private func services(for client: ClientProxy) async
+  private func services(forUserId userId: String) async
     -> ElementCallDiscovery.Load<
       ElementCallDiscovery.Services
     >
   {
-    guard let userId = try? client.userId else { return .failed }
     if let found, found.userId == userId { return .value(found.services) }
     let loaded = await discovery.load(forUserId: userId)
     if case .value(let services) = loaded { found = (userId, services) }

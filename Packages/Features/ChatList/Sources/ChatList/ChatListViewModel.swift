@@ -123,10 +123,12 @@ public final class ChatListViewModel {
     previewTimeline: (@MainActor (String) -> any TimelineRepository)? = nil,
     presence: (@Sendable (String) async -> Presence?)? = nil,
     folders: (any FoldersRepository)? = nil,
+    calls: (any RoomCallRepository)? = nil,
     activityClock: any Clock<Duration> = ContinuousClock(),
     logOut: @escaping @MainActor () async -> Bool
   ) {
     self.foldersRepository = folders
+    self.calls = calls
     self.presence = presence
     self.previewTimeline = previewTimeline
     self.people = people
@@ -147,6 +149,10 @@ public final class ChatListViewModel {
     self.logOutAction = logOut
   }
 
+  @ObservationIgnored private let calls: (any RoomCallRepository)?
+  private(set) var callsAvailable = false
+  @ObservationIgnored private var isCheckingCalls = false
+  public var isInCall: @MainActor (String) -> Bool = { _ in false }
   @ObservationIgnored private let messageSearch: (any RoomSearchRepository)?
   @ObservationIgnored let saved: (any SavedMessagesRepository)?
   @ObservationIgnored let threadPrefs: (any ThreadPrefsRepository)?
@@ -487,11 +493,28 @@ public final class ChatListViewModel {
       await self?.followMediaPreviews()
     }
     defer { previews.cancel() }
+    checkCallAvailability()
     for await list in rooms where thisStart == startCount {
       state = list.isEmpty ? .empty : .loaded(list)
+      if list.contains(where: \.hasActiveCall) { checkCallAvailability() }
       await dropGoneReports()
     }
     if thisStart == startCount { await repository.stop() }
+  }
+
+  private func checkCallAvailability() {
+    guard let calls, !callsAvailable, !isCheckingCalls else { return }
+    isCheckingCalls = true
+    Task { [weak self] in
+      let available = await calls.passiveAvailability() == .available
+      self?.callsAvailable = available
+      self?.isCheckingCalls = false
+    }
+  }
+
+  func showsCall(in room: RoomSummary) -> Bool {
+    guard callsAvailable, !room.isInvite, !room.isArchived, !room.isSpace else { return false }
+    return RoomCallState.isLive(hasRoomCall: room.hasActiveCall, isOwnCall: isInCall(room.id))
   }
 
   public func logOut() async {

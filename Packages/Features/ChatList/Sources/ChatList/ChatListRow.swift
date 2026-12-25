@@ -6,6 +6,8 @@ struct ChatListRow: View {
   let room: RoomSummary
   let viewModel: ChatListViewModel
 
+  static let callMark = SysColors.primary
+
   var body: some View {
     let spaceUnread = viewModel.spaceUnread(of: room)
     let isUnread = spaceUnread.map { $0.badgeCount > 0 } ?? room.isUnread
@@ -45,6 +47,10 @@ struct ChatListRow: View {
               SysColors.textSecondary
             )
             .accessibilityLabel(localized("Muted"))
+          }
+          if viewModel.showsCall(in: room) {
+            Image(systemName: "video.fill").font(.caption2).foregroundStyle(Self.callMark)
+              .accessibilityLabel(localized("Call in progress"))
           }
           Spacer(minLength: 4)
           if let date = room.lastActivity {
