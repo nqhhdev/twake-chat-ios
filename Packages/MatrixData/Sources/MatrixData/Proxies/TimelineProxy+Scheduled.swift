@@ -63,6 +63,12 @@ extension TimelineProxy {
 
   private func updateDelayedEvent(id: String, action: String) async -> Bool {
     guard let client = opened?.client.client else { return false }
+    return await DelayedEvents.update(id: id, action: action, client: client)
+  }
+}
+
+extension DelayedEvents {
+  static func update(id: String, action: String, client: Client) async -> Bool {
     let delay = ClientServerRequest.encode(id)
     if let request = ClientServerRequest.make(
       client: client, path: "delayed_events/\(delay)/\(action)", method: "POST", json: [:],

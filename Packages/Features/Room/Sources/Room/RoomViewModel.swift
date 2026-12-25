@@ -28,7 +28,7 @@ public final class RoomViewModel {
   public let threadRootId: String?
   /// The thread pushed from this room, while it shows.
   public var openedThread: RoomViewModel? {
-    didSet { if oldValue !== openedThread { oldValue?.discardUnsentVoice() } }
+    didSet { if oldValue !== openedThread { oldValue?.closeThread() } }
   }
   @ObservationIgnored private let threadTimeline: ThreadTimeline?
   /// The room's picture, or `nil` when it has none.
@@ -171,6 +171,8 @@ public final class RoomViewModel {
   /// The user may post in this room; in a Broadcast only moderators do, and the composer gives way to a note.
   public private(set) var canSendMessages = true
   var unsentVoice: VoiceRecorder.Recording?
+  @ObservationIgnored var releaseVoiceNote: (@Sendable () -> Void)?
+  @ObservationIgnored var isClosedThread = false
 
   /// The other person of this direct chat, when it has one.
   @ObservationIgnored var directUserId: String?
