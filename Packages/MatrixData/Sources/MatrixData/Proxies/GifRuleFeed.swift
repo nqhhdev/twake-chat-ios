@@ -5,10 +5,19 @@ import MatrixRustSDK
 final class GifRuleEvents {
   private var seen: Set<String> = []
   private var hasNew = false
+  private let matches: (TimelineItemContent) -> Bool
+
+  init(matching matches: @escaping (TimelineItemContent) -> Bool = GifRuleEvents.isRule) {
+    self.matches = matches
+  }
+
+  static func isPins(_ content: TimelineItemContent) -> Bool {
+    if case .state(_, .roomPinnedEvents) = content { true } else { false }
+  }
 
   func note(_ item: MatrixRustSDK.TimelineItem) {
     guard let event = item.asEvent(), case .eventId(let id) = event.eventOrTransactionId,
-      Self.isRule(event.content)
+      matches(event.content)
     else { return }
     if seen.insert(id).inserted { hasNew = true }
   }
@@ -18,7 +27,7 @@ final class GifRuleEvents {
     return hasNew
   }
 
-  private static func isRule(_ content: TimelineItemContent) -> Bool {
+  static func isRule(_ content: TimelineItemContent) -> Bool {
     switch content {
     case .state(_, .custom(let type)), .failedToParseState(let type, _, _):
       type == ChannelSettings.gifsStateType
