@@ -146,7 +146,7 @@ struct AccountsCoordinatorTests {
     calls: AccountCallAvailability? = nil, scrollPlaces: ScrollPlaceStore? = nil,
     callAvailability: (any CallAvailabilitySource)? = nil,
     callDeclining: (any CallDeclining)? = nil, leftovers: LeftoverStoreSweep? = nil,
-    stopRemoteNotifications: @escaping @MainActor () -> Void = {}
+    stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = { _ in }
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
@@ -274,16 +274,33 @@ struct AccountsCoordinatorTests {
   @Test func remoteNotificationsStopOnlyOnceNoAccountIsLeft() async throws {
     defer { cleanUp() }
     let roots = Roots(inbox: inbox)
-    var stops = 0
-    let accounts = coordinator(roots, stopRemoteNotifications: { stops += 1 })
+    var stopped: [PushCenter] = []
+    let accounts = coordinator(roots, stopRemoteNotifications: { stopped.append($0) })
     accounts.startAddingAccount()
     let slot = try #require(accounts.addingSlot)
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
 
     await accounts.sessionChanged(.signedOut(userId: "@bob:b"), in: slot)
-    #expect(stops == 0)
+    #expect(stopped.isEmpty)
     await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
-    #expect(stops == 1)
+    #expect(stopped.count == 1)
+    #expect(stopped.first === accounts.root.push)
+  }
+
+  @Test(arguments: [
+    AccountsCoordinator.Notice.callInProgress, .cacheNotCleared, .full,
+  ])
+  func aLaterNoticeDoesNotLoseTheServerNotice(later: AccountsCoordinator.Notice) async throws {
+    defer { cleanUp() }
+    let roots = Roots(inbox: inbox)
+    let accounts = coordinator(roots)
+    try #require(roots.made.first).root.onServerNotInformed()
+
+    accounts.notice = later
+    accounts.dismissNotice()
+
+    await waitUntil { accounts.notice != nil }
+    #expect(accounts.notice == .serverNotInformed)
   }
 
   @Test(arguments: [true, false])

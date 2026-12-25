@@ -278,6 +278,46 @@ struct MatrixAuthenticationRepositoryTests {
   private static let logoutAnswer = (status: "200 OK", body: "{}")
 
   @Test(arguments: [true, false])
+  func aPusherThatCannotBeRemovedDoesNotHoldTheSignOut(isSilent: Bool) async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver(responses: ["/pushers/set": (status: "200 OK", body: "{}")])
+    defer { server.stop() }
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let repository = repository()
+    _ = try #require(try await repository.restoreSession())
+    let sets = { @Sendable (requests: [String]) in
+      requests.filter { $0.hasSuffix("/pushers/set") }.count
+    }
+    let clock = SteppingClock {
+      if isSilent { await server.waitUntil { sets($0) == 2 } }
+    }
+    let pusher = PusherProxy(
+      authentication: repository, gatewayURL: "https://push.example.org/notify",
+      deviceName: "Twake Chat on iPhone", clock: isSilent ? clock : ContinuousClock())
+    try await pusher.register(deviceToken: Data([1, 2, 3]), isProduction: false)
+    if isSilent {
+      server.leaveUnanswered(pathEndingWith: "/pushers/set")
+    } else {
+      server.answer(pathEndingWith: "/pushers/set", with: "{}", status: "500 Internal Server Error")
+    }
+
+    await pusher.unregister()
+    await pusher.unregister()
+
+    #expect(sets(server.requests) == 2)
+    let removal = try #require(server.lastBody(ofPathEndingWith: "/pushers/set"))
+    #expect(removal["kind"] is NSNull)
+    #expect(removal["app_id"] as? String == "app.twake.ios.chat.sandbox")
+    if isSilent {
+      let step = PusherProxy.removalLimit / ServerAnswer.steps
+      #expect(clock.sleeps == Array(repeating: step, count: ServerAnswer.steps))
+    }
+  }
+
+  @Test(arguments: [true, false])
   func aLogoutWithoutAnAnswerEndsAndItsLateAnswerLeavesTheNextSignInAlone(
     isSilent: Bool
   ) async throws {
@@ -780,7 +820,7 @@ final class FakeHomeserver: @unchecked Sendable {
     }
   }
 
-  func answer(pathEndingWith suffix: String, with body: String) {
+  func answer(pathEndingWith suffix: String, with body: String, status: String = "200 OK") {
     let waiting = lock.withLock {
       silentPaths.removeAll { $0 == suffix }
       let waiting = unanswered.filter { $0.path.hasSuffix(suffix) }
@@ -790,7 +830,7 @@ final class FakeHomeserver: @unchecked Sendable {
     for waiter in waiting { send(Self.response("200 OK", body), to: waiter.client) }
     let position = Self.position(of: body)
     let released = lock.withLock {
-      responses[suffix] = (status: "200 OK", body: body)
+      responses[suffix] = (status: status, body: body)
       guard suffix == "/sync" else { return [(client: Int32, pos: String)]() }
       let released = held.filter { $0.pos != position }
       held.removeAll { $0.pos != position }

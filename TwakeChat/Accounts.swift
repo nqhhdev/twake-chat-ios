@@ -6,7 +6,6 @@ import MatrixData
 import Observation
 import Room
 import SwiftUI
-import UIKit
 
 @MainActor @Observable
 final class AccountsCoordinator {
@@ -56,7 +55,13 @@ final class AccountsCoordinator {
   private(set) var rootSlot: AccountSlot
   private(set) var list: AccountList
   private(set) var adding: RootCoordinator?
-  var notice: Notice?
+  var notice: Notice? {
+    didSet {
+      if oldValue == .serverNotInformed, let notice, notice != .serverNotInformed {
+        isServerNoticePending = true
+      }
+    }
+  }
   @ObservationIgnored private var isServerNoticePending = false
 
   @ObservationIgnored private(set) var addingSlot: AccountSlot?
@@ -84,7 +89,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private(set) var webDataSweep: Task<Void, Never>?
   @ObservationIgnored private(set) var leftoverSweep: Task<Void, Never>?
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
-  @ObservationIgnored private let stopRemoteNotifications: @MainActor () -> Void
+  @ObservationIgnored private let stopRemoteNotifications: @MainActor (PushCenter) -> Void
   @ObservationIgnored private let isAccountListLost: Bool
   @ObservationIgnored private let messageTexts: MessageTextCache
   @ObservationIgnored private let background: any BackgroundAssertions
@@ -105,8 +110,8 @@ final class AccountsCoordinator {
     messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
     background: any BackgroundAssertions = SystemBackgroundAssertions(),
     leftovers: LeftoverStoreSweep? = nil,
-    stopRemoteNotifications: @escaping @MainActor () -> Void = {
-      UIApplication.shared.unregisterForRemoteNotifications()
+    stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = {
+      $0.stopRemoteNotifications()
     },
     makeRoot: @escaping MakeRoot
   ) {
@@ -497,7 +502,7 @@ final class AccountsCoordinator {
       calls?.forget(slot)
       scrollPlaces?.forget(slot)
       reloadList()
-      if list.accounts.isEmpty { stopRemoteNotifications() }
+      if list.accounts.isEmpty { stopRemoteNotifications(root.push) }
       if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {
         PlayedVoiceDefaults.forget(userId: userId)
@@ -510,7 +515,6 @@ final class AccountsCoordinator {
     case .storeMissing(let userId):
       var userIds: [String] = []
       if case .signInAgain(let known) = notice { userIds = known }
-      if notice == .serverNotInformed { isServerNoticePending = true }
       if !userIds.contains(userId) { notice = .signInAgain(userIds + [userId]) }
     case .storeCleared(let failed):
       if failed { notice = .cacheNotCleared }

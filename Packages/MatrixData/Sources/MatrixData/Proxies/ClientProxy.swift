@@ -301,7 +301,7 @@ public final class ClientProxy: Sendable {
     let stopped = await sync.close(within: stopLimit, delayedBy: delayingStop)
     var failure: (any Error)?
     do {
-      try await Self.answer(within: answerLimit) { [client] in try await client.logout() }
+      try await ServerAnswer.wait(within: answerLimit) { [client] in try await client.logout() }
     } catch {
       failure = error
     }
@@ -312,33 +312,7 @@ public final class ClientProxy: Sendable {
   /// How long a logout waits for the keys of recent messages to reach the chat backup.
   static let backupUploadTimeout: Duration = .seconds(10)
 
-  static let logoutAnswerLimit: Duration = .seconds(15)
-
-  private static let logoutAnswerSteps = 15
-
-  struct Unanswered: Error {}
-
-  private static func answer(
-    within limit: Duration, to request: @escaping @Sendable () async throws -> Void
-  ) async throws {
-    let answers = AsyncStream<Result<Void, any Error>>.makeStream(
-      bufferingPolicy: .bufferingOldest(1))
-    Task {
-      do {
-        try await request()
-        answers.continuation.yield(.success(()))
-      } catch {
-        answers.continuation.yield(.failure(error))
-      }
-    }
-    let expiry = Task {
-      for _ in 0..<logoutAnswerSteps { try await Task.sleep(for: limit / logoutAnswerSteps) }
-      answers.continuation.yield(.failure(Unanswered()))
-    }
-    defer { expiry.cancel() }
-    for await answer in answers.stream { return try answer.get() }
-    throw Unanswered()
-  }
+  static let logoutAnswerLimit: Duration = .seconds(10)
 
   /// Gives room keys that are not in the chat backup yet the time to get there, so the next device that restores the
   /// backup reads the last messages too (twake-on-matrix PR #2227). It waits only while a backup is on, and never
