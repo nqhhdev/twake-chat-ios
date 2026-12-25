@@ -140,7 +140,7 @@ extension MediaPreparer {
     guard let facts = try? await videoFacts(of: file), facts.needsEncoding else { return nil }
     let folder = try OutgoingFiles.newFolder(in: directory)
     var keepsFolder = false
-    defer { if !keepsFolder { try? FileManager.default.removeItem(at: folder) } }
+    defer { if !keepsFolder { OutgoingFiles.discard(folder) } }
     let encoded = folder.appending(path: "\(UUID().uuidString).mp4")
     let output = folder.appending(path: name(file, as: .mpeg4Movie))
     do {
