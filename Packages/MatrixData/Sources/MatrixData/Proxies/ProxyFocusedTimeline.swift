@@ -43,7 +43,8 @@ final class FocusKeys: Sendable {
         }
       }
     }
-    if !near.isEmpty { state.withLock { $0.neighbours[target] = near } }
+    let found = near
+    if !found.isEmpty { state.withLock { $0.neighbours[target] = found } }
   }
 }
 
