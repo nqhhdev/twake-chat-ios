@@ -50,10 +50,14 @@ struct LockWindowTests {
     let field = UITextField(frame: CGRect(x: 20, y: 100, width: 200, height: 40))
     field.text = "half written"
     sheet.view.addSubview(field)
-    root.present(sheet, animated: false)
     window.layoutIfNeeded()
+    lock.windows.attach(root.view)
+    await withCheckedContinuation { continuation in
+      root.present(sheet, animated: false) { continuation.resume() }
+    }
+    await waitUntil { field.window === window }
+    window.makeKey()
     #expect(field.becomeFirstResponder())
-    lock.windows.attach(window)
     #expect(lock.windows.window(in: scene) == nil)
     return Screen(
       scene: scene, lock: lock, window: window, sheet: sheet, field: field,
