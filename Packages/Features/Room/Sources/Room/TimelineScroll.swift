@@ -103,6 +103,11 @@ struct TimelineScroll: View {
         position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
       }
       viewModel.restoreTarget = nil
+      Task {
+        try? await Task.sleep(for: .milliseconds(100))
+        guard visibleRows.ids.contains(target) else { return }
+        viewModel.restoreSettled(isAtBottom: isAtBottom)
+      }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
       visibleRows.ids = Set(ids)

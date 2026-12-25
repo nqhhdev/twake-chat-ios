@@ -70,7 +70,10 @@ extension TimelineProxy {
       server = try livePinnedServer()
     }
     let feed = roomFeed?.pinned
-    let result = await PinnedWrites.shared.run(roomId) { () -> Result<Void, TimelineError> in
+    let result = await PinnedWrites.shared.run(
+      account: server.accountId, room: roomId, limit: server.limit,
+      expired: Result<Void, TimelineError>.failure(.requestFailed)
+    ) { () -> Result<Void, TimelineError> in
       guard let current = await server.read() else { return .failure(.requestFailed) }
       let next = PinnedIds.changing(current, eventId: eventId, isPinned: pinned)
       if next != current {
@@ -80,7 +83,7 @@ extension TimelineProxy {
           return .failure(error)
         }
       }
-      feed?.wrote(next)
+      if !Task.isCancelled { feed?.wrote(next) }
       return .success(())
     }
     if case .failure(let error) = result { throw error }
@@ -96,6 +99,7 @@ extension TimelineProxy {
     let room = state.room
     let roomId = roomId
     return PinnedServer(
+      accountId: (try? client.userId) ?? "",
       read: { await Self.serverPins(client: client.client, roomId: roomId) },
       write: { (ids: [String]) async throws(TimelineError) -> Void in
         guard let content = PinnedIds.content(ids) else { throw .requestFailed }

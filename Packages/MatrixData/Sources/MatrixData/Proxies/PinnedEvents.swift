@@ -107,6 +107,8 @@ enum PinnedIds {
 }
 
 struct PinnedServer: Sendable {
+  var accountId: String
+  var limit: Duration = .seconds(30)
   let read: @Sendable () async -> [String]?
   let write: @Sendable ([String]) async throws(TimelineError) -> Void
 }
@@ -116,14 +118,34 @@ actor PinnedWrites {
 
   private var tails: [String: Task<Void, Never>] = [:]
 
-  func run<T: Sendable>(_ roomId: String, _ change: @escaping @Sendable () async -> T) async -> T {
-    let previous = tails[roomId]
+  func run<T: Sendable>(
+    account: String, room: String, limit: Duration, expired: T,
+    _ change: @escaping @Sendable () async -> T
+  ) async -> T {
+    let key = account + " " + room
+    let previous = tails[key]
     let task = Task {
       await previous?.value
-      return await change()
+      return await Self.bounded(limit, expired: expired, change)
     }
-    tails[roomId] = Task { _ = await task.value }
+    tails[key] = Task { _ = await task.value }
     return await task.value
+  }
+
+  private static func bounded<T: Sendable>(
+    _ limit: Duration, expired: T, _ change: @escaping @Sendable () async -> T
+  ) async -> T {
+    let (answers, continuation) = AsyncStream<T>.makeStream()
+    let work = Task { continuation.yield(await change()) }
+    let timer = Task {
+      try? await Task.sleep(for: limit)
+      continuation.yield(expired)
+    }
+    var iterator = answers.makeAsyncIterator()
+    let first = await iterator.next() ?? expired
+    work.cancel()
+    timer.cancel()
+    return first
   }
 }
 

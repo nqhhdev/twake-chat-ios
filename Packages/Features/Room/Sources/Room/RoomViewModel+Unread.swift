@@ -92,7 +92,7 @@ extension RoomViewModel {
     let held = heldItems
     stopUnreadHold()
     if let held { show(held) }
-    didRestoreScroll = true
+    if unread.savedEventId == nil || held?.isEmpty == false { didRestoreScroll = true }
   }
 
   func stopUnreadHold() {
@@ -197,6 +197,11 @@ extension RoomViewModel {
     guard unread.isUnreached else { return }
     unread.isUnreached = false
     scheduleMarkRead()
+  }
+
+  func restoreSettled(isAtBottom: Bool) {
+    guard isAtBottom, place == nil else { return }
+    reachedLatest()
   }
 
   var unreadPillTitle: String {

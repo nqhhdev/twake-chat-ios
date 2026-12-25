@@ -85,8 +85,12 @@ struct PinnedStateTests {
 private actor FakePinServer {
   private(set) var pins: [String]?
   private(set) var writes = 0
+  private var hangingWrites: Int
 
-  init(pins: [String]?) { self.pins = pins }
+  init(pins: [String]?, hangingWrites: Int = 0) {
+    self.pins = pins
+    self.hangingWrites = hangingWrites
+  }
 
   func read() async -> [String]? {
     let current = pins
@@ -94,7 +98,12 @@ private actor FakePinServer {
     return current
   }
 
-  func write(_ next: [String]) {
+  func write(_ next: [String]) async {
+    if hangingWrites > 0 {
+      hangingWrites -= 1
+      try? await Task.sleep(for: .seconds(600))
+      return
+    }
     pins = next
     writes += 1
   }
@@ -168,7 +177,9 @@ struct PinnedFollowTests {
     await following.value
   }
 
-  private func proxy(_ server: FakePinServer) async -> TimelineProxy {
+  private func proxy(
+    _ server: FakePinServer, limit: Duration = .seconds(30)
+  ) async -> TimelineProxy {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: FileManager.default.temporaryDirectory.appending(path: "store-\(UUID())"),
       sessionStore: KeychainSessionStore(
@@ -177,6 +188,7 @@ struct PinnedFollowTests {
     let proxy = TimelineProxy(roomId: "!\(UUID()):example.org", authentication: repository)
     await proxy.substitute(
       pinnedServer: PinnedServer(
+        accountId: "@me:example.org", limit: limit,
         read: { await server.read() },
         write: { (ids: [String]) async throws(TimelineError) -> Void in await server.write(ids) }))
     return proxy
@@ -202,6 +214,37 @@ struct PinnedFollowTests {
     }
 
     #expect(await server.writes == 0)
+  }
+
+  @Test func aHungWriteEndsAndLaterPinsGoOn() async throws {
+    let server = FakePinServer(pins: [], hangingWrites: 1)
+    let proxy = await proxy(server, limit: .seconds(5))
+
+    await #expect(throws: TimelineError.requestFailed) {
+      try await proxy.setPinned(true, eventId: "$a")
+    }
+    try await proxy.setPinned(true, eventId: "$b")
+
+    #expect(await server.pins == ["$b"])
+  }
+
+  @Test func anotherAccountDoesNotWaitForAHungChange() async {
+    let writes = PinnedWrites()
+    let (hung, release) = AsyncStream<Void>.makeStream()
+    let first = Task {
+      await writes.run(account: "@a:example.org", room: "!r", limit: .seconds(30), expired: false) {
+        for await _ in hung { break }
+        return true
+      }
+    }
+
+    let second = await writes.run(
+      account: "@b:example.org", room: "!r", limit: .seconds(30), expired: false
+    ) { true }
+
+    #expect(second)
+    release.finish()
+    _ = await first.value
   }
 
   @Test func closingTheProxyEndsItsStreams() async throws {
