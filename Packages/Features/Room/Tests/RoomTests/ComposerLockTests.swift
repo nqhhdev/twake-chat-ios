@@ -20,16 +20,9 @@ struct ComposerLockTests {
     unsafeBitCast(symbol, to: Setter.self)(isOn ? 1 : 0)
   }
 
-  private func element(
-    _ identifier: String, in object: NSObject, seen: inout [ObjectIdentifier: NSObject]
-  ) -> NSObject? {
-    guard seen.updateValue(object, forKey: ObjectIdentifier(object)) == nil else { return nil }
-    let selector = NSSelectorFromString("accessibilityIdentifier")
-    if object.responds(to: selector),
-      object.perform(selector)?.takeUnretainedValue() as? String == identifier
-    {
-      return object
-    }
+  private func elements(in object: NSObject, seen: inout [ObjectIdentifier: NSObject]) -> [NSObject]
+  {
+    guard seen.updateValue(object, forKey: ObjectIdentifier(object)) == nil else { return [] }
     var children = (object.accessibilityElements as? [NSObject]) ?? []
     if children.isEmpty {
       let count = object.accessibilityElementCount()
@@ -38,15 +31,21 @@ struct ComposerLockTests {
       }
     }
     children += (object as? UIView)?.subviews ?? []
+    var found = [object]
     for child in children {
-      if let found = element(identifier, in: child, seen: &seen) { return found }
+      found += elements(in: child, seen: &seen)
     }
-    return nil
+    return found
+  }
+
+  private func identifier(of object: NSObject) -> String? {
+    let selector = NSSelectorFromString("accessibilityIdentifier")
+    guard object.responds(to: selector) else { return nil }
+    return object.perform(selector)?.takeUnretainedValue() as? String
   }
 
   @Test(arguments: [false, true])
   func theSendButtonIsDisabledWhileTheAppIsLocked(isLocked: Bool) async throws {
-    try setAutomation(true)
     defer { try? setAutomation(false) }
     let viewModel = RoomViewModel(
       roomId: "!r", roomName: "Team", repository: FakeTimelineRepository(),
@@ -60,15 +59,22 @@ struct ComposerLockTests {
     window.isHidden = false
     defer { window.isHidden = true }
     var send: NSObject?
+    var seenOnScreen: [String] = []
 
     await waitUntil {
+      try? setAutomation(true)
       try? await Task.sleep(for: .milliseconds(20))
       window.layoutIfNeeded()
       var seen: [ObjectIdentifier: NSObject] = [:]
-      send = element(A11yIdentifiers.room.send, in: window, seen: &seen)
+      let all = elements(in: window, seen: &seen)
+      send = all.first {
+        identifier(of: $0) == A11yIdentifiers.room.send || $0.accessibilityLabel == "Send message"
+      }
+      seenOnScreen = all.compactMap { identifier(of: $0) ?? $0.accessibilityLabel }
       return send != nil
     }
 
+    #expect(send != nil, "on screen: \(seenOnScreen)")
     #expect(send?.accessibilityTraits.contains(.notEnabled) == isLocked)
   }
 }
