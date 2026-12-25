@@ -103,6 +103,7 @@ struct MessageActionPagesTests {
     own.hasFailure = true
     own.hasMedia = true
     own.canSaveToPhotos = true
+    own.canCopyPicture = true
     own.canTranscribe = true
     own.isEdited = true
     own.canEndPoll = true

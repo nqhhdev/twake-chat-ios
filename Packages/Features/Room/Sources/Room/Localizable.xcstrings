@@ -1,6 +1,48 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Copy Picture": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Copier l’image" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Sao chép hình ảnh" } }
+      }
+    },
+    "Picture copied": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Image copiée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã sao chép hình ảnh" } }
+      }
+    },
+    "This picture is too large to copy.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette image est trop volumineuse pour être copiée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hình ảnh này quá lớn nên không sao chép được." } }
+      }
+    },
+    "Could not copy the picture.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de copier l’image." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể sao chép hình ảnh." } }
+      }
+    },
+    "Tap to retry": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Toucher pour réessayer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chạm để thử lại" } }
+      }
+    },
+    "Picture failed to load": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de charger l’image" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không tải được hình ảnh" } }
+      }
+    },
+    "Double-tap to retry": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Touchez deux fois pour réessayer" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chạm hai lần để thử lại" } }
+      }
+    },
     "%lld others": {
       "localizations": {
         "en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld other"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld others"}}}}},
