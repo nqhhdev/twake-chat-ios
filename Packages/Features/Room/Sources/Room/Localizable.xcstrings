@@ -4181,6 +4181,22 @@
         }
       }
     },
+    "Jump to latest": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aller au plus récent"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đến tin mới nhất"
+          }
+        }
+      }
+    },
     "Jump to Start": {
       "localizations": {
         "fr": {
