@@ -96,6 +96,7 @@ extension RoomViewModel {
     case .shortcutsOnly:
       errorMessage = Self.driveShortcutsNotSent
     case .links(let texts):
+      returnToLiveForSend()
       sendCount += 1
       for text in texts {
         do {

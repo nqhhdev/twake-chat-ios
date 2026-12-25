@@ -365,8 +365,7 @@ public struct RoomScreen: View {
     .navigationDestination(item: $search) { search in
       RoomSearchScreen(viewModel: search) { eventId in
         self.search = nil
-        // A search result may be far back: look further than for a reply.
-        Task { await viewModel.jump(toEvent: eventId, maxPages: 50) }
+        Task { await viewModel.jump(toEvent: eventId) }
       }
     }
     .task(id: viewModel.roomId) { await viewModel.start() }
@@ -444,7 +443,9 @@ public struct RoomScreen: View {
     case .loaded:
       TimelineScroll(
         viewModel: viewModel, bubbleWidth: bubbleWidth,
-        columnWidth: RoomMetrics.columnWidth(screenWidth: screenWidth))
+        columnWidth: RoomMetrics.columnWidth(screenWidth: screenWidth)
+      )
+      .id(viewModel.timelineEpoch)
     }
   }
 }

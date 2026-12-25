@@ -44,6 +44,11 @@ extension RoomViewModel {
   }
 
   func receive(_ list: [TimelineItem]) {
+    if place != nil {
+      noteLive(list)
+      takePendingJump(in: list)
+      return
+    }
     noteStart(in: list)
     guard isHoldingForUnread else { return show(list) }
     heldItems = list
@@ -160,7 +165,26 @@ extension RoomViewModel {
   }
 
   func showsUnreadPill(isDividerAbove: Bool) -> Bool {
-    unread.isBeyondLoaded || (unread.count > 0 && isDividerAbove)
+    place == nil && (unread.isBeyondLoaded || (unread.count > 0 && isDividerAbove))
+  }
+
+  private func showUnreadPlace() async -> Bool {
+    guard unread.isBeyondLoaded, let position = unread.position else { return false }
+    jumpSequence += 1
+    let jump = jumpSequence
+    guard await showPlace(around: position.eventId, jump: jump) else { return jump != jumpSequence }
+    guard case .loaded(let items) = state,
+      let boundary = readBoundary(of: position, in: items),
+      let first = items[boundary...].first(where: { wasUnread($0, at: unread.openedAt) })
+    else {
+      await returnToLive()
+      return false
+    }
+    unread.firstEventId = Self.eventId(of: first)
+    unread.isBeyondLoaded = false
+    rebuildRows()
+    unreadTarget = Self.unreadDividerId
+    return true
   }
 
   func readerMoved() {
@@ -171,6 +195,7 @@ extension RoomViewModel {
     guard !isFindingUnread else { return }
     isFindingUnread = true
     defer { isFindingUnread = false }
+    if await showUnreadPlace() { return }
     let visit = unreadVisit
     var pages = 0
     while unread.isBeyondLoaded, !reachedStart, pages < Self.maxPagesToFind {

@@ -14,6 +14,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     case redact(String)
     case toggleReaction(String, String)
     case markAsRead, close
+    case focus(String)
     case attachment(OutgoingAttachment)
     case typing(Bool)
     case pin(Bool, String)
@@ -521,6 +522,30 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   public func report(eventId: String, reason: String?) async throws(TimelineError) {
     record(.report(eventId, reason))
     try actionResult.get()
+  }
+
+  private var _focused: [String: [FakeFocusedTimeline]] = [:]
+  private var _beforeFocus: [String: @Sendable () async -> Void] = [:]
+
+  public func script(_ timeline: FakeFocusedTimeline, on eventId: String) {
+    lock.withLock { _focused[eventId, default: []].append(timeline) }
+  }
+
+  public func hold(focusOn eventId: String, _ wait: @escaping @Sendable () async -> Void) {
+    lock.withLock { _beforeFocus[eventId] = wait }
+  }
+
+  public func focusedTimeline(on eventId: String) async throws(TimelineError) -> any FocusedTimeline
+  {
+    record(.focus(eventId))
+    let wait = lock.withLock { _beforeFocus.removeValue(forKey: eventId) }
+    await wait?()
+    let timeline: FakeFocusedTimeline? = lock.withLock {
+      guard _focused[eventId]?.isEmpty == false else { return nil }
+      return _focused[eventId]?.removeFirst()
+    }
+    guard let timeline else { throw .unavailable }
+    return timeline
   }
 
   public func ignore(userId: String) async throws(TimelineError) {

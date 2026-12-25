@@ -12,6 +12,8 @@ public protocol TimelineRepository: Sendable {
   /// Loads older items. Returns `true` when the start of the room has been reached.
   func loadOlder() async throws(TimelineError) -> Bool
 
+  func focusedTimeline(on eventId: String) async throws(TimelineError) -> any FocusedTimeline
+
   /// Sends a text message, written in Markdown as the Flutter app's composer sends it.
   func holdSend() -> @Sendable () -> Void
   func holdVoiceNote() -> @Sendable () -> Void
@@ -150,6 +152,16 @@ public protocol TimelineRepository: Sendable {
 
   /// The room's threads, the most recently active first (`/threads`); empty when it has none or they cannot load.
   func threads() async -> [ThreadListEntry]
+}
+
+public protocol FocusedTimeline: AnyObject, Sendable {
+  var items: AsyncStream<[TimelineItem]> { get }
+
+  func loadOlder() async throws(TimelineError) -> Bool
+
+  func loadNewer() async throws(TimelineError) -> Bool
+
+  func close() async
 }
 
 /// One version of an edited message.
@@ -305,4 +317,9 @@ extension TimelineRepository {
 
 extension TimelineRepository {
   public func readPosition() async -> ReadPosition? { nil }
+  public func focusedTimeline(
+    on eventId: String
+  ) async throws(TimelineError) -> any FocusedTimeline {
+    throw .unavailable
+  }
 }

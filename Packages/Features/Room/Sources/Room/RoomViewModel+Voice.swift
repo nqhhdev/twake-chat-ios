@@ -22,6 +22,7 @@ extension RoomViewModel {
     capturesReadPosition = true
     isLeft = true
     unreadVisit += 1
+    dropFocus()
     mediaGate.hideRevealed()
     discardUnsentVoice()
     openedThread?.discardUnsentVoice()

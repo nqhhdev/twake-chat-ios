@@ -6,6 +6,7 @@ import SwiftUI
 private struct TimelineScrollGeometry: Equatable {
   var isAtBottom: Bool
   var isNearTop: Bool
+  var isNearBottom: Bool
   /// The loaded content is shorter than the viewport, so a few pages may load to fill it.
   var isShort: Bool
 }
@@ -26,13 +27,17 @@ struct TimelineScroll: View {
   @State private var shownLastRowId: String?
   @State private var visibleRows = VisibleRows()
   @State private var isDividerAbove = false
+  @State private var didInteract = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
 
   var body: some View {
     let rows = viewModel.rows
     let newCount = ChatRow.incomingCount(after: lastSeenRowId, in: rows)
-    let animatesAppend = RoomMetrics.animatesAppend(
-      previousLastId: shownLastRowId, rowIds: rows.map(\.id))
+    let animatesAppend =
+      !viewModel.isFocused
+      && RoomMetrics.animatesAppend(previousLastId: shownLastRowId, rowIds: rows.map(\.id))
     ScrollView {
       LazyVStack(spacing: 0) {
         if let placeholder = viewModel.placeholder {
@@ -77,9 +82,11 @@ struct TimelineScroll: View {
     }
     .scrollPosition($position, anchor: RoomMetrics.topAnchor)
     .onChange(of: rows.last?.id, initial: true) { _, lastId in shownLastRowId = lastId }
-    .onChange(of: viewModel.scrollTarget) { _, target in
+    .onChange(of: viewModel.scrollTarget, initial: true) { old, target in
       guard let target else { return }
-      withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+      withAnimation(
+        old == target || reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)
+      ) {
         position.scrollTo(id: target, anchor: RoomMetrics.middleAnchor)
       }
       viewModel.scrollTarget = nil
@@ -100,11 +107,19 @@ struct TimelineScroll: View {
       updateDividerPosition()
     }
     .onScrollPhaseChange { _, phase in
-      if phase == .interacting { viewModel.readerMoved() }
+      if phase == .interacting {
+        didInteract = true
+        viewModel.readerMoved()
+      } else if phase == .idle, didInteract {
+        didInteract = false
+        if isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
+      }
     }
-    .onChange(of: viewModel.unreadTarget) { _, target in
+    .onChange(of: viewModel.unreadTarget, initial: true) { old, target in
       guard let target else { return }
-      withAnimation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)) {
+      withAnimation(
+        old == target || reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)
+      ) {
         position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
       }
       viewModel.unreadTarget = nil
@@ -117,19 +132,21 @@ struct TimelineScroll: View {
     .defaultScrollAnchor(RoomMetrics.bottomAnchor)
     // Pinning size changes to the bottom while scrolled up would drag the reader with new
     // messages or with a prepend; only the bottom of a chat they are already following stays put.
-    .defaultScrollAnchor(isAtBottom ? RoomMetrics.bottomAnchor : nil, for: .sizeChanges)
+    .defaultScrollAnchor(followsBottom ? RoomMetrics.bottomAnchor : nil, for: .sizeChanges)
     .scrollDismissesKeyboard(.interactively)
     .onScrollGeometryChange(for: TimelineScrollGeometry.self) { geometry in
       // The visible rect accounts for the insets (the composer, the safe area), unlike the bare content offset.
       TimelineScrollGeometry(
         isAtBottom: geometry.visibleRect.maxY >= geometry.contentSize.height - 80,
         isNearTop: geometry.contentOffset.y < 400,
+        isNearBottom: geometry.visibleRect.maxY >= geometry.contentSize.height - 400,
         isShort: geometry.contentSize.height > 0
           && geometry.contentSize.height <= geometry.visibleRect.height + 8)
     } action: { _, geometry in
       lastSeenRowId = geometry.isAtBottom ? nil : viewModel.rows.last?.id
       withAnimation(.easeOut(duration: 0.2)) { isAtBottom = geometry.isAtBottom }
-      viewModel.isFollowingLive = geometry.isAtBottom
+      viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
+      if viewModel.isFocused, geometry.isNearBottom { Task { await viewModel.loadNewer() } }
       if geometry.isShort, !viewModel.reachedStart, viewModel.placeholder == nil {
         Task { await viewModel.loadOlderWhileVisible() }
       } else if !geometry.isShort {
@@ -166,7 +183,7 @@ struct TimelineScroll: View {
     }
     // A list replaced as a whole while the user is on the newest message stays on the newest message.
     .onChange(of: rows.first?.id) {
-      if isAtBottom { position.scrollTo(edge: .bottom) }
+      if isAtBottom, !viewModel.isFocused { position.scrollTo(edge: .bottom) }
     }
     .overlay(alignment: .top) {
       let shows = viewModel.showsUnreadPill(isDividerAbove: isDividerAbove)
@@ -180,8 +197,25 @@ struct TimelineScroll: View {
       }
       .animation(.easeOut(duration: 0.2), value: shows)
     }
+    .overlay(alignment: .bottom) {
+      if viewModel.isFocused {
+        Button {
+          Task { await viewModel.returnToLive() }
+        } label: {
+          Label(localized("Jump to latest"), systemImage: "arrow.down.to.line")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(SysColors.primary)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background(SysColors.onPrimary, in: Capsule())
+            .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 12)
+      }
+    }
     .overlay(alignment: .bottomTrailing) {
-      if !isAtBottom {
+      if !isAtBottom, !viewModel.isFocused {
         Button {
           withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
             position.scrollTo(edge: .bottom)
@@ -277,6 +311,19 @@ struct ChatRowView: View {
   let viewModel: RoomViewModel
 
   var body: some View {
+    selectable.modifier(JumpTargetFocus(isTarget: isJumpTarget))
+  }
+
+  private var isJumpTarget: Bool {
+    guard let target = viewModel.highlightedEventId else { return false }
+    return switch row {
+    case .message(let model): model.message.eventId == target
+    case .album(let model): model.messages.contains { $0.eventId == target }
+    case .other, .notices: false
+    }
+  }
+
+  @ViewBuilder private var selectable: some View {
     if viewModel.isSelectingMessages, let message = row.selectableMessage {
       SelectableRow(message: message, viewModel: viewModel) { content }
     } else {
@@ -300,6 +347,19 @@ struct ChatRowView: View {
     case .notices(let model):
       NoticesRow(model: model)
     }
+  }
+}
+
+private struct JumpTargetFocus: ViewModifier {
+  let isTarget: Bool
+  @AccessibilityFocusState private var isFocused: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .accessibilityFocused($isFocused)
+      .onChange(of: isTarget, initial: true) { _, isTarget in
+        if isTarget { isFocused = true }
+      }
   }
 }
 

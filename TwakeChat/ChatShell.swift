@@ -400,7 +400,7 @@ struct ChatShell: View {
   private func open(_ summary: RoomSummary, at eventId: String? = nil) {
     push.openRoomId = summary.id
     if let room, room.roomId == summary.id {
-      if let eventId { Task { await room.jump(toEvent: eventId, maxPages: 50) } }
+      if let eventId { Task { await room.jump(toEvent: eventId) } }
     } else {
       let made = makeRoom(summary) { [room = $room, pushed = $isRoomPushed] in
         pushed.wrappedValue = false
