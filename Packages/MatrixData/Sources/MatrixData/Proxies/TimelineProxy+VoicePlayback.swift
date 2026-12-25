@@ -16,7 +16,7 @@ extension TimelineProxy {
 struct VoicePlayCheck {
   typealias Transport = @Sendable (URLRequest) async -> (Int, Data)?
 
-  private static let session = URLSession(configuration: .ephemeral)
+  static let session = URLSession(configuration: .ephemeral)
   private static let timeout: TimeInterval = 15
 
   let homeserver: URL
@@ -65,7 +65,9 @@ struct VoicePlayCheck {
     return (status, object)
   }
 
-  private static func overNetwork(_ request: URLRequest) async -> (Int, Data)? {
+  static func overNetwork(
+    _ request: URLRequest, session: URLSession = VoicePlayCheck.session
+  ) async -> (Int, Data)? {
     guard let (data, response) = try? await session.data(for: request),
       let http = response as? HTTPURLResponse
     else { return nil }

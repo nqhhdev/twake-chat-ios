@@ -18,12 +18,15 @@ struct VoicePlayCheckTests {
   private func answers(
     event: (Int, String), ignored: String = "{}", membership: String = "join"
   ) -> [String: (Int, String)] {
-    let me = ClientServerRequest.encode(Self.me)
-    let room = "rooms/\(ClientServerRequest.encode(Self.roomId))"
+    let api = "https://matrix.example.org/_matrix/client/v3"
+    let me = "%40alice%3Aexample%2Eorg"
+    let room = "\(api)/rooms/%21news%3Aexample%2Eorg"
     return [
-      "/user/\(me)/account_data/m.ignored_user_list": (200, #"{"ignored_users":\#(ignored)}"#),
-      "/\(room)/state/m.room.member/\(me)": (200, #"{"membership":"\#(membership)"}"#),
-      "/\(room)/event/\(ClientServerRequest.encode(Self.eventId))": event,
+      "\(api)/user/\(me)/account_data/m.ignored_user_list": (
+        200, #"{"ignored_users":\#(ignored)}"#
+      ),
+      "\(room)/state/m.room.member/\(me)": (200, #"{"membership":"\#(membership)"}"#),
+      "\(room)/event/%24voice": event,
     ]
   }
 
@@ -32,9 +35,12 @@ struct VoicePlayCheckTests {
       homeserver: try #require(URL(string: "https://matrix.example.org")), accessToken: "token",
       userId: Self.me)
     check.send = { request in
-      let path = request.url?.path(percentEncoded: true) ?? ""
-      let answer = answers.first { path.hasSuffix($0.key) }?.value
-      return answer.map { ($0.0, Data($0.1.utf8)) }
+      let url = request.url?.absoluteString ?? ""
+      #expect(request.httpMethod == "GET")
+      #expect(answers.keys.contains(url))
+      #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer token")
+      #expect(request.timeoutInterval == 15)
+      return answers[url].map { ($0.0, Data($0.1.utf8)) }
     }
     return await check.answer(roomId: Self.roomId, eventId: Self.eventId, senderId: Self.sender)
   }
@@ -74,4 +80,45 @@ struct VoicePlayCheckTests {
 
     #expect(answer == .unreadable)
   }
+
+  private func overStub(_ path: String) async throws -> (Int, Data)? {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubbedServer.self]
+    let session = URLSession(configuration: configuration)
+    defer { session.invalidateAndCancel() }
+    let url = try #require(URL(string: "https://matrix.example.org/\(path)"))
+    return await VoicePlayCheck.overNetwork(URLRequest(url: url), session: session)
+  }
+
+  @Test(arguments: [200, 404])
+  func theNetworkAnswerKeepsItsStatusAndBody(status: Int) async throws {
+    let answer = try #require(try await overStub("\(status)"))
+
+    #expect(answer.0 == status)
+    #expect(answer.1 == Data("body \(status)".utf8))
+  }
+
+  @Test func aTransportErrorGivesNoAnswer() async throws {
+    #expect(try await overStub("offline")?.0 == nil)
+  }
+}
+
+private final class StubbedServer: URLProtocol {
+  override static func canInit(with request: URLRequest) -> Bool { true }
+  override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard let url = request.url, let status = Int(url.lastPathComponent),
+      let response = HTTPURLResponse(
+        url: url, statusCode: status, httpVersion: nil, headerFields: nil)
+    else {
+      client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+      return
+    }
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data("body \(status)".utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
 }
