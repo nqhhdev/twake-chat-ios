@@ -11,6 +11,40 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
 
   public init() {}
 
+  private var _currentRoles: RoomRoles?
+  private var _rolesError: RoomRolesError?
+  private var _changedMeanwhile: (RoomRoles, [RoomRolesChange])?
+  private var _appliedRoles: [[RoomRolesChange]] = []
+
+  public var currentRoles: RoomRoles? {
+    get { lock.withLock { _currentRoles } }
+    set { lock.withLock { _currentRoles = newValue } }
+  }
+  public var rolesError: RoomRolesError? {
+    get { lock.withLock { _rolesError } }
+    set { lock.withLock { _rolesError = newValue } }
+  }
+  public var changedMeanwhile: (RoomRoles, [RoomRolesChange])? {
+    get { lock.withLock { _changedMeanwhile } }
+    set { lock.withLock { _changedMeanwhile = newValue } }
+  }
+  public var appliedRoles: [[RoomRolesChange]] { lock.withLock { _appliedRoles } }
+
+  public func roles(roomId: String) async throws(RoomRolesError) -> RoomRoles {
+    guard let roles = currentRoles else { throw .unreadable }
+    return roles
+  }
+
+  public func applyRoles(_ changes: [RoomRolesChange], roomId: String)
+    async throws(RoomRolesError) -> RoomRolesSaveResult
+  {
+    lock.withLock { _appliedRoles.append(changes) }
+    if let error = rolesError { throw error }
+    if let (roles, conflicts) = changedMeanwhile { return .changedMeanwhile(roles, conflicts) }
+    guard let roles = currentRoles else { throw .failed }
+    return .saved(roles.applying(changes))
+  }
+
   private var _reports: (any ReportRepository)?
 
   public var reports: (any ReportRepository)? {

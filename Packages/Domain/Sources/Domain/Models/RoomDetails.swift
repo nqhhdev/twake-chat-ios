@@ -199,6 +199,14 @@ extension RoomDetailsRepository {
   public func setAddress(_ localPart: String?, roomId: String) async throws(RoomDetailsError) {
     throw .requestFailed
   }
+  public func roles(roomId: String) async throws(RoomRolesError) -> RoomRoles {
+    throw .unreadable
+  }
+  public func applyRoles(_ changes: [RoomRolesChange], roomId: String)
+    async throws(RoomRolesError) -> RoomRolesSaveResult
+  {
+    throw .failed
+  }
   public func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError) {
     throw .requestFailed
   }
@@ -261,6 +269,9 @@ public protocol RoomDetailsRepository: LeaveCheckRepository {
   func publication(roomId: String) async throws(RoomDetailsError) -> RoomPublication?
   func setListed(_ listed: Bool, roomId: String) async throws(RoomDetailsError)
   func setAddress(_ localPart: String?, roomId: String) async throws(RoomDetailsError)
+  func roles(roomId: String) async throws(RoomRolesError) -> RoomRoles
+  func applyRoles(_ changes: [RoomRolesChange], roomId: String)
+    async throws(RoomRolesError) -> RoomRolesSaveResult
   func letSpaceMembersJoin(spaceId: String, roomId: String) async throws(RoomDetailsError)
   /// Turns end-to-end encryption on; it cannot be turned off.
   func enableEncryption(roomId: String) async throws(RoomDetailsError)
