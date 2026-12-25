@@ -37,6 +37,7 @@ if [ -z "$simulator_id" ]; then
 fi
 
 echo "==> xcodebuild test, test plan TwakeChat, $SIMULATOR_NAME (iOS 26, $simulator_id)"
+TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="${TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH:-$((2 * $(sysctl -n hw.ncpu)))}" \
 TEST_RUNNER_TWAKE_SKIP_STAGING_INTEGRATION="${TEST_RUNNER_TWAKE_SKIP_STAGING_INTEGRATION:-${TWAKE_SKIP_STAGING_INTEGRATION:-}}" \
 xcodebuild test \
   -project TwakeChat.xcodeproj \

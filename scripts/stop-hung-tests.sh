@@ -35,6 +35,7 @@ checked=$SECONDS
 tries=0
 stall=0
 counters=""
+width=""
 
 stopped() {
   kill $(jobs -p) 2>/dev/null
@@ -142,6 +143,15 @@ print_vitals() {
   [[ -s "$out/vitals.txt" ]] || return 0
   echo "Memory, swap and disk while the tests ran (added: since the reading before):"
   cat "$out/vitals.txt"
+  echo "Swift Testing $(sed -n 's/.*Testing Library Version: //p' "$output" 2>/dev/null | tail -n 1):" \
+    "parallelization width in the test host: ${width:-not seen}"
+}
+
+# record_width PID: the limit on test cases running at once that the test host got in its environment.
+record_width() {
+  [[ -z "$width" && -n "${1:-}" ]] || return 0
+  width="$(bounded ps -E -ww -o command= -p "$1" | tr ' ' '\n' |
+    sed -n 's/^SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=//p' | head -n 1)"
 }
 
 # cpu_time PID...: the CPU seconds the processes have used so far; status 124 if ps hung.
@@ -218,6 +228,7 @@ while ((SECONDS < limit)); do
   found="$(bounded pgrep -f 'TwakeChat\.app/TwakeChat')"
   (($? != 124)) || continue
   found="$(tr '\n' ' ' <<<"$found")"
+  record_width ${found%% *}
   total="$(cpu_time $found)" || continue
   before_pids="$pids"
   before="$used"

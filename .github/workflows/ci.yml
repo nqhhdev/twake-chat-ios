@@ -167,6 +167,8 @@ jobs:
 
       - name: Simulator tests (TwakeChat test plan)
         timeout-minutes: 30
+        env:
+          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: "6"
         run: |
           mkdir -p build
           scripts/stop-hung-tests.sh 1500 build/hang build/test-output.log &
@@ -179,6 +181,14 @@ jobs:
             -resultBundlePath build/TestResults.xcresult \
             | tee build/test-output.log \
             | xcbeautify --renderer github-actions
+
+      - name: Upload raw test output (measurement only)
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-tests-raw-output
+          path: build/test-output.log
+          retention-days: 7
 
       - name: Coverage report (#351)
         if: success() || failure()
