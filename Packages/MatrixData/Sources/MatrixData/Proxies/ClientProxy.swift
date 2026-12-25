@@ -288,6 +288,7 @@ public final class ClientProxy: Sendable {
 
   func logout(
     stopLimit: Duration = ClientProxy.syncStopLimit,
+    finalStopLimit: Duration = ClientProxy.syncStopLimit,
     delayingStop: @escaping @Sendable () async -> Void = {}
   ) async throws {
     sendQueues?.stop()
@@ -296,7 +297,7 @@ public final class ClientProxy: Sendable {
     let stopped = await sync.close(within: stopLimit, delayedBy: delayingStop)
     var failure: (any Error)?
     do { try await client.logout() } catch { failure = error }
-    if !stopped { await sync.close() }
+    if !stopped { await sync.close(within: finalStopLimit) }
     if let failure { throw failure }
   }
 

@@ -108,7 +108,8 @@ struct ClearCacheTests {
     _ repository: MatrixAuthenticationRepository, threadRoot: String? = nil
   ) async throws -> TimelineProxy {
     let timeline = TimelineProxy(
-      roomId: Self.roomId, authentication: repository, threadRoot: threadRoot)
+      roomId: Self.roomId, authentication: repository, threadRoot: threadRoot,
+      openLimit: TestLimits.slowRunner)
     _ = try await timeline.open()
     return timeline
   }
