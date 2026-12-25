@@ -28,12 +28,10 @@ final class RestorePlaceFlowTests: XCTestCase {
       app.buttons["E2E History, 2 members"].waitForExistence(timeout: Self.timeout), "Same chat")
     XCTAssertTrue(composer(app).waitForExistence(timeout: Self.timeout), "Composer")
 
-    XCTExpectFailure("#357: a relaunched app opens at the bottom, not at the saved message") {
-      let restored = app.staticTexts[label].firstMatch
-      XCTAssertTrue(restored.waitForExistence(timeout: Self.timeout), "\(label) is loaded")
-      XCTAssertTrue(restored.isHittable, "\(label) is on screen")
-      XCTAssertFalse(app.staticTexts["History 300"].isHittable, "Not back at the bottom")
-    }
+    let restored = app.staticTexts[label].firstMatch
+    XCTAssertTrue(restored.waitForExistence(timeout: Self.timeout), "\(label) is loaded")
+    XCTAssertTrue(restored.isHittable, "\(label) is on screen")
+    XCTAssertFalse(app.staticTexts["History 300"].isHittable, "Not back at the bottom")
     XCTAssertEqual(app.state, .runningForeground, "Still running")
   }
 
