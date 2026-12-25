@@ -99,7 +99,8 @@ harness does not provide (#79, #81).
 ### CI
 
 `.github/workflows/e2e.yml` is manual only (`workflow_dispatch`). It is not a required check of `main`. The job uses
-`macos-15-intel` with Colima so Docker Synapse and the simulator share `http://localhost:8008`, and installs a pinned,
+`macos-26-intel` (Xcode 26.6 and iOS 26.5, as `ci.yml`; Xcode 26.3, the newest on `macos-15-intel`, does not compile
+the app) with Colima so Docker Synapse and the simulator share `http://localhost:8008`, and installs a pinned,
 checksummed Docker Compose v2 plugin. It runs `scripts/e2e.sh up`, builds, then runs `scripts/e2e.sh test` once on
 iPhone 17, with no retry. The job stops at 75 minutes and each step has its own limit. The result bundle, the
 `xcodebuild` logs and the Synapse log are uploaded also on failure. It does not run `scripts/e2e.sh cold-start`.

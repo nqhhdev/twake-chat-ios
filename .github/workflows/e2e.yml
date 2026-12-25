@@ -3,10 +3,11 @@
 # Manual only (`workflow_dispatch`) and not a required check of main. The
 # repository is public, so the runner minutes are free.
 #
-# macos-15-intel can run Colima until ~August 2027 and ships Xcode 26.x, so
-# Synapse and the simulator share http://localhost:8008. The app is built from
-# nothing on that runner, hence the limits. The suite runs once: a flaky test
-# must be seen.
+# An Intel runner can run Colima, so Synapse and the simulator share
+# http://localhost:8008. macos-26-intel has the Xcode and simulator of ci.yml;
+# the newest Xcode of macos-15-intel (26.3) does not compile the app. The app is
+# built from nothing, hence the limits. The suite runs once: a flaky test must
+# be seen.
 name: E2E
 
 on:
@@ -22,10 +23,12 @@ concurrency:
 jobs:
   e2e:
     name: e2e (Synapse + XCUITest)
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 75
     env:
+      XCODE_VERSION: "26.6"
       SIMULATOR_NAME: iPhone 17
+      SIMULATOR_DESTINATION: "platform=iOS Simulator,OS=26.5,name=iPhone 17"
       COMPOSE_VERSION: v2.40.3
       COMPOSE_SHA256: 53528ecff0182546d92d7cc3f50dc78f9b387c3da68b4a3fd0cf2c48dab77133
     steps:
@@ -39,11 +42,10 @@ jobs:
           ls /Applications/Xcode*.app
           xcodebuild -version || true
 
-      - name: Select the newest Xcode 26
+      - name: Select Xcode
         timeout-minutes: 3
         run: |
-          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$xcode"
+          sudo xcode-select -s "/Applications/Xcode_$XCODE_VERSION.app"
           xcodebuild -version
 
       - name: Set up Docker (Colima)
@@ -70,9 +72,7 @@ jobs:
         timeout-minutes: 10
         run: |
           set -euo pipefail
-          udid=$(xcrun simctl list devices available | grep -F "    $SIMULATOR_NAME (" | head -1 |
-            sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
-          xcrun simctl bootstatus "$udid" -b
+          udid=$(scripts/quiet-simulator.sh "$SIMULATOR_DESTINATION")
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
 
       - name: Build the app and the UI tests

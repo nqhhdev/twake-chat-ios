@@ -11,7 +11,8 @@
 #   scripts/e2e.sh cold-start  run ColdStartFlowTests and push its notification with `simctl push` while the app is
 #                           killed (issue #84); needs `up` first
 #
-# Environment: WEB_E2E (path of twake-space-chat/e2e), SIMULATOR_NAME, E2E_HOMESERVER (skip `up`, use this server).
+# Environment: WEB_E2E (path of twake-space-chat/e2e), SIMULATOR_NAME, SIMULATOR_UDID (`test`: this simulator, when
+# a name exists in several runtimes), E2E_HOMESERVER (skip `up`, use this server).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -201,8 +202,12 @@ simulator_udid() { # name -> udid on stdout, or 1 if missing
 
 run_tests() { # homeserver user password
   local udid
-  pick_simulator || die "no iPhone simulator available"
-  udid=$(simulator_udid "$SIMULATOR_NAME") || die "no simulator named '$SIMULATOR_NAME'"
+  if [ -n "${SIMULATOR_UDID:-}" ]; then
+    udid=$SIMULATOR_UDID
+  else
+    pick_simulator || die "no iPhone simulator available"
+    udid=$(simulator_udid "$SIMULATOR_NAME") || die "no simulator named '$SIMULATOR_NAME'"
+  fi
   rm -rf "$RESULTS.xcresult" "$RESULTS.log"
   mkdir -p "$(dirname "$RESULTS")"
   log "testing on $SIMULATOR_NAME ($udid)"
@@ -288,5 +293,5 @@ case "${1:-all}" in
     HS="$MATRIX_HOMESERVER" check_server
     run_tests "$MATRIX_HOMESERVER" "$MATRIX_USER" "$MATRIX_PASSWORD"
     ;;
-  *) sed -n '2,13p' "$0"; exit 2 ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
 esac
