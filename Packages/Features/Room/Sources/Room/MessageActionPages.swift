@@ -4,6 +4,7 @@ struct MessageActionContext: Equatable, Sendable {
   var isText = false
   var hasFailure = false
   var hasText = false
+  var canCopyPicture = false
   var hasSelectableText = false
   var hasMedia = false
   var canSaveToPhotos = false
@@ -28,6 +29,7 @@ enum MessageActionKind: String, CaseIterable, Sendable {
   case reply
   case forward
   case copy
+  case copyPicture
   case info
   case save
   case unsave
@@ -83,6 +85,7 @@ enum MessageActionPages {
       sent && context.canCompose ? .reply : nil,
       sent && context.canForward ? .forward : nil,
       context.hasText ? .copy : nil,
+      context.canCopyPicture ? .copyPicture : nil,
       sent ? .info : nil,
       sent && context.canSave ? (context.isSaved ? .unsave : .save) : nil,
       sent && context.canPin ? (context.isPinned ? .unpin : .pin) : nil,

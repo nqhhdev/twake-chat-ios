@@ -145,6 +145,7 @@ public final class RoomViewModel {
   var sharedFiles: DownloadedFiles?
   /// Share is downloading; the screen shows a spinner until the sheet opens.
   var isPreparingShare = false
+  @ObservationIgnored let pictureCopier = PictureCopier()
 
   /// The event ids of this room's messages the user saved.
   public internal(set) var savedEventIds: Set<String> = []

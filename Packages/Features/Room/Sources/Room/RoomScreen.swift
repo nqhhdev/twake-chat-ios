@@ -258,7 +258,10 @@ public struct RoomScreen: View {
         Task { await viewModel.composerDidLeave() }
       }
     }
-    .onDisappear { Task { await viewModel.composerDidLeave() } }
+    .onDisappear {
+      viewModel.cancelPictureCopy()
+      Task { await viewModel.composerDidLeave() }
+    }
     .onReceive(NotificationCenter.default.publisher(for: .encryptionKeysImported)) { _ in
       Task { await viewModel.decryptionKeysArrived() }
     }

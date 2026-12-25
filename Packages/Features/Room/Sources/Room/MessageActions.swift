@@ -48,7 +48,7 @@ struct MessageActionsOverlay: View {
     viewModel.presentMedia(of: focus.message, album: focus.album)
   }
   private var pages: [[MessageActionKind]] {
-    MessageActionPages.make(viewModel.actionContext(for: message, media: media))
+    MessageActionPages.make(viewModel.menuContext(for: message, media: media))
   }
   private var shownActions: [MessageActionKind] {
     let pages = pages
@@ -274,6 +274,7 @@ struct MessageActionsOverlay: View {
     case .reply: localized("Reply")
     case .forward: localized("Forward")
     case .copy: localized("Copy")
+    case .copyPicture: localized("Copy Picture")
     case .info: localized("Message Info")
     case .save: localized("Save")
     case .unsave: localized("Unsave")
@@ -306,6 +307,7 @@ struct MessageActionsOverlay: View {
     case .reply: "arrowshape.turn.up.left"
     case .forward: "arrowshape.turn.up.right"
     case .copy: "doc.on.doc"
+    case .copyPicture: "photo.on.rectangle"
     case .info: "info.circle"
     case .save: "bookmark"
     case .unsave: "bookmark.slash"
@@ -340,6 +342,7 @@ struct MessageActionsOverlay: View {
     case .reply: viewModel.reply(to: message)
     case .forward: onForward(RoomViewModel.forwardable(media))
     case .copy: UIPasteboard.general.string = RoomViewModel.text(of: message.body)
+    case .copyPicture: viewModel.startPictureCopy(media)
     case .info: viewModel.infoMessage = message
     case .save, .unsave: Task { await viewModel.toggleSaved(message) }
     case .pin, .unpin: Task { await viewModel.togglePin(message) }
