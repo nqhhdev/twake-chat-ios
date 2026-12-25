@@ -78,7 +78,7 @@ struct RoomListProxyTests {
 
     _ = try await roomList.start()
 
-    try await repository.logout()
+    try await repository.logout(stopLimit: TestLimits.slowRunner, delayingStop: {})
 
     let afterLogout = try #require(server.connectedAfterLast(endingWith: "/logout"))
     let syncAfterLogout = afterLogout.filter { $0.contains("/sync") }
