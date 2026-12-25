@@ -81,10 +81,12 @@ struct OlderRoomsTests {
   @Test func anOlderChatFoundBySearchIsOneNextAndPreviousCanOpen() async {
     let (viewModel, repository, task) = await started()
     viewModel.query = "Old Harbour"
-    await viewModel.searchOlderRooms(clock: elapsed())
+    let search = Task { await viewModel.searchOlderRooms(clock: elapsed()) }
+    await waitUntil { !viewModel.visibleRooms.isEmpty }
     #expect(viewModel.shownChatIds == ["!900:example.org"])
     #expect(viewModel.shownChats.map(\.name) == ["Old Harbour"])
     #expect(!viewModel.loadedRooms.contains { $0.id == "!900:example.org" })
+    search.cancel()
     await stop(repository, task)
   }
 
