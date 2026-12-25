@@ -133,9 +133,9 @@ final class ProxyFocusedTimeline: Domain.FocusedTimeline {
   }
 
   func close() async {
-    let isUnshown: Bool = isSettled.withLock {
-      defer { $0 = true }
-      return !$0
+    let isUnshown = isSettled.withLock { settled in
+      defer { settled = true }
+      return !settled
     }
     if isUnshown { keys.giveBack(key) }
     await source.stop()
