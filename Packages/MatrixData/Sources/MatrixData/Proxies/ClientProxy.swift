@@ -389,6 +389,7 @@ public final class ClientProxy: Sendable {
     for directory in [dataDirectory, cacheDirectory] {
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
+    BackupExclusion.exclude(storeDirectory)
     let delegate = KeychainClientSessionDelegate(sessionStore: sessionStore)
     return
       builder

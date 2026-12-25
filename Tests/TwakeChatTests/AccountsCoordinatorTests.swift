@@ -174,6 +174,19 @@ struct AccountsCoordinatorTests {
     return (sweep, store)
   }
 
+  @Test
+  func accountsWithoutTheirStoreAreNamedInOneNotice() async throws {
+    defer { cleanUp() }
+    let roots = Roots()
+    let (accounts, slot) = try await twoAccounts(roots)
+
+    await accounts.sessionChanged(.storeMissing(userId: "@bob:b"), in: slot)
+    await accounts.sessionChanged(.storeMissing(userId: "@bob:b"), in: slot)
+    await accounts.sessionChanged(.storeMissing(userId: "@alice:a"), in: .legacy)
+
+    #expect(accounts.notice == .signInAgain(["@bob:b", "@alice:a"]))
+  }
+
   @Test(arguments: [true, false])
   func aLaunchRemovesALeftoverStoreOnlyWhenTheListWasRead(hasList: Bool) async throws {
     defer { cleanUp() }

@@ -39,6 +39,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private var isClosed = false
   private let expirations = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
   private let signsOutWithoutStore: Bool
+  private let listedUserId: @Sendable () -> String?
+  private var missingStoreSignOut: Task<Void, Never>?
   private var pendingSSO: PendingSSOLogin?
   private var isSigningIn = false
   private let onSessionChange: @Sendable (SessionChange) -> Void
@@ -70,7 +72,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
     outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
     background: (any BackgroundAssertions)? = nil, retireLimit: Duration = .seconds(30),
-    preferences: UserDefaults = .standard
+    preferences: UserDefaults = .standard,
+    listedUserId: @escaping @Sendable () -> String? = { nil }
   ) {
     self.init(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
@@ -78,7 +81,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       signsOutWithoutStore: signsOutWithoutStore, onSessionChange: onSessionChange,
       temporaryFiles: temporaryFiles, outgoingDirectory: outgoingDirectory,
       background: background, retireLimit: retireLimit, preferences: preferences,
-      restoreClient: nil)
+      listedUserId: listedUserId, restoreClient: nil)
   }
 
   init(
@@ -91,6 +94,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
     background: (any BackgroundAssertions)? = nil, retireLimit: Duration = .seconds(30),
     preferences: UserDefaults = .standard,
+    listedUserId: @escaping @Sendable () -> String? = { nil },
     applyMediaPolicy: @escaping MediaPolicyApplier = MatrixAuthenticationRepository.applyToClient,
     retireClock: any Clock<Duration> = ContinuousClock(),
     removeStore: @escaping @Sendable (URL) throws -> Void = {
@@ -100,6 +104,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   ) {
     self.onSessionChange = onSessionChange
     self.signsOutWithoutStore = signsOutWithoutStore
+    self.listedUserId = listedUserId
     self.discovery = discovery
     self.storeDirectory = storeDirectory
     self.sessionStore = sessionStore
@@ -233,14 +238,20 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   public func restoreSession() async throws(AuthenticationError) -> UserSession? {
     do {
       guard !isClosed else { throw AuthenticationError.unknown }
+      if let missingStoreSignOut {
+        await missingStoreSignOut.value
+        return nil
+      }
       guard let stored = try sessionStore.load() else {
+        forgetAccountWithoutStore()
         await removeLeftoverStore()
         return nil
       }
       guard !isLoggingOut else { throw AuthenticationError.unknown }
       if proxy != nil { return UserSessionMapper.userSession(from: stored) }
-      if signsOutWithoutStore, !hasStore {
-        try? await logout()
+      if lockHolderName == "nse", StorePresence.of(storeDirectory) != .present { return nil }
+      if signsOutWithoutStore, StorePresence.of(storeDirectory) == .missing {
+        await signOutWithoutStore(userId: stored.userId)
         return nil
       }
       let generation = restoreGeneration
@@ -259,6 +270,22 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     } catch {
       throw UserSessionMapper.authenticationError(from: error)
     }
+  }
+
+  private func signOutWithoutStore(userId: String) async {
+    onSessionChange(.storeMissing(userId: userId))
+    let signOut = Task { _ = try? await logout() }
+    missingStoreSignOut = signOut
+    await signOut.value
+    missingStoreSignOut = nil
+  }
+
+  private func forgetAccountWithoutStore() {
+    guard signsOutWithoutStore, proxy == nil, !isSigningIn, pendingSSO == nil, !isLoggingOut,
+      StorePresence.of(storeDirectory) == .missing, let userId = listedUserId()
+    else { return }
+    onSessionChange(.storeMissing(userId: userId))
+    onSessionChange(.signedOut(userId: userId))
   }
 
   public func close() async {
@@ -411,10 +438,29 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   ) async throws {
     var client = proxy
     if client == nil, let stored = try sessionStore.load() {
+      if signsOutWithoutStore, StorePresence.of(storeDirectory) == .missing {
+        return try await logOutInScratchStore(
+          stored, stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+      }
       client = try await restoredClient(for: stored)
     }
     try await client?.logout(
       stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+  }
+
+  private func logOutInScratchStore(
+    _ stored: StoredSession, stopLimit: Duration, finalStopLimit: Duration,
+    delayingStop: @escaping @Sendable () async -> Void
+  ) async throws {
+    let scratch = FileManager.default.temporaryDirectory.appending(
+      path: "twake-chat-sign-out-\(UUID().uuidString)", directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let client = try await ClientProxy.restore(
+      session: UserSessionMapper.sdkSession(from: stored), storeDirectory: scratch,
+      sessionStore: sessionStore, lockHolderName: lockHolderName)
+    try await client.logout(
+      stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+    await client.close()
   }
 
   private func restoredClient(for stored: StoredSession) async throws -> ClientProxy {
@@ -445,12 +491,6 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private func sessionExpired(on reporter: ClientProxy?) {
     guard let reporter, reporter === proxy, !isLoggingOut else { return }
     expirations.continuation.yield()
-  }
-
-  private var hasStore: Bool {
-    FileManager.default.fileExists(
-      atPath: storeDirectory.appending(path: "data", directoryHint: .isDirectory)
-        .path(percentEncoded: false))
   }
 
   private func removeStoreDirectory() throws {
@@ -523,4 +563,5 @@ public enum SessionChange: Sendable, Equatable {
   case signedIn(userId: String)
   case signedOut(userId: String)
   case storeCleared(failed: Bool)
+  case storeMissing(userId: String)
 }
