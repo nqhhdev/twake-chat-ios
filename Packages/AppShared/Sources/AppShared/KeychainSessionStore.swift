@@ -9,10 +9,12 @@ public struct StoredSession: Codable, Sendable, Equatable {
   public let refreshToken: String?
   public let slidingSyncVersion: String?
   public let authenticationIssuer: URL?
+  public let oauthData: String?
 
   public init(
     userId: String, deviceId: String, homeserverURL: URL, accessToken: String,
-    refreshToken: String?, slidingSyncVersion: String? = nil, authenticationIssuer: URL? = nil
+    refreshToken: String?, slidingSyncVersion: String? = nil, authenticationIssuer: URL? = nil,
+    oauthData: String? = nil
   ) {
     self.userId = userId
     self.deviceId = deviceId
@@ -21,6 +23,7 @@ public struct StoredSession: Codable, Sendable, Equatable {
     self.refreshToken = refreshToken
     self.slidingSyncVersion = slidingSyncVersion
     self.authenticationIssuer = authenticationIssuer
+    self.oauthData = oauthData
   }
 }
 
