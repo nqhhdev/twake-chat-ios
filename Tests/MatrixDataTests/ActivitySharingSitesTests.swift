@@ -17,7 +17,7 @@ struct ActivitySharingSitesTests {
     return repository
   }
 
-  private func receipt(sharing: Bool) -> ReceiptType {
+  private func receipt(sharing: Bool) -> SentReceipt {
     sharing ? .read : .readPrivate
   }
 

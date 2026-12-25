@@ -4,7 +4,7 @@ import Foundation
 
 final class FakeActivityRoom: NotificationRoom, ReceiptTimeline, @unchecked Sendable {
   enum Event: Equatable {
-    case read(ReceiptType)
+    case read(SentReceipt)
     case typing(Bool)
     case unreadFlag(Bool)
     case message
@@ -15,7 +15,7 @@ final class FakeActivityRoom: NotificationRoom, ReceiptTimeline, @unchecked Send
 
   var sent: [Event] { lock.withLock { events } }
 
-  func markAsRead(receiptType: ReceiptType) async throws { note(.read(receiptType)) }
+  func markAsRead(receiptType: SentReceipt) async throws { note(.read(receiptType)) }
 
   func typingNotice(isTyping: Bool) async throws { note(.typing(isTyping)) }
 
