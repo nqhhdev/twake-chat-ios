@@ -80,6 +80,30 @@ struct PinnedState {
   }
 }
 
+enum PinnedIds {
+  static let stateType = "m.room.pinned_events"
+
+  static func read(status: Int, data: Data) -> [String]? {
+    if status == 404 { return [] }
+    guard status == 200,
+      let content = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return nil }
+    return content["pinned"] as? [String] ?? []
+  }
+
+  static func changing(_ ids: [String], eventId: String, isPinned: Bool) -> [String] {
+    if !isPinned { return ids.filter { $0 != eventId } }
+    return ids.contains(eventId) ? ids : ids + [eventId]
+  }
+
+  static func content(_ ids: [String]) -> String? {
+    guard let data = try? JSONSerialization.data(withJSONObject: ["pinned": ids]) else {
+      return nil
+    }
+    return String(data: data, encoding: .utf8)
+  }
+}
+
 final class PinnedMemory: Sendable {
   private let shown = OSAllocatedUnfairLock(initialState: [TimelineMessage]())
 
@@ -93,6 +117,7 @@ final class PinnedFeed: Sendable {
   let inputs: AsyncStream<PinnedInput>
   private let continuation: AsyncStream<PinnedInput>.Continuation
   private let ids = OSAllocatedUnfairLock(initialState: Set<String>())
+  private let turns = OSAllocatedUnfairLock(initialState: 0)
 
   init() {
     (inputs, continuation) = AsyncStream<PinnedInput>.makeStream()
@@ -101,6 +126,20 @@ final class PinnedFeed: Sendable {
   func pin(_ next: [String]) {
     ids.withLock { $0 = Set(next) }
     continuation.yield(.pins(next))
+  }
+
+  func wrote(_ next: [String]) {
+    turns.withLock { $0 += 1 }
+    pin(next)
+  }
+
+  func refresh(_ read: @Sendable () async -> [String]?) async {
+    let turn = turns.withLock {
+      $0 += 1
+      return $0
+    }
+    guard let next = await read(), turns.withLock({ $0 }) == turn else { return }
+    pin(next)
   }
 
   func note(_ items: [TimelineItem]) {

@@ -114,6 +114,42 @@ struct PinnedFollowTests {
     await following.value
   }
 
+  @Test func anEmptyListFromTheServerRemovesAStalePin() async {
+    let feed = PinnedFeed()
+    let (stream, continuation) = AsyncStream<[TimelineMessage]>.makeStream()
+    let following = Task {
+      await PinnedEvents.follow(feed, into: continuation) { .found(message($0)) }
+    }
+    feed.pin(["$a"])
+    var updates = stream.makeAsyncIterator()
+    #expect(await updates.next()?.compactMap(\.eventId) == ["$a"])
+
+    await feed.refresh { [] }
+
+    #expect(await updates.next() == [])
+    feed.finish()
+    await following.value
+  }
+
+  @Test func anAnswerOlderThanAWriteIsDropped() async {
+    let feed = PinnedFeed()
+    let (stream, continuation) = AsyncStream<[TimelineMessage]>.makeStream()
+    let following = Task {
+      await PinnedEvents.follow(feed, into: continuation) { .found(message($0)) }
+    }
+
+    await feed.refresh {
+      feed.wrote(["$b"])
+      return ["$a", "$b"]
+    }
+
+    var updates = stream.makeAsyncIterator()
+    #expect(await updates.next()?.compactMap(\.eventId) == ["$b"])
+    feed.finish()
+    #expect(await updates.next() == nil)
+    await following.value
+  }
+
   @Test func closingTheProxyEndsItsStreams() async throws {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: FileManager.default.temporaryDirectory.appending(path: "store-\(UUID())"),
@@ -135,5 +171,30 @@ struct PinnedFollowTests {
     for await _ in roomChanges {}
     #expect(await proxy.roomFeed == nil)
     #expect(await proxy.pinnedTask == nil)
+  }
+}
+
+struct PinnedIdsTests {
+  @Test(arguments: [
+    (200, #"{"pinned":["$a","$b"]}"#, ["$a", "$b"]),
+    (200, #"{"pinned":[]}"#, []),
+    (200, "{}", []),
+    (404, #"{"errcode":"M_NOT_FOUND"}"#, []),
+  ])
+  func theServerAnswerIsTheListOfPins(status: Int, body: String, ids: [String]) {
+    #expect(PinnedIds.read(status: status, data: Data(body.utf8)) == ids)
+  }
+
+  @Test func aFailedAnswerKeepsWhatIsShown() {
+    #expect(PinnedIds.read(status: 500, data: Data("{}".utf8)) == nil)
+  }
+
+  @Test func oneOfSeveralIsUnpinnedAndTheLastLeavesAnEmptyList() {
+    let one = PinnedIds.changing(["$a", "$b"], eventId: "$a", isPinned: false)
+    #expect(one == ["$b"])
+    #expect(PinnedIds.changing(one, eventId: "$b", isPinned: false) == [])
+    #expect(PinnedIds.changing(one, eventId: "$c", isPinned: true) == ["$b", "$c"])
+    #expect(PinnedIds.changing(one, eventId: "$b", isPinned: true) == ["$b"])
+    #expect(PinnedIds.content([]) == #"{"pinned":[]}"#)
   }
 }

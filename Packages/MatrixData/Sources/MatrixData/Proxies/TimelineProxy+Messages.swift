@@ -63,15 +63,21 @@ extension TimelineProxy {
   }
 
   public func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError) {
-    let timeline = try openedTimeline()
-    do {
-      _ =
-        pinned
-        ? try await timeline.pinEvent(eventId: eventId)
-        : try await timeline.unpinEvent(eventId: eventId)
-    } catch {
-      throw Self.failure("setPinned", error)
+    let state = try openedState()
+    guard let current = await Self.serverPins(client: state.client.client, roomId: roomId) else {
+      throw .requestFailed
     }
+    let next = PinnedIds.changing(current, eventId: eventId, isPinned: pinned)
+    if next != current {
+      guard let content = PinnedIds.content(next) else { throw .requestFailed }
+      do {
+        _ = try await state.room.sendStateEventRaw(
+          eventType: PinnedIds.stateType, stateKey: "", content: content)
+      } catch {
+        throw Self.failure("setPinned", error)
+      }
+    }
+    roomFeed?.pinned.wrote(next)
   }
 
   public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {

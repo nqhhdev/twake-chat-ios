@@ -13,10 +13,18 @@ extension TimelineProxy {
     let client = opened?.client
     let isThread = threadRoot != nil
     let memory = pinnedMemory
+    let roomId = roomId
     let following = Task { [weak self] in
       let reconnecting = Task {
         guard let client else { return }
-        for await _ in await client.reconnections() { feed.send(.reconnected) }
+        let read: @Sendable () async -> [String]? = {
+          await Self.serverPins(client: client.client, roomId: roomId)
+        }
+        await feed.refresh(read)
+        for await _ in await client.reconnections() {
+          feed.send(.reconnected)
+          await feed.refresh(read)
+        }
       }
       defer { reconnecting.cancel() }
       await PinnedEvents.follow(feed, memory: memory, into: continuation) { [weak self] id in
@@ -27,6 +35,14 @@ extension TimelineProxy {
     pinnedTask = following
     continuation.onTermination = { _ in following.cancel() }
     return stream
+  }
+
+  static func serverPins(client: Client, roomId: String) async -> [String]? {
+    let path = "rooms/\(ClientServerRequest.encode(roomId))/state/\(PinnedIds.stateType)/"
+    guard var request = ClientServerRequest.make(client: client, path: path) else { return nil }
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+    guard let (status, data) = await ClientServerRequest.answer(request) else { return nil }
+    return PinnedIds.read(status: status, data: data)
   }
 
   private static func reference(to eventId: String) -> TimelineMessage {
