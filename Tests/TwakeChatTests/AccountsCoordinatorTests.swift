@@ -10,9 +10,9 @@ import MatrixData
 import RoomTestSupport
 import Settings
 import Testing
-import os
 import UIKit
 import UserNotifications
+import os
 
 @testable import Room
 @testable import TwakeChat
@@ -656,6 +656,18 @@ struct AccountsCoordinatorTests {
     #expect(center.pendingJoinRoomId == "!call:a")
   }
 
+  @Test func answeringAVoiceRingKeepsItsKind() async throws {
+    defer { cleanUp() }
+    let center = CallCenter()
+    let (accounts, _) = try await twoAccounts(Roots(inbox: inbox), center: center)
+    await accounts.answer(
+      CallRing(
+        roomId: "!call:a", eventId: "$voice", roomName: "Team", isVoice: true,
+        expiresAt: Date().addingTimeInterval(CallRing.maximumRingTime),
+        accountUserId: "@bob:b"))
+    #expect(center.isVoiceAnswer(roomId: "!call:a"))
+  }
+
   @Test func decliningRecordsTheRingOnTheInjectedCenter() async throws {
     defer { cleanUp() }
     let store = MemoryCallHistory()
@@ -1114,7 +1126,8 @@ private actor RecordingRoomCalls: RoomCallRepository {
     AsyncStream { $0.finish() }
   }
 
-  func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
+  func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+    async throws(RoomCallError)
     -> any CallWidgetSession
   {
     throw .failed
@@ -1199,7 +1212,9 @@ private final class Gate: @unchecked Sendable {
   private let opened = OSAllocatedUnfairLock(initialState: false)
 
   func wait(sourceLocation: SourceLocation = #_sourceLocation) async {
-    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) { opened.withLock { $0 } }
+    await waitUntil(ignoringCancellation: true, sourceLocation: sourceLocation) {
+      opened.withLock { $0 }
+    }
   }
 
   func open() {

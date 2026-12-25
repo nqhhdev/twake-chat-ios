@@ -259,7 +259,7 @@ final class AccountsCoordinator {
       await switchTo(userId: userId)
     }
     if let answered, callSystem.pendingAnswer(roomId: ring.roomId) != answered { return }
-    callCenter.pendingJoinRoomId = ring.roomId
+    callCenter.requestAnswer(roomId: ring.roomId, isVoice: ring.isVoice)
     if !ring.roomName.isEmpty { root.push.pendingRoomName = ring.roomName }
     root.push.pendingRoomId = ring.roomId
     joinExpiry?.cancel()

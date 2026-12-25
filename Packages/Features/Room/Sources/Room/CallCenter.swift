@@ -5,6 +5,7 @@ import Observation
 private struct PendingJoin: Equatable {
   let roomId: String
   let isCallBack: Bool
+  var isVoice = false
 }
 
 @MainActor @Observable
@@ -115,6 +116,14 @@ public final class CallCenter {
     let watches = incomingRings
     incomingRings.removeAll()
     for watch in watches.values { watch.cancel() }
+  }
+
+  public func requestAnswer(roomId: String, isVoice: Bool) {
+    pendingJoin = PendingJoin(roomId: roomId, isCallBack: false, isVoice: isVoice)
+  }
+
+  public func isVoiceAnswer(roomId: String) -> Bool {
+    pendingJoin?.roomId == roomId && pendingJoin?.isVoice == true
   }
 
   public func requestCallBack(roomId: String) {

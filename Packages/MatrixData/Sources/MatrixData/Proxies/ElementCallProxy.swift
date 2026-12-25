@@ -228,16 +228,18 @@ public actor ElementCallProxy: RoomCallRepository {
     }
   }
 
-  public func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
-    -> any CallWidgetSession
+  public func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+    async throws(RoomCallError) -> any CallWidgetSession
   {
     guard let client = await clientProxy() else { throw .notJoined }
     guard let base = await callURL(client) else { throw .unavailable }
-    return try await session(roomId: roomId, intent: intent, client: client, base: base)
+    return try await session(
+      roomId: roomId, intent: intent, presentation: presentation, client: client, base: base)
   }
 
   func session(
-    roomId: String, intent: CallIntent, client: ClientProxy, base: URL
+    roomId: String, intent: CallIntent, presentation: CallPresentation = CallPresentation(),
+    client: ClientProxy, base: URL
   ) async throws(RoomCallError) -> ElementCallSession {
     guard let room = try? client.client.getRoom(roomId: roomId), room.membership() == .joined
     else { throw .notJoined }
@@ -253,11 +255,13 @@ public actor ElementCallProxy: RoomCallRepository {
     let widgetId = UUID().uuidString
     let props = VirtualElementCallWidgetProperties(
       elementCallUrl: base.absoluteString, widgetId: widgetId, parentUrl: nil,
-      fontScale: nil, font: nil, encryption: isEncrypted ? .perParticipantKeys : .unencrypted,
+      fontScale: presentation.fontScale, font: nil,
+      encryption: isEncrypted ? .perParticipantKeys : .unencrypted,
       posthogUserId: nil, posthogApiHost: nil, posthogApiKey: nil, rageshakeSubmitUrl: nil,
       sentryDsn: nil, sentryEnvironment: nil)
     let config = VirtualElementCallWidgetConfig(
-      intent: Self.widgetIntent(intent, isDirect: isDirect), skipLobby: nil, header: .appBar,
+      intent: Self.widgetIntent(intent, isDirect: isDirect, isVoice: presentation.isVoice),
+      skipLobby: Self.skipsLobby(presentation, isDirect: isDirect), header: .appBar,
       hideHeader: nil, preload: nil, appPrompt: false, confineToRoom: true,
       hideScreensharing: true, controlledAudioDevices: true,
       sendNotificationType: intent == .start ? .ring : nil)
@@ -266,7 +270,8 @@ public actor ElementCallProxy: RoomCallRepository {
       let urlText = try await generateWebviewUrl(
         widgetSettings: settings, room: room,
         props: ClientProperties(
-          clientId: clientId, languageTag: Locale.preferredLanguages.first, theme: nil))
+          clientId: clientId, languageTag: Locale.preferredLanguages.first,
+          theme: presentation.colorScheme == .light ? "light" : "dark"))
       guard let url = URL(string: urlText) else { throw RoomCallError.failed }
       let driver = try makeWidgetDriver(settings: settings)
       let capabilities = getElementCallRequiredPermissions(
@@ -280,13 +285,17 @@ public actor ElementCallProxy: RoomCallRepository {
     }
   }
 
-  static func widgetIntent(_ intent: CallIntent, isDirect: Bool) -> Intent {
+  static func widgetIntent(_ intent: CallIntent, isDirect: Bool, isVoice: Bool = false) -> Intent {
     switch (intent, isDirect) {
     case (.start, false): .startCall
     case (.join, false): .joinExisting
     case (.start, true): .startCallDm
-    case (.join, true): .joinExistingDm
+    case (.join, true): isVoice ? .joinExistingDmVoice : .joinExistingDm
     }
+  }
+
+  static func skipsLobby(_ presentation: CallPresentation, isDirect: Bool) -> Bool {
+    presentation.skipLobby && (isDirect || !presentation.isVoice)
   }
 
   private func callURL(_ client: ClientProxy) async -> URL? {

@@ -95,7 +95,8 @@ private final class WatchedCalls: RoomCallRepository {
     AsyncStream { $0.finish() }
   }
 
-  func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
+  func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
+    async throws(RoomCallError)
     -> any CallWidgetSession
   {
     throw .unavailable

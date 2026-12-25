@@ -372,13 +372,43 @@ private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
   }
 }
 
+extension CallTextSize {
+  init(_ size: DynamicTypeSize) {
+    self =
+      switch size {
+      case .xSmall: .xSmall
+      case .small: .small
+      case .medium: .medium
+      case .large: .large
+      case .xLarge: .xLarge
+      case .xxLarge: .xxLarge
+      case .xxxLarge: .xxxLarge
+      case .accessibility1: .accessibility1
+      case .accessibility2: .accessibility2
+      case .accessibility3: .accessibility3
+      case .accessibility4: .accessibility4
+      case .accessibility5: .accessibility5
+      @unknown default: .large
+      }
+  }
+}
+
 struct RoomCallPresentation: ViewModifier {
   let calls: RoomCallViewModel?
   let roomId: String
   let title: String
 
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   func body(content: Content) -> some View {
     content
+      .onChange(of: colorScheme, initial: true) { _, scheme in
+        calls?.colorScheme = scheme == .light ? .light : .dark
+      }
+      .onChange(of: typeSize, initial: true) { _, size in
+        calls?.textSize = CallTextSize(size)
+      }
       .task(id: roomId) {
         guard let calls else { return }
         await calls.load()
