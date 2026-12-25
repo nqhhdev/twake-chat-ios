@@ -1,4 +1,6 @@
+import Domain
 import Foundation
+import Room
 import Testing
 import UserNotifications
 
@@ -12,6 +14,21 @@ struct VoicePlaybackWiringTests {
     #expect(NowPlayingPrivacy.hidesDetails(appLockIsOn: true, previews: .always))
     #expect(NowPlayingPrivacy.hidesDetails(appLockIsOn: nil, previews: .always))
     #expect(NowPlayingPrivacy.hidesDetails(appLockIsOn: false, previews: .never))
+  }
+
+  @Test func theVoicePlayerAsksTheAppLockWhetherTheAppIsLocked() async throws {
+    let suite = "voice-331-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(true, forKey: AppLock.enabledKey)
+    let lock = AppLock(check: PassingOwnerCheck(), defaults: defaults)
+    let center = CallCenter()
+    center.hideVoiceDetails(whenTurningOn: lock)
+    #expect(center.voicePlayer.isAppLocked())
+
+    await lock.unlock()
+
+    #expect(!center.voicePlayer.isAppLocked())
   }
 
   @Test func playedMessagesAreKeptPerAccountAndRemovedAtSignOut() throws {
@@ -41,4 +58,9 @@ struct VoicePlaybackWiringTests {
 
     #expect(!store.load().playsNextVoiceMessage)
   }
+}
+
+private struct PassingOwnerCheck: DeviceOwnerCheck {
+  func method() -> DeviceUnlockMethod? { .faceID }
+  func authenticate(reason: String) async -> Bool { true }
 }
