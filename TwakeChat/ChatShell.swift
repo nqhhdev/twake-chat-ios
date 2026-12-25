@@ -70,6 +70,7 @@ struct ChatShell: View {
   @State private var quickSwitcher: QuickSwitcherViewModel?
   @Environment(\.scenePhase) private var scenePhase
   @Environment(CallCenter.self) private var callCenter
+  @Environment(\.personCaller) private var personCaller
   @Environment(AccountsCoordinator.self) private var accounts: AccountsCoordinator?
   @Environment(SceneRestoration.self) private var restoration: SceneRestoration?
   @SceneStorage("restoration.place") private var storedPlace = ""
@@ -119,6 +120,7 @@ struct ChatShell: View {
           VerificationSheet(viewModel: verification)
         }
       }
+      .modifier(StartsPersonCall(push: push, callCenter: callCenter))
       .onChange(of: push.pendingRoomId, initial: true) { _, roomId in
         guard let roomId else { return }
         let fallbackName = push.pendingRoomName ?? "…"
@@ -341,7 +343,8 @@ struct ChatShell: View {
     Group {
       if let contacts {
         ContactsScreen(
-          viewModel: contacts, phoneContacts: phoneContacts, twakeContacts: twakeContacts)
+          viewModel: contacts, phoneContacts: phoneContacts, twakeContacts: twakeContacts,
+          caller: personCaller)
       } else {
         Color.clear
       }
@@ -476,6 +479,26 @@ struct ChatShell: View {
       room = made
     }
     isRoomPushed = true
+  }
+}
+
+private struct StartsPersonCall: ViewModifier {
+  let push: PushCenter
+  let callCenter: CallCenter
+
+  func body(content: Content) -> some View {
+    content.onChange(of: push.pendingCall, initial: true) { _, call in
+      guard let call else { return }
+      push.pendingCall = nil
+      callCenter.requestCallBack(roomId: call.roomId, isVoice: call.isVoice)
+      push.pendingRoomName = call.name
+      push.pendingRoomId = call.roomId
+      Task { [weak callCenter] in
+        try? await Task.sleep(for: CallKitReporter.answerTimeout)
+        guard callCenter?.isCallBack(roomId: call.roomId) == true else { return }
+        _ = callCenter?.takePendingJoin(roomId: call.roomId)
+      }
+    }
   }
 }
 

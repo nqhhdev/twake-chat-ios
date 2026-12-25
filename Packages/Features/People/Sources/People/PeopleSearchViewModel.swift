@@ -281,6 +281,18 @@ public final class PeopleSearchViewModel {
     }
   }
 
+  public func call(_ person: Person, isVoice: Bool, with caller: PersonCaller) async {
+    guard !isCreating else { return }
+    isCreating = true
+    defer { isCreating = false }
+    errorMessage = nil
+    do {
+      try await caller.call(person, isVoice: isVoice)
+    } catch {
+      errorMessage = localized("Could not start the chat. Please try again.")
+    }
+  }
+
   /// Starts a draft chat with someone picked elsewhere (a member's profile, the chat list search).
   public func draft(with person: Person) {
     errorMessage = nil

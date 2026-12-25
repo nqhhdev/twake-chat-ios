@@ -47,6 +47,8 @@ public protocol PeopleRepository: Sendable {
   /// draft until its first message (Flutter `chat_draft`).
   func existingDirectChat(with userId: String) async -> String?
 
+  func callableDirectChat(with userId: String) async throws(PeopleError) -> String
+
   /// Creates the direct chat with `userId` (or takes the existing one) and sends `firstMessage` in it. Returns the
   /// room id.
   func startDirectChat(with userId: String, firstMessage: String) async throws(PeopleError)
@@ -76,6 +78,10 @@ extension PeopleRepository {
   }
 
   public func existingDirectChat(with userId: String) async -> String? { nil }
+
+  public func callableDirectChat(with userId: String) async throws(PeopleError) -> String {
+    try await directChat(with: userId)
+  }
 
   public func startDirectChat(with userId: String, firstMessage: String) async throws(PeopleError)
     -> String

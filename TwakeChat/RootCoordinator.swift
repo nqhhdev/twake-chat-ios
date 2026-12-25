@@ -209,6 +209,19 @@ final class RootCoordinator {
     return viewModel
   }
 
+  @ObservationIgnored private var personCalls: (signedIn: SignedInViewModel, caller: PersonCaller)?
+
+  func personCaller(for signedIn: SignedInViewModel) -> PersonCaller? {
+    if let personCalls, personCalls.signedIn === signedIn { return personCalls.caller }
+    guard let people, let roomCalls else { return nil }
+    let caller = PersonCaller(
+      ownUserId: signedIn.userId, people: people,
+      callsAvailable: { await roomCalls.isAvailable() },
+      start: { [push] call in push.pendingCall = call })
+    personCalls = (signedIn, caller)
+    return caller
+  }
+
   func forgetActivity() {
     chatList?.viewModel.forgetActivity()
   }

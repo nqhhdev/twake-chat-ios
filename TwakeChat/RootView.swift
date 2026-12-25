@@ -63,6 +63,7 @@ struct RootView: View {
             isLocked: coordinator.appLock?.isLocked ?? false
           )
           .environment(\.avatarAccount, signedIn.userId)
+          .environment(\.personCaller, coordinator.personCaller(for: signedIn))
           // Signed in: ask for notifications and register this device.
           .task { await coordinator.push.start() }
           .task { await coordinator.unlockDevice(for: signedIn) }

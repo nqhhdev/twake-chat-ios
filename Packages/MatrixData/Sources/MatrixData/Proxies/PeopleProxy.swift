@@ -65,6 +65,24 @@ public actor PeopleProxy: PeopleRepository {
     }
   }
 
+  static let newChatReadiness: Duration = .seconds(15)
+
+  public func callableDirectChat(with userId: String) async throws(PeopleError) -> String {
+    if let existing = await existingDirectChat(with: userId) { return existing }
+    let roomId = try await directChat(with: userId)
+    let client = try await client()
+    guard let room = try? await client.room(id: roomId, timeout: Self.newChatReadiness),
+      await ContinuousClock().whenReady(
+        within: Self.newChatReadiness, { await Self.isReadyForCall(room) ? true : nil }) != nil
+    else { throw .requestFailed }
+    return roomId
+  }
+
+  private static func isReadyForCall(_ room: Room) async -> Bool {
+    guard room.membership() == .joined, await room.isDirect() else { return false }
+    return await room.isEncrypted()
+  }
+
   public func existingDirectChat(with userId: String) async -> String? {
     guard let client = try? await client() else { return nil }
     return (try? client.client.getDmRoom(userId: userId))?.id()
