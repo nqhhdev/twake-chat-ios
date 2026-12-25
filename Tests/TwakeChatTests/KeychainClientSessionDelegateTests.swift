@@ -75,6 +75,19 @@ struct KeychainClientSessionDelegateTests {
     #expect(loaded.authenticationIssuer == issuer)
   }
 
+  @Test func savedRefreshedTokensKeepTheOAuthData() throws {
+    defer { try? store.delete() }
+    let oauthData = #"{"client_id":"oauth-client"}"#
+    try store.save(stored(accessToken: "token-1"))
+    var refreshed = UserSessionMapper.sdkSession(from: stored(accessToken: "token-2"))
+    refreshed.oauthData = oauthData
+    delegate.saveSessionInKeychain(session: refreshed)
+    #expect(try store.load()?.oauthData == oauthData)
+    let restored = try delegate.retrieveSessionFromKeychain(userId: "@alice:example.org")
+    #expect(restored.oauthData == oauthData)
+    #expect(restored.accessToken == "token-2")
+  }
+
   /// A refresh after sign-out deleted the item, or one of another device, never re-creates or replaces a session.
   @Test func savedTokensNeverRecreateADeletedSessionOrReplaceAnotherDevice() throws {
     defer { try? store.delete() }
