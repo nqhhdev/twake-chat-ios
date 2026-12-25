@@ -31,12 +31,21 @@ public enum OutgoingFiles {
     closed.withLock { _ = $0.remove(account.standardizedFileURL.path) }
   }
 
-  public static func close(_ account: URL, staging: URL = stagingDirectory) {
+  public static func close(
+    _ account: URL, staging: URL = stagingDirectory, using files: FileManager = .default
+  ) {
     closed.withLock {
       $0.insert(account.standardizedFileURL.path)
-      try? FileManager.default.removeItem(at: account)
-      try? FileManager.default.removeItem(at: staging)
+      discard(account, using: files)
+      discard(staging, using: files)
     }
+  }
+
+  public static func discard(_ folder: URL, using files: FileManager = .default) {
+    let doomed = folder.deletingLastPathComponent().appending(
+      path: UUID().uuidString, directoryHint: .isDirectory)
+    let isMoved = (try? files.moveItem(at: folder, to: doomed)) != nil
+    try? files.removeItem(at: isMoved ? doomed : folder)
   }
 
   public static func newFolder(in account: URL) throws -> URL {
