@@ -13,6 +13,9 @@ struct UnavailableTimeline: TimelineRepository {
   }
   func setTyping(_ isTyping: Bool) async {}
   func createPoll(_ draft: PollDraft) async throws(TimelineError) { throw .unavailable }
+  func sendLocation(
+    _ location: LocationShare, replyTo eventId: String?
+  ) async throws(TimelineError) { throw .unavailable }
   func vote(_ answerIds: [String], in pollEventId: String) async throws(TimelineError) {
     throw .unavailable
   }

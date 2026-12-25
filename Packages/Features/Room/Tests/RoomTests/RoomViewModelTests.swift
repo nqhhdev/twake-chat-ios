@@ -204,6 +204,44 @@ struct RoomViewModelTests {
     #expect(repository.calls.last == .endPoll("$q"))
   }
 
+  @Test func aLocationIsSentAsChosen() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    let location = LocationShare(point: GeoPoint(latitude: 48.85, longitude: 2.35), kind: .pin)
+    await viewModel.send(location: location)
+    #expect(repository.calls == [.location(location, nil)])
+    #expect(viewModel.errorMessage == nil)
+  }
+
+  @Test func aLocationSentWhileReplyingIsTheReply() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    viewModel.reply(to: message("$1"))
+    let location = LocationShare(point: GeoPoint(latitude: 48.85, longitude: 2.35), kind: .pin)
+    await viewModel.send(location: location)
+    #expect(repository.calls == [.location(location, "$1")])
+    #expect(viewModel.composerMode == .new)
+  }
+
+  @Test func aRoomWithoutTheRightToSendSendsNoLocation() async {
+    let details = FakeRoomDetailsRepository()
+    details.detailsResult = .success(
+      RoomDetails(
+        id: "!room:example.org", name: "News", topic: nil, alias: nil, isDirect: false,
+        isEncrypted: false, isPublic: true, joinedMemberCount: 40, canSendMessages: false))
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomViewModel(
+      roomId: "!room:example.org", roomName: "News", repository: repository,
+      media: FakeMediaRepository(), details: details)
+    await viewModel.loadRoomState()
+    await viewModel.send(
+      location: LocationShare(point: GeoPoint(latitude: 48.85, longitude: 2.35), kind: .pin))
+    #expect(
+      !repository.calls.contains {
+        if case .location = $0 { true } else { false }
+      })
+  }
+
   @Test func aPollNeedsTwoAnswersToBeSent() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
