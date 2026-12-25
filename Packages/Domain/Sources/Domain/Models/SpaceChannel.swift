@@ -80,6 +80,10 @@ public struct NewChannel: Sendable, Equatable {
         ],
         SpaceState.parent(spaceId, ownServer: ownServer),
         SpaceState.restrictedJoinRules(spaceId),
+        [
+          "type": "m.room.history_visibility", "state_key": "",
+          "content": ["history_visibility": "joined"],
+        ],
       ],
     ]
   }
