@@ -46,7 +46,15 @@ struct ElementCallReleaseTests {
     """
   }
 
+  private var directSync: String {
+    let direct = #"{"@bob:example.org":["\#(Self.roomId)"]}"#
+    let accountData = #"{"global":[{"type":"m.direct","content":\#(direct)}]}"#
+    return sync.replacingOccurrences(
+      of: #""extensions":{}"#, with: #""extensions":{"account_data":\#(accountData)}"#)
+  }
+
   private func withCalls(
+    isDirect: Bool = false,
     _ body: (ElementCallProxy, ClientProxy, URL, FakeHomeserver) async throws -> Void
   ) async throws {
     defer { cleanUp() }
@@ -54,7 +62,7 @@ struct ElementCallReleaseTests {
       status: "404 Not Found", body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#
     )
     let server = try FakeHomeserver(responses: [
-      "/sync": (status: "200 OK", body: sync),
+      "/sync": (status: "200 OK", body: isDirect ? directSync : sync),
       "/state/m.room.encryption": notFound,
       "/state/m.room.encryption/": notFound,
     ])
@@ -88,6 +96,22 @@ struct ElementCallReleaseTests {
       #expect(parameters.contains { $0.hasSuffix("theme=dark") })
       #expect(parameters.contains { $0.hasSuffix("fontScale=1.35") })
       #expect(parameters.contains { $0.hasSuffix("skipLobby=true") })
+      await session.end()
+    }
+  }
+
+  @Test
+  func aVoiceAnswerInADirectChatAsksForTheVoiceCall() async throws {
+    try await withCalls(isDirect: true) { calls, client, base, _ in
+      let session = try await calls.session(
+        roomId: Self.roomId, intent: .join,
+        presentation: CallPresentation(colorScheme: .light, skipLobby: true, isVoice: true),
+        client: client, base: base)
+      let fragment = try #require(session.url.fragment())
+      let parameters = fragment.split(separator: "&").map(String.init)
+      #expect(parameters.contains { $0.hasSuffix("intent=join_existing_dm_voice") })
+      #expect(parameters.contains { $0.hasSuffix("skipLobby=true") })
+      #expect(parameters.contains { $0.hasSuffix("theme=light") })
       await session.end()
     }
   }

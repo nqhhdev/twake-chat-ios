@@ -122,7 +122,16 @@ struct NotificationFilteringTests {
     #expect(ring.eventId == "$ring")
     #expect(ring.roomName == "Team")
     #expect(ring.isVoice)
+    #expect(ring.isKindKnown)
     #expect(ring.expiresAt == Date(timeIntervalSince1970: 1_700_000_030))
+  }
+
+  @Test func aRingWithNoIntentHasNoKind() throws {
+    let ring = try #require(
+      NotificationContentProxy.ring(
+        of: .rtcNotification(notificationType: .ring, expirationTs: 1, callIntent: nil),
+        roomId: "!r:a", eventId: "$ring", roomName: "Team"))
+    #expect(!ring.isKindKnown)
   }
 
   @Test func aCallNoticeOrAnotherEventIsNoRing() {

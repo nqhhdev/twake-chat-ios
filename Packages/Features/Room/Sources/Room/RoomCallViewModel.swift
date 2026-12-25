@@ -167,7 +167,12 @@ public final class ActiveCall: Identifiable {
 struct CallRequest: Equatable {
   let title: String
   let joining: Bool
-  let isVoice: Bool
+  let isVoice: Bool?
+
+  func skipLobby(answeredBySystem: Bool) -> Bool? {
+    if joining && isVoice == nil { return false }
+    return answeredBySystem ? true : nil
+  }
 }
 
 @MainActor @Observable
@@ -265,7 +270,7 @@ public final class RoomCallViewModel {
     guard center.pendingJoinRoomId == roomId else { return }
     if !isAvailable { await load() }
     let isCallBack = center.isCallBack(roomId: roomId)
-    let isVoice = center.isVoiceAnswer(roomId: roomId)
+    let isVoice = center.answeredKind(roomId: roomId)
     guard isAvailable, center.takePendingJoin(roomId: roomId) else { return }
     await open(title: title, joining: !isCallBack, isVoice: isVoice)
   }
@@ -316,7 +321,7 @@ public final class RoomCallViewModel {
     faceLoad = (ids, task)
   }
 
-  public func open(title: String, joining: Bool = false, isVoice: Bool = false) async {
+  public func open(title: String, joining: Bool = false, isVoice: Bool? = nil) async {
     let request = CallRequest(title: title, joining: joining, isVoice: isVoice)
     let answer = joining ? system?.pendingAnswer(roomId: roomId) : nil
     if activeCall != nil, answer == nil {
@@ -379,8 +384,9 @@ public final class RoomCallViewModel {
       let session = try await repository.open(
         roomId: roomId, intent: joining || state.isActive ? .join : .start,
         presentation: CallPresentation(
-          colorScheme: colorScheme, fontScale: textSize.fontScale, skipLobby: joining,
-          isVoice: request.isVoice))
+          colorScheme: colorScheme, fontScale: textSize.fontScale,
+          skipLobby: request.skipLobby(answeredBySystem: answer != nil),
+          isVoice: request.isVoice == true))
       let repository = repository
       let roomId = roomId
       let call = ActiveCall(

@@ -1,4 +1,5 @@
 import Domain
+import Foundation
 import Testing
 
 struct CallPresentationTests {
@@ -14,8 +15,18 @@ struct CallPresentationTests {
     #expect(size.fontScale == scale)
   }
 
-  @Test func aCallAsksForTheLobbyUnlessToldOtherwise() {
-    #expect(!CallPresentation().skipLobby)
+  @Test func aCallSaysNothingAboutTheLobbyUnlessToldTo() {
+    #expect(CallPresentation().skipLobby == nil)
     #expect(!CallPresentation().isVoice)
+  }
+
+  @Test(arguments: [true, false, nil] as [Bool?])
+  func aRingKeepsWhetherItsKindIsKnown(isVoice: Bool?) throws {
+    let ring = CallRing(
+      roomId: "!r", eventId: "$e", roomName: "Team", isVoice: isVoice == true,
+      expiresAt: Date(timeIntervalSince1970: 100), isKindKnown: isVoice != nil)
+    let read = try #require(CallRing(payload: ring.payload))
+    #expect(read == ring)
+    #expect(read.with(accountUserId: "@a:b").isKindKnown == (isVoice != nil))
   }
 }

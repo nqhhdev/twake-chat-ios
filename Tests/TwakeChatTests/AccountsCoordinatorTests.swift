@@ -665,7 +665,7 @@ struct AccountsCoordinatorTests {
         roomId: "!call:a", eventId: "$voice", roomName: "Team", isVoice: true,
         expiresAt: Date().addingTimeInterval(CallRing.maximumRingTime),
         accountUserId: "@bob:b"))
-    #expect(center.isVoiceAnswer(roomId: "!call:a"))
+    #expect(center.answeredKind(roomId: "!call:a") == true)
   }
 
   @Test func decliningRecordsTheRingOnTheInjectedCenter() async throws {

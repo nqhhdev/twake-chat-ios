@@ -294,8 +294,8 @@ public actor ElementCallProxy: RoomCallRepository {
     }
   }
 
-  static func skipsLobby(_ presentation: CallPresentation, isDirect: Bool) -> Bool {
-    presentation.skipLobby && (isDirect || !presentation.isVoice)
+  static func skipsLobby(_ presentation: CallPresentation, isDirect: Bool) -> Bool? {
+    presentation.skipLobby.map { $0 && (isDirect || !presentation.isVoice) }
   }
 
   private func callURL(_ client: ClientProxy) async -> URL? {

@@ -31,17 +31,19 @@ public struct CallRing: Sendable, Equatable {
   public let eventId: String
   public let roomName: String
   public let isVoice: Bool
+  public let isKindKnown: Bool
   public let expiresAt: Date
   public let accountUserId: String?
 
   public init(
     roomId: String, eventId: String, roomName: String, isVoice: Bool, expiresAt: Date,
-    accountUserId: String? = nil
+    accountUserId: String? = nil, isKindKnown: Bool = true
   ) {
     self.roomId = roomId
     self.eventId = eventId
     self.roomName = roomName
     self.isVoice = isVoice
+    self.isKindKnown = isKindKnown
     self.expiresAt = expiresAt
     self.accountUserId = accountUserId
   }
@@ -71,14 +73,15 @@ public struct CallRing: Sendable, Equatable {
   public func with(accountUserId: String?) -> CallRing {
     CallRing(
       roomId: roomId, eventId: eventId, roomName: roomName, isVoice: isVoice,
-      expiresAt: expiresAt, accountUserId: accountUserId)
+      expiresAt: expiresAt, accountUserId: accountUserId, isKindKnown: isKindKnown)
   }
 
   public var payload: [String: Any] {
     var payload: [String: Any] = [
-      Key.roomId: roomId, Key.eventId: eventId, Key.roomName: roomName, Key.isVoice: isVoice,
+      Key.roomId: roomId, Key.eventId: eventId, Key.roomName: roomName,
       Key.expiresAt: expiresAt.timeIntervalSince1970,
     ]
+    if isKindKnown { payload[Key.isVoice] = isVoice }
     if let accountUserId { payload[Key.accountUserId] = accountUserId }
     return payload
   }
@@ -92,7 +95,8 @@ public struct CallRing: Sendable, Equatable {
       roomId: roomId, eventId: eventId, roomName: payload[Key.roomName] as? String ?? "",
       isVoice: (payload[Key.isVoice] as? NSNumber)?.boolValue ?? false,
       expiresAt: Date(timeIntervalSince1970: expiresAt),
-      accountUserId: (payload[Key.accountUserId] as? String).flatMap { $0.isEmpty ? nil : $0 })
+      accountUserId: (payload[Key.accountUserId] as? String).flatMap { $0.isEmpty ? nil : $0 },
+      isKindKnown: payload[Key.isVoice] != nil)
   }
 }
 

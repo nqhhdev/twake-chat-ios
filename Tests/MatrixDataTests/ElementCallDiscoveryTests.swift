@@ -109,10 +109,10 @@ struct ElementCallDiscoveryTests {
   @Test func aVoiceRingInAGroupKeepsTheLobby() {
     let video = CallPresentation(skipLobby: true)
     let voice = CallPresentation(skipLobby: true, isVoice: true)
-    #expect(ElementCallProxy.skipsLobby(video, isDirect: false))
-    #expect(ElementCallProxy.skipsLobby(video, isDirect: true))
-    #expect(ElementCallProxy.skipsLobby(voice, isDirect: true))
-    #expect(!ElementCallProxy.skipsLobby(voice, isDirect: false))
-    #expect(!ElementCallProxy.skipsLobby(CallPresentation(), isDirect: true))
+    #expect(ElementCallProxy.skipsLobby(video, isDirect: false) == true)
+    #expect(ElementCallProxy.skipsLobby(video, isDirect: true) == true)
+    #expect(ElementCallProxy.skipsLobby(voice, isDirect: true) == true)
+    #expect(ElementCallProxy.skipsLobby(voice, isDirect: false) == false)
+    #expect(ElementCallProxy.skipsLobby(CallPresentation(), isDirect: true) == nil)
   }
 }

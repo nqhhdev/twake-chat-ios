@@ -34,11 +34,11 @@ public enum CallTextSize: Sendable, CaseIterable {
 public struct CallPresentation: Sendable, Equatable {
   public let colorScheme: CallColorScheme
   public let fontScale: Double
-  public let skipLobby: Bool
+  public let skipLobby: Bool?
   public let isVoice: Bool
 
   public init(
-    colorScheme: CallColorScheme = .dark, fontScale: Double = 1, skipLobby: Bool = false,
+    colorScheme: CallColorScheme = .dark, fontScale: Double = 1, skipLobby: Bool? = nil,
     isVoice: Bool = false
   ) {
     self.colorScheme = colorScheme
