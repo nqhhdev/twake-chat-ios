@@ -1,14 +1,11 @@
----
-type: ADR
-title: "ADR 0044: Keep one security and privacy baseline that reviews and releases check against"
-description: "Data classes with their storage and protection, rules for secrets, logs, pasteboard and screen capture, and review and release checklists."
-tags: [adr, security, privacy]
-status: draft
+--- type: ADR title: "ADR 0044: Keep one security and privacy baseline that reviews and releases check against"
+description: "Data classes with their storage and protection, rules for secrets, logs, pasteboard and screen capture,
+and review and release checklists." tags: [adr, security, privacy] status: draft
 ---
 # ADR 0044: Keep one security and privacy baseline that reviews and releases check against
 
-**Status:** Proposed, 2026-12-24 (#324). Three points are open for the owner (below), and one conflict is recorded (the
-recovery key).
+**Status:** Proposed, 2026-12-24 (#324). The owner accepted the three decisions below on 2026-12-25. The rest was not put
+to the owner, and one conflict is recorded (the recovery key).
 
 ## Context
 Security choices are spread over the code and several ADRs, and no page states what a change or a release must meet.
@@ -38,11 +35,11 @@ stricter class.
 ### Rules
 | # | Rule | Applies to | Work left |
 |---|---|---|---|
-| 1 | Secrets are stored only in the Keychain, `AfterFirstUnlockThisDeviceOnly`. Never in `UserDefaults`, plain files or the pasteboard by default. | `AppShared` keychain stores | The SDK store holds keys outside the Keychain: #346 and open point 1 |
+| 1 | Secrets are stored only in the Keychain, `AfterFirstUnlockThisDeviceOnly`. Never in `UserDefaults`, plain files or the pasteboard by default. | `AppShared` keychain stores | The SDK store holds keys outside the Keychain: #346 and decision 1 |
 | 2 | A copy of a secret is `localOnly` and expires (60 s). Ordinary copies the user asks for (message text, links, ids) need neither. | `SecretPasteboard`, security settings | None (#314 done) |
 | 3 | No secret or personal data in logs: no tokens, message text, user ids, room ids or names, or URLs carrying them. Release logs stay at `warn` with no trace packs; the app's own debug log stays in Debug builds. | `MatrixPlatform`, `DebugLog`, both extensions | A redaction helper before any crash or log upload (#96) |
 | 4 | A screen that shows or takes a secret hides it while the screen is recorded or mirrored ([scene capture state](https://developer.apple.com/documentation/uikit/uitraitcollection/scenecapturestate)). | Security settings, through `SceneCaptureReader` | Check the password fields of other screens (issue: none yet) |
-| 5 | A file holding personal data is written with at least protection until first unlock; a copy that can be rebuilt is excluded from backup. | Every writer in the app and extensions | The call list: open point 1 (issue: none yet) |
+| 5 | A file holding personal data is written with at least protection until first unlock; a copy that can be rebuilt is excluded from backup. | Every writer in the app and extensions | The call list: decision 1, not built (issue: none yet) |
 | 6 | Network traffic uses TLS. No [App Transport Security](https://developer.apple.com/documentation/security/preventing-insecure-network-connections) exception. | All targets | None: there is none today |
 | 7 | Extensions follow the same rules as the app. | `TwakeChatNSE`, `TwakeChatShare` | None known |
 | 8 | Notification content on the lock screen is governed by iOS "Show Previews". The app lock covers the app and its switcher picture, not notifications. | App lock, push | None |
@@ -71,7 +68,7 @@ constraint is narrowed to "never stored on the device", or the code stops sendin
 4. No App Transport Security exception.
 5. No known advisory past its deadline (ADR 0045, if accepted).
 
-## Open points for the owner
+## Decisions on the three open points
 **1. The SDK store and the call list in backups.**
 
 | Option | Cost |
@@ -80,9 +77,12 @@ constraint is narrowed to "never stored on the device", or the code stops sendin
 | B. Exclude the SDK store and the call list from backup, and sign in again when a session is restored without its store | A `ThisDeviceOnly` Keychain item does not move to another device, but it can [come back on the device that made the backup](https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly): a session with no crypto store. The user signs in again and needs the recovery key or another device for old messages. |
 | C. Also encrypt the store with a passphrase kept in the Keychain | A migration of existing stores, with a risk of losing sessions. |
 
-**Recommendation: B, only with the restored session handled and tested.** Today the app signs out such a session when it
-opens (`signsOutWithoutStore`), with no test. The notification extension does not set this, so from reading the code a
-push handled first would create an empty store, after which the app's check passes. Until that is fixed and tested, A.
+**Accepted by the owner, 2026-12-25:** B. Message data and the call list are left out of the iPhone backup, and after a
+restore a new sign-in may be needed. **Not built** (no issue yet): the exclusion of the SDK store and the call list, and
+the handling of a session restored without its store. Today the app signs such a session out when it opens
+(`signsOutWithoutStore`), with no test; the notification extension does not set this, so from reading the code a push
+handled first would create an empty store, after which the app's check passes. That is to be fixed and tested together
+with the exclusion. Encrypting the store (option C, #346) is not decided by this.
 
 **2. Crash reporting and personal data (#96).**
 
@@ -92,10 +92,13 @@ push handled first would create an empty store, after which the app's check pass
 | B. A self-hosted collector (for example Sentry) with redaction and consent | A server to run, an SDK, label and manifest changes. |
 | C. A hosted vendor | As B, plus personal data at a third party. |
 
-**Recommendation: A** until the crash data proves too thin.
+**Accepted by the owner, 2026-12-25:** A, only Apple's crash reports for now. Nothing to build.
 
 **3. Jailbreak detection and anti-tamper.** Options: do nothing (no cost, no protection on a compromised device) or add
-detection (upkeep, false positives, easy to bypass). **Recommendation: not done, by decision.**
+detection (upkeep, false positives, easy to bypass).
+
+**Accepted by the owner, 2026-12-25:** the app does not check for jailbreak and says so openly. No check is
+built. Where it says so (this ADR, the store page or a screen in the app) is not decided.
 
 ## Consequences
 **Good.** One page for reviewers and releases. **Costly.** The checklists must be kept current, and nothing but the

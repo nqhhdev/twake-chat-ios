@@ -7,7 +7,8 @@ status: draft
 ---
 # ADR 0045: Watch dependencies for advisories and upgrade within a deadline
 
-**Status:** Proposed, 2026-12-24 (#361). If accepted it adds to ADR 0003 and ADR 0046, which stay: the pin remains
+**Status:** Proposed, 2026-12-24 (#361). The owner accepted the points marked below on 2026-12-25; the others were not put
+to the owner. If accepted it adds to ADR 0003 and ADR 0046, which stay: the pin remains
 exact and an upgrade remains its own pull request. ADR 0015 and ADR 0043 are already superseded.
 
 ## Context
@@ -24,21 +25,25 @@ exact and an upgrade remains its own pull request. ADR 0015 and ADR 0043 are alr
 - OWASP MASVS-CODE asks that the app use no components with known vulnerabilities.
 
 ## Decision
-1. **Update proposals.** Dependabot, weekly, for `github-actions` and for `swift` in `Packages/MatrixData`. Actions are
-   pinned by commit SHA. An SDK pull request is labelled `area:sdk` and is never merged automatically: it needs the
-   server checks: sign-in, restore, extension decryption.
-2. **Advisory watch.** A scheduled workflow reads matrix-rust-sdk's security advisories daily and opens an issue for
-   each new one, with the pinned crate version.
-3. **Deadlines**, from publication to a merged upgrade: 7 days for high and critical, 30 days for the rest. If no
-   Swift release carries the fix in time, the issue records the exposure and the owner decides.
-4. **Cadence.** The latest SDK release is reviewed monthly and the pin moves at least once a quarter.
+1. **Update proposals.** **Accepted by the owner, 2026-12-25:** dependency pull requests are automatic. **Not built.**
+   Dependabot, weekly, for `github-actions` and for `swift` in `Packages/MatrixData`. Actions are pinned by commit SHA.
+   An SDK pull request is labelled `area:sdk` and is never merged automatically: it needs the server checks: sign-in,
+   restore, extension decryption.
+2. **Advisory watch.** **Accepted by the owner, 2026-12-25:** the SDK is checked for advisories daily. **Not built.** A
+   scheduled workflow reads matrix-rust-sdk's security advisories daily and opens an issue for each new one, with the
+   pinned crate version.
+3. **Deadlines.** **Accepted by the owner, 2026-12-25:** severe holes are fixed in 7 days, others in 30. Counted from
+   publication to a merged upgrade: 7 days for high and critical, 30 days for the rest. If no Swift release carries the
+   fix in time, the issue records the exposure and the owner decides.
+4. **Cadence.** **Accepted by the owner, 2026-12-25:** the SDK is updated at least every quarter. The latest release is
+   also reviewed monthly (not put to the owner).
 5. **Record.** Each pin's ADR names the matrix-rust-sdk commit and the crate versions it embeds.
 6. **Flutter.** When an advisory also affects the Flutter app's extension, its team is told.
 
 The Dependabot file and the workflow come in a later change, after acceptance.
 
-## Options the owner is choosing between
-| Question | Options and cost | Recommendation |
+## Options considered
+| Question | Options and cost | Accepted 2026-12-25 |
 |---|---|---|
 | Who proposes updates | Dependabot: a few pull requests a week. By hand: no setup, and it is what failed. | Dependabot |
 | Who watches SDK advisories | A scheduled workflow: small script to keep. A person each week: no code, easy to forget. | Workflow |
