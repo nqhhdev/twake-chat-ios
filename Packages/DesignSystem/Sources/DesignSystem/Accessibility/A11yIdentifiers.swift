@@ -45,6 +45,7 @@ public enum A11yIdentifiers {
   public struct Room: Sendable {
     public let composer = "room.composer"
     public let send = "room.send"
+    public let unreadDivider = "room.unreadDivider"
     public let callButton = "room.call"
     public let voiceCallButton = "room.voiceCall"
     public let confirmEndCall = "room.confirmEndCall"

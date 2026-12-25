@@ -88,6 +88,17 @@ struct MessageRowActionsTests {
     #expect(!offered(voiceOver: true, isFocused: true))
   }
 
+  @Test func aReplyCanBeWrittenWithTheNamedActionAlone() async {
+    let repository = FakeTimelineRepository()
+    let room = viewModel(repository: repository)
+
+    room.perform(named: .menu(.reply), on: message(), album: nil)
+    room.draft = "answer"
+    await room.send()
+
+    #expect(repository.calls.contains(.reply("answer", "$1")))
+  }
+
   @Test func deleteByNameOnlyAsksFirst() {
     let room = viewModel()
     let example = message(own: true)

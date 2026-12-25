@@ -18,6 +18,7 @@ struct UnreadDivider: View {
     .padding(.vertical, 8)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
+    .accessibilityIdentifier(A11yIdentifiers.room.unreadDivider)
   }
 
   private var line: some View {
