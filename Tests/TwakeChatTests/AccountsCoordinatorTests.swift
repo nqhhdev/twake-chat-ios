@@ -668,6 +668,19 @@ struct AccountsCoordinatorTests {
     #expect(center.answeredKind(roomId: "!call:a") == true)
   }
 
+  @Test func answeringARingOfUnknownKindDoesNotCallItVideo() async throws {
+    defer { cleanUp() }
+    let center = CallCenter()
+    let (accounts, _) = try await twoAccounts(Roots(inbox: inbox), center: center)
+    await accounts.answer(
+      CallRing(
+        roomId: "!call:a", eventId: "$unknown", roomName: "Team", isVoice: false,
+        expiresAt: Date().addingTimeInterval(CallRing.maximumRingTime),
+        accountUserId: "@bob:b", isKindKnown: false))
+    #expect(center.pendingJoinRoomId == "!call:a")
+    #expect(center.answeredKind(roomId: "!call:a") == nil)
+  }
+
   @Test func decliningRecordsTheRingOnTheInjectedCenter() async throws {
     defer { cleanUp() }
     let store = MemoryCallHistory()
