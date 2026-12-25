@@ -146,6 +146,16 @@ print_vitals() {
   cat "$out/vitals.txt"
   echo "Swift Testing $(sed -n 's/.*Testing Library Version: //p' "$output" 2>/dev/null | tail -n 1):" \
     "parallelization width in the test host: ${width:-not seen}"
+  echo "Tests finished before the middle parameterized case started, per test run (all 0: no limit): $(waited)"
+}
+
+# A started test is printed before it gets a place under the width, so the tests that run at once cannot be counted
+# from the output. A parameterized case is printed when it has its place.
+waited() {
+  awk '/Test run started/ { finished = 0; cases = 0 }
+    /Test case .*started\./ { at[++cases] = finished }
+    /Test .* (passed|failed) after/ && !/Test run|Test case/ { finished++ }
+    /Test run with/ { if (cases) printf "%d ", at[int(cases / 2) + 1]; cases = 0 }' "$output" 2>/dev/null
 }
 
 # record_width PID: the limit on test cases running at once that the test host got in its environment.
