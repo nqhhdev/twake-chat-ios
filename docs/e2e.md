@@ -12,7 +12,7 @@ Tracking issue: #83.
 
 ## Run it
 
-Run `scripts/e2e.sh all` on this machine before dispatching `.github/workflows/e2e.yml`.
+Locally, or on GitHub with the manual workflow `.github/workflows/e2e.yml` (see [CI](#ci)).
 
 ```sh
 scripts/e2e.sh all          # up + test + down; down runs even when a test fails
@@ -98,10 +98,11 @@ harness does not provide (#79, #81).
 
 ### CI
 
-`.github/workflows/e2e.yml` is manual only (`workflow_dispatch`). It is not a required check of `main`. Run
-`scripts/e2e.sh all` locally before dispatching it. The job uses `macos-15-intel` with Colima so Docker Synapse and
-the simulator share `http://localhost:8008`, sets `SIMULATOR_NAME` to iPhone 17, stops at 15 minutes (Colima at 12),
-tries the suite 3 times, and uploads `build/e2e.xcresult` and `build/e2e.log`.
+`.github/workflows/e2e.yml` is manual only (`workflow_dispatch`). It is not a required check of `main`. The job uses
+`macos-15-intel` with Colima so Docker Synapse and the simulator share `http://localhost:8008`, and installs a pinned,
+checksummed Docker Compose v2 plugin. It runs `scripts/e2e.sh up`, builds, then runs `scripts/e2e.sh test` once on
+iPhone 17, with no retry. The job stops at 75 minutes and each step has its own limit. The result bundle, the
+`xcodebuild` logs and the Synapse log are uploaded also on failure. It does not run `scripts/e2e.sh cold-start`.
 
 ## Borrowed from element-x-ios
 

@@ -1,14 +1,12 @@
 # E2E XCUITest against a local Synapse (issue #83, #300).
 #
-# Manual only (`workflow_dispatch`). A macOS runner billed at 10× would exhaust
-# the Actions minutes on every pull request or on a weekly cron, and no green
-# run exists yet, so this is not a required check of main. Run
-# `scripts/e2e.sh all` locally before dispatching it from the Actions tab.
+# Manual only (`workflow_dispatch`) and not a required check of main. The
+# repository is public, so the runner minutes are free.
 #
 # macos-15-intel can run Colima until ~August 2027 and ships Xcode 26.x, so
-# Synapse and the simulator share http://localhost:8008. The job stops at 15
-# minutes. Colima itself stops at 12, then `docker compose version` fails fast
-# if the v2 plugin is missing. The suite runs on iPhone 17, up to 3 times.
+# Synapse and the simulator share http://localhost:8008. The app is built from
+# nothing on that runner, hence the limits. The suite runs once: a flaky test
+# must be seen.
 name: E2E
 
 on:
@@ -25,77 +23,97 @@ jobs:
   e2e:
     name: e2e (Synapse + XCUITest)
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    timeout-minutes: 75
+    env:
+      SIMULATOR_NAME: iPhone 17
+      COMPOSE_VERSION: v2.40.3
+      COMPOSE_SHA256: 53528ecff0182546d92d7cc3f50dc78f9b387c3da68b4a3fd0cf2c48dab77133
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 3
 
       - name: Show runner and Xcode apps
+        timeout-minutes: 3
         run: |
           uname -ms
           ls /Applications/Xcode*.app
           xcodebuild -version || true
 
       - name: Select the newest Xcode 26
+        timeout-minutes: 3
         run: |
           xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
           xcodebuild -version
 
       - name: Set up Docker (Colima)
-        timeout-minutes: 12
+        timeout-minutes: 15
         uses: docker/setup-docker-action@v5
 
-      - name: Fail fast unless Docker Compose v2 answers
+      - name: Install the Docker Compose v2 plugin
         timeout-minutes: 3
         run: |
           set -euo pipefail
-          export HOMEBREW_NO_AUTO_UPDATE=1
-          brew install docker-compose
-          plugin_dir="$(brew --prefix)/lib/docker/cli-plugins"
-          mkdir -p "$plugin_dir" "$HOME/.docker"
-          ln -sfn "$(brew --prefix docker-compose)/bin/docker-compose" "$plugin_dir/docker-compose"
-          python3 - "$plugin_dir" << 'PY'
-          import json, os, sys
-          path = os.path.expanduser("~/.docker/config.json")
-          cfg = {}
-          if os.path.exists(path) and os.path.getsize(path):
-              with open(path) as fh:
-                  cfg = json.load(fh)
-          dirs = list(cfg.get("cliPluginsExtraDirs") or [])
-          if sys.argv[1] not in dirs:
-              dirs.append(sys.argv[1])
-          cfg["cliPluginsExtraDirs"] = dirs
-          with open(path, "w") as fh:
-              json.dump(cfg, fh)
-              fh.write("\n")
-          PY
+          plugin="$HOME/.docker/cli-plugins/docker-compose"
+          mkdir -p "$(dirname "$plugin")"
+          curl -fsSL --retry 3 -o "$plugin" \
+            "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-darwin-x86_64"
+          echo "$COMPOSE_SHA256  $plugin" | shasum -a 256 -c -
+          chmod +x "$plugin"
           docker compose version
 
-      - name: Run E2E suite
-        env:
-          SIMULATOR_NAME: iPhone 17
+      - name: Start Synapse and seed the rooms
+        timeout-minutes: 8
+        run: scripts/e2e.sh up
+
+      - name: Boot the simulator
+        timeout-minutes: 10
         run: |
           set -euo pipefail
-          attempt=1
-          while [ "$attempt" -le 3 ]; do
-            echo "E2E attempt ${attempt} of 3 (fail-fast after the last)"
-            if scripts/e2e.sh all; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "E2E failed after 3 attempts"
-              exit 1
-            fi
-            attempt=$((attempt + 1))
-          done
+          udid=$(xcrun simctl list devices available | grep -F "    $SIMULATOR_NAME (" | head -1 |
+            sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
 
-      - name: Upload xcresult and log
+      - name: Build the app and the UI tests
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcodebuild build-for-testing \
+            -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan E2E \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
+            | tee build/e2e-build.log \
+            | xcbeautify --renderer github-actions
+
+      - name: Run E2E suite
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          grep --line-buffered -E "Test Case .*(passed|failed|skipped)" \
+            < <(tail -F build/e2e.log 2>/dev/null) &
+          trap 'pkill -f "tail -F build/e2e.log" || true' EXIT
+          scripts/e2e.sh test
+
+      - name: Collect the Synapse log
         if: always()
+        timeout-minutes: 3
+        continue-on-error: true
+        run: |
+          mkdir -p build
+          docker compose -p twake-ios-e2e -f e2e/docker/docker-compose.yaml logs --no-color \
+            > build/e2e-synapse.log 2>&1
+
+      - name: Upload xcresult and logs
+        if: always()
+        timeout-minutes: 8
         uses: actions/upload-artifact@v7
         with:
           name: e2e-xcresult
           path: |
             build/e2e.xcresult
             build/e2e.log
+            build/e2e-build.log
+            build/e2e-synapse.log
           if-no-files-found: warn
           retention-days: 7
