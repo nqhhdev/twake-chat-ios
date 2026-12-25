@@ -149,6 +149,7 @@ final class ForwardViewModel {
           continue
         }
         do {
+          await SendTurns.pass(target.id)
           try await room.repository.forward(content, to: target.id)
           delivered[target.id, default: []].insert(index)
         } catch {
