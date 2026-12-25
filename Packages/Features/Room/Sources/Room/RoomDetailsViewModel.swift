@@ -15,7 +15,18 @@ public final class RoomDetailsViewModel {
   }
 
   public let roomId: String
-  public private(set) var state: State = .loading
+  private struct PendingHistory {
+    let value: RoomDetails.HistoryVisibility
+    let replaced: Set<RoomDetails.HistoryVisibility>
+  }
+
+  public private(set) var state: State = .loading {
+    didSet { reconcileHistory() }
+  }
+  private var pendingHistory: PendingHistory?
+  public private(set) var isChangingHistory = false
+  public private(set) var historyError: String?
+  public var historyToConfirm: RoomDetails.HistoryVisibility?
   public private(set) var members: [RoomMember] = []
   public private(set) var isLeaving = false
   public var leaveWarning: LeaveWarning?
@@ -301,6 +312,70 @@ public final class RoomDetailsViewModel {
       [repository, roomId] in
       try await repository.setJoinRule(rule, roomId: roomId)
     }
+  }
+
+  public var shownHistory: RoomDetails.HistoryVisibility? {
+    guard case .loaded(let details) = state else { return nil }
+    return pendingHistory?.value ?? details.historyVisibility
+  }
+
+  public func chooseHistory(_ visibility: RoomDetails.HistoryVisibility) async {
+    guard let current = changeableHistory(to: visibility) else { return }
+    if visibility.opensFurther(than: current) {
+      historyToConfirm = visibility
+    } else {
+      await changeHistory(to: visibility)
+    }
+  }
+
+  public func confirmHistory(_ visibility: RoomDetails.HistoryVisibility) async {
+    historyToConfirm = nil
+    await changeHistory(to: visibility)
+  }
+
+  private func changeableHistory(to visibility: RoomDetails.HistoryVisibility)
+    -> RoomDetails.HistoryVisibility?
+  {
+    guard case .loaded(let details) = state, details.canChangeHistoryVisibility,
+      !details.isDirect, !isChangingHistory, let current = shownHistory, current != visibility
+    else { return nil }
+    if case .unknown = current { return nil }
+    if case .unknown = visibility { return nil }
+    if visibility == .worldReadable, details.isEncrypted { return nil }
+    return current
+  }
+
+  private func changeHistory(to visibility: RoomDetails.HistoryVisibility) async {
+    guard changeableHistory(to: visibility) != nil, case .loaded(let details) = state else {
+      return
+    }
+    let before = pendingHistory
+    var replaced = before?.replaced ?? []
+    replaced.insert(details.historyVisibility)
+    if let before { replaced.insert(before.value) }
+    replaced.remove(visibility)
+    pendingHistory = PendingHistory(value: visibility, replaced: replaced)
+    isChangingHistory = true
+    defer { isChangingHistory = false }
+    historyError = nil
+    do {
+      try await repository.setHistoryVisibility(visibility, roomId: roomId)
+    } catch {
+      if pendingHistory?.value == visibility {
+        pendingHistory = before
+        reconcileHistory()
+      }
+      historyError = localized("Could not change who can read the history. Please try again.")
+      return
+    }
+    if let fresh = try? await repository.details(roomId: roomId) { state = .loaded(fresh) }
+  }
+
+  private func reconcileHistory() {
+    guard case .loaded(let details) = state, let pending = pendingHistory,
+      !pending.replaced.contains(details.historyVisibility)
+    else { return }
+    pendingHistory = nil
   }
 
   /// Turns encryption on for good.

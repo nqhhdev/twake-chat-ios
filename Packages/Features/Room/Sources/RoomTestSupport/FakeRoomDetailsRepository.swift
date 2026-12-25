@@ -273,6 +273,21 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     }
   }
 
+  private var _beforeHistoryChange: (@Sendable () async -> Void)?
+
+  public var beforeHistoryChange: (@Sendable () async -> Void)? {
+    get { lock.withLock { _beforeHistoryChange } }
+    set { lock.withLock { _beforeHistoryChange = newValue } }
+  }
+
+  public func setHistoryVisibility(
+    _ visibility: RoomDetails.HistoryVisibility, roomId: String
+  ) async throws(RoomDetailsError) {
+    lock.withLock { _changes.append("history \(visibility)") }
+    await beforeHistoryChange?()
+    try changeResult.get()
+  }
+
   public func enableEncryption(roomId: String) async throws(RoomDetailsError) {
     try changeResult.get()
     lock.withLock { _changes.append("encryption") }

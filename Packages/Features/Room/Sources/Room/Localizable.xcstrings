@@ -1,6 +1,96 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Who can read history": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Qui peut lire l’historique" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Ai được đọc lịch sử" } }
+      }
+    },
+    "This setting was made in another app and cannot be changed here.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce réglage a été défini dans une autre application et ne peut pas être modifié ici." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thiết lập này được đặt trong một ứng dụng khác và không thể thay đổi tại đây." } }
+      }
+    },
+    "Open the history to more people?": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ouvrir l’historique à plus de personnes ?" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Mở lịch sử cho nhiều người hơn?" } }
+      }
+    },
+    "Messages already sent keep who could read them.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les messages déjà envoyés gardent les mêmes lecteurs autorisés." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn đã gửi vẫn giữ nguyên những người được đọc." } }
+      }
+    },
+    "A change does not let anyone read older messages they could not read before.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Un changement ne permet à personne de lire d’anciens messages qui lui étaient illisibles." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thay đổi này không giúp ai đọc được tin nhắn cũ mà trước đó họ không đọc được." } }
+      }
+    },
+    "A change applies to new messages only.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Un changement s’applique uniquement aux nouveaux messages." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thay đổi chỉ áp dụng cho tin nhắn mới." } }
+      }
+    },
+    "Could not change who can read the history. Please try again.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de modifier qui peut lire l’historique. Veuillez réessayer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không thể thay đổi người được đọc lịch sử. Vui lòng thử lại." } }
+      }
+    },
+    "Since they joined": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Depuis leur arrivée" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ khi họ tham gia" } }
+      }
+    },
+    "Since they were invited": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Depuis leur invitation" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Từ khi họ được mời" } }
+      }
+    },
+    "All members": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Tous les membres" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Tất cả thành viên" } }
+      }
+    },
+    "New members see messages sent from the moment they join.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres voient les messages envoyés à partir de leur arrivée." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới thấy tin nhắn gửi từ lúc họ tham gia." } }
+      }
+    },
+    "New members see messages sent from the moment they are invited.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres voient les messages envoyés à partir de leur invitation." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới thấy tin nhắn gửi từ lúc họ được mời." } }
+      }
+    },
+    "New members are allowed to see earlier messages, but encrypted ones can stay unreadable to them.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres sont autorisés à voir les messages antérieurs, mais les messages chiffrés peuvent leur rester illisibles." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới được phép xem tin nhắn trước đó, nhưng tin đã mã hóa có thể vẫn không đọc được." } }
+      }
+    },
+    "New members see the earlier messages of this chat.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouveaux membres voient les messages antérieurs de cette discussion." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Thành viên mới thấy các tin nhắn trước đó của cuộc trò chuyện này." } }
+      }
+    },
+    "Anyone can read the history, even without joining.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Tout le monde peut lire l’historique, même sans rejoindre." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Bất kỳ ai cũng đọc được lịch sử, kể cả khi chưa tham gia." } }
+      }
+    },
     "Checking before you leave": {
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Vérification avant de quitter" } },
