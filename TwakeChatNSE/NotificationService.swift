@@ -115,16 +115,13 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     _ thumbnail: NotificationThumbnail, started: ContinuousClock.Instant
   ) async {
     typealias Loader = NotificationPictureLoader<ContinuousClock>
-    let transform: (@Sendable (URL, URL) throws -> Void)? = thumbnail.decryption.map {
-      decryption in
-      { try NotificationThumbnailDecryption.decrypt($0, to: $1, with: decryption) }
-    }
     let loader = Loader(downloader: URLSessionPictureDownloader(), clock: ContinuousClock())
     guard
       let file = await loader.load(
         thumbnail.request, mimeType: thumbnail.mimeType,
         appLockIsOn: SharedAppLock.inAppGroup().isEnabled,
-        budgetLeft: Loader.extensionBudget - started.duration(to: .now), transform: transform),
+        budgetLeft: Loader.extensionBudget - started.duration(to: .now),
+        transform: Self.decrypting(thumbnail.decryption)),
       let attachment = Loader.attach(
         file, { try UNNotificationAttachment(identifier: "picture", url: $0) })
     else { return }
@@ -135,6 +132,15 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       return true
     }
     if !attached { try? FileManager.default.removeItem(at: file) }
+  }
+
+  private static func decrypting(_ decryption: NotificationThumbnail.Decryption?)
+    -> (@Sendable (URL, URL) throws -> Void)?
+  {
+    guard let decryption else { return nil }
+    return { input, output in
+      try NotificationThumbnailDecryption.decrypt(input, to: output, with: decryption)
+    }
   }
 
   private static func apply(
