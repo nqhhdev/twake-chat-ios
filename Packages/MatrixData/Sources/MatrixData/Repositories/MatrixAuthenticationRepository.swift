@@ -143,6 +143,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   public func login(
     homeserver: URL, username: String, password: String
   ) async throws(AuthenticationError) -> UserSession {
+    await RetiringClients.end(at: storeDirectory)
     try beginSignIn()
     defer { isSigningIn = false }
     do {
@@ -162,6 +163,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     homeserver: URL, identityProviderId: String?, redirectURL: URL
   ) async throws(AuthenticationError) -> URL {
     pendingSSO = nil
+    await RetiringClients.end(at: storeDirectory)
     try beginSignIn()
     defer { isSigningIn = false }
     do {
@@ -477,12 +479,18 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private func removeLeftoverStore() async {
     guard lockHolderName == "app" else { return }
     await RetiringClients.end(at: storeDirectory)
-    guard proxy == nil, !isSigningIn, pendingSSO == nil, !isLoggingOut else { return }
+    removeStoreIfSignedOut()
+  }
+
+  @discardableResult
+  func removeStoreIfSignedOut() -> Bool {
+    guard proxy == nil, !isSigningIn, pendingSSO == nil, !isLoggingOut else { return false }
     do {
-      guard try sessionStore.load() == nil else { return }
+      guard try sessionStore.load() == nil else { return false }
       try removeStoreDirectory()
+      return true
     } catch {
-      return
+      return false
     }
   }
 }

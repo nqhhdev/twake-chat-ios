@@ -37,6 +37,7 @@ struct TwakeChatApp: App {
           audio: AppComposition.audioSession, system: AppComposition.callSystem,
           history: CallHistoryFileStore.standard),
         callSystem: AppComposition.callSystem,
+        leftovers: LeftoverStoreSweep(registry: registry, sessionStore: composition.sessionStore),
         makeRoot: composition.root(for:onSessionChange:)))
   }
 
