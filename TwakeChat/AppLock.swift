@@ -47,6 +47,7 @@ final class AppLock: AppLockSettings {
   private(set) var isUnlocking = false
   /// The next time the app is active, ask at once: after a launch or a return, not after a failed try.
   @ObservationIgnored private var asksWhenActive: Bool
+  @ObservationIgnored private var waiting: [@MainActor (Bool) -> Void] = []
   @ObservationIgnored private let check: any DeviceOwnerCheck
   @ObservationIgnored private let defaults: UserDefaults
 
@@ -71,6 +72,7 @@ final class AppLock: AppLockSettings {
       isCovered = true
       isLocked = true
       asksWhenActive = true
+      resume(unlocked: false)
     case .inactive:
       isCovered = true
     case .active:
@@ -91,6 +93,7 @@ final class AppLock: AppLockSettings {
     guard check.method() != nil else {
       store(false)
       isLocked = false
+      resume(unlocked: true)
       return
     }
     isUnlocking = true
@@ -98,6 +101,18 @@ final class AppLock: AppLockSettings {
     if await check.authenticate(reason: String(localized: "Unlock Twake Chat")) {
       withAnimation(.easeOut(duration: 0.25)) { isLocked = false }
     }
+    resume(unlocked: !isLocked)
+  }
+
+  func afterUnlock(_ body: @escaping @MainActor (Bool) -> Void) {
+    guard isLocked else { return body(true) }
+    waiting.append(body)
+  }
+
+  private func resume(unlocked: Bool) {
+    let bodies = waiting
+    waiting.removeAll()
+    for body in bodies { body(unlocked) }
   }
 
   @discardableResult

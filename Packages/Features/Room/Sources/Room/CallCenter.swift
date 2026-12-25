@@ -2,6 +2,11 @@ import Domain
 import Foundation
 import Observation
 
+private struct PendingJoin: Equatable {
+  let roomId: String
+  let isCallBack: Bool
+}
+
 @MainActor @Observable
 public final class CallCenter {
   public private(set) var call: ActiveCall?
@@ -9,7 +14,11 @@ public final class CallCenter {
   public private(set) var isMinimized = false
   public private(set) var microphoneMuted = false
   public private(set) var outputRoute = CallOutputRoute.speaker
-  public var pendingJoinRoomId: String?
+  private var pendingJoin: PendingJoin?
+  public var pendingJoinRoomId: String? {
+    get { pendingJoin?.roomId }
+    set { pendingJoin = newValue.map { PendingJoin(roomId: $0, isCallBack: false) } }
+  }
   @ObservationIgnored public var onCallEnded: (@MainActor () -> Void)?
 
   @ObservationIgnored public let callSystem: (any CallSystemReporting)?
@@ -105,6 +114,14 @@ public final class CallCenter {
     let watches = incomingRings
     incomingRings.removeAll()
     for watch in watches.values { watch.cancel() }
+  }
+
+  public func requestCallBack(roomId: String) {
+    pendingJoin = PendingJoin(roomId: roomId, isCallBack: true)
+  }
+
+  public func isCallBack(roomId: String) -> Bool {
+    pendingJoin == PendingJoin(roomId: roomId, isCallBack: true)
   }
 
   public func takePendingJoin(roomId: String) -> Bool {

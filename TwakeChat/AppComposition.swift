@@ -28,9 +28,19 @@ struct AppComposition: Sendable {
   }
 
   func callDecliner() -> AccountCallDecliner {
+    AccountCallDecliner(locate: sessionLocation())
+  }
+
+  func missedCallCheck() -> AccountMissedCallCheck {
+    AccountMissedCallCheck(locate: sessionLocation())
+  }
+
+  private func sessionLocation()
+    -> @Sendable (String) -> AccountCallDecliner.SessionLocation?
+  {
     let registry = registry
     let accessGroup = accessGroup
-    return AccountCallDecliner { slotId in
+    return { slotId in
       let slot = AccountSlot(id: slotId)
       return AccountCallDecliner.SessionLocation(
         storeDirectory: registry.storeDirectory(for: slot),

@@ -106,6 +106,17 @@ struct CallKitReporterTests {
     }
   }
 
+  @Test func aCallBackStartsANewCall() async {
+    let harness = Harness()
+    let calls = Calls()
+    let model = await harness.room(calls: calls)
+    harness.center.requestCallBack(roomId: "!a")
+    await model.joinIfAnswered(title: "Team")
+    let opened = await calls.opened
+    #expect(opened == [.start])
+    #expect(harness.center.pendingJoinRoomId == nil)
+  }
+
   @Test func anAnsweredRingIsJoinedOnTheRingingCall() async throws {
     let harness = Harness()
     let calls = Calls()
