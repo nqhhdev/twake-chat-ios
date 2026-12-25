@@ -46,6 +46,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   public nonisolated let outgoingDirectory: URL
   private let restoreClient: @Sendable (StoredSession) async throws -> ClientProxy
   private var restoreInFlight: Task<ClientProxy, any Error>?
+  private let rediscovery: SlidingSyncRediscovery
   private var restoreGeneration = 0
   private(set) var sendQueueEnableCount = 0
   private let background: (any BackgroundAssertions)?
@@ -78,7 +79,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       signsOutWithoutStore: signsOutWithoutStore, onSessionChange: onSessionChange,
       temporaryFiles: temporaryFiles, outgoingDirectory: outgoingDirectory,
       background: background, retireLimit: retireLimit, preferences: preferences,
-      restoreClient: nil)
+      serverVersions: SlidingSyncRediscovery.serverVersions, restoreClient: nil)
   }
 
   init(
@@ -96,6 +97,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     removeStore: @escaping @Sendable (URL) throws -> Void = {
       try FileManager.default.removeItem(at: $0)
     },
+    serverVersions: @escaping @Sendable (URL) async -> Data? = { _ in nil },
     restoreClient: (@Sendable (StoredSession) async throws -> ClientProxy)?
   ) {
     self.onSessionChange = onSessionChange
@@ -113,11 +115,15 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.removeStore = removeStore
     retentionSettings = MediaRetentionSettings(defaults: preferences)
     self.applyMediaPolicy = applyMediaPolicy
+    let rediscovery = SlidingSyncRediscovery(
+      storeDirectory: storeDirectory, fetch: serverVersions)
+    self.rediscovery = rediscovery
     self.restoreClient =
       restoreClient
       ?? { stored in
         try await ClientProxy.restore(
-          session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
+          session: UserSessionMapper.sdkSession(from: rediscovery.applied(to: stored)),
+          storeDirectory: storeDirectory,
           sessionStore: sessionStore, lockHolderName: lockHolderName)
       }
   }
@@ -250,6 +256,9 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       }
       if proxy !== client {
         proxy = client
+        if lockHolderName == "app" {
+          Task { [rediscovery] in await rediscovery.run(for: stored) }
+        }
         OutgoingFiles.open(outgoingDirectory)
         sendQueueEnableCount += 1
         await client.enableSendQueues()

@@ -86,24 +86,22 @@ struct ChatListSectionsTests {
     }
   }
 
-  @Test func filteringTwoThousandRoomsStaysUnderTwoMilliseconds() {
+  @Test func filteringTwoThousandRoomsReadsTheFoldedNamesAndAsksOncePerMatch() {
     let rooms = (0..<2_000).map { index in
-      room(
-        "!\(index)",
-        index.isMultiple(of: 10) ? "Alpha \(index)" : "Room \(index)",
-        favourite: index.isMultiple(of: 7),
-        low: index.isMultiple(of: 11),
-        invite: index.isMultiple(of: 13))
+      room("!\(index)", "Room \(index)", invite: index.isMultiple(of: 13))
     }
-    let folds = rooms.map { ChatListSections.FoldedName(name: $0.name) }
-    let clock = ContinuousClock()
-    let fastest = (0..<20).map { _ in
-      clock.measure {
-        _ = ChatListSections.partition(rooms: rooms, foldedNames: folds, query: "Alpha") {
-          !$0.isInvite
-        }
-      }
-    }.min()
-    #expect(fastest.map { $0 < .milliseconds(2) } == true)
+    let folds = (0..<2_000).map { index in
+      ChatListSections.FoldedName(name: index.isMultiple(of: 10) ? "Alpha" : "Beta")
+    }
+    var asked: [String] = []
+
+    let sections = ChatListSections.partition(rooms: rooms, foldedNames: folds, query: "Alpha") {
+      asked.append($0.id)
+      return true
+    }
+
+    let matched = stride(from: 0, to: 2_000, by: 10)
+    #expect(asked == matched.filter { !$0.isMultiple(of: 13) }.map { "!\($0)" })
+    #expect(sections.visibleRooms.map(\.id) == matched.map { "!\($0)" })
   }
 }

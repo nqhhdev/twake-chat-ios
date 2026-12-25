@@ -1,3 +1,4 @@
+import AppShared
 import Testing
 
 @testable import TwakeChat
@@ -38,5 +39,16 @@ struct ChatShellLayoutTests {
     #expect(ChatShell.openRoom("!a", on: .settings, isPushed: true, isTwoColumn: false) == nil)
     #expect(ChatShell.openRoom("!b", on: .chats, isPushed: true, isTwoColumn: false) == "!b")
     #expect(ChatShell.openRoom(nil, on: .chats, isPushed: true, isTwoColumn: true) == nil)
+  }
+
+  @MainActor @Test func onlyCriticalPressureReleasesARoomThatIsNotOnScreen() {
+    #expect(
+      ChatShell.releasesRoom(on: .critical, isRoomPushed: false, holdsNothingUnsaved: true))
+    #expect(
+      !ChatShell.releasesRoom(on: .warning, isRoomPushed: false, holdsNothingUnsaved: true))
+    #expect(
+      !ChatShell.releasesRoom(on: .critical, isRoomPushed: true, holdsNothingUnsaved: true))
+    #expect(
+      !ChatShell.releasesRoom(on: .critical, isRoomPushed: false, holdsNothingUnsaved: false))
   }
 }
