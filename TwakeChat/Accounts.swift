@@ -50,6 +50,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private let relay: SessionRelay
   @ObservationIgnored private let badges: AccountBadges?
   @ObservationIgnored private let calls: AccountCallAvailability?
+  @ObservationIgnored private let scrollPlaces: ScrollPlaceStore?
   @ObservationIgnored private let callAvailability: (any CallAvailabilitySource)?
   @ObservationIgnored private let callDeclining: (any CallDeclining)?
   @ObservationIgnored private let inbox: SharedInbox?
@@ -75,7 +76,7 @@ final class AccountsCoordinator {
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
-    calls: AccountCallAvailability? = nil,
+    calls: AccountCallAvailability? = nil, scrollPlaces: ScrollPlaceStore? = nil,
     callAvailability: (any CallAvailabilitySource)? = nil,
     callDeclining: (any CallDeclining)? = nil, inbox: SharedInbox? = SharedInbox.inAppGroup(),
     missedCalls: (any MissedCallChecking)? = nil,
@@ -109,6 +110,7 @@ final class AccountsCoordinator {
     self.relay = relay
     self.badges = badges
     self.calls = calls
+    self.scrollPlaces = scrollPlaces
     self.callAvailability = callAvailability
     self.callDeclining = callDeclining
     self.inbox = inbox
@@ -424,6 +426,7 @@ final class AccountsCoordinator {
       let result = registry.update { $0.add(userId: userId, slot: slot) }
       reloadList()
       if slot == rootSlot {
+        root.scrollMemory.reopen()
         messageTexts.open()
         images.open()
         root.shareSuggestions.accountUserId = activeUserId
@@ -441,6 +444,7 @@ final class AccountsCoordinator {
       }
     case .signedOut(let userId):
       if slot == rootSlot {
+        root.scrollMemory.forget()
         messageTexts.close()
         images.close()
         root.forgetActivity()
@@ -451,6 +455,7 @@ final class AccountsCoordinator {
       registry.update { _ = $0.remove(slot: slot) }
       badges?.forget(slot)
       calls?.forget(slot)
+      scrollPlaces?.forget(slot)
       reloadList()
       if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {
@@ -531,10 +536,12 @@ final class SessionRelay {
 
 struct AccountsView: View {
   let accounts: AccountsCoordinator
+  @State private var restoration = SceneRestoration()
 
   var body: some View {
     RootView(coordinator: accounts.root)
       .id(ObjectIdentifier(accounts.root))
+      .environment(restoration)
       .callWindow(accounts.callCenter)
       .environment(accounts)
       .environment(accounts.callCenter)

@@ -12,6 +12,7 @@ import SwiftUI
 /// The app's root view: it only shows what the root coordinator holds.
 struct RootView: View {
   let coordinator: RootCoordinator
+  @Environment(SceneRestoration.self) private var restoration: SceneRestoration?
 
   var body: some View {
     content
@@ -19,6 +20,9 @@ struct RootView: View {
         \.isAppLocked, coordinator.appLock.map { $0.isLocked || $0.isCovered } ?? false
       )
       .task { await coordinator.start() }
+      .onChange(of: coordinator.state == .restored(nil), initial: true) { _, isSignedOut in
+        if isSignedOut { restoration?.cancel() }
+      }
       .alert(
         "You were signed out",
         isPresented: Binding(
@@ -55,7 +59,8 @@ struct RootView: View {
             meetCalls: coordinator.meetCalls, roomCalls: coordinator.roomCalls,
             makePhoneContacts: coordinator.phoneContacts,
             makeTwakeContacts: coordinator.twakeContacts,
-            syncStates: coordinator.syncStates
+            syncStates: coordinator.syncStates,
+            isLocked: coordinator.appLock?.isLocked ?? false
           )
           .environment(\.avatarAccount, signedIn.userId)
           // Signed in: ask for notifications and register this device.

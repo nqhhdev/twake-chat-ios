@@ -28,6 +28,7 @@ struct TimelineScroll: View {
   @State private var visibleRows = VisibleRows()
   @State private var isDividerAbove = false
   @State private var didInteract = false
+  @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
@@ -124,9 +125,9 @@ struct TimelineScroll: View {
       }
       viewModel.unreadTarget = nil
     }
-    .onDisappear {
-      viewModel.rememberScroll(
-        isAtBottom: isAtBottom, topRowId: position.viewID(type: String.self))
+    .onDisappear { rememberPlace() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background { rememberPlace() }
     }
     // Open on the newest message, and stay on it as messages arrive or pictures load.
     .defaultScrollAnchor(RoomMetrics.bottomAnchor)
@@ -260,6 +261,11 @@ struct TimelineScroll: View {
         .transition(.scale(scale: 0.6).combined(with: .opacity))
       }
     }
+  }
+
+  private func rememberPlace() {
+    viewModel.rememberScroll(
+      isAtBottom: isAtBottom, topRowId: position.viewID(type: String.self))
   }
 
   private func updateDividerPosition() {

@@ -199,6 +199,58 @@ struct RoomUnreadTests {
     await close(repository, task)
   }
 
+  @Test func aRememberedMessageThatIsNotLoadedOpensAtTheNewMessages() async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    viewModel.waitForMarkRead = { _ in }
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$8"), item("$9")])
+    await waitUntil { repository.calls.contains(.loadOlder) }
+    #expect(viewModel.heldItems != nil)
+    #expect(!repository.calls.contains(.markAsRead))
+
+    repository.publish([item("$1"), item("$2"), item("$8"), item("$9")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == divider)
+    await close(repository, task)
+  }
+
+  @Test func aRememberedMessageThatPagingLoadsStillLeavesTheNewMessagesFirst() async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    repository.publish([item("$0"), item("$1"), item("$2"), item("$9")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == divider)
+    await close(repository, task)
+  }
+
+  @Test func aRememberedMessageThatIsNotLoadedOpensOnTheNewestWhenAllIsRead() async {
+    let repository = FakeTimelineRepository()
+    repository.position = position("$9", isAllRead: true)
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    let task = await open(viewModel, repository)
+
+    repository.publish([item("$8"), item("$9")])
+    await waitUntil { viewModel.state != .loading }
+
+    #expect(viewModel.restoreTarget == nil)
+    #expect(!repository.calls.contains(.loadOlder))
+    await close(repository, task)
+  }
+
   @Test func aMessageLinkWins() async {
     let repository = unread()
     let viewModel = viewModel(repository)

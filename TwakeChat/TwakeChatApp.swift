@@ -30,6 +30,7 @@ struct TwakeChatApp: App {
         registry: registry,
         legacyUserId: try? composition.sessionStore(.legacy).load()?.userId,
         badges: composition.badges, calls: composition.calls,
+        scrollPlaces: ScrollPlaceStore.inAppGroup(),
         callAvailability: composition.callAvailability(),
         callDeclining: composition.callDecliner(),
         missedCalls: composition.missedCallCheck(),
