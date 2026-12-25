@@ -8,6 +8,7 @@ import MatrixRustSDK
 /// update carries are mapped again. Nothing here logs: the summaries hold message content (ADR 0009).
 public actor RoomListProxy: RoomListRepository {
   static let pageSize = UInt32(RoomListPage.size)
+  static let mappingWidth = 8
 
   let clientProxy: @Sendable () async -> ClientProxy?
   let mustEncrypt: MustEncryptRooms
@@ -36,6 +37,8 @@ public actor RoomListProxy: RoomListRepository {
     }
     let (rooms, roomsContinuation) = AsyncStream<[RoomSummary]>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
+    let (typingRooms, typingContinuation) = AsyncStream<[String: [String]]>.makeStream(
+      bufferingPolicy: .bufferingNewest(1))
     let (updates, updatesContinuation) = AsyncStream<RoomListEvent>.makeStream()
     // The listeners are called on SDK threads and mapping awaits each room's latest event, so updates and typing are
     // queued and applied in order by one task. The task keeps the client alive until it ends, so no SDK room it holds
@@ -44,6 +47,7 @@ public actor RoomListProxy: RoomListRepository {
       var summaries: [RoomSummary] = []
       var askedPreviews: Set<String> = []
       var typing = RoomListTyping(client: client, events: updatesContinuation)
+      var output = RoomListOutput(rooms: roomsContinuation, typing: typingContinuation)
       let spaceService = await client.client.spaceService()
       let spaceHandle = await spaceService.subscribeToSpaceFilters(
         listener: SpaceFiltersListener(updatesContinuation))
@@ -55,9 +59,12 @@ public actor RoomListProxy: RoomListRepository {
         case .entries(let batch):
           let listed = summaries.map(\.id)
           for update in batch {
-            await ListDiff(update).map(RoomSummaryMapper.summary(for:)).apply(to: &summaries)
+            await ListDiff(update)
+              .map(atMost: Self.mappingWidth) { await RoomSummaryMapper.summary(for: $0) }
+              .apply(to: &summaries)
           }
           typing.follow(summaries)
+          output.publish(typing: typing.rows)
           await index?.purgeLeft(among: Array(Set(listed).subtracting(summaries.map(\.id))))
           // The list syncs one event per room. When that event is nothing a row can show (a reaction, an edit, a
           // room event), the row stayed blank until the chat was opened. A room subscription syncs more of its
@@ -70,17 +77,19 @@ public actor RoomListProxy: RoomListRepository {
           }
         case .typing(let roomId, let names):
           typing.rows.apply(names, in: roomId)
+          output.publish(typing: typing.rows)
+          continue
         case .spaces:
           spaceTree = SpaceGraph.descendants(
             await spaceService.spaceFilters().map {
               SpaceNode(id: $0.spaceRoom.roomId, children: $0.descendants)
             })
         }
-        roomsContinuation.yield(Self.withSpaces(spaceTree, typing.applied(to: summaries)))
+        output.publish(rooms: Self.withSpaces(spaceTree, summaries))
       }
       spaceHandle.cancel()
       typing.stopAll()
-      roomsContinuation.finish()
+      output.finish()
       withExtendedLifetime(client) {}
     }
     let result = roomList.entriesWithDynamicAdapters(
@@ -101,7 +110,7 @@ public actor RoomListProxy: RoomListRepository {
     }
     subscription = Subscription(
       client: client, kept: objects.id, updates: updatesContinuation, applying: applying,
-      pages: controller)
+      pages: controller, typing: typingRooms)
     roomsContinuation.onTermination = { _ in updatesContinuation.finish() }
     return rooms
   }
@@ -218,6 +227,10 @@ public actor RoomListProxy: RoomListRepository {
     return room
   }
 
+  public func typing() async -> AsyncStream<[String: [String]]> {
+    subscription?.typing ?? AsyncStream { $0.finish() }
+  }
+
   public func loadMore() async {
     subscription?.pages.addOnePage()
   }
@@ -248,7 +261,9 @@ public actor RoomListProxy: RoomListRepository {
       for await event in updates {
         guard !Task.isCancelled, case .entries(let batch) = event else { continue }
         for update in batch {
-          await ListDiff(update).map(RoomSummaryMapper.summary(for:)).apply(to: &summaries)
+          await ListDiff(update)
+            .map(atMost: Self.mappingWidth) { await RoomSummaryMapper.summary(for: $0) }
+            .apply(to: &summaries)
         }
         roomsContinuation.yield(summaries)
       }
@@ -330,6 +345,7 @@ public actor RoomListProxy: RoomListRepository {
     let updates: AsyncStream<RoomListEvent>.Continuation
     let applying: Task<Void, Never>
     let pages: RoomListDynamicEntriesController
+    let typing: AsyncStream<[String: [String]]>
   }
 }
 
@@ -369,6 +385,40 @@ struct TypingRows {
 
   subscript(roomId: String) -> [String] {
     names[roomId] ?? []
+  }
+
+  var typing: [String: [String]] {
+    names.filter { !$0.value.isEmpty }
+  }
+}
+
+struct RoomListOutput {
+  let rooms: AsyncStream<[RoomSummary]>.Continuation
+  let typing: AsyncStream<[String: [String]]>.Continuation
+  private var publishedTyping: [String: [String]] = [:]
+
+  init(
+    rooms: AsyncStream<[RoomSummary]>.Continuation,
+    typing: AsyncStream<[String: [String]]>.Continuation
+  ) {
+    self.rooms = rooms
+    self.typing = typing
+  }
+
+  func publish(rooms list: [RoomSummary]) {
+    rooms.yield(list)
+  }
+
+  mutating func publish(typing rows: TypingRows) {
+    let now = rows.typing
+    guard now != publishedTyping else { return }
+    publishedTyping = now
+    typing.yield(now)
+  }
+
+  func finish() {
+    rooms.finish()
+    typing.finish()
   }
 }
 
@@ -411,15 +461,6 @@ struct RoomListTyping {
     room?.handle.cancel()
     room?.feed.stop()
     rows.drop(id)
-  }
-
-  /// `rooms` with who types in each.
-  func applied(to rooms: [RoomSummary]) -> [RoomSummary] {
-    rooms.map { room in
-      var room = room
-      room.typingNames = rows[room.id]
-      return room
-    }
   }
 
   mutating func stopAll() {

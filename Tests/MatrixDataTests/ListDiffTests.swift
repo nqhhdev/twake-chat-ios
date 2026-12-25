@@ -77,4 +77,55 @@ struct ListDiffTests {
     await ListDiff<Int>.reset([1, 2]).map { "\($0)" }.apply(to: &reset)
     #expect(reset == ["1", "2"])
   }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aResetOfTwoHundredMapsAtMostEightAtOnceAndKeepsTheOrder() async {
+    let gate = MappingGate()
+    let mapping = Task {
+      await ListDiff<Int>.reset(Array(0..<200)).map(atMost: 8) { value in
+        await gate.pass()
+        return "\(value)"
+      }
+    }
+
+    for released in 0..<200 {
+      while await gate.waiting < min(8, 200 - released) { await Task.yield() }
+      await gate.releaseNewest()
+    }
+
+    var list = ["old"]
+    await mapping.value.apply(to: &list)
+    #expect(list == (0..<200).map { "\($0)" })
+    #expect(await gate.peak == 8)
+  }
+
+  @Test func boundedMapKeepsTheIndexOfAnIndexedChange() async {
+    var list = ["A", "B", "C"]
+    let diffs: [ListDiff<Int>] = [
+      .insert(index: 1, 7), .remove(index: 0), .set(index: 1, 9), .truncate(length: 2),
+      .append([1, 2]),
+    ]
+    for diff in diffs {
+      await diff.map(atMost: 8) { "\($0)" }.apply(to: &list)
+    }
+    #expect(list == ["7", "9", "1", "2"])
+  }
+}
+
+private actor MappingGate {
+  private var held: [CheckedContinuation<Void, Never>] = []
+  private(set) var peak = 0
+
+  var waiting: Int { held.count }
+
+  func pass() async {
+    await withCheckedContinuation { continuation in
+      held.append(continuation)
+      peak = max(peak, held.count)
+    }
+  }
+
+  func releaseNewest() {
+    held.removeLast().resume()
+  }
 }
