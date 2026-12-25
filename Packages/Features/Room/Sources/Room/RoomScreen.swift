@@ -70,10 +70,11 @@ public struct RoomScreen: View {
           VerificationRequestBanner(request: request, verification: verification)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
-        if let roomCall, roomCall.isAvailable, roomCall.state.isActive || roomCall.activeCall != nil
-        {
-          ActiveCallBanner(calls: roomCall, title: viewModel.roomName)
-            .transition(.move(edge: .top).combined(with: .opacity))
+        if let roomCall, roomCall.isAvailable, roomCall.isLive {
+          ActiveCallBanner(calls: roomCall, title: viewModel.roomName) { [viewModel] in
+            await viewModel.picture($0)
+          }
+          .transition(.move(edge: .top).combined(with: .opacity))
         }
         if let joinRequests = viewModel.joinRequests {
           JoinRequestsBanner(viewModel: joinRequests) { showsJoinRequests = true }

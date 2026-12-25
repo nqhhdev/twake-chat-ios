@@ -12,6 +12,33 @@ public struct RoomCallState: Sendable, Equatable {
   public static let idle = RoomCallState(isActive: false, participants: [])
 
   public func includes(_ userId: String) -> Bool { participants.contains(userId) }
+
+  public var people: [String] {
+    var seen = Set<String>()
+    return participants.filter { seen.insert($0).inserted }
+  }
+
+  public static func isLive(hasRoomCall: Bool, isOwnCall: Bool) -> Bool {
+    hasRoomCall || isOwnCall
+  }
+}
+
+public struct CallParticipant: Sendable, Equatable, Identifiable {
+  public let id: String
+  public let displayName: String?
+  public let avatar: MediaReference?
+  public let isResolved: Bool
+
+  public init(
+    id: String, displayName: String? = nil, avatar: MediaReference? = nil, isResolved: Bool = true
+  ) {
+    self.isResolved = isResolved
+    self.id = id
+    self.displayName = displayName
+    self.avatar = avatar
+  }
+
+  public var name: String { displayName.flatMap { $0.isEmpty ? nil : $0 } ?? id }
 }
 
 public enum CallIntent: Sendable, Equatable {
@@ -68,14 +95,24 @@ public protocol CallDeclining: Sendable {
 public protocol RoomCallRepository: Sendable {
   func isAvailable() async -> Bool
   func availability() async -> CallAvailability
+  func passiveAvailability() async -> CallAvailability
   func decline(roomId: String, notificationEventId: String) async
   func callStates(roomId: String) async -> AsyncStream<RoomCallState>
+  func participants(roomId: String, userIds: [String]) async -> [CallParticipant]
   func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch
   func open(roomId: String, intent: CallIntent) async throws(RoomCallError)
     -> any CallWidgetSession
 }
 
 extension RoomCallRepository {
+  public func passiveAvailability() async -> CallAvailability {
+    await availability()
+  }
+
+  public func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
+    userIds.map { CallParticipant(id: $0) }
+  }
+
   public func availability() async -> CallAvailability {
     await isAvailable() ? .available : .unknown
   }
