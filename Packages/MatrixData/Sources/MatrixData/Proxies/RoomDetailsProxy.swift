@@ -120,7 +120,10 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
           && (powerLevels?.canOwnUserTriggerRoomNotification() ?? false),
         isBroadcast: !info.isDirect && !info.isSpace
           && (powerLevels?.values().eventsDefault ?? 0) >= 50,
-        canPin: powerLevels?.canOwnUserPinUnpin() ?? true
+        canPin: powerLevels?.canOwnUserPinUnpin() ?? true,
+        historyVisibility: Self.historyVisibility(info.historyVisibility),
+        canChangeHistoryVisibility: !info.isDirect && !info.isSpace
+          && (powerLevels?.canOwnUserSendState(stateEvent: .roomHistoryVisibility) ?? false)
       )
     } catch {
       throw .requestFailed
@@ -317,6 +320,40 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
       case .public: .public
       }
     do { try await room.updateJoinRules(newRule: sdkRule) } catch { throw .requestFailed }
+  }
+
+  public func setHistoryVisibility(
+    _ visibility: RoomDetails.HistoryVisibility, roomId: String
+  ) async throws(RoomDetailsError) {
+    guard let sdkVisibility = Self.sdkHistoryVisibility(visibility) else { throw .requestFailed }
+    let room = try await room(roomId)
+    do { try await room.updateHistoryVisibility(visibility: sdkVisibility) } catch {
+      throw .requestFailed
+    }
+  }
+
+  static func historyVisibility(_ visibility: RoomHistoryVisibility)
+    -> RoomDetails.HistoryVisibility
+  {
+    switch visibility {
+    case .joined: .joined
+    case .invited: .invited
+    case .shared: .shared
+    case .worldReadable: .worldReadable
+    case .custom(let value): .unknown(value)
+    }
+  }
+
+  static func sdkHistoryVisibility(_ visibility: RoomDetails.HistoryVisibility)
+    -> RoomHistoryVisibility?
+  {
+    switch visibility {
+    case .joined: .joined
+    case .invited: .invited
+    case .shared: .shared
+    case .worldReadable: .worldReadable
+    case .unknown: nil
+    }
   }
 
   public func enableEncryption(roomId: String) async throws(RoomDetailsError) {

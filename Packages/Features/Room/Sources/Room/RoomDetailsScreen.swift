@@ -136,6 +136,10 @@ public struct RoomDetailsScreen: View {
             }
           }
         }
+        HistoryVisibilitySection(
+          viewModel: viewModel, details: details,
+          showsAccessHeader: details.isDirect || !details.canChangeAccess || details.joinRule == nil
+        )
         SpaceAccessSection(viewModel: viewModel.spaceAccess)
         if let joinRequests = viewModel.joinRequests, joinRequests.showsBanner {
           Section {
@@ -228,7 +232,7 @@ public struct RoomDetailsScreen: View {
           }
         }
       }
-      .task(id: details.joinRule) { await viewModel.spaceAccess.load(for: details) }
+      .task(id: SpaceAccessInputs(details)) { await viewModel.spaceAccess.load(for: details) }
       .searchable(text: $viewModel.memberQuery, prompt: localized("Search members"))
       .confirmationDialog(
         localized("Turn on encryption?"), isPresented: $isConfirmingEncryption,
@@ -288,6 +292,16 @@ extension RoomDetailsScreen {
         Text(role).textStyle(TextStyles.labelSmall).foregroundStyle(SysColors.textSecondary)
       }
     }
+  }
+}
+
+private struct SpaceAccessInputs: Equatable {
+  let joinRule: RoomDetails.JoinRule?
+  let historyVisibility: RoomDetails.HistoryVisibility
+
+  init(_ details: RoomDetails) {
+    joinRule = details.joinRule
+    historyVisibility = details.historyVisibility
   }
 }
 

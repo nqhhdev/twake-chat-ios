@@ -56,7 +56,11 @@ struct SpaceChannelTests {
     let state = try #require(body["initial_state"] as? [[String: Any]])
     #expect(
       state.compactMap { $0["type"] as? String }
-        == ["m.room.encryption", "m.space.parent", "m.room.join_rules"])
+        == [
+          "m.room.encryption", "m.space.parent", "m.room.join_rules", "m.room.history_visibility",
+        ])
+    let history = try #require(state[3]["content"] as? [String: String])
+    #expect(history == ["history_visibility": "joined"])
     let parent = try #require(state[1]["content"] as? [String: Any])
     #expect(state[1]["state_key"] as? String == "!space:other.org")
     #expect(parent["canonical"] as? Bool == true)
