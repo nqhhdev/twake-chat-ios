@@ -205,12 +205,20 @@ public actor ElementCallProxy: RoomCallRepository {
     guard let userId = try? client.userId, let deviceId = try? client.deviceId else {
       throw .notJoined
     }
+    FileHandle.standardError.write(
+      Data("TIMING session \(roomId) begins at \(Date().timeIntervalSince1970)\n".utf8))
     let powerLevels = try? await room.getPowerLevels()
+    FileHandle.standardError.write(
+      Data("TIMING session \(roomId) powerLevels at \(Date().timeIntervalSince1970)\n".utf8))
     if let powerLevels, !powerLevels.canOwnUserSendState(stateEvent: .callMember) {
       throw .notAllowed
     }
     let isDirect = await room.isDirect()
+    FileHandle.standardError.write(
+      Data("TIMING session \(roomId) isDirect at \(Date().timeIntervalSince1970)\n".utf8))
     let isEncrypted = await room.isEncrypted()
+    FileHandle.standardError.write(
+      Data("TIMING session \(roomId) isEncrypted at \(Date().timeIntervalSince1970)\n".utf8))
     let widgetId = UUID().uuidString
     let props = VirtualElementCallWidgetProperties(
       elementCallUrl: base.absoluteString, widgetId: widgetId, parentUrl: nil,
@@ -224,12 +232,18 @@ public actor ElementCallProxy: RoomCallRepository {
       sendNotificationType: intent == .start ? .ring : nil)
     do {
       let settings = try newVirtualElementCallWidget(props: props, config: config)
+      FileHandle.standardError.write(
+        Data("TIMING session \(roomId) widgetSettings at \(Date().timeIntervalSince1970)\n".utf8))
       let urlText = try await generateWebviewUrl(
         widgetSettings: settings, room: room,
         props: ClientProperties(
           clientId: clientId, languageTag: Locale.preferredLanguages.first, theme: nil))
+      FileHandle.standardError.write(
+        Data("TIMING session \(roomId) webviewUrl at \(Date().timeIntervalSince1970)\n".utf8))
       guard let url = URL(string: urlText) else { throw RoomCallError.failed }
       let driver = try makeWidgetDriver(settings: settings)
+      FileHandle.standardError.write(
+        Data("TIMING session \(roomId) widgetDriver at \(Date().timeIntervalSince1970)\n".utf8))
       let capabilities = getElementCallRequiredPermissions(
         ownUserId: userId, ownDeviceId: deviceId)
       return ElementCallSession(

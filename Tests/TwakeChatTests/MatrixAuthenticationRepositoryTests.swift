@@ -557,6 +557,10 @@ final class StepTimer: Sendable {
     Self.write("TIMING \(test) step \(line)")
   }
 
+  func beat(_ source: String) {
+    Self.write("TIMING \(test) beat \(source) at \(Date().formatted(Self.time))")
+  }
+
   func end() {
     let total = ContinuousClock.now - start
     Self.write("TIMING \(test) ends at \(Date().formatted(Self.time)) total=\(total)")
@@ -733,6 +737,10 @@ final class FakeHomeserver: @unchecked Sendable {
     let path = parts.count > 1 ? String(parts[1].split(separator: "?").first ?? "") : ""
     lock.withLock {
       recorded.append("\(method) \(path)")
+      FileHandle.standardError.write(
+        Data(
+          "TIMING request \(Unmanaged.passUnretained(self).toOpaque()) \(method) \(path.prefix(90)) at \(Date().timeIntervalSince1970)\n"
+            .utf8))
       recordedBodies.append(("\(method) \(path)", requestBody))
     }
     let (status, body): (String, String)

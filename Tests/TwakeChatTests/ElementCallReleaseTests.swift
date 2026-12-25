@@ -3,6 +3,7 @@ import Domain
 import DomainTestSupport
 import Foundation
 import Testing
+import os
 
 @testable import MatrixData
 
@@ -50,6 +51,24 @@ struct ElementCallReleaseTests {
   func endingACallStopsItsWidgetDriver(run: Int) async throws {
     let timing = StepTimer("widget run \(run)")
     defer { timing.end() }
+    let beating = OSAllocatedUnfairLock(initialState: true)
+    let thread = Thread {
+      while beating.withLock({ $0 }) {
+        timing.beat("thread")
+        Thread.sleep(forTimeInterval: 10)
+      }
+    }
+    thread.start()
+    let task = Task.detached {
+      while !Task.isCancelled {
+        timing.beat("task")
+        try? await Task.sleep(for: .seconds(10))
+      }
+    }
+    defer {
+      beating.withLock { $0 = false }
+      task.cancel()
+    }
     defer { cleanUp() }
     let notFound = (
       status: "404 Not Found", body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#
