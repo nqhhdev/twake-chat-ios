@@ -88,7 +88,9 @@ struct RestoredWithoutStoreTests {
         .storeMissing(userId: "@alice:example.org"), .signedOut(userId: "@alice:example.org"),
       ])
     #expect(try store.load() == nil)
-    #expect(server.requests.contains { $0.hasPrefix("POST ") && $0.hasSuffix("/logout") })
+    await server.waitUntil {
+      $0.contains { $0.hasPrefix("POST ") && $0.hasSuffix("/logout") }
+    }
     #expect(calls.restores == 0)
     #expect(calls.removals == 0)
     #expect(!storeExists)
