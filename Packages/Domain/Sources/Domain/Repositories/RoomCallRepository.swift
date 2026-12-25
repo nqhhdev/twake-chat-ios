@@ -65,8 +65,6 @@ public protocol CallWidgetSession: Sendable {
 }
 
 extension CallWidgetSession {
-  public var widgetId: String? { nil }
-
   public func peerDecline() async -> AsyncStream<Void> {
     AsyncStream { $0.finish() }
   }

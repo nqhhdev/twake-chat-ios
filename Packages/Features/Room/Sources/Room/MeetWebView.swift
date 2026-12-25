@@ -8,6 +8,7 @@ import WebKit
 final class MeetCallSession: CallWidgetSession {
   let url: URL
   let userId: String
+  let widgetId: String? = nil
 
   init(url: URL, userId: String) {
     self.url = url

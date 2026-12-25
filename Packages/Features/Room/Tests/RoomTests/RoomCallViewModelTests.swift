@@ -19,6 +19,7 @@ struct RoomCallViewModelTests {
   private final class FakeSession: CallWidgetSession, @unchecked Sendable {
     let url = URL(string: "https://call.example.org/room")!
     let userId = "@me:example.org"
+    let widgetId: String? = nil
     private(set) var received: [String] = []
     private(set) var ended = false
 
@@ -520,6 +521,7 @@ struct RoomCallViewModelTests {
 private final class PausingSession: CallWidgetSession, @unchecked Sendable {
   let url = URL(string: "https://call.example.org/room")!
   let userId = "@me:example.org"
+  let widgetId: String? = nil
   var holdEnd = true
   var holdReceive = false
   private let endEntered = PauseSignal()

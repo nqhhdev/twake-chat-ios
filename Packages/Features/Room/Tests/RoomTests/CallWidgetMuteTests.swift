@@ -13,9 +13,11 @@ struct CallWidgetMuteTests {
     let url = URL(string: "https://call.example.org/room")!
     let userId = "@me:example.org"
     let widgetId: String? = CallWidgetMuteTests.widgetId
+    let (declines, decline) = AsyncStream<Void>.makeStream()
     func messagesToWidget() async -> AsyncStream<String> { AsyncStream { $0.finish() } }
     func receiveFromWidget(_ message: String) async {}
-    func end() async {}
+    func peerDecline() async -> AsyncStream<Void> { declines }
+    func end() async { decline.finish() }
   }
 
   @MainActor
@@ -24,10 +26,12 @@ struct CallWidgetMuteTests {
     let clock = TestClock()
     let reporter: CallKitReporter
     let center: CallCenter
-    let call = ActiveCall(session: Session(), title: "Team")
+    let session = Session()
+    let call: ActiveCall
     var muteReports: [Bool] = []
 
     init() {
+      call = ActiveCall(session: session, title: "Team")
       let audio = AudioSessionCoordinator(session: FakeAudioSession())
       reporter = CallKitReporter(provider: provider, audio: audio, clock: clock)
       center = CallCenter(audio: audio, system: reporter, clock: clock)
@@ -158,6 +162,46 @@ struct CallWidgetMuteTests {
     await check?.timeout.value
 
     #expect(!harness.center.microphoneMuted)
+    await harness.center.end()
+  }
+
+  @Test func anActivationAfterARefusedMuteAsksForTheMuteAgain() async throws {
+    let harness = Harness()
+    await harness.start()
+    await harness.join()
+    harness.center.setMicrophoneMuted(true)
+    try await harness.answerLastMessage(with: ["error": ["message": "no"]])
+    #expect(!harness.center.microphoneMuted)
+    await harness.widgetReports(audioEnabled: true)
+
+    harness.provider.activateAudio()
+
+    #expect(harness.mutes == [false, false])
+    #expect(harness.center.microphoneMuted)
+    await harness.center.end()
+  }
+
+  @Test func anActivationNeverUnmutesUnasked() async {
+    let harness = Harness()
+    await harness.start()
+    await harness.join()
+
+    harness.provider.activateAudio()
+
+    #expect(harness.mutes.isEmpty)
+    await harness.center.end()
+  }
+
+  @Test func theHangUpAfterADeclineCarriesTheWidgetId() async {
+    let harness = Harness()
+    await harness.start()
+
+    harness.session.decline.yield()
+    await harness.center.peerWatch?.value
+
+    let hangUps = harness.call.postedToWidget.filter { $0.contains("im.vector.hangup") }
+    #expect(hangUps.count == 1)
+    #expect(hangUps.allSatisfy { Self.isAccepted($0, by: Self.widgetId) })
     await harness.center.end()
   }
 

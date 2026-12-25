@@ -42,6 +42,7 @@ public final class CallCenter {
   @ObservationIgnored private(set) var systemEnd: Task<Void, Never>?
 
   @ObservationIgnored private var heldMute = false
+  @ObservationIgnored private var muteWish: Bool?
   @ObservationIgnored private(set) var muteCheck: (requestId: String, timeout: Task<Void, Never>)?
 
   public static let declinedNoticeTime: Duration = .seconds(2)
@@ -182,6 +183,7 @@ public final class CallCenter {
   func setMicrophoneMuted(_ muted: Bool) {
     guard let call, microphoneMuted != muted else { return }
     microphoneMuted = muted
+    muteWish = muted
     heldMute = muted && !connected
     sendMicrophoneState(to: call)
   }
@@ -189,7 +191,7 @@ public final class CallCenter {
   private func connect(_ call: ActiveCall) {
     connected = true
     heldMute = false
-    if microphoneMuted { sendMicrophoneState(to: call) }
+    if muteWish == true { restateMicrophone(to: call) }
     system?.reportConnected(call.id)
   }
 
@@ -199,7 +201,16 @@ public final class CallCenter {
     forgetMuteCheck()
     guard microphoneMuted != muted else { return }
     microphoneMuted = muted
+    muteWish = muted
     system?.reportMicrophoneMuted(muted)
+  }
+
+  private func restateMicrophone(to call: ActiveCall) {
+    if let muteWish, muteWish != microphoneMuted {
+      microphoneMuted = muteWish
+      system?.reportMicrophoneMuted(muteWish)
+    }
+    sendMicrophoneState(to: call)
   }
 
   private func sendMicrophoneState(to call: ActiveCall) {
@@ -264,6 +275,7 @@ public final class CallCenter {
     self.hasVideo = hasVideo
     connected = false
     heldMute = false
+    muteWish = nil
     startedAt = now()
     microphoneMuted = false
     isMinimized = false
@@ -308,6 +320,7 @@ public final class CallCenter {
     peerWatch = nil
     forgetMuteCheck()
     heldMute = false
+    muteWish = nil
     declineNotice?.cancel()
     declineNotice = nil
     self.call = nil
@@ -356,7 +369,8 @@ public final class CallCenter {
   }
 
   private func resumeCallMedia() {
-    if let call { sendMicrophoneState(to: call) }
+    guard let call, muteWish != nil || call.session.widgetId == nil else { return }
+    restateMicrophone(to: call)
   }
 
   private func bind(_ system: (any CallSystemReporting)?) {
