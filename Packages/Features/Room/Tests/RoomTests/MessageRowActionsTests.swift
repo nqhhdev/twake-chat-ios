@@ -85,12 +85,12 @@ struct MessageRowActionsTests {
     window.isHidden = false
     defer { window.isHidden = true }
     var found: [String: Bool] = [:]
-    for _ in 0..<500 {
+    await waitUntil {
       try? await Task.sleep(for: .milliseconds(20))
       window.layoutIfNeeded()
       var seen: Set<ObjectIdentifier> = []
       found = elements(in: window, seen: &seen)
-      if found[Self.joinHost] != nil, found[Self.calendarHost] != nil { break }
+      return found[Self.joinHost] != nil && found[Self.calendarHost] != nil
     }
     return found
   }

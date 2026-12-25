@@ -1,9 +1,28 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
+import os
 
 @testable import Room
+
+private final class HeldPreparations: Sendable {
+  private let held = OSAllocatedUnfairLock(
+    initialState: [URL: CheckedContinuation<Void, Never>]())
+
+  var files: Set<URL> { held.withLock { Set($0.keys) } }
+
+  func hold(_ file: URL) async {
+    await withCheckedContinuation { continuation in
+      held.withLock { $0[file] = continuation }
+    }
+  }
+
+  func release(_ file: URL) {
+    held.withLock { $0.removeValue(forKey: file) }?.resume()
+  }
+}
 
 @MainActor
 @Suite(.serialized)
@@ -12,7 +31,9 @@ struct SendCompressionTests {
   private let media = FakeMediaRepository()
 
   private func room() -> RoomViewModel {
-    RoomViewModel(roomId: "!r", roomName: "Team", repository: repository, media: media)
+    let room = RoomViewModel(roomId: "!r", roomName: "Team", repository: repository, media: media)
+    room.cancelClock = TestClock()
+    return room
   }
 
   private func message(_ eventId: String) -> TimelineMessage {
@@ -40,9 +61,7 @@ struct SendCompressionTests {
   }
 
   private func encoding(_ room: RoomViewModel) async throws {
-    for _ in 0..<12_000 where room.compressionProgress == nil {
-      try await Task.sleep(for: .milliseconds(5))
-    }
+    await waitUntil { room.compressionProgress != nil }
     try #require(room.compressionProgress != nil)
   }
 
@@ -60,9 +79,7 @@ struct SendCompressionTests {
     try await encoding(room)
     #expect(repository.heldSends == 1)
 
-    for _ in 0..<12_000 where sent.isEmpty {
-      try await Task.sleep(for: .milliseconds(5))
-    }
+    await waitUntil { !sent.isEmpty }
     #expect(sent.count == 1)
     #expect(repository.heldSends == 1)
 
@@ -136,20 +153,73 @@ struct SendCompressionTests {
 
   @Test func cancellingStopsOnlyTheSendWhoseProgressIsShown() async throws {
     let room = room()
-    let items = [try await clip(), try await clip()]
-    let first = Task { await room.send(batch: [items[0]], caption: "First") }
-    let second = Task { await room.send(batch: [items[1]], caption: "Second") }
-    for _ in 0..<12_000 where room.compressions.count < 2 {
-      try await Task.sleep(for: .milliseconds(5))
+    let held = HeldPreparations()
+    let items = [try picture(), try picture()]
+    let shownFile = items[0].fileURL
+    room.prepareMedia = { file, kind, mimeType, size, _, _, progress in
+      progress(file == shownFile ? 0.25 : 0.75)
+      await held.hold(file)
+      return MediaPreparer.Prepared(
+        kind: kind, fileURL: file, mimeType: mimeType, size: size, isCopy: false)
     }
-    try #require(room.compressions.count == 2)
+    let first = Task { await room.send(batch: [items[0]], caption: "First") }
+    await waitUntil { room.compressionProgress == 0.25 }
+    let second = Task { await room.send(batch: [items[1]], caption: "Second") }
+    await waitUntil { room.compressions.count == 2 && held.files.count == 2 }
+    #expect(room.compressionProgress == 0.25)
+
     room.cancelCompression()
+    held.release(items[0].fileURL)
     await first.value
+
+    #expect(sent.isEmpty)
+    #expect(room.draft == "First")
+    #expect(room.compressionProgress == 0.75)
+
+    held.release(items[1].fileURL)
     await second.value
 
-    #expect(sent.count == 1)
-    #expect(["First", "Second"].contains(room.draft))
-    #expect(sent.first?.caption != room.draft)
+    #expect(sent.map(\.caption) == ["Second"])
+    #expect(room.draft == "First")
+  }
+
+  @Test func cancellingReturnsEvenWhenThePreparationNeverEnds() async throws {
+    let room = room()
+    let clock = TestClock()
+    room.cancelClock = clock
+    let held = HeldPreparations()
+    let folder = media.outgoingDirectory.appending(path: UUID().uuidString)
+    let copy = folder.appending(path: "a.png")
+    room.prepareMedia = { file, kind, mimeType, size, _, _, progress in
+      progress(0)
+      await held.hold(file)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try TestMedia.png.write(to: copy)
+      return MediaPreparer.Prepared(
+        kind: kind, fileURL: copy, mimeType: mimeType, size: size, isCopy: true)
+    }
+    let item = try picture()
+    var isDone = false
+    let sending = Task {
+      await room.send(batch: [item], caption: "Look")
+      isDone = true
+    }
+    await waitUntil { room.compressionProgress != nil && !held.files.isEmpty }
+
+    room.cancelCompression()
+    await waitUntil { clock.sleeperCount == 1 }
+    #expect(!isDone)
+    clock.advance(by: RoomViewModel.cancelledPreparationGrace)
+    await waitUntil { isDone }
+
+    #expect(sent.isEmpty)
+    #expect(room.draft == "Look")
+    #expect(room.compressionProgress == nil)
+    #expect(!FileManager.default.fileExists(atPath: item.fileURL.path))
+
+    held.release(item.fileURL)
+    await waitUntil { !FileManager.default.fileExists(atPath: folder.path) }
+    await sending.value
   }
 
   @Test(arguments: [("", "Look"), ("typed since", "typed since")])
@@ -163,14 +233,10 @@ struct SendCompressionTests {
     let screen = Task { await room.start() }
     let items = [try picture()]
     let sending = Task { await room.send(batch: items, caption: "Look") }
-    for _ in 0..<12_000 where sent.isEmpty {
-      try await Task.sleep(for: .milliseconds(5))
-    }
+    await waitUntil { !sent.isEmpty }
     try #require(!sent.isEmpty)
     screen.cancel()
-    for _ in 0..<12_000 where repository.savedDrafts.isEmpty {
-      try await Task.sleep(for: .milliseconds(5))
-    }
+    await waitUntil { !repository.savedDrafts.isEmpty }
     try #require(!repository.savedDrafts.isEmpty)
     repository.draft = stored.isEmpty ? nil : stored
     gate.continuation.yield()

@@ -119,7 +119,12 @@ public final class RoomViewModel {
   public internal(set) var uploadProgress: Double?
   @ObservationIgnored var currentUpload: UUID?
   public internal(set) var compressionProgress: Double?
-  @ObservationIgnored var preparations: [UUID: Task<MediaPreparer.Prepared, any Error>] = [:]
+  @ObservationIgnored var preparations: [UUID: Task<Void, Never>] = [:]
+  @ObservationIgnored var prepareMedia: MediaPreparation = {
+    try await MediaPreparer.prepare(
+      $0, kind: $1, mimeType: $2, size: $3, quality: $4, in: $5, progress: $6)
+  }
+  @ObservationIgnored var cancelClock: any Clock<Duration> = ContinuousClock()
   @ObservationIgnored var compressions: [UUID: Double] = [:]
   @ObservationIgnored var shownCompression: UUID?
   @ObservationIgnored var sendsInFlight = 0
@@ -712,6 +717,7 @@ public final class RoomViewModel {
       rowCache = []
       rowSnapshot = nil
     }
+    guard applied?.items != items else { return }
     rowsGeneration += 1
     resumeRowWaiters()
   }
