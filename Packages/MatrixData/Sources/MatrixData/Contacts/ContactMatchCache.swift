@@ -1,3 +1,4 @@
+import AppShared
 import CryptoKit
 import Domain
 import Foundation
@@ -82,11 +83,9 @@ public final class ContactMatchCache: @unchecked Sendable {
       guard generation == current(userId), let data = try? JSONEncoder().encode(record) else {
         return
       }
-      var folder = directory
+      let folder = directory
       try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      var values = URLResourceValues()
-      values.isExcludedFromBackup = true
-      try? folder.setResourceValues(values)
+      BackupExclusion.exclude(folder)
       try? data.write(to: file(userId), options: [.atomic, .completeFileProtection])
     }
   }

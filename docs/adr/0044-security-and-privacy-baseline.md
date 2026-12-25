@@ -26,13 +26,13 @@ stricter class.
 | Secret | Access and refresh tokens, other stored credentials | Keychain (session tokens in the shared group) | After first unlock, this device only |
 | Secret | Recovery key | Memory and the screen; not written to the device. Sent to ToM on a server that has it | On ToM: readable by whoever controls ToM ([ADR 0024](0024-recovery-key-kept-by-tom.md)) |
 | Secret | Passwords | Memory and the screen; not written by the app | Not stored |
-| Secret | SDK store, with the encryption keys | App Group container | iOS default (after first unlock); no store passphrase; included in backups |
+| Secret | SDK store, with the encryption keys | App Group container | iOS default (after first unlock); no store passphrase; excluded from backup |
 | Personal | Search index | Account store | After first unlock; excluded from backup |
 | Personal | Contact match cache | App Group container | Locked with the device; excluded from backup |
-| Personal | Call list (room names, times) | Application Support | iOS default; included in backups |
+| Personal | Call list (room names, times) | Application Support | iOS default; excluded from backup |
 | Personal | Calls in the system's Recents (room names, times; ADR 0038, D6) | iOS call history, outside the app | Controlled by iOS; iCloud sync not confirmed |
-| Personal | Media and files being sent | Temporary and shared folders | After first unlock or iOS default |
-| Personal | Account list and settings, app lock switch | App Group files and `UserDefaults` | iOS default |
+| Personal | Media and files being sent | Temporary and shared folders | After first unlock or iOS default; temporary folders are not backed up, the shared folder is excluded |
+| Personal | Account list and settings, app lock switch | App Group files and `UserDefaults` | iOS default; included in backups |
 | Public | Server discovery results, bundled resources | Anywhere | None needed |
 
 ### Rules
@@ -42,7 +42,7 @@ stricter class.
 | 2 | A copy of a secret is `localOnly` and expires (60 s). Ordinary copies the user asks for (message text, links, ids) need neither. | `SecretPasteboard`, security settings | None (#314 done) |
 | 3 | No secret or personal data in logs: no tokens, message text, user ids, room ids or names, or URLs carrying them. Release logs stay at `warn` with no trace packs; the app's own debug log stays in Debug builds. | `MatrixPlatform`, `DebugLog`, both extensions | A redaction helper before any crash or log upload (#96) |
 | 4 | A screen that shows or takes a secret hides it while the screen is recorded or mirrored ([scene capture state](https://developer.apple.com/documentation/uikit/uitraitcollection/scenecapturestate)). | Security settings, through `SceneCaptureReader` | Check the password fields of other screens (issue: none yet) |
-| 5 | A file holding personal data is written with at least protection until first unlock; a copy that can be rebuilt is excluded from backup. | Every writer in the app and extensions | The call list: decision 1, not built (issue: none yet) |
+| 5 | A file holding personal data is written with at least protection until first unlock; a copy that can be rebuilt is excluded from backup. | Every writer in the app and extensions | Web data, scroll places and played voice notes stay in backups (decision 1) |
 | 6 | Network traffic uses TLS. No [App Transport Security](https://developer.apple.com/documentation/security/preventing-insecure-network-connections) exception. | All targets | None: there is none today |
 | 7 | Extensions follow the same rules as the app. | `TwakeChatNSE`, `TwakeChatShare` | None known |
 | 8 | Notification content on the lock screen is governed by iOS "Show Previews". The app lock covers the app and its switcher picture, not notifications. | App lock, push | None |
@@ -81,11 +81,26 @@ constraint is narrowed to "never stored on the device", or the code stops sendin
 | C. Also encrypt the store with a passphrase kept in the Keychain | A migration of existing stores, with a risk of losing sessions. |
 
 **Accepted by the owner, 2026-12-25:** B. Message data and the call list are left out of the iPhone backup, and after a restore
-a new sign-in may be needed. **Not built** (no issue yet): the exclusion of the SDK store and the call list, and the
-handling of a session restored without its store. Today the app signs such a session out when it opens
-(`signsOutWithoutStore`), with no test; the notification extension does not set this, so from reading the code a push
-handled first would create an empty store, after which the app's check passes. That is to be fixed and tested together
-with the exclusion. Encrypting the store (option C, #346) is not decided by this.
+a new sign-in may be needed.
+
+**Built.** `BackupExclusion` marks the store directories of every account slot (at each start of the app and each time a
+store is opened), the folder of shared files, the call list after every write, the search index and the contact match
+cache. The account list (user ids) stays in the backup, so a restored app knows which accounts were there. A store is
+missing only when its `data` folder is absent or empty; a folder that cannot be read is not missing. Then:
+- the app signs out that account only, names it in a notice asking to sign in again, and logs the old device out of the
+  server from a temporary store, so no store is made at the account's place;
+- the notification extension and the decline of another account's call open nothing and make no store; the
+  notification stays generic. The share extension opens no session.
+
+**Still in backups**, not excluded: the web data of Element Call and the Drive picker (the default WebKit store), of Meet
+(one WebKit store for each account), and the scroll places and played voice notes (`UserDefaults`).
+
+The app's own sign-outs are recorded in `UserDefaults`, so one that stopped half way is not reported as a lost store.
+The server logout of a session without its store is waited for 5 s at most; offline, the old device can stay listed on
+the server.
+
+A real restore from a computer or iCloud backup has not been tried on a device. Encrypting the store (option C, #346)
+is not decided by this.
 
 **2. Crash reporting and personal data (#96).**
 

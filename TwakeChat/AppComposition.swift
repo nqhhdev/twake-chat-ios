@@ -71,7 +71,8 @@ struct AppComposition: Sendable {
         onSessionChange(change)
       },
       outgoingDirectory: OutgoingFiles.directory(for: slot.id),
-      background: SystemBackgroundAssertions())
+      background: SystemBackgroundAssertions(),
+      listedUserId: { [registry] in registry.load()?.account(slot: slot)?.userId })
     func url(_ key: String) -> URL? {
       (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap {
         $0.isEmpty ? nil : URL(string: $0)

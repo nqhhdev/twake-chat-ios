@@ -14,6 +14,14 @@ extension AccountRegistry {
     return ([.legacy] + extra).filter(hasStoreWithoutLinks)
   }
 
+  public func excludeStoresFromBackup() {
+    BackupExclusion.exclude(storeDirectory(for: .legacy))
+    BackupExclusion.exclude(
+      AccountSlot.accountsPathComponents.reduce(containerURL) { url, component in
+        url.appending(path: component, directoryHint: .isDirectory)
+      })
+  }
+
   private func hasStoreWithoutLinks(_ slot: AccountSlot) -> Bool {
     let inside = storeDirectory(for: slot).pathComponents
       .dropFirst(containerURL.pathComponents.count)
