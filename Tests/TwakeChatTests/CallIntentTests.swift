@@ -146,7 +146,7 @@ struct CallIntentTests {
   }
 
   @Test(arguments: [
-    (INCallCapability.audioCall, true), (.videoCall, false), (.unknown, nil as Bool?),
+    (INCallCapability.audioCall, true as Bool?), (.videoCall, false), (.unknown, nil),
   ])
   func aKnownRoomIsAskedToCallWithTheKindOfTheIntent(
     capability: INCallCapability, isVoice: Bool?
