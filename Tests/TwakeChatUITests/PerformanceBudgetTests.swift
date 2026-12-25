@@ -23,7 +23,20 @@ final class PerformanceBudgetTests: XCTestCase {
   @MainActor func testTimelineScrollHitches() {
     let app = E2EApp.launch()
     signIn(app)
-    openRoom(app, named: "E2E History")
+    openRoom(app, named: ProcessInfo.processInfo.environment["E2E_HISTORY_ROOM"] ?? "E2E History")
+    measureScrollingBack(app)
+  }
+
+  @MainActor func testMediaTimelineScrollHitches() throws {
+    let room = ProcessInfo.processInfo.environment["E2E_MEDIA_ROOM"]
+    try XCTSkipIf(room == nil, "scripts/test.sh perf seeds the media room")
+    let app = E2EApp.launch()
+    signIn(app)
+    openRoom(app, named: room ?? "")
+    measureScrollingBack(app)
+  }
+
+  @MainActor private func measureScrollingBack(_ app: XCUIApplication) {
     let timeline = app.scrollViews.firstMatch
     XCTAssertTrue(timeline.waitForExistence(timeout: Self.timeout), "Timeline")
     let options = Self.options

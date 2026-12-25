@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import OSLog
 
 /// The rows the room screen draws, built from the timeline items as Telegram and iMessage group them: consecutive
 /// messages of one sender within `groupInterval` form a group (the name on the first bubble, the avatar and the tail on
@@ -95,6 +96,9 @@ public enum TimelineRows {
   /// The most pictures one album holds; more start a new album.
   public static let albumLimit = 10
 
+  private static let signposter = OSSignposter(
+    subsystem: "app.twake.ios.chat", category: "Performance")
+
   struct Snapshot: Equatable {
     var items: [TimelineItem]
     var rows: [ChatRow]
@@ -174,6 +178,8 @@ public enum TimelineRows {
   private static func built(
     from items: [TimelineItem], gifsOff: Bool, leadingContinues: Bool = false
   ) -> Built {
+    let interval = signposter.beginInterval("RowsBuild")
+    defer { signposter.endInterval("RowsBuild", interval) }
     // 1. Albums: runs of at least two pictures sent together.
     var units: [Unit] = []
     var unitCounts: [Int] = []

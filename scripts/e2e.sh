@@ -11,7 +11,8 @@
 #   scripts/e2e.sh cold-start  run ColdStartFlowTests and push its notification with `simctl push` while the app is
 #                           killed (issue #84); needs `up` first
 #
-# Environment: WEB_E2E (path of twake-space-chat/e2e), SIMULATOR_NAME, E2E_HOMESERVER (skip `up`, use this server).
+# Environment: WEB_E2E (path of twake-space-chat/e2e), SIMULATOR_NAME, E2E_HOMESERVER (skip `up`, use this server),
+# E2E_PERF_SEED=1 (`up` also seeds the large rooms of the performance tests).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -163,6 +164,53 @@ seed() {
     done
   fi
   log "seeded: E2E Chat, E2E History (300 messages)"
+  if [ -n "${E2E_PERF_SEED:-}" ]; then seed_performance "$alice" "$bob"; fi
+}
+
+seed_performance() { # alice token, bob token
+  local alice=$1 bob=$2 history media room picture i
+  history=$(seed_room "$alice" "E2E Large History")
+  media=$(seed_room "$alice" "E2E Media")
+  for room in "$history" "$media"; do
+    api "$alice" POST "/rooms/$room/invite" '{"user_id":"@ios-bob:localhost"}' >/dev/null || true
+    api "$bob" POST "/join/$room" '{}' >/dev/null
+  done
+  if ! api "$alice" GET "/rooms/$history/messages?dir=b&limit=5" | grep -q '"History 2000"'; then
+    log "seeding 2000 messages"
+    for i in $(seq 1 2000); do
+      api "$bob" PUT "/rooms/$history/send/m.room.message/perf-$i" \
+        "{\"msgtype\":\"m.text\",\"body\":\"History $i\"}" >/dev/null
+    done
+  fi
+  if ! api "$alice" GET "/rooms/$media/messages?dir=b&limit=5" | grep -q '"Picture 60"'; then
+    log "seeding 60 pictures"
+    picture=$(png 1600 1200 | curl -fsS -X POST "$HS/_matrix/media/v3/upload?filename=picture.png" \
+      -H "Authorization: Bearer $bob" -H 'Content-Type: image/png' --data-binary @- |
+      sed -n 's/.*"content_uri":"\([^"]*\)".*/\1/p')
+    [ -n "$picture" ] || die "could not upload the picture"
+    for i in $(seq 1 60); do
+      api "$bob" PUT "/rooms/$media/send/m.room.message/perf-picture-$i" \
+        "{\"msgtype\":\"m.image\",\"body\":\"picture.png\",\"url\":\"$picture\",\"info\":{\"mimetype\":\"image/png\",\"w\":1600,\"h\":1200}}" >/dev/null
+      api "$bob" PUT "/rooms/$media/send/m.room.message/perf-caption-$i" \
+        "{\"msgtype\":\"m.text\",\"body\":\"Picture $i\"}" >/dev/null
+    done
+  fi
+  log "seeded: E2E Large History (2000 messages), E2E Media (60 pictures)"
+}
+
+png() { # width height -> a PNG on stdout
+  python3 - "$1" "$2" <<'PY'
+import struct, sys, zlib
+width, height = int(sys.argv[1]), int(sys.argv[2])
+def chunk(kind, body):
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+rows = b"".join(
+    b"\0" + bytes(value for x in range(width) for value in (x % 256, y % 256, (x + y) % 256))
+    for y in range(height))
+sys.stdout.buffer.write(
+    b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+PY
 }
 
 seed_room() { # token name -> room id (reuses a joined room of that name)

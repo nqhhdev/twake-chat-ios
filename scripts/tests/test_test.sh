@@ -22,6 +22,15 @@ cat > "$work/simctl.txt" <<'EOF'
     iPhone 18 Pro (4097F41F-6FCC-4BA6-AE65-917BE1660B8B) (Booted)
 EOF
 
+cat > "$work/summary.json" <<'EOF'
+{"devicesAndConfigurations": [{"device": {"modelName": "iPhone 17", "osVersion": "26.0"}}]}
+EOF
+cat > "$work/metrics.json" <<'EOF'
+[{"testIdentifier": "SomeTests/testSomething()", "testRuns": [{"metrics": [
+  {"displayName": "Clock Monotonic Time", "unitOfMeasurement": "s", "measurements": [1, 3]}]}]}]
+EOF
+echo '[]' > "$work/no-metrics.json"
+
 mkdir -p "$work/bin"
 # Each stub appends its arguments to $CALLS, its working directory to $CALLS.pwd,
 # and exits 1 when $FAIL_ON matches them.
@@ -37,15 +46,21 @@ done
 cat > "$work/bin/xcrun" <<EOF
 #!/bin/bash
 [ "\$*" = "simctl list devices available" ] && cat "\${SIMCTL_LIST:-$work/simctl.txt}" && exit 0
+[ "\$1 \$4" = "xcresulttool summary" ] && cat "$work/summary.json" && exit 0
+[ "\$1 \$4" = "xcresulttool metrics" ] && cat "\${METRICS:-$work/metrics.json}" && exit 0
 echo "unexpected xcrun \$*" >&2; exit 2
 EOF
 chmod +x "$work/bin/"*
 
-# run_case <name> <FAIL_ON pattern> [VAR=value ...]: runs a copy of test.sh; sets $status and $calls.
+# run_case <name> <FAIL_ON pattern> [VAR=value ...]: runs a copy of test.sh with the arguments in $args; sets
+# $status and $calls.
+args=()
 run_case() {
   local dir="$work/$1" fail_on="$2"; shift 2
-  mkdir -p "$dir/scripts/tests"
-  cp "$repo/scripts/test.sh" "$dir/scripts/test.sh"
+  mkdir -p "$dir/scripts/tests" "$dir/docs"
+  cp "$repo/scripts/test.sh" "$repo/scripts/perf-baselines.py" "$dir/scripts/"
+  printf '#!/bin/bash\necho "e2e.sh $* ${E2E_PERF_SEED:-}" >> "$CALLS"\n' > "$dir/scripts/e2e.sh"
+  chmod +x "$dir/scripts/e2e.sh"
   # The architecture check and its fixture test are stubs too: test.sh only has to run them, in order.
   for script in check-architecture.sh tests/check_architecture_test.sh; do
     printf '#!/bin/bash\necho "%s" >> "$CALLS"\npwd -P >> "$CALLS.pwd"\ncase "%s" in $FAIL_ON) exit 1 ;; esac\n' \
@@ -54,7 +69,7 @@ run_case() {
   done
   : > "$dir/calls"
   env PATH="$work/bin:$PATH" CALLS="$dir/calls" FAIL_ON="$fail_on" "$@" \
-    bash "$dir/scripts/test.sh" > "$dir/out" 2>&1
+    bash "$dir/scripts/test.sh" ${args[@]+"${args[@]}"} > "$dir/out" 2>&1
   status=$?
   calls="$(cat "$dir/calls")"
 }
@@ -132,6 +147,55 @@ run_case real-list 'none' SIMCTL_LIST="$work/simctl-real.txt"
 expect real-list "exits 0" test "$status" -eq 0
 expect real-list "picks the exact name under iOS 26, not a longer name containing it" \
   grep -q 'id=F9559607-AC2C-41AF-B42B-015C217AA835$' "$work/real-list/calls"
+
+perf="xcodebuild test -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan Performance -destination platform=iOS Simulator,id=F9559607-AC2C-41AF-B42B-015C217AA835 -resultBundlePath build/perf/Performance.xcresult"
+
+args=(perf)
+run_case perf 'none'
+expect perf "exits 0" test "$status" -eq 0
+expect perf "starts the seeded stack, runs only the Performance plan and stops the stack" test "$calls" = "e2e.sh up 1
+$perf
+e2e.sh down "
+expect perf "records nothing" test ! -e "$work/perf/docs/performance-baselines.md"
+
+args=(perf unit)
+run_case perf-unit 'none'
+expect perf-unit "runs no stack and skips the UI tests" test "$calls" = "$perf -skip-testing:TwakeChatUITests"
+
+args=(perf record)
+run_case perf-record 'none'
+expect perf-record "exits 0" test "$status" -eq 0
+expect perf-record "writes the device and the averages" bash -c \
+  "grep -q 'iPhone 17, iOS 26.0' '$work/perf-record/docs/performance-baselines.md' && grep -q '| 2 | s | 50.0% | 2 |' '$work/perf-record/docs/performance-baselines.md'"
+
+run_case perf-record-fails 'xcodebuild*'
+expect perf-record-fails "exits non-zero" test "$status" -ne 0
+expect perf-record-fails "records nothing" test ! -e "$work/perf-record-fails/docs/performance-baselines.md"
+expect perf-record-fails "still stops the stack" grep -q '^e2e.sh down' "$work/perf-record-fails/calls"
+
+run_case perf-record-empty 'none' METRICS="$work/no-metrics.json"
+expect perf-record-empty "exits non-zero without measurements" test "$status" -ne 0
+expect perf-record-empty "records nothing" test ! -e "$work/perf-record-empty/docs/performance-baselines.md"
+
+args=(perf nonsense)
+run_case perf-usage 'none'
+expect perf-usage "exits 2 and runs nothing" test "$status $calls" = "2 "
+
+# A class the CI plan skips must be one the Performance plan runs, and every class that plan selects must exist.
+expect plans "the CI plan skips only classes the Performance plan runs" python3 -c '
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+def classes(plan, key):
+    targets = json.loads((root / plan).read_text())["testTargets"]
+    return {name for target in targets for name in target.get(key, [])}
+skipped = classes("TwakeChat.xctestplan", "skippedTests")
+selected = classes("Performance.xctestplan", "selectedTests")
+sources = "".join(
+    path.read_text() for folder in ("Tests", "Packages") for path in (root / folder).rglob("*Tests.swift")
+    if ".build" not in path.parts)
+missing = [name for name in selected if f"class {name}:" not in sources]
+sys.exit(0 if skipped and skipped <= selected and not missing else 1)
+' "$repo"
 
 echo "$((cases - failures))/$cases passed"
 [ "$failures" -eq 0 ]

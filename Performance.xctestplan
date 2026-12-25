@@ -1,0 +1,61 @@
+{
+  "configurations" : [
+    {
+      "id" : "9C1D7E52-3A64-4F0B-8E2D-1B5C6A7F8D90",
+      "name" : "Default",
+      "options" : {}
+    }
+  ],
+  "defaultOptions" : {
+    "codeCoverage" : false,
+    "maximumTestExecutionTimeAllowance" : 900,
+    "testTimeoutsEnabled" : true,
+    "defaultTestExecutionTimeAllowance" : 600
+  },
+  "testTargets" : [
+    {
+      "selectedTests" : [
+        "ChatListSectionsPerformanceTests"
+      ],
+      "target" : {
+        "containerPath" : "container:Packages\/Features\/ChatList",
+        "identifier" : "ChatListTests",
+        "name" : "ChatListTests"
+      }
+    },
+    {
+      "selectedTests" : [
+        "ImageDownsamplePerformanceTests",
+        "MentionSuggestionsPerformanceTests",
+        "TimelineRowsPerformanceTests"
+      ],
+      "target" : {
+        "containerPath" : "container:Packages\/Features\/Room",
+        "identifier" : "RoomTests",
+        "name" : "RoomTests"
+      }
+    },
+    {
+      "selectedTests" : [
+        "MessageIndexPerformanceTests",
+        "TimelineListPerformanceTests"
+      ],
+      "target" : {
+        "containerPath" : "container:TwakeChat.xcodeproj",
+        "identifier" : "A10000000000000000000077",
+        "name" : "MatrixDataTests"
+      }
+    },
+    {
+      "selectedTests" : [
+        "PerformanceBudgetTests"
+      ],
+      "target" : {
+        "containerPath" : "container:TwakeChat.xcodeproj",
+        "identifier" : "A100000000000000000E2E03",
+        "name" : "TwakeChatUITests"
+      }
+    }
+  ],
+  "version" : 1
+}
