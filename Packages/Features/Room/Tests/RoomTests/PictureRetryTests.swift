@@ -82,7 +82,8 @@ struct PictureRetryTests {
   }
 
   private func pixels(
-    _ scheme: ColorScheme, badge: Bool, on background: Color = SysColors.surface
+    _ scheme: ColorScheme, badge: Bool,
+    on background: AnyShapeStyle = AnyShapeStyle(SysColors.surface)
   ) -> Data? {
     let renderer = ImageRenderer(
       content: ZStack {
@@ -102,7 +103,7 @@ struct PictureRetryTests {
   }
 
   @Test func aFailedPictureIsDrawnDifferentlyInDarkMode() throws {
-    let grey = Color(white: 0.5)
+    let grey = AnyShapeStyle(Color(white: 0.5))
     #expect(pixels(.light, badge: false, on: grey) == pixels(.dark, badge: false, on: grey))
     let light = try #require(pixels(.light, badge: true, on: grey))
     #expect(light != pixels(.dark, badge: true, on: grey))
