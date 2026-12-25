@@ -274,7 +274,6 @@ public final class RoomCallViewModel {
   public private(set) var state = RoomCallState.idle
   public private(set) var isOpening = false
   private var loadedFaces: [CallParticipant] = []
-  private var window: RunningCallWindow?
   private var earliestStart: Date?
   private var sawNoCall = false
   private var isExpired = false
@@ -419,7 +418,6 @@ public final class RoomCallViewModel {
     guard isActive else {
       sawNoCall = true
       earliestStart = nil
-      window = nil
       isExpired = false
       return
     }
@@ -428,7 +426,6 @@ public final class RoomCallViewModel {
         let next = await repository.runningCallWindow(roomId: roomId)
         guard !Task.isCancelled else { return }
         let isExpired = next?.isExpired(at: Date()) == true
-        self?.window = next
         self?.isExpired = isExpired
         guard let next, !isExpired else { return }
         self?.noteStart(next.startedAt)
