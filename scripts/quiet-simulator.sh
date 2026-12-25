@@ -16,10 +16,7 @@ udid="$(xcrun simctl list devices available --json |
   xcrun simctl bootstatus "$udid" -b
   date -u '+%H:%M:%S boot finished'
   for service in $services; do
-    (
-      xcrun simctl spawn "$udid" launchctl bootout "system/com.apple.$service" || echo "not stopped: com.apple.$service"
-      date -u "+%H:%M:%S bootout returned: $service"
-    ) &
+    xcrun simctl spawn "$udid" launchctl bootout "system/com.apple.$service" || echo "not stopped: com.apple.$service" &
   done
   wait
   date -u '+%H:%M:%S services stopped'
