@@ -189,6 +189,31 @@ struct ClearCacheTests {
   }
 
   @Test
+  func clearingForgetsTheContactMatchesOfThisAccountOnly() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let repository = repository()
+    try await signIn(repository)
+    let contactMatches = ContactMatchCache(container: storeDirectory)
+    let other = "@bob:example.org"
+    let record = ContactMatchCache.Record(
+      server: "https://id.example.org", pepper: "pepper", fullPassAt: .distantPast,
+      historyToken: nil, answers: [:])
+    for userId in [Self.me, other] {
+      contactMatches.save(record, of: userId, ifStill: contactMatches.generation(of: userId))
+    }
+    let settings = AccountSettingsProxy(
+      authentication: repository, contactMatches: contactMatches)
+
+    try await settings.clearCache(unless: { false })
+
+    #expect(contactMatches.record(of: Self.me) == nil)
+    #expect(contactMatches.record(of: other) == record)
+    await RetiringClients.end(at: storeDirectory)
+  }
+
+  @Test
   func aSecondClearWhileClearingDoesNothing() async throws {
     defer { cleanUp() }
     let server = try homeserver()

@@ -47,6 +47,18 @@ public final class ContactMatchCache: @unchecked Sendable {
     if visibility == .nobody { remove(userId) }
   }
 
+  func termsChecked(_ status: IdentityServerStatus, of userId: String) {
+    if case .needsConsent = status { remove(userId) }
+  }
+
+  func discard(_ userId: String, ifStill generation: Generation) {
+    lock.withLock {
+      if generation == current(userId) {
+        try? FileManager.default.removeItem(at: file(userId))
+      }
+    }
+  }
+
   public func removeAll() {
     lock.withLock {
       everyone += 1
