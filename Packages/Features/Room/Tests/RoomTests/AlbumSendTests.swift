@@ -97,6 +97,25 @@ struct AlbumSendTests {
     AttachmentLoader.remove(items[1])
   }
 
+  @Test func theProgressOfAnAlbumCoversAllItsItems() async throws {
+    let repository = FakeTimelineRepository()
+    let room = RoomViewModel(
+      roomId: "!r", roomName: "Team", repository: repository, media: FakeMediaRepository())
+    repository.reportedUploadProgress = [0.5]
+    let gate = AsyncStream<Void>.makeStream()
+    repository.beforeAttachmentSent = {
+      for await _ in gate.stream { break }
+    }
+    let items = [try file("a.png"), try file("b.png")]
+    let sending = Task { await room.send(batch: items, caption: "") }
+    while room.uploadProgress != 0.25 { await Task.yield() }
+    gate.continuation.yield()
+    while room.uploadProgress != 0.75 { await Task.yield() }
+    gate.continuation.yield()
+    await sending.value
+    #expect(room.uploadProgress == nil)
+  }
+
   @Test(arguments: [true, false])
   func theCopiesInTheAccountsFolderAreDeletedWhetherTheSendSucceedsOrNot(succeeds: Bool)
     async throws

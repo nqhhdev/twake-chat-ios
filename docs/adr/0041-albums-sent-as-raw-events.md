@@ -19,8 +19,8 @@ status: draft
   are.
 
 ## Decision
-- A send of two or more pictures or videos gets one lowercase UUID; each of them is uploaded with
-  `Client.uploadMedia` and sent with `Room.sendRaw` as `m.image` or `m.video`, with `body` (caption or file name),
+- A send of two or more pictures or videos gets one lowercase UUID; each of them is uploaded from its file
+  (see Consequences) and sent with `Room.sendRaw` as `m.image` or `m.video`, with `body` (caption or file name),
   `filename`, `info` (size, mime type, width, height, blurhash, duration, thumbnail) and `app.twake.chat.batch`. The
   reply goes on the first file; in a thread each file carries the thread relation.
 - In a room that is not known to be unencrypted, the file and its thumbnail are encrypted in the app as Matrix
@@ -30,10 +30,15 @@ status: draft
 
 ## Consequences
 **Good.** Albums from iOS group on Flutter and the web. **Costly.** An album has no local echo: the composer shows
-"Sending…" with the upload progress of the current file, and a failed file is reported, not left to retry. The app
+"Sending…" with the upload progress of the whole album, and a failed file is reported, not left to retry. The app
 carries its own attachment encryption, tested against `openssl`. It encrypts file to file in 1 MiB chunks, so the
-clear and encrypted bytes are never both held whole in memory. `Client.uploadMedia` takes only `Data`, so the upload
-reads the encrypted file memory-mapped and the SDK still copies each file into memory once it uploads it. Files
+clear and encrypted bytes are never both held whole in memory. The pinned SDK cannot upload from a file:
+`Client.uploadMedia` takes `Data`, and `sendImage`/`sendVideo`/`sendGallery` with a file source read the whole file
+([`try_into_bytes_and_filename`](https://github.com/matrix-org/matrix-rust-sdk/blob/9d1a09c7908597a9f5180804d3ebe147d0a7f0b3/crates/matrix-sdk-ui/src/timeline/mod.rs#L1194-L1208)).
+So the app uploads album files itself: `POST /_matrix/media/v3/upload` with `URLSession` from the clear or encrypted
+file, with the session's access token. On 401 it makes one SDK request so the SDK refreshes the token, and it tries
+429 and 502–504 answers and lost connections up to three times. A single file keeps the SDK's send and is still held
+whole in memory. Files
 waiting to be sent, clear and encrypted, live in the temporary `twake-chat/outgoing/<account slot>` folder, removed
 after the send and at that account's sign-out; leftovers are removed at launch. **Alternatives rejected.** `sendGallery`: no other client reads it. Editing each picture after
 sending to add the key: an edit does not change how clients group the original.

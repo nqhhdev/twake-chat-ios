@@ -99,7 +99,8 @@ extension RoomViewModel {
   @discardableResult
   func upload(
     attachment kind: OutgoingAttachment.Kind, fileURL: URL, mimeType: String?, size: Int?,
-    caption: String? = nil, replyTo: String? = nil, batchId: String? = nil
+    caption: String? = nil, replyTo: String? = nil, batchId: String? = nil,
+    span: ClosedRange<Double> = 0...1
   ) async -> Bool {
     if await refusesGif(mimeType: mimeType, fileURL: fileURL) { return false }
     errorMessage = nil
@@ -109,7 +110,8 @@ extension RoomViewModel {
     sendCount += 1
     let upload = UUID()
     currentUpload = upload
-    uploadProgress = nil
+    uploadSpan = span
+    uploadProgress = span.lowerBound > 0 ? span.lowerBound : nil
     defer {
       uploadCount -= 1
       if currentUpload == upload {
@@ -137,7 +139,8 @@ extension RoomViewModel {
 
   private func report(_ upload: UUID, didReach fraction: Double) {
     guard currentUpload == upload else { return }
-    uploadProgress = max(uploadProgress ?? 0, fraction)
+    let overall = uploadSpan.lowerBound + fraction * (uploadSpan.upperBound - uploadSpan.lowerBound)
+    uploadProgress = max(uploadProgress ?? 0, overall)
   }
 
   static var notEncryptedRefusal: String {
@@ -207,14 +210,21 @@ extension RoomViewModel {
     }
     let batchId = Self.albumId(for: kept)
     var sent = 0
+    let albumCount = batchId == nil ? 0 : kept.filter(\.isVisual).count
+    var albumIndex = 0
     for (index, item) in kept.enumerated() {
       let isLast = index == kept.count - 1
+      var span: ClosedRange<Double> = 0...1
+      if albumCount > 0, item.isVisual {
+        span = Double(albumIndex) / Double(albumCount)...Double(albumIndex + 1) / Double(albumCount)
+        albumIndex += 1
+      }
       let isSent = await upload(
         attachment: item.kind, fileURL: item.fileURL, mimeType: item.mimeType, size: item.size,
         caption: Self.caption(
           of: item, descriptions: descriptions, batchCaption: isLast ? caption : ""),
         replyTo: index == 0 ? Self.eventId(of: reply) : nil,
-        batchId: item.isVisual ? batchId : nil)
+        batchId: item.isVisual ? batchId : nil, span: span)
       if isSent { sent += 1 }
       AttachmentLoader.remove(item)
     }
