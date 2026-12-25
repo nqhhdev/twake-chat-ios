@@ -8759,6 +8759,320 @@
           }
         }
       }
+    },
+    "Roles & permissions": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rôles et autorisations"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Vai trò và quyền"}}
+      }
+    },
+    "Admins": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Administrateurs"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Quản trị viên"}}
+      }
+    },
+    "Moderators": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modérateurs"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Điều hành viên"}}
+      }
+    },
+    "Add admins": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Ajouter des administrateurs"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thêm quản trị viên"}}
+      }
+    },
+    "Add moderators": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Ajouter des modérateurs"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thêm điều hành viên"}}
+      }
+    },
+    "Nobody yet": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Personne pour l’instant"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chưa có ai"}}
+      }
+    },
+    "Permissions": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Autorisations"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Quyền"}}
+      }
+    },
+    "Make member": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Passer en membre"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đặt làm thành viên"}}
+      }
+    },
+    "Make moderator": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Passer en modérateur"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đặt làm điều hành viên"}}
+      }
+    },
+    "Created the chat": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "A créé la discussion"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Người tạo cuộc trò chuyện"}}
+      }
+    },
+    "Everyone": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Tout le monde"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mọi người"}}
+      }
+    },
+    "Custom (%lld)": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Personnalisé (%lld)"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tùy chỉnh (%lld)"}}
+      }
+    },
+    "Send messages": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Envoyer des messages"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Gửi tin nhắn"}}
+      }
+    },
+    "Invite people": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Inviter des personnes"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mời người khác"}}
+      }
+    },
+    "Remove people": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Retirer des personnes"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xóa người khỏi nhóm"}}
+      }
+    },
+    "Ban people": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Bannir des personnes"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cấm người dùng"}}
+      }
+    },
+    "Remove others' messages": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Supprimer les messages des autres"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xóa tin nhắn của người khác"}}
+      }
+    },
+    "Change the name": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modifier le nom"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đổi tên"}}
+      }
+    },
+    "Change the picture": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modifier l’image"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đổi ảnh"}}
+      }
+    },
+    "Change the description": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modifier la description"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đổi mô tả"}}
+      }
+    },
+    "Pin messages": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Épingler des messages"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ghim tin nhắn"}}
+      }
+    },
+    "Start and join calls": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Lancer et rejoindre des appels"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bắt đầu và tham gia cuộc gọi"}}
+      }
+    },
+    "Reset to defaults": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rétablir les valeurs par défaut"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đặt lại mặc định"}}
+      }
+    },
+    "Reset to defaults?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rétablir les valeurs par défaut ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đặt lại mặc định?"}}
+      }
+    },
+    "Reset": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rétablir"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đặt lại"}}
+      }
+    },
+    "Reset cannot change these, they need a higher role: %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "La réinitialisation ne peut pas modifier ces réglages, qui exigent un rôle supérieur : %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể đặt lại các mục này vì cần vai trò cao hơn: %@"}}
+      }
+    },
+    "Members keep their roles. Nothing is saved until you tap Save.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les membres gardent leurs rôles. Rien n’est enregistré avant de toucher Enregistrer."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thành viên giữ nguyên vai trò. Chưa có gì được lưu cho đến khi bạn chạm Lưu."}}
+      }
+    },
+    "You cannot change the role of people at your own level.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous ne pouvez pas modifier le rôle des personnes de votre niveau."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn không thể đổi vai trò của người cùng cấp với mình."}}
+      }
+    },
+    "Give up your role?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Renoncer à votre rôle ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Từ bỏ vai trò của bạn?"}}
+      }
+    },
+    "Give up role": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Renoncer au rôle"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Từ bỏ vai trò"}}
+      }
+    },
+    "Once saved, you cannot undo this on your own.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Une fois enregistré, vous ne pourrez pas l’annuler vous-même."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Sau khi lưu, bạn không thể tự hoàn tác."}}
+      }
+    },
+    "Changed by someone else": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modifié par quelqu’un d’autre"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Người khác đã thay đổi"}}
+      }
+    },
+    "Use my choices": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appliquer mes choix"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Dùng lựa chọn của tôi"}}
+      }
+    },
+    "Keep theirs": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Garder les leurs"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Giữ thay đổi của họ"}}
+      }
+    },
+    "%@: %@": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "%1$@: %2$@"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "%1$@ : %2$@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%1$@: %2$@"}}
+      }
+    },
+    "%@: now %@, yours %@": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "%1$@: now %2$@, yours %3$@"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "%1$@ : actuellement %2$@, votre choix %3$@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%1$@: hiện là %2$@, bạn chọn %3$@"}}
+      }
+    },
+    "Could not load the roles.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de charger les rôles."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể tải vai trò."}}
+      }
+    },
+    "Could not read the current permissions, so nothing was changed.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de lire les autorisations actuelles ; rien n’a été modifié."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không đọc được quyền hiện tại nên chưa có gì thay đổi."}}
+      }
+    },
+    "The server refused the change. Your choices are still here.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Le serveur a refusé la modification. Vos choix sont conservés."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Máy chủ từ chối thay đổi. Lựa chọn của bạn vẫn được giữ."}}
+      }
+    },
+    "Could not save. Check your connection and try again.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Enregistrement impossible. Vérifiez votre connexion et réessayez."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể lưu. Hãy kiểm tra kết nối rồi thử lại."}}
+      }
+    },
+    "You can no longer change roles and permissions.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous ne pouvez plus modifier les rôles et les autorisations."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn không còn được đổi vai trò và quyền."}}
+      }
+    },
+    "This needs a higher role than yours.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Cela exige un rôle supérieur au vôtre."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Việc này cần vai trò cao hơn của bạn."}}
+      }
+    },
+    "Someone else must be able to change roles first.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Une autre personne doit d’abord pouvoir modifier les rôles."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Trước hết phải có người khác đổi được vai trò."}}
+      }
+    },
+    "Back": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Retour"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Quay lại"}}
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Abandonner"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bỏ"}}
+      }
+    },
+    "Discard your changes?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Abandonner vos modifications ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bỏ các thay đổi của bạn?"}}
+      }
+    },
+    "Dropped, these now need a higher role than yours: %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Retiré : un rôle supérieur au vôtre est désormais requis pour : %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đã bỏ vì giờ cần vai trò cao hơn của bạn: %@"}}
+      }
+    },
+    "People below this role cannot send messages.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les personnes sous ce rôle ne peuvent pas envoyer de messages."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Người có vai trò thấp hơn không thể gửi tin nhắn."}}
+      }
+    },
+    "They cannot react either.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles ne peuvent pas non plus réagir."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ cũng không thể bày tỏ cảm xúc."}}
+      }
+    },
+    "They can still react.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles peuvent toujours réagir."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ vẫn có thể bày tỏ cảm xúc."}}
+      }
+    },
+    "They cannot delete their own messages.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles ne peuvent pas supprimer leurs propres messages."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ không thể xóa tin nhắn của chính mình."}}
+      }
+    },
+    "They can still delete their own messages.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Elles peuvent toujours supprimer leurs propres messages."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họ vẫn có thể xóa tin nhắn của chính mình."}}
+      }
     }
   },
   "version": "1.0"

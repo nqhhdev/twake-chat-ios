@@ -114,6 +114,10 @@ public final class RoomDetailsViewModel {
 
   public let joinRequests: JoinRequestsViewModel?
 
+  func rolesModel() -> RoomRolesViewModel {
+    RoomRolesViewModel(repository: repository, roomId: roomId, members: members)
+  }
+
   /// Whether the Media, Files and Links tabs show.
   public var hasContentTabs: Bool { contentTimeline != nil && media != nil }
 
