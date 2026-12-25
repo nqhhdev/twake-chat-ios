@@ -74,6 +74,10 @@ enum MessageActionPages {
     }
   }
 
+  static func all(_ context: MessageActionContext) -> [MessageActionKind] {
+    ordered(context) + (context.canDelete ? [.delete] : [])
+  }
+
   private static func ordered(_ context: MessageActionContext) -> [MessageActionKind] {
     let sent = context.isSent
     let translation: MessageActionKind? =

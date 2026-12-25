@@ -196,7 +196,13 @@ struct RoomContextMenu: ViewModifier {
     if viewModel.hasPreview(room) {
       content.previewContextMenu(menu)
     } else {
-      content.contextMenu { ContextMenuEntries(sections()) }
+      content
+        .contextMenu { ContextMenuEntries(sections()) }
+        .accessibilityActions {
+          ForEach(ContextMenuEntry.spoken(sections())) { entry in
+            Button(entry.spokenTitle) { entry.perform() }
+          }
+        }
     }
   }
 

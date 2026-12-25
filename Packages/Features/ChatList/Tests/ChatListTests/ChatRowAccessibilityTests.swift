@@ -9,6 +9,7 @@ import UIKit
 @testable import ChatList
 
 @MainActor
+@Suite(.serialized)
 struct ChatRowAccessibilityTests {
   private actor Folders: FoldersRepository {
     func load() async throws(FoldersError) -> FolderState {
@@ -53,14 +54,16 @@ struct ChatRowAccessibilityTests {
     return nil
   }
 
-  private func actions() async throws -> [String] {
+  private func actions(hasPreview: Bool = true) async throws -> [String] {
     try setAutomation(true)
     defer { try? setAutomation(false) }
     let room = RoomSummary(
       id: "!a:x", name: "A", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil,
       mentionCount: 0, isMuted: false)
+    var previews: (@MainActor (String) -> any TimelineRepository)?
+    if hasPreview { previews = { _ in PreviewTimeline() } }
     let viewModel = ChatListViewModel(
-      repository: FakeRoomListRepository(), previewTimeline: { _ in PreviewTimeline() },
+      repository: FakeRoomListRepository(), previewTimeline: previews,
       folders: Folders(), logOut: { true })
     await viewModel.loadFolders()
     let row = ChatListScreen(viewModel: viewModel).roomButton(room)
@@ -80,13 +83,20 @@ struct ChatRowAccessibilityTests {
     return names.sorted()
   }
 
+  private static let menuActions = [
+    "Low priority", "Move to folder: Work", "New Folder", "Open", "Remove from folder: Home",
+    "Select",
+  ]
+
   @Test func aChatRowOffersEveryMenuActionOnce() async throws {
     let names = try await actions()
 
-    #expect(
-      names == [
-        "Low priority", "Move to folder: Work", "New Folder", "Open", "Remove from folder: Home",
-        "Select",
-      ])
+    #expect(names == Self.menuActions)
+  }
+
+  @Test func aChatRowWithoutAPreviewOffersTheSameActions() async throws {
+    let names = try await actions(hasPreview: false)
+
+    #expect(names == Self.menuActions)
   }
 }

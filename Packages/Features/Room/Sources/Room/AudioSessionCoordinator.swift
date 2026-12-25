@@ -77,6 +77,7 @@ public final class AudioSessionCoordinator {
   }
 
   public var isInCall: Bool { appCall || systemCall }
+  var isRecording: Bool { recordingPreempted != nil }
   public var outputRoute: CallOutputRoute { session.outputRoute }
 
   public func useRoute(_ route: CallOutputRoute) {
