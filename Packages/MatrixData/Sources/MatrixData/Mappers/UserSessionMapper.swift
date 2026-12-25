@@ -36,14 +36,14 @@ enum UserSessionMapper {
       homeserverURL: try homeserverURL(session.homeserverUrl),
       accessToken: session.accessToken, refreshToken: session.refreshToken,
       slidingSyncVersion: slidingSyncName(session.slidingSyncVersion),
-      authenticationIssuer: authenticationIssuer)
+      authenticationIssuer: authenticationIssuer, oauthData: session.oauthData)
   }
 
-  /// The SDK session to restore. Only password login exists, so there is no OIDC data.
   static func sdkSession(from stored: StoredSession) -> Session {
     Session(
       accessToken: stored.accessToken, refreshToken: stored.refreshToken, userId: stored.userId,
-      deviceId: stored.deviceId, homeserverUrl: stored.homeserverURL.absoluteString, oauthData: nil,
+      deviceId: stored.deviceId, homeserverUrl: stored.homeserverURL.absoluteString,
+      oauthData: stored.oauthData,
       slidingSyncVersion: stored.slidingSyncVersion == slidingSyncNone ? .none : .stable)
   }
 
