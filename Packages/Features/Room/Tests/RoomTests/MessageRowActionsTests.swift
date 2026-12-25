@@ -9,16 +9,7 @@ import UIKit
 @testable import Room
 
 @MainActor
-@Suite(.serialized)
 struct MessageRowActionsTests {
-  private func setAutomation(_ isOn: Bool) throws {
-    let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
-    let library = try #require(dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_NOW))
-    let symbol = try #require(dlsym(library, "_AXSSetAutomationEnabled"))
-    typealias Setter = @convention(c) (Int32) -> Void
-    unsafeBitCast(symbol, to: Setter.self)(isOn ? 1 : 0)
-  }
-
   private func actionNames(in object: NSObject, seen: inout Set<ObjectIdentifier>) -> Set<String> {
     guard seen.insert(ObjectIdentifier(object)).inserted else { return [] }
     var names = Set(object.accessibilityCustomActions?.map(\.name) ?? [])
@@ -105,8 +96,7 @@ struct MessageRowActionsTests {
   }
 
   @Test func aMeetingRowShowsTheCardWithItsLinksOffInThePreview() async throws {
-    try setAutomation(true)
-    defer { try? setAutomation(false) }
+    try turnOnAccessibilityAutomation()
 
     let live = await shownInRow(isPreview: false)
     let preview = await shownInRow(isPreview: true)
@@ -119,8 +109,7 @@ struct MessageRowActionsTests {
   }
 
   @Test func theRowCarriesItsAccessibilityActions() async throws {
-    try setAutomation(true)
-    defer { try? setAutomation(false) }
+    try turnOnAccessibilityAutomation()
     let row = MessageRow(
       message: message(), position: GroupPosition(isFirst: true, isLast: true), isRead: false,
       bubbleWidth: 300, viewModel: viewModel())
