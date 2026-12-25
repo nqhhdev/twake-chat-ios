@@ -20,3 +20,17 @@ struct CallIntentRequest: Sendable, Equatable {
     }
   }
 }
+
+enum CallPermission: Sendable, Equatable {
+  case yes
+  case no
+  case notNow
+
+  init(_ availability: CallAvailability) {
+    switch availability {
+    case .available: self = .yes
+    case .unavailable: self = .no
+    case .unknown: self = .notNow
+    }
+  }
+}

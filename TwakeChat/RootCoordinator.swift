@@ -205,6 +205,7 @@ final class RootCoordinator {
       })
     viewModel.mediaPreviews = mediaPreviews
     viewModel.dataSaver = dataSaver
+    viewModel.onRoomGone = { [shareSuggestions] in shareSuggestions.forget($0) }
     chatList = (signedIn, viewModel)
     lifecycle.unreadCount = { [weak viewModel] in
       viewModel.map { RoomSummary.appBadge(for: $0.allJoinedRooms) } ?? 0
@@ -527,15 +528,16 @@ final class RootCoordinator {
     }
   }
 
-  func mayCall(roomId: String) async -> Bool {
+  func mayCall(roomId: String) async -> CallPermission {
     await start()
     while state == .restoring {
-      do { try await Task.sleep(for: .milliseconds(100)) } catch { return false }
+      do { try await Task.sleep(for: .milliseconds(100)) } catch { return .notNow }
     }
+    if state == .restoreFailed { return .notNow }
     guard case .signedIn? = authentication?.screen, let roomList, let roomCalls,
       await roomList.stay(roomId: roomId) == .joined
-    else { return false }
-    return await roomCalls.isAvailable()
+    else { return .no }
+    return CallPermission(await roomCalls.availability())
   }
 
   func applyCommonSettingsLanguage() async {

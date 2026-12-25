@@ -91,6 +91,7 @@ public protocol CallAvailabilitySource: Sendable {
 public protocol CallDeclining: Sendable {
   func decline(roomId: String, eventId: String, accountSlot: String) async
   func endedElsewhere(roomId: String, eventId: String, accountSlot: String) async -> Bool
+  func isJoined(roomId: String, accountSlot: String) async -> Bool?
 }
 
 public protocol RoomCallRepository: Sendable {

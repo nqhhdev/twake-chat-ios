@@ -31,9 +31,11 @@ public final class CallKitReporter: NSObject, CallSystemReporting, CallRecentsSe
   public var onAnswerEnded: (@MainActor (CallRing, CallAnswerEnd) -> Void)?
   public var onStarted: (@MainActor (String, String, Bool) -> Void)?
   public var accountUserId: (@MainActor () -> String?)?
+  public var onStoppedListingCalls: (@MainActor () -> Void)?
   public var listsCallsInRecents: Bool {
     didSet {
       defaults?.set(listsCallsInRecents, forKey: Self.listsCallsInRecentsKey)
+      if oldValue, !listsCallsInRecents { onStoppedListingCalls?() }
       applyRecentsSetting()
     }
   }

@@ -26,10 +26,10 @@ private struct RoomsOfOne: RoomListRepository {
 }
 
 private struct Calls: RoomCallRepository {
-  let available: Bool
+  let answer: CallAvailability
 
-  func isAvailable() async -> Bool { available }
-  func availability() async -> CallAvailability { available ? .available : .unavailable }
+  func isAvailable() async -> Bool { answer == .available }
+  func availability() async -> CallAvailability { answer }
   func decline(roomId: String, notificationEventId: String) async {}
   func callStates(roomId: String) async -> AsyncStream<RoomCallState> {
     AsyncStream { $0.finish() }
@@ -42,6 +42,14 @@ private struct Calls: RoomCallRepository {
   {
     throw .unavailable
   }
+}
+
+private struct OffscreenRooms: CallDeclining {
+  let joined: Bool?
+
+  func decline(roomId: String, eventId: String, accountSlot: String) async {}
+  func endedElsewhere(roomId: String, eventId: String, accountSlot: String) async -> Bool { false }
+  func isJoined(roomId: String, accountSlot: String) async -> Bool? { joined }
 }
 
 private final class Owner: DeviceOwnerCheck, @unchecked Sendable {
@@ -82,11 +90,13 @@ struct CallIntentTests {
   }
 
   private func coordinator(
-    signedIn: Bool = true, available: Bool = true, appLock: AppLock? = nil
+    signedIn: Bool = true, calls: CallAvailability = .available, appLock: AppLock? = nil,
+    offscreen: OffscreenRooms? = nil
   ) -> AccountsCoordinator {
     let inbox = SharedInbox(root: root.appending(path: "Inbox", directoryHint: .isDirectory))
     return AccountsCoordinator(
-      registry: registry, legacyUserId: "@alice:a", inbox: inbox, callCenter: center,
+      registry: registry, legacyUserId: "@alice:a", callDeclining: offscreen, inbox: inbox,
+      callCenter: center,
       callSystem: reporter, clock: TestClock(),
       temporaryFiles: TemporaryFiles(root: root.appending(path: "Temporary")),
       storedWebData: { [] }, removeWebData: { _ in }, messageTexts: MessageTextCache(),
@@ -101,7 +111,7 @@ struct CallIntentTests {
         }
         return RootCoordinator(
           repository: repository, roomList: RoomsOfOne(joined: ["!room:a"]),
-          appLock: appLock, roomCalls: Calls(available: available),
+          appLock: appLock, roomCalls: Calls(answer: calls),
           signInConfiguration: SignInConfiguration(
             registrationURL: nil, workplaceHomeserver: nil, defaultHomeserver: nil,
             privacyURL: URL(string: "https://twake.app/policy")!),
@@ -188,15 +198,67 @@ struct CallIntentTests {
     #expect(accounts.notice == .callUnavailable)
   }
 
-  @Test(arguments: [(false, true), (true, false)])
-  func signedOutOrWithoutCallsNothingIsCalled(signedIn: Bool, available: Bool) async throws {
+  @Test(arguments: [(false, CallAvailability.available), (true, .unavailable)])
+  func signedOutOrWithoutCallsNothingIsCalled(signedIn: Bool, calls: CallAvailability)
+    async throws
+  {
     defer { cleanUp() }
-    let accounts = coordinator(signedIn: signedIn, available: available)
+    let accounts = coordinator(signedIn: signedIn, calls: calls)
 
     await accounts.startCall(try request())
 
     #expect(center.pendingJoinRoomId == nil)
     #expect(accounts.notice == .callUnavailable)
+  }
+
+  @Test func withoutNetworkTheCallCannotBeStartedNow() async throws {
+    defer { cleanUp() }
+    let accounts = coordinator(calls: .unknown)
+
+    await accounts.startCall(try request())
+
+    #expect(center.pendingJoinRoomId == nil)
+    #expect(accounts.notice == .callNotNow)
+  }
+
+  @Test(arguments: [(false as Bool?, false), (nil, true)])
+  func aRefusedCallOfAnotherAccountDoesNotSwitchToIt(joined: Bool?, isForNow: Bool)
+    async throws
+  {
+    defer { cleanUp() }
+    let accounts = coordinator(offscreen: OffscreenRooms(joined: joined))
+    try await addBob(to: accounts)
+    let shown = accounts.root
+
+    await accounts.startCall(try request())
+
+    #expect(accounts.activeUserId == "@bob:b")
+    #expect(accounts.root === shown)
+    #expect(center.pendingJoinRoomId == nil)
+    #expect(accounts.notice == (isForNow ? .callNotNow : .callUnavailable))
+  }
+
+  @Test func aCheckFailingAfterTheSwitchSwitchesBack() async throws {
+    defer { cleanUp() }
+    let accounts = coordinator(calls: .unavailable)
+    try await addBob(to: accounts)
+
+    await accounts.startCall(try request())
+
+    #expect(accounts.activeUserId == "@bob:b")
+    #expect(accounts.notice == .callUnavailable)
+  }
+
+  @Test func turningTheSettingOffDeletesTheDonations() {
+    defer { cleanUp() }
+    let accounts = coordinator()
+    var forgotAll = 0
+    accounts.root.shareSuggestions.system.forgetAll = { forgotAll += 1 }
+
+    reporter.listsCallsInRecents = false
+    reporter.listsCallsInRecents = true
+
+    #expect(forgotAll == 1)
   }
 
   @Test(arguments: [true, false])

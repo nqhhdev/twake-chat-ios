@@ -15,12 +15,13 @@ final class AccountsCoordinator {
     case cacheNotCleared
     case callInProgress
     case callUnavailable
+    case callNotNow
 
     var title: String {
       switch self {
       case .alreadyAdded, .full: String(localized: "Account not added")
       case .cacheNotCleared: String(localized: "Cache not cleared")
-      case .callInProgress, .callUnavailable: String(localized: "Call not started")
+      case .callInProgress, .callUnavailable, .callNotNow: String(localized: "Call not started")
       }
     }
 
@@ -33,6 +34,7 @@ final class AccountsCoordinator {
         String(localized: "The cache could not be cleared completely. Please try again.")
       case .callInProgress: String(localized: "Hang up the current call, then call back.")
       case .callUnavailable: String(localized: "This chat cannot be called from this device.")
+      case .callNotNow: String(localized: "This call cannot be started now.")
       }
     }
   }
@@ -155,6 +157,7 @@ final class AccountsCoordinator {
     callSystem.onStarted = { [weak self] roomId, title, hasVideo in
       self?.suggestCall(roomId: roomId, title: title, hasVideo: hasVideo)
     }
+    callSystem.onStoppedListingCalls = { [weak self] in self?.root.shareSuggestions.forgetAll() }
     if storedList != nil { leftoverSweep = Task { await leftovers?.run() } }
     webDataSweep = Task { [weak self] in
       let stored = await storedWebData()
@@ -258,21 +261,30 @@ final class AccountsCoordinator {
   }
 
   private func start(_ target: CallTarget) async {
+    var switchedFrom: String?
     if let userId = target.userId, userId != activeUserId {
-      guard list.account(userId: userId) != nil else { return refuse(target) }
+      guard let slot = list.account(userId: userId)?.slot else { return refuse(target, .no) }
+      if target.isFromOutside, callCenter.call == nil {
+        let permission = await mayCallOffscreen(userId: userId, roomId: target.roomId, slot: slot)
+        guard permission == .yes else { return refuse(target, permission) }
+      }
       guard callCenter.call == nil else {
         callCenter.minimize()
         notice = .callInProgress
         return
       }
+      switchedFrom = activeUserId
       await switchTo(userId: userId)
       guard userId == activeUserId else { return }
     }
     if target.isFromOutside {
       let asked = root
-      let mayCall = await asked.mayCall(roomId: target.roomId)
-      guard asked === root, target.userId == activeUserId else { return refuse(target) }
-      guard mayCall else { return refuse(target) }
+      let permission = await asked.mayCall(roomId: target.roomId)
+      guard asked === root, target.userId == activeUserId else { return refuse(target, .notNow) }
+      guard permission == .yes else {
+        if let switchedFrom { await switchTo(userId: switchedFrom) }
+        return refuse(target, permission)
+      }
     }
     callCenter.requestCallBack(roomId: target.roomId, isVoice: target.isVoice)
     if !target.title.isEmpty { root.push.pendingRoomName = target.title }
@@ -284,10 +296,29 @@ final class AccountsCoordinator {
     }
   }
 
-  private func refuse(_ target: CallTarget) {
+  private func mayCallOffscreen(
+    userId: String, roomId: String, slot: AccountSlot
+  ) async -> CallPermission {
+    if let callDeclining {
+      let previous = offscreenDeclines[slot]
+      let check = Task {
+        await previous?.value
+        return await callDeclining.isJoined(roomId: roomId, accountSlot: slot.id)
+      }
+      let settled = Task { _ = await check.value }
+      offscreenDeclines[slot] = settled
+      let joined = await check.value
+      if offscreenDeclines[slot] == settled { offscreenDeclines[slot] = nil }
+      guard let joined else { return .notNow }
+      guard joined else { return .no }
+    }
+    return CallPermission(await callAvailability?.availability(forUserId: userId) ?? .available)
+  }
+
+  private func refuse(_ target: CallTarget, _ permission: CallPermission) {
     guard target.isFromOutside else { return }
     root.push.showsChatList = true
-    notice = .callUnavailable
+    notice = permission == .notNow ? .callNotNow : .callUnavailable
   }
 
   private func suggestCall(roomId: String, title: String, hasVideo: Bool) {

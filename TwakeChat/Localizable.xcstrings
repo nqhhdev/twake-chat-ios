@@ -497,6 +497,22 @@
         }
       }
     },
+    "This call cannot be started now.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de lancer cet appel pour le moment."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện không thể bắt đầu cuộc gọi này."
+          }
+        }
+      }
+    },
     "This chat cannot be called from this device.": {
       "localizations": {
         "fr": {
