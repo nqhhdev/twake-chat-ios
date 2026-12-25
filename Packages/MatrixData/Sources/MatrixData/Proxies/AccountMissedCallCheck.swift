@@ -3,12 +3,17 @@ import Domain
 import Foundation
 
 public struct AccountMissedCallCheck: MissedCallChecking {
-  private static let requestTimeout: TimeInterval = 10
+  public static let standardRequestTimeout: TimeInterval = 10
 
   private let locate: @Sendable (String) -> AccountCallDecliner.SessionLocation?
+  private let requestTimeout: TimeInterval
 
-  public init(locate: @escaping @Sendable (String) -> AccountCallDecliner.SessionLocation?) {
+  public init(
+    locate: @escaping @Sendable (String) -> AccountCallDecliner.SessionLocation?,
+    requestTimeout: TimeInterval = AccountMissedCallCheck.standardRequestTimeout
+  ) {
     self.locate = locate
+    self.requestTimeout = requestTimeout
   }
 
   public func missedRingStart(roomId: String, eventId: String, accountSlot: String) async
@@ -19,11 +24,12 @@ public struct AccountMissedCallCheck: MissedCallChecking {
     }
     let room = "rooms/\(ClientServerRequest.encode(roomId))"
     let ring = ClientServerRequest.encode(eventId)
-    async let event = Self.json("\(room)/event/\(ring)", as: stored)
-    async let state = Self.json("\(room)/state", as: stored)
+    let timeout = requestTimeout
+    async let event = Self.json("\(room)/event/\(ring)", as: stored, timeout: timeout)
+    async let state = Self.json("\(room)/state", as: stored, timeout: timeout)
     async let relations = Self.json(
-      "\(room)/relations/\(ring)/m.reference", version: "v1", as: stored)
-    async let rules = Self.json("pushrules/", as: stored)
+      "\(room)/relations/\(ring)/m.reference", version: "v1", as: stored, timeout: timeout)
+    async let rules = Self.json("pushrules/", as: stored, timeout: timeout)
     guard let ringEvent = await event as? [String: Any],
       let sender = ringEvent["sender"] as? String, let sentAt = Self.sentAt(ringEvent),
       let members = await state as? [[String: Any]],
@@ -40,14 +46,14 @@ public struct AccountMissedCallCheck: MissedCallChecking {
   }
 
   private static func json(
-    _ path: String, version: String = "v3", as stored: StoredSession
+    _ path: String, version: String = "v3", as stored: StoredSession, timeout: TimeInterval
   ) async -> Any? {
     guard
       var request = ClientServerRequest.make(
         homeserver: stored.homeserverURL, accessToken: stored.accessToken, path: path,
         version: version)
     else { return nil }
-    request.timeoutInterval = requestTimeout
+    request.timeoutInterval = timeout
     guard let (status, data) = await ClientServerRequest.answer(request), status == 200 else {
       return nil
     }

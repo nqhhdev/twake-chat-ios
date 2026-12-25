@@ -19,6 +19,7 @@ public actor TimelineProxy: TimelineRepository {
   let threadDrafts: ThreadDrafts
   let gifRules: GifRules
   private let sends: SendRegister
+  private let openLimit: Duration
   let index: MessageIndex?
   var opened: Opened?
   var focused: [WeakFocused] = []
@@ -38,8 +39,9 @@ public actor TimelineProxy: TimelineRepository {
   public init(
     roomId: String, authentication: MatrixAuthenticationRepository,
     only content: RoomContentKind? = nil, threadRoot: String? = nil, index: MessageIndex? = nil,
-    capabilities: (any ServerCapabilitiesRepository)? = nil
+    capabilities: (any ServerCapabilitiesRepository)? = nil, openLimit: Duration = .seconds(15)
   ) {
+    self.openLimit = openLimit
     self.capabilities = capabilities
     self.roomId = roomId
     self.content = content
@@ -62,7 +64,7 @@ public actor TimelineProxy: TimelineRepository {
       let roomId = roomId
       let content = content
       let threadRoot = threadRoot
-      (room, timeline) = try await withTimeout(.seconds(15)) {
+      (room, timeline) = try await withTimeout(openLimit) {
         _ = try await client.startSync()
         guard let found = try await client.room(id: roomId) else {
           throw TimelineError.roomNotFound

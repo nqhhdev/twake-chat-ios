@@ -90,7 +90,8 @@ struct LeaveRoomHomeserverTests {
     let client = try #require(await repository.clientProxy)
     _ = try await client.startSync()
     try await client.waitForJoinedRoom(id: Self.roomId)
-    let timeline = TimelineProxy(roomId: Self.roomId, authentication: repository)
+    let timeline = TimelineProxy(
+      roomId: Self.roomId, authentication: repository, openLimit: TestLimits.slowRunner)
     for await items in try await timeline.open() {
       let shown = items.compactMap { item -> String? in
         if case .message(let message) = item.kind { message.eventId } else { nil }

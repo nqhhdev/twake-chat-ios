@@ -121,7 +121,9 @@ struct MustEncryptHomeserverTests {
     try await createBroadcast(try await signedIn())
 
     let repository = try await signedIn()
-    let timeline = TimelineProxy(roomId: Self.roomId, authentication: repository)
+    try await synced(repository)
+    let timeline = TimelineProxy(
+      roomId: Self.roomId, authentication: repository, openLimit: TestLimits.slowRunner)
     _ = try await timeline.open()
 
     await #expect(throws: TimelineError.notEncrypted) { try await timeline.send(text: "Hi") }

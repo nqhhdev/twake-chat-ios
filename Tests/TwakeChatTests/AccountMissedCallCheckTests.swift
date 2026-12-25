@@ -19,10 +19,12 @@ struct AccountMissedCallCheckTests {
       StoredSession(
         userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
-    return AccountMissedCallCheck { _ in
-      AccountCallDecliner.SessionLocation(
-        storeDirectory: FileManager.default.temporaryDirectory, sessionStore: sessionStore)
-    }
+    return AccountMissedCallCheck(
+      locate: { _ in
+        AccountCallDecliner.SessionLocation(
+          storeDirectory: FileManager.default.temporaryDirectory, sessionStore: sessionStore)
+      },
+      requestTimeout: TimeInterval(TestLimits.slowRunnerSeconds))
   }
 
   private func server(
