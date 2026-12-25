@@ -30,6 +30,15 @@ struct NotificationSettingsScreen: View {
       if let schedule = viewModel.notificationSchedule, schedule.isAvailable {
         NotificationScheduleSection(viewModel: schedule)
       }
+      if let lists = viewModel.listsCallsInRecents {
+        Section {
+          Toggle(
+            localized("Show calls in Recents"),
+            isOn: Binding(get: { lists }, set: { viewModel.listsCallsInRecents = $0 }))
+        } footer: {
+          Text(localized("Recents sync with iCloud."))
+        }
+      }
       if let message = viewModel.errorMessage {
         Section { Text(message).foregroundStyle(SysColors.error) }
       }

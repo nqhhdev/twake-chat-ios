@@ -20,7 +20,7 @@ final class ShareSuggestions {
 
   static let avatarSize = 96
 
-  private let system: System
+  var system: System
   var accountUserId: String?
   private var avatars: [MediaReference: Data] = [:]
   private let memoryWarnings: MemoryWarnings
@@ -59,6 +59,24 @@ final class ShareSuggestions {
     interaction.direction = .outgoing
     interaction.groupIdentifier = roomId
     system.donate(interaction)
+  }
+
+  func suggestCall(roomId: String, name: String, handle: CallHandle, hasVideo: Bool) {
+    let interaction = INInteraction(
+      intent: Self.callIntent(handle: handle, name: name, hasVideo: hasVideo), response: nil)
+    interaction.direction = .outgoing
+    interaction.groupIdentifier = roomId
+    system.donate(interaction)
+  }
+
+  static func callIntent(handle: CallHandle, name: String, hasVideo: Bool) -> INStartCallIntent {
+    let person = INPerson(
+      personHandle: INPersonHandle(value: handle.value, type: .unknown), nameComponents: nil,
+      displayName: name, image: nil, contactIdentifier: nil, customIdentifier: handle.value)
+    return INStartCallIntent(
+      callRecordFilter: nil, callRecordToCallBack: nil, audioRoute: .unknown,
+      destinationType: .normal, contacts: [person],
+      callCapability: hasVideo ? .videoCall : .audioCall)
   }
 
   func forget(_ roomId: String) {

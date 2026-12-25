@@ -7,6 +7,38 @@
         "vi": {"stringUnit": {"state": "translated", "value": "Tự động tải phương tiện"}}
       }
     },
+    "Recents sync with iCloud.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les appels récents sont synchronisés avec iCloud."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mục Gần đây được đồng bộ với iCloud."
+          }
+        }
+      }
+    },
+    "Show calls in Recents": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les appels dans les récents"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiển thị cuộc gọi trong mục Gần đây"
+          }
+        }
+      }
+    },
     "Wi-Fi only": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Wi-Fi uniquement"}},

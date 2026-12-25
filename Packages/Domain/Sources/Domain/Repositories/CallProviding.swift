@@ -34,4 +34,5 @@ public protocol CallProviding: AnyObject {
   func requestStart(_ id: UUID, update: CallProviderUpdate) async throws
   func requestEnd(_ id: UUID) async throws
   func requestMuted(_ id: UUID, muted: Bool) async throws
+  func setListsCallsInRecents(_ lists: Bool)
 }

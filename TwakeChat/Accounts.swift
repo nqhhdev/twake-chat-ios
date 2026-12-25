@@ -14,12 +14,13 @@ final class AccountsCoordinator {
     case full
     case cacheNotCleared
     case callInProgress
+    case callUnavailable
 
     var title: String {
       switch self {
       case .alreadyAdded, .full: String(localized: "Account not added")
       case .cacheNotCleared: String(localized: "Cache not cleared")
-      case .callInProgress: String(localized: "Call not started")
+      case .callInProgress, .callUnavailable: String(localized: "Call not started")
       }
     }
 
@@ -31,6 +32,7 @@ final class AccountsCoordinator {
       case .cacheNotCleared:
         String(localized: "The cache could not be cleared completely. Please try again.")
       case .callInProgress: String(localized: "Hang up the current call, then call back.")
+      case .callUnavailable: String(localized: "This chat cannot be called from this device.")
       }
     }
   }
@@ -149,6 +151,10 @@ final class AccountsCoordinator {
       Task { await self?.decline(ring) }
     }
     root.shareSuggestions.accountUserId = activeUserId
+    callSystem.accountUserId = { [weak self] in self?.activeUserId }
+    callSystem.onStarted = { [weak self] roomId, title, hasVideo in
+      self?.suggestCall(roomId: roomId, title: title, hasVideo: hasVideo)
+    }
     if storedList != nil { leftoverSweep = Task { await leftovers?.run() } }
     webDataSweep = Task { [weak self] in
       let stored = await storedWebData()
@@ -221,17 +227,39 @@ final class AccountsCoordinator {
     await root.push.handle(action)
   }
 
+  private struct CallTarget {
+    let userId: String?
+    let roomId: String
+    let isVoice: Bool?
+    let title: String
+    let isFromOutside: Bool
+  }
+
   private func callBack(_ action: NotificationAction) async {
-    guard let lock = root.appLock, lock.isLocked else { return await startCallBack(action) }
+    await startWhenUnlocked(
+      CallTarget(
+        userId: action.userId, roomId: action.roomId, isVoice: action.isVoice,
+        title: action.title, isFromOutside: false))
+  }
+
+  func startCall(_ request: CallIntentRequest) async {
+    await startWhenUnlocked(
+      CallTarget(
+        userId: request.handle.userId, roomId: request.handle.roomId, isVoice: request.isVoice,
+        title: "", isFromOutside: true))
+  }
+
+  private func startWhenUnlocked(_ target: CallTarget) async {
+    guard let lock = root.appLock, lock.isLocked else { return await start(target) }
     lock.afterUnlock { [weak self] unlocked in
       guard unlocked else { return }
-      self?.callBackAfterUnlock = Task { await self?.startCallBack(action) }
+      self?.callBackAfterUnlock = Task { await self?.start(target) }
     }
   }
 
-  private func startCallBack(_ action: NotificationAction) async {
-    if let userId = action.userId, userId != activeUserId {
-      guard list.account(userId: userId) != nil else { return }
+  private func start(_ target: CallTarget) async {
+    if let userId = target.userId, userId != activeUserId {
+      guard list.account(userId: userId) != nil else { return refuse(target) }
       guard callCenter.call == nil else {
         callCenter.minimize()
         notice = .callInProgress
@@ -240,14 +268,34 @@ final class AccountsCoordinator {
       await switchTo(userId: userId)
       guard userId == activeUserId else { return }
     }
-    callCenter.requestCallBack(roomId: action.roomId, isVoice: action.isVoice)
-    if !action.title.isEmpty { root.push.pendingRoomName = action.title }
-    root.push.pendingRoomId = action.roomId
+    if target.isFromOutside {
+      let asked = root
+      let mayCall = await asked.mayCall(roomId: target.roomId)
+      guard asked === root, target.userId == activeUserId else { return refuse(target) }
+      guard mayCall else { return refuse(target) }
+    }
+    callCenter.requestCallBack(roomId: target.roomId, isVoice: target.isVoice)
+    if !target.title.isEmpty { root.push.pendingRoomName = target.title }
+    root.push.pendingRoomId = target.roomId
     joinExpiry?.cancel()
     joinExpiry = clock.after(CallKitReporter.answerTimeout) { [weak callCenter] in
-      guard callCenter?.isCallBack(roomId: action.roomId) == true else { return }
-      _ = callCenter?.takePendingJoin(roomId: action.roomId)
+      guard callCenter?.isCallBack(roomId: target.roomId) == true else { return }
+      _ = callCenter?.takePendingJoin(roomId: target.roomId)
     }
+  }
+
+  private func refuse(_ target: CallTarget) {
+    guard target.isFromOutside else { return }
+    root.push.showsChatList = true
+    notice = .callUnavailable
+  }
+
+  private func suggestCall(roomId: String, title: String, hasVideo: Bool) {
+    guard callSystem.listsCallsInRecents, let activeUserId,
+      let handle = CallHandle(userId: activeUserId, roomId: roomId)
+    else { return }
+    root.shareSuggestions.suggestCall(
+      roomId: roomId, name: title, handle: handle, hasVideo: hasVideo)
   }
 
   func answer(_ ring: CallRing) async {

@@ -7,6 +7,7 @@
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>
+		<string>INStartCallIntent</string>
 	</array>
 	<key>KeychainAccessGroup</key>
 	<string>$(AppIdentifierPrefix)app.twake.ios.chat</string>

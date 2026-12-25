@@ -38,6 +38,12 @@ public final class SettingsViewModel {
     }
   }
   @ObservationIgnored private let dataSaver: DataSaver?
+  public var listsCallsInRecents: Bool? {
+    didSet {
+      if let listsCallsInRecents { callRecents?.listsCallsInRecents = listsCallsInRecents }
+    }
+  }
+  @ObservationIgnored private let callRecents: (any CallRecentsSettings)?
   /// Face ID, Touch ID or the passcode when the app opens; `nil` hides it.
   @ObservationIgnored public let appLock: (any AppLockSettings)?
   /// Where the chat display settings are kept; `nil` hides the Chat page.
@@ -57,11 +63,14 @@ public final class SettingsViewModel {
     verification: VerificationViewModel? = nil, devices: DevicesViewModel? = nil,
     chatDisplay: (any ChatDisplaySettingsStore)? = nil,
     appLock: (any AppLockSettings)? = nil, dataSaver: DataSaver? = nil,
+    callRecents: (any CallRecentsSettings)? = nil,
     logOut: @escaping @MainActor () async -> Bool
   ) {
     self.appLock = appLock
     self.dataSaver = dataSaver
     mediaAutoDownload = dataSaver?.autoDownload
+    self.callRecents = callRecents
+    listsCallsInRecents = callRecents?.listsCallsInRecents
     self.chatDisplayStore = chatDisplay
     self.chatDisplay = chatDisplay?.load() ?? ChatDisplaySettings()
     self.verification = verification

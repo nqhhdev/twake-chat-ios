@@ -121,6 +121,13 @@ struct ChatShell: View {
         }
       }
       .modifier(StartsPersonCall(push: push, callCenter: callCenter))
+      .onChange(of: push.showsChatList, initial: true) { _, shows in
+        guard shows else { return }
+        push.showsChatList = false
+        restoration?.cancel()
+        destination = .chats
+        isRoomPushed = false
+      }
       .onChange(of: push.pendingRoomId, initial: true) { _, roomId in
         guard let roomId else { return }
         let fallbackName = push.pendingRoomName ?? "…"

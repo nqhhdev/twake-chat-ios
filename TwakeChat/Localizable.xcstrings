@@ -497,6 +497,22 @@
         }
       }
     },
+    "This chat cannot be called from this device.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’appeler cette discussion depuis cet appareil."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể gọi cuộc trò chuyện này từ thiết bị này."
+          }
+        }
+      }
+    },
     "This chat could not be found.": {
       "localizations": {
         "fr": {
