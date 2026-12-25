@@ -44,7 +44,21 @@ struct MemberNames: Sendable {
     self.lookup = lookup
   }
 
-  func name(of userId: String) async -> String {
+  func names(of userIds: [String]) async -> [String] {
+    await withTaskGroup(of: (Int, String).self) { group in
+      for (index, userId) in userIds.enumerated() {
+        group.addTask { (index, await name(of: userId)) }
+      }
+      var names = userIds
+      for await (index, name) in group {
+        names[index] = name
+      }
+      return names
+    }
+  }
+
+  private func name(of userId: String) async -> String {
+    guard !Task.isCancelled else { return userId }
     let (found, answer) = AsyncStream<String?>.makeStream()
     let lookingUp = Task { [lookup] in
       answer.yield(await lookup(userId))

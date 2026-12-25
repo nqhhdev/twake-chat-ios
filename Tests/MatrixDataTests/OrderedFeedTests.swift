@@ -6,10 +6,12 @@ import Testing
 
 private let alice = "@alice:example.org"
 private let me = "@me:example.org"
+private let bob = "@bob:example.org"
+private let room = "!room:example.org"
 
 struct OrderedFeedTests {
   @Test func aLaterEmptyTypingListIsYieldedLast() async {
-    let members = FakeMembers(holdingFirstLookupOf: alice)
+    let members = FakeMembers(holdingFirstLookupOf: [alice])
     let (typing, output) = AsyncStream<[String]>.makeStream()
     let feed = OrderedFeed.typing(excluding: me, names: members.names()) { output.yield($0) }
     let listener = TypingListener { feed.send($0) }
@@ -25,9 +27,9 @@ struct OrderedFeedTests {
   }
 
   @Test func aLookupThatNeverReturnsDoesNotHoldBackLaterLists() async {
-    let members = FakeMembers(holdingFirstLookupOf: alice)
+    let members = FakeMembers(holdingFirstLookupOf: [alice])
     let (typing, output) = AsyncStream<[String]>.makeStream()
-    let names = members.names(timingOut: true)
+    let names = members.names { true }
     let feed = OrderedFeed.typing(excluding: me, names: names) { output.yield($0) }
     var typed = typing.makeAsyncIterator()
 
@@ -37,6 +39,58 @@ struct OrderedFeedTests {
     #expect(await typed.next() == [])
     await members.waitForHeldLookup()
     members.release()
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func hungNamesOfOneListShareOneTimeout() async {
+    let members = FakeMembers(holdingFirstLookupOf: [alice, bob])
+    let names = members.names { members.heldCount == 2 }
+    let (typing, output) = AsyncStream<[String]>.makeStream()
+    let feed = OrderedFeed.typing(excluding: me, names: names) { output.yield($0) }
+    var typed = typing.makeAsyncIterator()
+
+    feed.send([alice, bob])
+
+    #expect(await typed.next() == [alice, bob])
+    members.release()
+  }
+
+  @Test func namesKeepTheOrderOfTheList() async {
+    let members = FakeMembers(holdingFirstLookupOf: [alice])
+    let names = members.names()
+    let looking = Task { await names.names(of: [alice, bob]) }
+
+    await members.waitForHeldLookup()
+    members.release()
+
+    #expect(await looking.value == ["Alice", "Bob"])
+  }
+
+  @Test func noLookupStartsAfterStop() async {
+    let members = FakeMembers()
+    let names = members.names()
+
+    let found = await Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      return await names.names(of: [alice, bob])
+    }.value
+
+    #expect(found == [alice, bob])
+    #expect(members.lookupCount == 0)
+  }
+
+  @Test func aQueuedTypingListDoesNotComeBackAfterTheRoomIsDropped() {
+    var rows = TypingRows()
+    rows.start(room)
+    rows.apply(["Alice"], in: room)
+    #expect(rows[room] == ["Alice"])
+
+    rows.drop(room)
+    rows.apply(["Alice"], in: room)
+    #expect(rows[room] == [])
+
+    rows.start(room)
+    #expect(rows[room] == [])
   }
 
   @Test func aChangedDisplayNameShowsOnTheNextEvent() async {
@@ -53,7 +107,7 @@ struct OrderedFeedTests {
   }
 
   @Test func nothingIsYieldedAfterStop() async {
-    let members = FakeMembers(holdingFirstLookupOf: alice)
+    let members = FakeMembers(holdingFirstLookupOf: [alice])
     let (typing, output) = AsyncStream<[String]>.makeStream()
     let feed = OrderedFeed.typing(excluding: me, names: members.names()) { output.yield($0) }
 
@@ -70,7 +124,7 @@ struct OrderedFeedTests {
   }
 
   @Test func anIdentityThatIsFineAgainLeavesNoWarning() async {
-    let members = FakeMembers(holdingFirstLookupOf: alice)
+    let members = FakeMembers(holdingFirstLookupOf: [alice])
     let (warnings, output) = AsyncStream<[IdentityWarning]>.makeStream()
     let feed = OrderedFeed.identityWarnings(names: members.names()) { output.yield($0) }
     var warned = warnings.makeAsyncIterator()
@@ -85,10 +139,10 @@ struct OrderedFeedTests {
   }
 
   @Test func aChatListRowKeepsTheLatestTypingList() async {
-    let members = FakeMembers(holdingFirstLookupOf: alice)
+    let members = FakeMembers(holdingFirstLookupOf: [alice])
     let (events, output) = AsyncStream<RoomListEvent>.makeStream()
     let feed = OrderedFeed.typing(
-      roomId: "!room:example.org", excluding: me, names: members.names(), events: output)
+      roomId: room, excluding: me, names: members.names(), events: output)
     let listener = TypingListener { feed.send($0) }
     var received = events.makeAsyncIterator()
 
@@ -102,7 +156,7 @@ struct OrderedFeedTests {
         Issue.record("expected a typing event")
         return
       }
-      #expect(roomId == "!room:example.org")
+      #expect(roomId == room)
       #expect(names == expected)
     }
   }
@@ -110,17 +164,22 @@ struct OrderedFeedTests {
 
 private final class FakeMembers: @unchecked Sendable {
   private let lock = NSLock()
-  private var displayNames = [alice: "Alice"]
-  private var userToHold: String?
-  private var held: CheckedContinuation<Void, Never>?
+  private var displayNames = [alice: "Alice", bob: "Bob"]
+  private var usersToHold: Set<String>
+  private var held: [CheckedContinuation<Void, Never>] = []
+  private var lookups = 0
   private let holds = AsyncStream<Void>.makeStream()
 
-  init(holdingFirstLookupOf userId: String? = nil) {
-    userToHold = userId
+  init(holdingFirstLookupOf userIds: Set<String> = []) {
+    usersToHold = userIds
   }
 
-  func names(timingOut: Bool = false) -> MemberNames {
-    MemberNames(clock: TimeoutClock(expires: timingOut)) { await self.lookup($0) }
+  var heldCount: Int { lock.withLock { held.count } }
+
+  var lookupCount: Int { lock.withLock { lookups } }
+
+  func names(expiring: @escaping @Sendable () -> Bool = { false }) -> MemberNames {
+    MemberNames(clock: TimeoutClock(expired: expiring)) { await self.lookup($0) }
   }
 
   func rename(_ userId: String, to name: String) {
@@ -133,21 +192,21 @@ private final class FakeMembers: @unchecked Sendable {
   }
 
   func release() {
-    lock.withLock {
-      held?.resume()
-      held = nil
+    let waiting = lock.withLock {
+      defer { held = [] }
+      return held
     }
+    for continuation in waiting { continuation.resume() }
   }
 
   private func lookup(_ userId: String) async -> String? {
     let mustHold = lock.withLock {
-      guard userToHold == userId else { return false }
-      userToHold = nil
-      return true
+      lookups += 1
+      return usersToHold.remove(userId) != nil
     }
     if mustHold {
       await withCheckedContinuation { continuation in
-        lock.withLock { held = continuation }
+        lock.withLock { held.append(continuation) }
         holds.continuation.yield()
       }
     }
@@ -156,13 +215,15 @@ private final class FakeMembers: @unchecked Sendable {
 }
 
 private struct TimeoutClock: Clock {
-  let expires: Bool
+  let expired: @Sendable () -> Bool
 
   var now: ContinuousClock.Instant { ContinuousClock().now }
   var minimumResolution: Duration { .zero }
 
   func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {
-    guard !expires else { return }
-    try await Task.sleep(for: .seconds(3600))
+    while !expired() {
+      try Task.checkCancellation()
+      await Task.yield()
+    }
   }
 }

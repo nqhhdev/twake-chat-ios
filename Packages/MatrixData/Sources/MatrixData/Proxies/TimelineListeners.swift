@@ -145,10 +145,7 @@ extension OrderedFeed where Payload == [String] {
     _ yield: @escaping @Sendable ([String]) -> Void
   ) -> OrderedFeed {
     OrderedFeed(keeping: .bufferingNewest(1)) { userIds in
-      var typing: [String] = []
-      for userId in userIds where userId != ownUserId {
-        typing.append(await names.name(of: userId))
-      }
+      let typing = await names.names(of: userIds.filter { $0 != ownUserId })
       guard !Task.isCancelled else { return }
       yield(typing)
     }
@@ -162,10 +159,10 @@ extension OrderedFeed where Payload == [IdentityChange] {
     let states = IdentityStates()
     return OrderedFeed(keeping: .unbounded) { changes in
       let current = await states.apply(changes)
-      var warnings: [IdentityWarning] = []
-      for (userId, kind) in current.sorted(by: { $0.key < $1.key }) {
-        let name = await names.name(of: userId)
-        warnings.append(IdentityWarning(userId: userId, name: name, kind: kind))
+      let violations = current.sorted { $0.key < $1.key }
+      let found = await names.names(of: violations.map(\.key))
+      let warnings = zip(violations, found).map { violation, name in
+        IdentityWarning(userId: violation.key, name: name, kind: violation.value)
       }
       guard !Task.isCancelled else { return }
       yield(warnings)

@@ -69,7 +69,7 @@ public actor RoomListProxy: RoomListRepository {
             try? await service.resetAndAddRoomSubscriptions(roomIds: Array(askedPreviews))
           }
         case .typing(let roomId, let names):
-          typing.names[roomId] = names
+          typing.rows.apply(names, in: roomId)
         case .spaces:
           spaceTree = SpaceGraph.descendants(
             await spaceService.spaceFilters().map {
@@ -351,6 +351,27 @@ extension OrderedFeed where Payload == [String] {
   }
 }
 
+struct TypingRows {
+  private var names: [String: [String]] = [:]
+
+  mutating func start(_ roomId: String) {
+    names[roomId] = []
+  }
+
+  mutating func drop(_ roomId: String) {
+    names[roomId] = nil
+  }
+
+  mutating func apply(_ typing: [String], in roomId: String) {
+    guard names[roomId] != nil else { return }
+    names[roomId] = typing
+  }
+
+  subscript(roomId: String) -> [String] {
+    names[roomId] ?? []
+  }
+}
+
 /// Who types in each joined room of the list, for its row (Flutter `chat_list_item_title.dart`, web `RoomList.tsx`).
 /// The room list's sliding sync carries typing for every room in the list. One subscription per joined room; a room
 /// that leaves the list is dropped. Names are the members' display names, or their ids.
@@ -359,7 +380,7 @@ struct RoomListTyping {
   let events: AsyncStream<RoomListEvent>.Continuation
   private var followed: [String: (handle: TaskHandle, feed: OrderedFeed<[String]>)] = [:]
   /// The people typing in each room, other than the user.
-  var names: [String: [String]] = [:]
+  var rows = TypingRows()
 
   init(client: ClientProxy, events: AsyncStream<RoomListEvent>.Continuation) {
     self.client = client
@@ -381,6 +402,7 @@ struct RoomListTyping {
         events: events)
       let handle = room.subscribeToTypingNotifications(listener: TypingListener { feed.send($0) })
       followed[id] = (handle, feed)
+      rows.start(id)
     }
   }
 
@@ -388,21 +410,20 @@ struct RoomListTyping {
     let room = followed.removeValue(forKey: id)
     room?.handle.cancel()
     room?.feed.stop()
-    names[id] = nil
+    rows.drop(id)
   }
 
   /// `rooms` with who types in each.
   func applied(to rooms: [RoomSummary]) -> [RoomSummary] {
     rooms.map { room in
       var room = room
-      room.typingNames = names[room.id] ?? []
+      room.typingNames = rows[room.id]
       return room
     }
   }
 
   mutating func stopAll() {
     for id in followed.keys { unfollow(id) }
-    names = [:]
   }
 }
 
