@@ -177,7 +177,7 @@ struct AccountsCoordinatorTests {
   @Test
   func accountsWithoutTheirStoreAreNamedInOneNotice() async throws {
     defer { cleanUp() }
-    let roots = Roots()
+    let roots = Roots(inbox: inbox)
     let (accounts, slot) = try await twoAccounts(roots)
 
     await accounts.sessionChanged(.storeMissing(userId: "@bob:b"), in: slot)
