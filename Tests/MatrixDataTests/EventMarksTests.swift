@@ -112,7 +112,7 @@ struct EventMarksTests {
     let reads = Reads(json: Self.meetingJSON("Sync"))
     let marks = marks(reads)
     for _ in 0..<10 {
-      #expect(map("📅 x", reads: reads, marks: marks)?.meeting?.title == "Sync")
+      #expect(map("📅 standup", reads: reads, marks: marks)?.meeting?.title == "Sync")
     }
     #expect(reads.count == 1)
   }
@@ -122,14 +122,17 @@ struct EventMarksTests {
     let edits = Reads(json: nil)
     let marks = EventMarks(
       originalJSON: { _ in reads.read() }, latestEditJSON: { _ in edits.read() })
-    #expect(map("📅 x", reads: reads, marks: marks)?.meeting?.title == "Sync")
+    #expect(map("📅 standup", reads: reads, marks: marks)?.meeting?.title == "Sync")
 
     edits.json =
       #"{"content":{"m.new_content":{"msgtype":"m.text","body":"x","app.twake.chat.meeting":{"title":"Moved","start":0,"end":1}}}}"#
-    #expect(map("x", isEdited: true, reads: reads, marks: marks)?.meeting?.title == "Moved")
+    let edited = {
+      self.map("moved now", isEdited: true, reads: reads, marks: marks)?.meeting?.title
+    }
+    #expect(edited() == "Moved")
     let readsAfterTheEdit = reads.count
     for _ in 0..<3 {
-      #expect(map("x", isEdited: true, reads: reads, marks: marks)?.meeting?.title == "Moved")
+      #expect(edited() == "Moved")
     }
     #expect(reads.count == readsAfterTheEdit)
   }
