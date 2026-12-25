@@ -225,10 +225,10 @@ struct PictureCopyTests {
     let media = HeldMedia(try bytes(.png))
     let copier = PictureCopier()
     var outcomes = 0
-    let task = try #require(
-      copier.start(
-        MediaReference(source: "a"), from: media, to: pasteboard, stillAllowed: { true },
-        finished: { _ in outcomes += 1 }))
+    let started = copier.start(
+      MediaReference(source: "a"), from: media, to: pasteboard, stillAllowed: { true },
+      finished: { _ in outcomes += 1 })
+    let task = try #require(started)
     await waitUntil(within: .seconds(30)) { media.calls == 1 }
 
     copier.cancel()
