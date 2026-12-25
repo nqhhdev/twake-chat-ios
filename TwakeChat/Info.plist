@@ -40,11 +40,11 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Twake Chat uses Face ID to unlock the app when App Lock is on.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Twake Chat uses the camera to take pictures and videos you send in a chat, and to scan QR codes.</string>
+	<string>Twake Chat uses the camera for video calls, to take pictures and videos you send in a chat, and to scan QR codes.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Twake Chat turns voice messages into text on this device when you ask it to transcribe one.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Twake Chat records voice messages with the microphone while you hold the record button.</string>
+	<string>Twake Chat uses the microphone for calls, and to record voice messages while you hold the record button.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Twake Chat checks your contacts' e-mails and phone numbers, in hashed form, with your server's identity service to show who you can chat with. Contacts are never stored or shared otherwise.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

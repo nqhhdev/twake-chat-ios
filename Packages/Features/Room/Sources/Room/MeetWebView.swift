@@ -250,8 +250,10 @@ struct MeetWebView: UIViewRepresentable {
       self.webView = webView
       let center = center
       let id = call.id
-      captureObservation = webView.observe(\.microphoneCaptureState) { webView, _ in
+      captureObservation = webView.observe(\.microphoneCaptureState) {
+        [weak call = self.call] webView, _ in
         MainActor.assumeIsolated {
+          call?.microphoneCapture = MeetMicrophone.Capture(webView.microphoneCaptureState)
           guard center.call?.id == id, center.microphoneMuted,
             webView.microphoneCaptureState == .active
           else { return }
@@ -280,6 +282,7 @@ struct MeetWebView: UIViewRepresentable {
     private func release() {
       observation = nil
       captureObservation = nil
+      call.microphoneCapture = .none
       webView?.releaseCallMedia()
     }
 
@@ -340,13 +343,16 @@ struct MeetWebView: UIViewRepresentable {
       _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
       guard let url = navigationAction.request.url, let target = navigationAction.targetFrame,
-        target.isMainFrame
+        target.isMainFrame || !MeetLink.isWeb(url)
       else { return .allow }
       let decision = MeetLink.navigation(
         to: url, from: webView.url, base: base,
         isLinkTap: navigationAction.navigationType == .linkActivated, opensNewWindow: false)
-      guard decision == .openOutside else { return .allow }
-      openOutside(url)
+      switch decision {
+      case .openOutside: openOutside(url)
+      case .drop: break
+      case .load, .loadInPlace: return .allow
+      }
       return .cancel
     }
 
@@ -360,6 +366,7 @@ struct MeetWebView: UIViewRepresentable {
       {
       case .openOutside: openOutside(url)
       case .load, .loadInPlace: webView.load(navigationAction.request)
+      case .drop: break
       }
       return nil
     }
@@ -372,5 +379,16 @@ struct MeetWebView: UIViewRepresentable {
         scheme: origin.protocol, host: origin.host, port: origin.port, base: base)
         ? .grant : .deny
     }
+  }
+}
+
+extension MeetMicrophone.Capture {
+  init(_ state: WKMediaCaptureState) {
+    self =
+      switch state {
+      case .active: .active
+      case .muted: .muted
+      default: .none
+      }
   }
 }
