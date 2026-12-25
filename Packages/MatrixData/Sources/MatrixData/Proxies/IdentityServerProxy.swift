@@ -58,10 +58,12 @@ public actor IdentityServerProxy: IdentityRepository {
       return .unavailable
     }
     let language = language
-    return await account.terms.status(
+    let status = await account.terms.status(
       server: service.idServer,
       fetch: { () async throws(IdentityError) in try await service.policies(language: language) },
       accepted: { await self.acceptedTerms(client) })
+    if let userId = try? client.userId { contactMatches.termsChecked(status, of: userId) }
+    return status
   }
 
   public func acceptTerms(_ policies: [IdentityPolicy]) async throws(IdentityError) {
