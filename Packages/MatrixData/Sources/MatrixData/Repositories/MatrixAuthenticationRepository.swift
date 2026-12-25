@@ -51,6 +51,9 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private let background: (any BackgroundAssertions)?
   private let retireLimit: Duration
   private let retireClock: any Clock<Duration>
+  private let removeStore: @Sendable (URL) throws -> Void
+  private static let storeRemovalAttempts = 3
+  private static let storeRemovalPause = Duration.milliseconds(200)
   let retentionSettings: MediaRetentionSettings
   nonisolated let sends = SendRegister()
   private var isClearing = false
@@ -89,6 +92,9 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     preferences: UserDefaults = .standard,
     applyMediaPolicy: @escaping MediaPolicyApplier = MatrixAuthenticationRepository.applyToClient,
     retireClock: any Clock<Duration> = ContinuousClock(),
+    removeStore: @escaping @Sendable (URL) throws -> Void = {
+      try FileManager.default.removeItem(at: $0)
+    },
     restoreClient: (@Sendable (StoredSession) async throws -> ClientProxy)?
   ) {
     self.onSessionChange = onSessionChange
@@ -103,6 +109,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.background = background
     self.retireLimit = retireLimit
     self.retireClock = retireClock
+    self.removeStore = removeStore
     retentionSettings = MediaRetentionSettings(defaults: preferences)
     self.applyMediaPolicy = applyMediaPolicy
     self.restoreClient =
@@ -223,7 +230,11 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   public func restoreSession() async throws(AuthenticationError) -> UserSession? {
     do {
       guard !isClosed else { throw AuthenticationError.unknown }
-      guard let stored = try sessionStore.load() else { return nil }
+      guard let stored = try sessionStore.load() else {
+        await removeLeftoverStore()
+        return nil
+      }
+      guard !isLoggingOut else { throw AuthenticationError.unknown }
       if proxy != nil { return UserSessionMapper.userSession(from: stored) }
       if signsOutWithoutStore, !hasStore {
         try? await logout()
@@ -350,6 +361,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
 
   func logout(
     stopLimit: Duration,
+    finalStopLimit: Duration = ClientProxy.syncStopLimit,
     delayingStop: @escaping @Sendable () async -> Void
   ) async throws(AuthenticationError) {
     isLoggingOut = true
@@ -358,17 +370,17 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     let signedOutUserId = try? sessionStore.load()?.userId
     var serverError: (any Error)?
     do {
-      if proxy == nil, let stored = try sessionStore.load() {
-        proxy = try await restoredClient(for: stored)
-      }
-      try await proxy?.logout(stopLimit: stopLimit, delayingStop: delayingStop)
+      try await logOutOfServer(
+        stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
     } catch {
       serverError = error
     }
     proxy = nil
+    clearRestoreInFlight()
+    await RetiringClients.end(at: storeDirectory)
     var localError: (any Error)?
     do {
-      try removeStoreDirectory()
+      try await removeStoreDirectoryRetrying()
     } catch {
       localError = error
     }
@@ -388,6 +400,18 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     if let error = serverError ?? localError {
       throw UserSessionMapper.authenticationError(from: error)
     }
+  }
+
+  private func logOutOfServer(
+    stopLimit: Duration, finalStopLimit: Duration,
+    delayingStop: @escaping @Sendable () async -> Void
+  ) async throws {
+    var client = proxy
+    if client == nil, let stored = try sessionStore.load() {
+      client = try await restoredClient(for: stored)
+    }
+    try await client?.logout(
+      stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
   }
 
   private func restoredClient(for stored: StoredSession) async throws -> ClientProxy {
@@ -428,7 +452,36 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
 
   private func removeStoreDirectory() throws {
     if FileManager.default.fileExists(atPath: storeDirectory.path(percentEncoded: false)) {
-      try FileManager.default.removeItem(at: storeDirectory)
+      do {
+        try removeStore(storeDirectory)
+      } catch {
+        let failure = error as NSError
+        DebugLog.failure("removeStore", NSError(domain: failure.domain, code: failure.code))
+        throw error
+      }
+    }
+  }
+
+  private func removeStoreDirectoryRetrying() async throws {
+    for _ in 1..<Self.storeRemovalAttempts {
+      do {
+        return try removeStoreDirectory()
+      } catch {
+        try? await Task.sleep(for: Self.storeRemovalPause)
+      }
+    }
+    try removeStoreDirectory()
+  }
+
+  private func removeLeftoverStore() async {
+    guard lockHolderName == "app" else { return }
+    await RetiringClients.end(at: storeDirectory)
+    guard proxy == nil, !isSigningIn, pendingSSO == nil, !isLoggingOut else { return }
+    do {
+      guard try sessionStore.load() == nil else { return }
+      try removeStoreDirectory()
+    } catch {
+      return
     }
   }
 }
