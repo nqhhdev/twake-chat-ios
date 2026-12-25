@@ -197,7 +197,7 @@ struct RoomCallViewModelTests {
     #expect(!CallWidgetAction.isHangUp("not json"))
     #expect(CallWidgetAction.isJoined(joinedMessage))
     #expect(!CallWidgetAction.isJoined(hangUpMessage))
-    let posted = CallWidgetAction.deviceMute(audioEnabled: false)
+    let posted = CallWidgetAction.deviceMute(audioEnabled: false, widgetId: nil)
     #expect(CallWidgetAction.audioEnabled(posted, api: "toWidget") == false)
     #expect(CallWidgetAction.audioEnabled(posted, api: "fromWidget") == nil)
     let fromWidget =
@@ -230,20 +230,21 @@ struct RoomCallViewModelTests {
       roomId: "!r", repository: calls, system: system, center: CallCenter())
     await viewModel.load()
     await viewModel.open(title: "Room")
+    await viewModel.fromWidget(joinedMessage)
     system.onMicrophoneMuted?(true)
     let posted = viewModel.activeCall?.postedToWidget ?? []
     #expect(posted.count == 1)
     #expect(CallWidgetAction.audioEnabled(posted[0], api: "toWidget") == false)
     #expect(viewModel.microphoneMuted)
-    #expect(system.events == ["started Room"])
+    #expect(system.events == ["started Room", "connected"])
     system.onMicrophoneMuted?(true)
     #expect(viewModel.activeCall?.postedToWidget.count == 1)
     let unmuted =
       #"{"api":"fromWidget","action":"io.element.device_mute","data":{"audio_enabled":true}}"#
     await viewModel.fromWidget(unmuted)
-    #expect(calls.session.received == [unmuted])
+    #expect(calls.session.received == [joinedMessage, unmuted])
     #expect(!viewModel.microphoneMuted)
-    #expect(system.events == ["started Room", "unmuted"])
+    #expect(system.events == ["started Room", "connected", "unmuted"])
     #expect(viewModel.activeCall?.postedToWidget.count == 1)
   }
 

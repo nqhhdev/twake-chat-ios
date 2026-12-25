@@ -93,6 +93,8 @@ struct ElementCallReleaseTests {
         client: client, base: base)
       let fragment = try #require(session.url.fragment())
       let parameters = fragment.split(separator: "&").map(String.init)
+      let widgetId = try #require(session.widgetId)
+      #expect(parameters.contains { $0.hasSuffix("widgetId=\(widgetId)") })
       #expect(parameters.contains { $0.hasSuffix("theme=dark") })
       #expect(parameters.contains { $0.hasSuffix("fontScale=1.35") })
       #expect(parameters.contains { $0.hasSuffix("skipLobby=true") })

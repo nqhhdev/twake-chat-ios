@@ -229,6 +229,8 @@ struct MeetWebView: UIViewRepresentable {
     private let state: MeetPageState
     private let openOutside: @MainActor (URL) -> Void
     private var observation: NSKeyValueObservation?
+    private var captureObservation: NSKeyValueObservation?
+    private weak var webView: WKWebView?
 
     init(
       call: ActiveCall, base: URL, center: CallCenter, state: MeetPageState,
@@ -244,6 +246,18 @@ struct MeetWebView: UIViewRepresentable {
     func attach(_ webView: WKWebView) {
       webView.uiDelegate = self
       webView.navigationDelegate = self
+      self.webView = webView
+      let center = center
+      let id = call.id
+      captureObservation = webView.observe(\.microphoneCaptureState) { webView, _ in
+        MainActor.assumeIsolated {
+          guard center.call?.id == id, center.microphoneMuted,
+            webView.microphoneCaptureState == .active
+          else { return }
+          webView.setMicrophoneCaptureState(.muted)
+        }
+      }
+      call.releaseMedia = { [weak self] in self?.release() }
       call.deliverToWidget = { [weak webView] message in
         guard let enabled = CallWidgetAction.audioEnabled(message, api: "toWidget") else { return }
         webView?.setMicrophoneCaptureState(enabled ? .active : .muted)
@@ -258,7 +272,14 @@ struct MeetWebView: UIViewRepresentable {
 
     func stop() {
       call.deliverToWidget = nil
+      call.releaseMedia = nil
+      release()
+    }
+
+    private func release() {
       observation = nil
+      captureObservation = nil
+      webView?.releaseCallMedia()
     }
 
     private func settled(_ webView: WKWebView) {

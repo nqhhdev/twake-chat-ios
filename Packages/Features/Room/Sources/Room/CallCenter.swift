@@ -41,7 +41,11 @@ public final class CallCenter {
   @ObservationIgnored private(set) var declineNotice: Task<Void, Never>?
   @ObservationIgnored private(set) var systemEnd: Task<Void, Never>?
 
+  @ObservationIgnored private var heldMute = false
+  @ObservationIgnored private(set) var muteCheck: (requestId: String, timeout: Task<Void, Never>)?
+
   public static let declinedNoticeTime: Duration = .seconds(2)
+  public static let muteAnswerTime: Duration = .seconds(5)
 
   public init(
     audio: AudioSessionCoordinator, system: (any CallSystemReporting)? = nil,
@@ -156,15 +160,13 @@ public final class CallCenter {
     let joined = await call.fromWidget(message)
     guard self.call?.id == callId else { return }
     if joined {
-      connected = true
-      system?.reportConnected(callId)
+      connect(call)
+    }
+    if let answer = CallWidgetAction.muteAnswer(message), answer.requestId == muteCheck?.requestId {
+      if answer.isMuted { forgetMuteCheck() } else { muteFailed(answer.requestId) }
     }
     if let enabled = CallWidgetAction.audioEnabled(message, api: "fromWidget") {
-      let muted = !enabled
-      if microphoneMuted != muted {
-        microphoneMuted = muted
-        system?.reportMicrophoneMuted(muted)
-      }
+      noteWidgetMicrophone(muted: !enabled)
     }
     guard call.hasEnded, !call.isDeclined else { return }
     await serialized {
@@ -180,7 +182,51 @@ public final class CallCenter {
   func setMicrophoneMuted(_ muted: Bool) {
     guard let call, microphoneMuted != muted else { return }
     microphoneMuted = muted
-    call.postToWidget(CallWidgetAction.deviceMute(audioEnabled: !muted))
+    heldMute = muted && !connected
+    sendMicrophoneState(to: call)
+  }
+
+  private func connect(_ call: ActiveCall) {
+    connected = true
+    heldMute = false
+    if microphoneMuted { sendMicrophoneState(to: call) }
+    system?.reportConnected(call.id)
+  }
+
+  private func noteWidgetMicrophone(muted: Bool) {
+    if heldMute, !muted { return }
+    heldMute = false
+    forgetMuteCheck()
+    guard microphoneMuted != muted else { return }
+    microphoneMuted = muted
+    system?.reportMicrophoneMuted(muted)
+  }
+
+  private func sendMicrophoneState(to call: ActiveCall) {
+    forgetMuteCheck()
+    let requestId = UUID().uuidString
+    let widgetId = call.session.widgetId
+    if connected, microphoneMuted, widgetId != nil {
+      let timeout = clock.after(Self.muteAnswerTime) { [weak self] in
+        self?.muteFailed(requestId)
+      }
+      muteCheck = (requestId, timeout)
+    }
+    call.postToWidget(
+      CallWidgetAction.deviceMute(
+        audioEnabled: !microphoneMuted, widgetId: widgetId, requestId: requestId))
+  }
+
+  private func muteFailed(_ requestId: String) {
+    guard muteCheck?.requestId == requestId else { return }
+    forgetMuteCheck()
+    microphoneMuted = false
+    system?.reportMicrophoneMuted(false)
+  }
+
+  private func forgetMuteCheck() {
+    muteCheck?.timeout.cancel()
+    muteCheck = nil
   }
 
   func setOutputRoute(_ route: CallOutputRoute) {
@@ -217,6 +263,7 @@ public final class CallCenter {
     self.outcome = outcome
     self.hasVideo = hasVideo
     connected = false
+    heldMute = false
     startedAt = now()
     microphoneMuted = false
     isMinimized = false
@@ -234,9 +281,8 @@ public final class CallCenter {
   }
 
   func pageLoaded(callId: UUID) {
-    guard call?.id == callId, !connected else { return }
-    connected = true
-    system?.reportConnected(callId)
+    guard let call, call.id == callId, !connected else { return }
+    connect(call)
   }
 
   func endIfCurrent(_ callId: UUID) async {
@@ -260,6 +306,8 @@ public final class CallCenter {
     unbind(system)
     peerWatch?.cancel()
     peerWatch = nil
+    forgetMuteCheck()
+    heldMute = false
     declineNotice?.cancel()
     declineNotice = nil
     self.call = nil
@@ -297,7 +345,7 @@ public final class CallCenter {
   private func peerDeclined(_ id: UUID) {
     guard let call, call.id == id, !call.isDeclined else { return }
     call.markDeclined()
-    call.postToWidget(CallWidgetAction.hangUp())
+    call.postToWidget(CallWidgetAction.hangUp(widgetId: call.session.widgetId))
     declineNotice = clock.after(Self.declinedNoticeTime) { [weak self] in
       self?.endFromSystem(id)
     }
@@ -308,7 +356,7 @@ public final class CallCenter {
   }
 
   private func resumeCallMedia() {
-    call?.postToWidget(CallWidgetAction.deviceMute(audioEnabled: !microphoneMuted))
+    if let call { sendMicrophoneState(to: call) }
   }
 
   private func bind(_ system: (any CallSystemReporting)?) {

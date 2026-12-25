@@ -57,6 +57,7 @@ public enum RoomCallError: Error, Sendable, Equatable {
 public protocol CallWidgetSession: Sendable {
   var url: URL { get }
   var userId: String { get }
+  var widgetId: String? { get }
   func messagesToWidget() async -> AsyncStream<String>
   func receiveFromWidget(_ message: String) async
   func peerDecline() async -> AsyncStream<Void>
@@ -64,6 +65,8 @@ public protocol CallWidgetSession: Sendable {
 }
 
 extension CallWidgetSession {
+  public var widgetId: String? { nil }
+
   public func peerDecline() async -> AsyncStream<Void> {
     AsyncStream { $0.finish() }
   }
