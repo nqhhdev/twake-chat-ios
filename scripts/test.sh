@@ -37,10 +37,12 @@ run_performance() { # "" | unit | record
     unit) options=(-skip-testing:TwakeChatUITests) ;;
     *) echo "usage: scripts/test.sh perf [unit|record]" >&2; exit 2 ;;
   esac
+  if [ "$mode" = record ]; then python3 scripts/perf-baselines.py --check-tree; fi
   find_simulator
   rm -rf "$results"
   mkdir -p build/perf
   if [ "$mode" != unit ]; then
+    unset E2E_HOMESERVER TEST_RUNNER_E2E_HOMESERVER
     export WEB_E2E="${WEB_E2E:-$PWD/e2e}"
     trap 'scripts/e2e.sh down' EXIT
     E2E_PERF_SEED=1 scripts/e2e.sh up
@@ -56,7 +58,9 @@ run_performance() { # "" | unit | record
     ${options[@]+"${options[@]}"}
   xcrun xcresulttool get test-results summary --path "$results" > build/perf/summary.json
   xcrun xcresulttool get test-results metrics --path "$results" > build/perf/metrics.json
-  python3 scripts/perf-baselines.py build/perf/summary.json build/perf/metrics.json \
+  local record=()
+  if [ "$mode" = record ]; then record=(--record); fi
+  python3 scripts/perf-baselines.py ${record[@]+"${record[@]}"} build/perf/summary.json build/perf/metrics.json \
     "$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" > build/perf/report.md
   if [ "$mode" = record ]; then
     cp build/perf/report.md docs/performance-baselines.md

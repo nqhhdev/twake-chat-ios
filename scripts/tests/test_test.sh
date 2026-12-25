@@ -31,7 +31,21 @@ cat > "$work/metrics.json" <<'EOF'
 EOF
 echo '[]' > "$work/no-metrics.json"
 
+echo '{"skippedTests": 1, "devicesAndConfigurations": []}' > "$work/skipped.json"
+cat > "$work/empty-test.json" <<'EOF'
+[{"testIdentifier": "SomeTests/testSomething()", "testRuns": [{"metrics": [
+  {"displayName": "Clock Monotonic Time", "unitOfMeasurement": "s", "measurements": [1]}]}]},
+ {"testIdentifier": "SomeTests/testNothing()", "testRuns": [{"metrics": []}]}]
+EOF
+
 mkdir -p "$work/bin"
+cat > "$work/bin/git" <<'EOF'
+#!/bin/bash
+case "$1" in
+  status) printf '%s' "${DIRTY:-}" ;;
+  *) echo abc1234 ;;
+esac
+EOF
 # Each stub appends its arguments to $CALLS, its working directory to $CALLS.pwd,
 # and exits 1 when $FAIL_ON matches them.
 for tool in swift xcodebuild; do
@@ -46,7 +60,7 @@ done
 cat > "$work/bin/xcrun" <<EOF
 #!/bin/bash
 [ "\$*" = "simctl list devices available" ] && cat "\${SIMCTL_LIST:-$work/simctl.txt}" && exit 0
-[ "\$1 \$4" = "xcresulttool summary" ] && cat "$work/summary.json" && exit 0
+[ "\$1 \$4" = "xcresulttool summary" ] && cat "\${SUMMARY:-$work/summary.json}" && exit 0
 [ "\$1 \$4" = "xcresulttool metrics" ] && cat "\${METRICS:-$work/metrics.json}" && exit 0
 echo "unexpected xcrun \$*" >&2; exit 2
 EOF
@@ -59,7 +73,7 @@ run_case() {
   local dir="$work/$1" fail_on="$2"; shift 2
   mkdir -p "$dir/scripts/tests" "$dir/docs"
   cp "$repo/scripts/test.sh" "$repo/scripts/perf-baselines.py" "$dir/scripts/"
-  printf '#!/bin/bash\necho "e2e.sh $* ${E2E_PERF_SEED:-}" >> "$CALLS"\n' > "$dir/scripts/e2e.sh"
+  printf '#!/bin/bash\necho "e2e.sh $* ${E2E_PERF_SEED:-}${E2E_HOMESERVER:-}" >> "$CALLS"\n' > "$dir/scripts/e2e.sh"
   chmod +x "$dir/scripts/e2e.sh"
   # The architecture check and its fixture test are stubs too: test.sh only has to run them, in order.
   for script in check-architecture.sh tests/check_architecture_test.sh; do
@@ -158,6 +172,9 @@ $perf
 e2e.sh down "
 expect perf "records nothing" test ! -e "$work/perf/docs/performance-baselines.md"
 
+run_case perf-staging 'none' E2E_HOMESERVER=https://example.org
+expect perf-staging "seeds only the local stack" grep -qx 'e2e.sh up 1' "$work/perf-staging/calls"
+
 args=(perf unit)
 run_case perf-unit 'none'
 expect perf-unit "runs no stack and skips the UI tests" test "$calls" = "$perf -skip-testing:TwakeChatUITests"
@@ -166,7 +183,7 @@ args=(perf record)
 run_case perf-record 'none'
 expect perf-record "exits 0" test "$status" -eq 0
 expect perf-record "writes the device and the averages" bash -c \
-  "grep -q 'iPhone 17, iOS 26.0' '$work/perf-record/docs/performance-baselines.md' && grep -q '| 2 | s | 50.0% | 2 |' '$work/perf-record/docs/performance-baselines.md'"
+  "grep -q 'iPhone 17, iOS 26.0' '$work/perf-record/docs/performance-baselines.md' && grep -q '| 2 | s |  | 50.0% | 2 |' '$work/perf-record/docs/performance-baselines.md'"
 
 run_case perf-record-fails 'xcodebuild*'
 expect perf-record-fails "exits non-zero" test "$status" -ne 0
@@ -177,25 +194,60 @@ run_case perf-record-empty 'none' METRICS="$work/no-metrics.json"
 expect perf-record-empty "exits non-zero without measurements" test "$status" -ne 0
 expect perf-record-empty "records nothing" test ! -e "$work/perf-record-empty/docs/performance-baselines.md"
 
+run_case perf-record-empty-test 'none' METRICS="$work/empty-test.json"
+expect perf-record-empty-test "a test without measurements exits non-zero" test "$status" -ne 0
+expect perf-record-empty-test "records nothing" test ! -e "$work/perf-record-empty-test/docs/performance-baselines.md"
+
+run_case perf-record-skipped 'none' SUMMARY="$work/skipped.json"
+expect perf-record-skipped "a skipped test exits non-zero" test "$status" -ne 0
+expect perf-record-skipped "records nothing" test ! -e "$work/perf-record-skipped/docs/performance-baselines.md"
+
+run_case perf-record-dirty 'none' DIRTY=' M scripts/test.sh'
+expect perf-record-dirty "a dirty tree exits non-zero" test "$status" -ne 0
+expect perf-record-dirty "before anything runs" test -z "$calls"
+
 args=(perf nonsense)
 run_case perf-usage 'none'
 expect perf-usage "exits 2 and runs nothing" test "$status $calls" = "2 "
 
-# A class the CI plan skips must be one the Performance plan runs, and every class that plan selects must exist.
-expect plans "the CI plan skips only classes the Performance plan runs" python3 -c '
-import json, pathlib, sys
+# ci.yml does not run this script: run it by hand after adding a performance class. TimelineListPerformanceTests
+# ran in CI before the Performance plan and stays there.
+cat > "$work/plans.py" <<'EOF'
+import json, pathlib, re, sys
+
 root = pathlib.Path(sys.argv[1])
+
+
 def classes(plan, key):
     targets = json.loads((root / plan).read_text())["testTargets"]
     return {name for target in targets for name in target.get(key, [])}
+
+
 skipped = classes("TwakeChat.xctestplan", "skippedTests")
 selected = classes("Performance.xctestplan", "selectedTests")
-sources = "".join(
-    path.read_text() for folder in ("Tests", "Packages") for path in (root / folder).rglob("*Tests.swift")
-    if ".build" not in path.parts)
-missing = [name for name in selected if f"class {name}:" not in sources]
-sys.exit(0 if skipped and skipped <= selected and not missing else 1)
-' "$repo"
+declared = {
+    name
+    for folder in ("Tests", "Packages")
+    for path in (root / folder).rglob("*.swift")
+    if ".build" not in path.parts
+    for name in re.findall(r"class (\w+Tests)\b", path.read_text())
+}
+in_ci = {name for name in declared if name.endswith("PerformanceTests")} - skipped - {"TimelineListPerformanceTests"}
+problems = [f"{name}: runs in CI, add it to skippedTests" for name in sorted(in_ci)]
+problems += [f"{name}: skipped in CI but not in Performance.xctestplan" for name in sorted(skipped - selected)]
+problems += [f"{name}: selected but not declared" for name in sorted(selected - declared)]
+print("\n".join(problems))
+sys.exit(1 if problems or not skipped else 0)
+EOF
+expect plans "every performance class is skipped in CI and run by the Performance plan" \
+  python3 "$work/plans.py" "$repo"
+
+mkdir -p "$work/tree/Tests" "$work/tree/Packages"
+cp "$repo/TwakeChat.xctestplan" "$repo/Performance.xctestplan" "$work/tree/"
+echo 'final class NewThingPerformanceTests: XCTestCase {}' > "$work/tree/Tests/NewThingPerformanceTests.swift"
+python3 "$work/plans.py" "$work/tree" > "$work/plans.out"
+expect plans "a performance class missing from the skip list fails" \
+  grep -q '^NewThingPerformanceTests: runs in CI' "$work/plans.out"
 
 echo "$((cases - failures))/$cases passed"
 [ "$failures" -eq 0 ]

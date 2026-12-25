@@ -24,7 +24,7 @@ final class PerformanceBudgetTests: XCTestCase {
     let app = E2EApp.launch()
     signIn(app)
     openRoom(app, named: ProcessInfo.processInfo.environment["E2E_HISTORY_ROOM"] ?? "E2E History")
-    measureScrollingBack(app)
+    measureScrollingThroughTheHistory(app, oldest: "History 1")
   }
 
   @MainActor func testMediaTimelineScrollHitches() throws {
@@ -33,18 +33,29 @@ final class PerformanceBudgetTests: XCTestCase {
     let app = E2EApp.launch()
     signIn(app)
     openRoom(app, named: room ?? "")
-    measureScrollingBack(app)
+    measureScrollingThroughTheHistory(app, oldest: "Picture 1")
   }
 
-  @MainActor private func measureScrollingBack(_ app: XCUIApplication) {
+  @MainActor private func measureScrollingThroughTheHistory(
+    _ app: XCUIApplication, oldest: String
+  ) {
     let timeline = app.scrollViews.firstMatch
     XCTAssertTrue(timeline.waitForExistence(timeout: Self.timeout), "Timeline")
-    let options = Self.options
-    options.invocationOptions = [.manuallyStop]
-    measure(metrics: [XCTOSSignpostMetric.scrollDecelerationMetric], options: options) {
+    let first = app.staticTexts.matching(
+      NSPredicate(
+        format: "label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@", oldest,
+        oldest + ",", oldest + "\n")
+    ).firstMatch
+    var loadingSwipes = 0
+    while !first.exists, loadingSwipes < 600 {
       timeline.swipeDown(velocity: .fast)
-      stopMeasuring()
-      timeline.swipeUp(velocity: .fast)
+      loadingSwipes += 1
+    }
+    XCTAssertTrue(first.exists, "\(oldest) after \(loadingSwipes) swipes")
+    let options = Self.options
+    let swipes = max(1, loadingSwipes / (options.iterationCount + 1))
+    measure(metrics: [XCTOSSignpostMetric.scrollDecelerationMetric], options: options) {
+      for _ in 0..<swipes { timeline.swipeUp(velocity: .fast) }
     }
   }
 

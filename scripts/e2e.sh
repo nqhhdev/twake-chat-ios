@@ -168,7 +168,11 @@ seed() {
 }
 
 seed_performance() { # alice token, bob token
-  local alice=$1 bob=$2 history media room picture i
+  local alice=$1 bob=$2 history media room picture i rooms
+  rooms=$(api "$alice" GET /joined_rooms | grep -o '![^"]*' | wc -l)
+  for i in $(seq $((rooms + 1)) 40); do
+    api "$alice" POST /createRoom "{\"name\":\"E2E Filler $i\",\"preset\":\"private_chat\"}" >/dev/null
+  done
   history=$(seed_room "$alice" "E2E Large History")
   media=$(seed_room "$alice" "E2E Media")
   for room in "$history" "$media"; do
@@ -195,7 +199,7 @@ seed_performance() { # alice token, bob token
         "{\"msgtype\":\"m.text\",\"body\":\"Picture $i\"}" >/dev/null
     done
   fi
-  log "seeded: E2E Large History (2000 messages), E2E Media (60 pictures)"
+  log "seeded: at least 40 chats, E2E Large History (2000 messages), E2E Media (60 pictures)"
 }
 
 png() { # width height -> a PNG on stdout

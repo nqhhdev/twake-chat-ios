@@ -8,9 +8,9 @@
   ],
   "defaultOptions" : {
     "codeCoverage" : false,
-    "maximumTestExecutionTimeAllowance" : 900,
+    "maximumTestExecutionTimeAllowance" : 1800,
     "testTimeoutsEnabled" : true,
-    "defaultTestExecutionTimeAllowance" : 600
+    "defaultTestExecutionTimeAllowance" : 1800
   },
   "testTargets" : [
     {
