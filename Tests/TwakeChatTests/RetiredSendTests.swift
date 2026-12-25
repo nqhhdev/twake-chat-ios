@@ -144,6 +144,59 @@ struct RetiredSendTests {
   }
 
   @Test
+  func afterSigningOutUploadsAreRefused() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let repository = repository()
+    _ = try await signIn(repository)
+    let client = try #require(await repository.clientProxy)
+    try client.uploads.check()
+
+    try? await repository.logout()
+
+    await #expect(throws: CancellationError.self) { try await client.uploads.run {} }
+  }
+
+  @Test
+  func aRunningUploadFinishesAfterASwitchAndTheRetiredClientThenRefusesMore() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    let repository = repository()
+    _ = try await signIn(repository)
+    let client = try #require(await repository.clientProxy)
+    let release = repository.sends.hold(in: Self.roomId)
+    let answer = AsyncStream<Void>.makeStream()
+    let isStarted = OSAllocatedUnfairLock(initialState: false)
+    let upload = Task {
+      try await client.uploads.run {
+        isStarted.withLock { $0 = true }
+        for await _ in answer.stream { break }
+        try Task.checkCancellation()
+        return "mxc://example.org/sent"
+      }
+    }
+    await waitUntil { isStarted.withLock { $0 } }
+
+    await repository.close()
+
+    try client.uploads.check()
+    answer.continuation.yield()
+    #expect(try await upload.value == "mxc://example.org/sent")
+    release()
+    await waitUntil(within: .seconds(60)) {
+      do {
+        try client.uploads.check()
+        return false
+      } catch {
+        return true
+      }
+    }
+    await RetiringClients.end(at: storeDirectory)
+  }
+
+  @Test
   func anUnansweredSendIsGivenUpAfterTheLimit() async throws {
     defer { cleanUp() }
     let server = try homeserver()

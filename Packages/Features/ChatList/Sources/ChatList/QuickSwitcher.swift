@@ -260,19 +260,8 @@ public struct QuickSwitcherScreen: View {
 }
 
 extension View {
-  public func quickSwitcher(
-    _ switcher: Binding<QuickSwitcherViewModel?>,
-    make: @escaping @MainActor () -> QuickSwitcherViewModel
-  ) -> some View {
-    background {
-      Button(localized("Open a chat")) {
-        switcher.wrappedValue = switcher.wrappedValue == nil ? make() : nil
-      }
-      .keyboardShortcut("k", modifiers: .command)
-      .opacity(0)
-      .accessibilityHidden(true)
-    }
-    .sheet(item: switcher) { viewModel in
+  public func quickSwitcher(_ switcher: Binding<QuickSwitcherViewModel?>) -> some View {
+    sheet(item: switcher) { viewModel in
       QuickSwitcherScreen(viewModel: viewModel) { switcher.wrappedValue = nil }
     }
   }
