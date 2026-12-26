@@ -1,3 +1,5 @@
+import AppShared
+import Foundation
 import MatrixRustSDK
 import os
 
@@ -9,6 +11,7 @@ public enum NotificationProcess {
   }
 
   public static func prepare() {
+    LogRecording.inAppGroup()?.expire()
     MatrixPlatform.begin(lightweight: runtimeRequest())
   }
 }
@@ -40,9 +43,37 @@ public enum MatrixPlatform {
     _ = isSetUp
   }
 
+  public static var hasLogFileWriter: Bool {
+    runtimeChoice.withLock { $0.writesFiles }
+  }
+
+  public static func restartLogFiles() {
+    guard hasLogFileWriter, let files = fileConfiguration() else { return }
+    try? reloadTracingFileWriter(configuration: files)
+  }
+
+  static func fileConfiguration(
+    lightweight: Bool, recording: LogRecording?, now: Date = Date()
+  ) -> TracingFileConfiguration? {
+    guard let recording else { return nil }
+    recording.expire(now: now)
+    guard recording.isOn(now: now), recording.logs.prepare() else { return nil }
+    let source: LogSource = lightweight ? .notificationExtension : .app
+    return TracingFileConfiguration(
+      path: recording.logs.directory.path(percentEncoded: false), filePrefix: source.rawValue,
+      fileSuffix: nil, maxTotalSizeBytes: UInt64(source.maxBytes),
+      maxAgeSeconds: UInt64(DiagnosticLogs.maxAge))
+  }
+
+  private static func fileConfiguration() -> TracingFileConfiguration? {
+    fileConfiguration(
+      lightweight: runtimeChoice.withLock { $0.lightweight }, recording: .inAppGroup())
+  }
+
   private struct RuntimeChoice: Sendable {
     var lightweight = false
     var captured = false
+    var writesFiles = false
   }
 
   private static let runtimeChoice = OSAllocatedUnfairLock(initialState: RuntimeChoice())
@@ -57,12 +88,16 @@ public enum MatrixPlatform {
       let writeToStdoutOrSystem = false
     #endif
     // No trace log packs and no level below info: the SDK's logs then carry no message content.
+    let files = fileConfiguration()
     let config = TracingConfiguration(
-      logLevel: logLevel, traceLogPacks: [], extraTargets: [],
-      writeToStdoutOrSystem: writeToStdoutOrSystem, writeToFiles: nil, sentryConfig: nil)
+      logLevel: logLevel, traceLogPacks: [], extraTargets: [DebugLog.target],
+      writeToStdoutOrSystem: writeToStdoutOrSystem, writeToFiles: files,
+      sentryConfig: nil)
     let lightweight = runtimeChoice.withLock { $0.lightweight }
     do {
       try initPlatform(config: config, useLightweightTokioRuntime: lightweight)
+      runtimeChoice.withLock { $0.writesFiles = files != nil }
+      if files != nil { LogRecording.inAppGroup()?.expire() }
       return true
     } catch {
       return false

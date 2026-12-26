@@ -171,6 +171,7 @@ struct AccountsCoordinatorTests {
     callAvailability: (any CallAvailabilitySource)? = nil,
     callDeclining: (any CallDeclining)? = nil, leftovers: LeftoverStoreSweep? = nil,
     stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = { _ in },
+    recording: LogRecording? = nil, restartLogs: @escaping @MainActor () -> Void = {},
     shownBadges: ShownBadges = ShownBadges()
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
@@ -183,7 +184,7 @@ struct AccountsCoordinatorTests {
       temporaryFiles: temporaryFiles, storedWebData: { stored },
       removeWebData: { removed.identifiers.append($0) },
       messageTexts: messageTexts ?? MessageTextCache(), images: images ?? DecodedImageCache(),
-      background: background, leftovers: leftovers,
+      background: background, leftovers: leftovers, recording: recording, restartLogs: restartLogs,
       stopRemoteNotifications: stopRemoteNotifications,
       setBadge: { shownBadges.counts.append($0) }, makeRoot: roots.make)
   }
@@ -295,6 +296,44 @@ struct AccountsCoordinatorTests {
     }
     #expect(accounts.list.accounts.isEmpty)
     #expect(accounts.notice == .serverNotInformed)
+  }
+
+  private func recordedLogs() throws -> LogRecording {
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let recording = LogRecording(containerURL: root)
+    recording.start()
+    try #require(recording.isOn())
+    try Data("line".utf8).write(to: recording.logs.directory.appending(path: "app.log"))
+    return recording
+  }
+
+  @Test func theSignOutOfTheLastAccountEndsTheRecordingAndDeletesTheLogs() async throws {
+    defer { cleanUp() }
+    let recording = try recordedLogs()
+    let accounts = coordinator(Roots(inbox: inbox), recording: recording)
+    accounts.startAddingAccount()
+    let slot = try #require(accounts.addingSlot)
+    await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
+
+    await accounts.sessionChanged(.signedOut(userId: "@bob:b"), in: slot)
+    #expect(recording.logs.files().map(\.name) == ["app.log"])
+    await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
+    #expect(recording.logs.files().isEmpty)
+    #expect(!recording.isOn())
+  }
+
+  @Test func clearCacheDeletesTheLogsAndKeepsRecording() async throws {
+    defer { cleanUp() }
+    let recording = try recordedLogs()
+    var restarts = 0
+    let accounts = coordinator(
+      Roots(inbox: inbox), recording: recording, restartLogs: { restarts += 1 })
+
+    await accounts.sessionChanged(.storeCleared(failed: false), in: .legacy)
+
+    #expect(recording.logs.files().isEmpty)
+    #expect(recording.isOn())
+    #expect(restarts == 1)
   }
 
   @Test func remoteNotificationsStopOnlyOnceNoAccountIsLeft() async throws {

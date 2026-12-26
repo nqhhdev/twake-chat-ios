@@ -13,6 +13,7 @@ struct TwakeChatApp: App {
 
   init() {
     MatrixPlatform.setUp()
+    ProblemReportService.cleanUpAtLaunch()
     guard let registry = AccountRegistry.inAppGroup(),
       let accessGroup = Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String
     else {
@@ -48,6 +49,7 @@ struct TwakeChatApp: App {
         leftovers: LeftoverStoreSweep(registry: registry, sessionStore: composition.sessionStore),
         meetingReminders: MeetingReminders(accounts: { registry.load() }),
         widgets: widgets, chatIndex: chatIndex,
+        recording: .inAppGroup(),
         makeRoot: composition.root(for:onSessionChange:)))
   }
 
@@ -60,6 +62,7 @@ struct TwakeChatApp: App {
             accounts.widgets?.enteredBackground()
             accounts.chatIndex?.enteredBackground()
           }
+          if phase == .active { ProblemReportService.checkRecording() }
           if phase != .inactive {
             Task { await accounts.refreshMeetingReminders() }
           }

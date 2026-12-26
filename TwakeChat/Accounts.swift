@@ -105,6 +105,8 @@ final class AccountsCoordinator {
   @ObservationIgnored private let messageTexts: MessageTextCache
   @ObservationIgnored private let background: any BackgroundAssertions
   @ObservationIgnored private let images: DecodedImageCache
+  @ObservationIgnored private let recording: LogRecording?
+  @ObservationIgnored private let restartLogs: @MainActor () -> Void
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
@@ -121,7 +123,11 @@ final class AccountsCoordinator {
     messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
     background: any BackgroundAssertions = SystemBackgroundAssertions(),
     leftovers: LeftoverStoreSweep? = nil, meetingReminders: MeetingReminders? = nil,
-    widgets: Widgets? = nil, chatIndex: ChatIndex? = nil,
+    widgets: Widgets? = nil, chatIndex: ChatIndex? = nil, recording: LogRecording? = nil,
+    restartLogs: @escaping @MainActor () -> Void = {
+      MatrixPlatform.restartLogFiles()
+      ProblemReportService.checkRecording()
+    },
     openOutside: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0) },
     stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = {
       $0.stopRemoteNotifications()
@@ -131,6 +137,8 @@ final class AccountsCoordinator {
     },
     makeRoot: @escaping MakeRoot
   ) {
+    self.recording = recording
+    self.restartLogs = restartLogs
     self.setBadge = setBadge
     self.removeWebData = removeWebData
     self.meetingReminders = meetingReminders
@@ -582,7 +590,11 @@ final class AccountsCoordinator {
       await chatIndex?.remove(slot)
       reloadList()
       if removed != nil, let badges { await setBadge(badges.total(for: list)) }
-      if list.accounts.isEmpty { stopRemoteNotifications(root.push) }
+      if list.accounts.isEmpty {
+        stopRemoteNotifications(root.push)
+        recording?.stop()
+        restartLogs()
+      }
       if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {
         PlayedVoiceDefaults.forget(userId: userId)
@@ -598,6 +610,7 @@ final class AccountsCoordinator {
       if case .signInAgain(let known) = notice { userIds = known }
       if !userIds.contains(userId) { notice = .signInAgain(userIds + [userId]) }
     case .storeCleared(let failed):
+      eraseLogs()
       if failed { notice = .cacheNotCleared }
       await widgets?.remove(slot)
       await chatIndex?.remove(slot)
@@ -606,6 +619,13 @@ final class AccountsCoordinator {
       }
       if slot == rootSlot { await rebuild(slot) }
     }
+  }
+
+  private func eraseLogs() {
+    guard let recording else { return }
+    guard recording.isOn() else { return recording.stop() }
+    recording.logs.removeAll()
+    restartLogs()
   }
 
   private func rebuild(_ slot: AccountSlot) async {
@@ -677,6 +697,7 @@ struct AccountsView: View {
 
   var body: some View {
     RootView(coordinator: accounts.root)
+      .modifier(ShakeToReport())
       .id(ObjectIdentifier(accounts.root))
       .environment(restoration)
       .lockWindow(accounts.root.appLock)
