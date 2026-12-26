@@ -216,6 +216,57 @@ struct TimelineRefillTests {
     await close(repository, task)
   }
 
+  @Test func onePressAtTheTopLoadsOnePageAndKeepsTheMessageBeingRead() async throws {
+    let visibleRows = VisibleRows()
+    visibleRows.tracksFrames = true
+    let (viewModel, repository, task) = await openNearTheTop(
+      inNavigation: true, visibleRows: visibleRows)
+    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
+    let inset = scroll.adjustedContentInset.top
+    scroll.setContentOffset(CGPoint(x: 0, y: -inset), animated: false)
+
+    let shown = messages(30)
+    let older = (1...200).map { index in
+      TimelineItem(
+        id: "o\(index)",
+        kind: .message(
+          TimelineMessage(
+            eventId: "$o\(index)", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+            date: Date(timeIntervalSince1970: 1_700_000_000), body: .text("older"))))
+    }
+    let answered = OSAllocatedUnfairLock(initialState: 0)
+    repository.beforeOlderAnswers = {
+      let page = answered.withLock { count in
+        count += 1
+        return count
+      }
+      if page <= 10 { repository.publish(older.suffix(page * 20) + shown) }
+    }
+    func layout() -> [CGFloat]? {
+      guard let row = visibleRows.frames["2"] else { return nil }
+      return [
+        row.minY, scroll.contentOffset.y, CGFloat(viewModel.rows.count), CGFloat(pages(repository)),
+      ]
+    }
+    await waitUntilStill { layout() }
+    let firstHeight = try #require(visibleRows.frames["1"]).height
+    func onScreen() -> CGFloat {
+      (visibleRows.frames["2"]?.minY ?? .infinity) - scroll.contentOffset.y - inset
+    }
+    let before = onScreen()
+    #expect(pages(repository) == 0)
+
+    await viewModel.resumeHistory()
+    await waitUntilStill { viewModel.rows.count > 30 ? layout() : nil }
+
+    let lost = firstHeight - (visibleRows.frames["1"]?.height ?? firstHeight)
+    #expect(pages(repository) == 1)
+    #expect(
+      abs(onScreen() - before) <= lost / 2 + 0.5,
+      "pages \(pages(repository)) moved \(before) \(onScreen()) lost \(lost)")
+    await close(repository, task)
+  }
+
   @Test func openingALongRoomAsksForNoPage() async {
     let (_, repository, task) = await open(messages(30))
 
