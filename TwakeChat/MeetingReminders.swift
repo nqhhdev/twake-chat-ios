@@ -111,13 +111,15 @@ enum MeetingReminderNotification {
 struct MeetingReminderSource: Sendable {
   let userId: String
   let repository: any MeetingReminderRepository
-  var isDoNotDisturbOn: @Sendable () async -> Bool = { false }
-  var schedule: @Sendable () async -> NotificationSchedule? = { nil }
+  var isDoNotDisturbOn: @Sendable () async -> Bool? = { false }
+  var schedule: @Sendable () async throws -> NotificationSchedule? = { nil }
 }
 
 @MainActor
 final class MeetingReminders: MeetingReminderSettings {
   static let leadDefaultsKey = "app.twake.ios.chat.meetingReminderLead"
+  private static let silencedKey = "app.twake.ios.chat.meetingReminderDoNotDisturb."
+  private static let scheduleKey = "app.twake.ios.chat.meetingReminderQuietHours."
 
   private let center: any MeetingReminderCenter
   private let defaults: UserDefaults
@@ -127,8 +129,6 @@ final class MeetingReminders: MeetingReminderSettings {
   private var snapshots: [MeetingReminderRoom: MeetingReminderSnapshot] = [:]
   private var updated: Set<MeetingReminderRoom> = []
   private var mutedRooms: Set<MeetingReminderRoom> = []
-  private var silencedAccounts: Set<String> = []
-  private var schedules: [String: NotificationSchedule] = [:]
   private var work: Task<Void, Never>?
 
   init(
@@ -170,12 +170,14 @@ final class MeetingReminders: MeetingReminderSettings {
   func refresh() async {
     await serialized {
       guard let source = self.source else { return }
-      if await source.isDoNotDisturbOn() {
-        self.silencedAccounts.insert(source.userId)
-      } else {
-        self.silencedAccounts.remove(source.userId)
+      if let isOn = await source.isDoNotDisturbOn() {
+        self.defaults.set(isOn, forKey: Self.silencedKey + source.userId)
       }
-      self.schedules[source.userId] = await source.schedule()
+      do {
+        let schedule = try await source.schedule()
+        self.defaults.set(
+          schedule?.json(keeping: nil), forKey: Self.scheduleKey + source.userId)
+      } catch {}
       await self.sync()
     }
   }
@@ -186,8 +188,8 @@ final class MeetingReminders: MeetingReminderSettings {
       self.snapshots = self.snapshots.filter { $0.key.userId != userId }
       self.updated = self.updated.filter { $0.userId != userId }
       self.mutedRooms = self.mutedRooms.filter { $0.userId != userId }
-      self.silencedAccounts.remove(userId)
-      self.schedules[userId] = nil
+      self.defaults.removeObject(forKey: Self.silencedKey + userId)
+      self.defaults.removeObject(forKey: Self.scheduleKey + userId)
       await self.removePending { $0.userId == userId }
     }
   }
@@ -243,11 +245,19 @@ final class MeetingReminders: MeetingReminderSettings {
     }
     let meetings = MeetingReminderScheduler.meetings(
       pending: held, read: snapshots.values.filter { isSignedIn($0.room.userId) })
+    var silencedAccounts: Set<String> = []
+    var schedules: [String: NotificationSchedule] = [:]
+    for userId in Set(meetings.map(\.userId)) {
+      if defaults.bool(forKey: Self.silencedKey + userId) { silencedAccounts.insert(userId) }
+      schedules[userId] = defaults.data(forKey: Self.scheduleKey + userId)
+        .flatMap(NotificationSchedule.init(json:))
+    }
     var planned = MeetingReminderScheduler.plan(
       meetings, now: now(),
       rules: MeetingReminderRules(
         lead: lead, mutedRooms: mutedRooms, silencedAccounts: silencedAccounts,
-        schedules: schedules))
+        schedules: schedules),
+      pending: pending.values.compactMap { $0 })
     for index in planned.indices {
       let slot = list?.account(userId: planned[index].meeting.userId)?.slot
       planned[index].accountLabel = slot.flatMap { list?.notificationLabel(for: $0) }

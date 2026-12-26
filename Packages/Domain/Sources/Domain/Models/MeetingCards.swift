@@ -37,6 +37,23 @@ public actor MeetingCards {
     store(card, Key(roomId: roomId, eventId: eventId))
   }
 
+  public func keep(_ read: MeetingRead, eventId: String, roomId: String) {
+    keep(read, Key(roomId: roomId, eventId: eventId))
+  }
+
+  public func knownMeetings(roomId: String) -> [RoomMeeting]? {
+    states[roomId]?.compactMap { state -> RoomMeeting? in
+      switch state.content {
+      case .meeting(let card):
+        return RoomMeeting(stateKey: state.stateKey, card: card)
+      case .pointer(let eventId):
+        let key = Key(roomId: roomId, eventId: eventId)
+        guard !gone.contains(key) else { return nil }
+        return RoomMeeting(stateKey: state.stateKey, eventId: eventId, card: cards[key])
+      }
+    }
+  }
+
   public func isGone(eventId: String, roomId: String) -> Bool {
     gone.contains(Key(roomId: roomId, eventId: eventId))
   }
@@ -97,7 +114,7 @@ public actor MeetingCards {
     pending[key] = task
     let read = await task.value
     pending[key] = nil
-    if let card = read.card { store(card, key) }
+    keep(read, key)
     return read
   }
 
@@ -111,12 +128,7 @@ public actor MeetingCards {
       return read
     }
     let read = await task.value
-    let key = Key(roomId: roomId, eventId: eventId)
-    switch read {
-    case .card(let card): store(card, key)
-    case .unavailable: drop(key)
-    case .undecrypted, .failed: break
-    }
+    keep(read, eventId: eventId, roomId: roomId)
     return read
   }
 
@@ -142,9 +154,18 @@ public actor MeetingCards {
 
   private func drop(_ key: Key) {
     let isPointedAt = states[key.roomId]?.contains { $0.content == .pointer(eventId: key.eventId) }
-    guard cards.removeValue(forKey: key) != nil || isPointedAt == true else { return }
-    gone.insert(key)
+    let isNewlyGone = gone.insert(key).inserted
+    guard cards.removeValue(forKey: key) != nil || isNewlyGone && isPointedAt == true
+    else { return }
     changed(key.roomId)
+  }
+
+  private func keep(_ read: MeetingRead, _ key: Key) {
+    switch read {
+    case .card(let card): store(card, key)
+    case .unavailable: drop(key)
+    case .undecrypted, .failed: break
+    }
   }
 
   private func changed(_ roomId: String) {

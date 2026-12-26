@@ -171,6 +171,48 @@ struct MeetingReminderTests {
     #expect(kept == [theirs])
   }
 
+  @Test func raisingTheLeadTooLateKeepsThePendingReminder() {
+    let meeting = Self.reminder(start: "2026-10-01T10:00:00Z")
+    let pending = Self.plan([meeting])
+    let now = Self.date("2026-10-01T09:48:00Z")
+    func plan(_ meeting: MeetingReminder, lead: MeetingReminderLead) -> [PlannedMeetingReminder] {
+      MeetingReminderScheduler.plan(
+        [meeting], now: now, rules: MeetingReminderRules(lead: lead), pending: pending)
+    }
+
+    #expect(plan(meeting, lead: .fifteen) == pending)
+    #expect(plan(meeting, lead: .off).isEmpty)
+    #expect(plan(Self.reminder(start: "2026-10-01T09:55:00Z"), lead: .fifteen).isEmpty)
+  }
+
+  @Test(arguments: [MeetingRead.unavailable, .failed, .undecrypted])
+  func onlyAnUnavailableCardRemovesThePendingReminderAfterARelaunch(read: MeetingRead) async {
+    let cards = MeetingCards()
+    let pending = Self.reminder("p", start: "2026-10-01T10:00:00Z", eventId: "$p")
+    await cards.keep(
+      [RoomMeetingState(stateKey: "p", content: .pointer(eventId: "$p"))], roomId: "!r")
+
+    _ = await cards.resolve(eventId: "$p", roomId: "!r") { read }
+
+    #expect(await kept(pending, cards) == (read == .unavailable ? [] : [pending]))
+  }
+
+  @Test func aRedactionSeenBeforeTheRoomStateStillRemovesTheReminder() async {
+    let cards = MeetingCards()
+    let pending = Self.reminder("p", start: "2026-10-01T10:00:00Z", eventId: "$p")
+    await cards.keep(MeetingRead.unavailable, eventId: "$p", roomId: "!r")
+    await cards.keep(
+      [RoomMeetingState(stateKey: "p", content: .pointer(eventId: "$p"))], roomId: "!r")
+
+    #expect(await kept(pending, cards).isEmpty)
+  }
+
+  private func kept(_ pending: MeetingReminder, _ cards: MeetingCards) async -> [MeetingReminder] {
+    let meetings = await cards.knownMeetings(roomId: "!r") ?? []
+    return MeetingReminderScheduler.meetings(
+      pending: [pending], read: [Self.snapshot(meetings)])
+  }
+
   @Test func theCardsKeptSignalChangesAndForgetARedactedOne() async throws {
     let cards = MeetingCards()
     let card = try #require(Self.card())

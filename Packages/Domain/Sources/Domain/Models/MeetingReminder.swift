@@ -138,18 +138,26 @@ public enum MeetingReminderScheduler {
   }
 
   public static func plan(
-    _ meetings: [MeetingReminder], now: Date, rules: MeetingReminderRules, limit: Int = limit
+    _ meetings: [MeetingReminder], now: Date, rules: MeetingReminderRules,
+    pending: [PlannedMeetingReminder] = [], limit: Int = limit
   ) -> [PlannedMeetingReminder] {
     guard rules.lead != .off else { return [] }
-    let lead = TimeInterval(rules.lead.rawValue * 60)
+    var scheduled: [String: PlannedMeetingReminder] = [:]
+    for reminder in pending { scheduled[reminder.identifier] = reminder }
     let planned = meetings.compactMap { meeting -> PlannedMeetingReminder? in
-      let fireAt = meeting.start.addingTimeInterval(-lead)
+      var lead = rules.lead
+      var fireAt = meeting.start.addingTimeInterval(TimeInterval(-lead.rawValue * 60))
+      if fireAt <= now, let old = scheduled[meeting.identifier],
+        old.meeting.start == meeting.start, old.fireAt > now
+      {
+        (lead, fireAt) = (old.lead, old.fireAt)
+      }
       guard fireAt > now, meeting.end > now,
         !rules.mutedRooms.contains(meeting.room),
         !rules.silencedAccounts.contains(meeting.userId),
         !isQuiet(rules.schedules[meeting.userId], at: fireAt)
       else { return nil }
-      return PlannedMeetingReminder(meeting: meeting, lead: rules.lead, fireAt: fireAt)
+      return PlannedMeetingReminder(meeting: meeting, lead: lead, fireAt: fireAt)
     }
     .sorted {
       $0.fireAt == $1.fireAt ? $0.identifier < $1.identifier : $0.fireAt < $1.fireAt

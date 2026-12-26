@@ -89,12 +89,14 @@ struct MeetingReminderTests {
     return list
   }
 
-  private func reminders() throws -> MeetingReminders {
+  private func reminders(
+    now: Date = Date(timeIntervalSince1970: 1_800_000_000)
+  ) throws -> MeetingReminders {
     let defaults = try #require(UserDefaults(suiteName: suite))
     let list = list()
     return MeetingReminders(
       center: center, defaults: defaults, accounts: { list },
-      now: { Date(timeIntervalSince1970: 1_800_000_000) })
+      now: { now })
   }
 
   private func clean() {
@@ -178,6 +180,36 @@ struct MeetingReminderTests {
       MeetingReminderSource(
         userId: alice, repository: repository, isDoNotDisturbOn: { true }))
     #expect(center.requests.isEmpty)
+  }
+
+  @Test func aFailedDoNotDisturbOrQuietHoursReadKeepsTheLastAnswer() async throws {
+    defer { clean() }
+    let reminders = try reminders()
+    let repository = Meetings(alice)
+    let never = NotificationSchedule(
+      enabled: true, timeZone: "UTC", days: [], start: 0, end: 60)
+    var source = MeetingReminderSource(userId: alice, repository: repository)
+
+    source.isDoNotDisturbOn = { true }
+    await reminders.follow(source)
+    source.isDoNotDisturbOn = { nil }
+    await reminders.follow(source)
+    #expect(center.requests.isEmpty)
+    source.isDoNotDisturbOn = { false }
+    await reminders.follow(source)
+    #expect(center.requests.count == 1)
+
+    source.schedule = { never }
+    await reminders.follow(source)
+    source.schedule = { throw NotificationScheduleError.requestFailed }
+    await reminders.follow(source)
+    #expect(center.requests.isEmpty)
+    let relaunched = try self.reminders()
+    await relaunched.follow(source)
+    #expect(center.requests.isEmpty)
+    source.schedule = { nil }
+    await relaunched.follow(source)
+    #expect(center.requests.count == 1)
   }
 
   @Test func theJoinActionCarriesOnlyAWebLink() throws {

@@ -72,6 +72,7 @@ public protocol AccountSettingsRepository: Sendable {
 
   /// Do not disturb: every notification of the account is off (the `.m.rule.master` push rule is enabled).
   func isDoNotDisturbOn() async -> Bool
+  func doNotDisturbAnswer() async -> Bool?
 
   /// Turns do not disturb on or off, for every device of the account.
   func setDoNotDisturb(_ on: Bool) async throws(SettingsError)
@@ -145,6 +146,7 @@ public protocol AccountSettingsRepository: Sendable {
 extension AccountSettingsRepository {
   public func block(userId: String) async throws(SettingsError) { throw .requestFailed }
   public func isDoNotDisturbOn() async -> Bool { false }
+  public func doNotDisturbAnswer() async -> Bool? { await isDoNotDisturbOn() }
   public func setDoNotDisturb(_ on: Bool) async throws(SettingsError) { throw .requestFailed }
   public func startIdentityReset() async throws(SettingsError) -> IdentityResetStep {
     throw .requestFailed

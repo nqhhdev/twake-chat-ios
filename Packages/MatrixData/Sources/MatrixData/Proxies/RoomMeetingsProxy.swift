@@ -68,7 +68,7 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
     let reading = Task {
       let publish = { @Sendable in
         let read = await Self.read(eventId, in: timeline)
-        if let card = read.card { await cache.keep(card, eventId: eventId, roomId: roomId) }
+        await cache.keep(read, eventId: eventId, roomId: roomId)
         continuation.yield(read)
       }
       await publish()
@@ -191,11 +191,13 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
   }
 
   private static func read(_ eventId: String, in timeline: Timeline) async -> MeetingRead {
-    guard let item = try? await timeline.getEventTimelineItemByEventId(eventId: eventId),
-      case .msgLike(let content) = item.content
-    else { return .unavailable }
+    guard let item = try? await timeline.getEventTimelineItemByEventId(eventId: eventId)
+    else { return .failed }
+    guard case .msgLike(let content) = item.content else { return .unavailable }
     if case .unableToDecrypt = content.kind { return .undecrypted }
+    if case .redacted = content.kind { return .unavailable }
     let debug = item.lazyProvider.debugInfo()
+    guard debug.originalJson != nil || debug.latestEditJson != nil else { return .failed }
     let card = MeetingCard.read(
       originalJSON: debug.originalJson, latestEditJSON: debug.latestEditJson)
     return card.map(MeetingRead.card) ?? .unavailable
@@ -214,23 +216,7 @@ public struct MeetingReminderProxy: MeetingReminderRepository {
   }
 
   public func knownRoomMeetings(roomId: String) async -> [RoomMeeting]? {
-    guard let cards = await clientProxy()?.meetingCards,
-      let states = await cards.knownStates(roomId: roomId)
-    else { return nil }
-    var meetings: [RoomMeeting] = []
-    for state in states {
-      switch state.content {
-      case .meeting(let card):
-        meetings.append(RoomMeeting(stateKey: state.stateKey, card: card))
-      case .pointer(let eventId):
-        if await cards.isGone(eventId: eventId, roomId: roomId) { continue }
-        meetings.append(
-          RoomMeeting(
-            stateKey: state.stateKey, eventId: eventId,
-            card: await cards.card(eventId: eventId, roomId: roomId)))
-      }
-    }
-    return meetings
+    await clientProxy()?.meetingCards.knownMeetings(roomId: roomId)
   }
 
   public func reminderRoomState(roomId: String) async -> MeetingReminderRoomState {

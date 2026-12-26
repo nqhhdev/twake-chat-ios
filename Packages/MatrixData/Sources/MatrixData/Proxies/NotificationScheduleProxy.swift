@@ -25,9 +25,20 @@ public actor NotificationScheduleProxy: NotificationScheduleRepository {
   }
 
   public func schedule(for userId: String) async -> NotificationSchedule? {
-    guard let session = await session(), session.userId == userId else { return nil }
-    let stored = await session.access.storedAccountData(
-      eventType: NotificationSchedule.accountDataType)
+    try? await readSchedule(for: userId)
+  }
+
+  public func readSchedule(for userId: String)
+    async throws(NotificationScheduleError) -> NotificationSchedule?
+  {
+    guard let session = await session(), session.userId == userId else { throw .notSignedIn }
+    let stored: String?
+    do {
+      stored = try await session.access.readStoredAccountData(
+        eventType: NotificationSchedule.accountDataType)
+    } catch {
+      throw .requestFailed
+    }
     var content = stored
     if let unechoed, unechoed.userId == userId {
       if stored == unechoed.before {

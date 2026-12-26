@@ -278,12 +278,14 @@ final class RootCoordinator {
     }
     var source = MeetingReminderSource(userId: userId, repository: meetingReminderRepository)
     if let accountSettings {
-      source.isDoNotDisturbOn = { await accountSettings.isDoNotDisturbOn() }
+      source.isDoNotDisturbOn = { await accountSettings.doNotDisturbAnswer() }
     }
     if let capabilities, let notificationSchedule {
       source.schedule = {
-        guard await capabilities.current().twakeChat.quietHoursEnabled else { return nil }
-        return await notificationSchedule.schedule(for: userId)
+        guard await capabilities.current().twakeChat.quietHoursEnabled else {
+          throw NotificationScheduleError.requestFailed
+        }
+        return try await notificationSchedule.readSchedule(for: userId)
       }
     }
     await meetingReminders.follow(source)
