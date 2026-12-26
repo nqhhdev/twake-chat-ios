@@ -168,7 +168,6 @@ struct RoomContentViewModelTests {
     let task = Task { await viewModel.start() }
     await waitUntil { repository.calls.contains(.open) }
     repository.publish([])
-    await waitUntil { repository.calls.contains(.loadOlder) }
     let loader = Task { await viewModel.loadOlderWhileVisible() }
     await waitUntil { repository.calls.filter { $0 == .loadOlder }.count >= 4 }
     loader.cancel()

@@ -84,7 +84,9 @@ struct TimelineRefillTests {
     window.layoutIfNeeded()
 
     await waitUntil { pages(repository) >= 3 }
-    #expect(pages(repository) >= 3)
+    #expect(
+      pages(repository) >= 3,
+      "offset \(scroll.contentOffset.y), \(scroll.contentSize.height), \(scroll.bounds.height)")
     await close(repository, task)
   }
 

@@ -38,11 +38,11 @@ struct TimelineScroll: View {
   private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
 
   private var topRequest: Int? {
-    isNearTop && !isShort && scenePhase != .background ? pulls : nil
+    isNearTop && !isShort && viewModel.isSceneActive ? pulls : nil
   }
 
   private var newerRequest: Int? {
-    viewModel.isFocused && isNearBottom && scenePhase != .background ? pulls : nil
+    viewModel.isFocused && isNearBottom && viewModel.isSceneActive ? pulls : nil
   }
 
   private var needsOlder: Bool {
