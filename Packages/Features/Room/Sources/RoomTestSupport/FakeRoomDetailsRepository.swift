@@ -87,9 +87,19 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
     if fails { throw .requestFailed }
     lock.withLock {
       if let current = _channel {
-        _channel = ChannelSettings(isOwner: current.isOwner, gifsEnabled: enabled)
+        _channel = ChannelSettings(
+          isOwner: current.isOwner, gifsEnabled: enabled, publicPage: current.publicPage)
       }
     }
+  }
+
+  public func setPublicPage(_ enabled: Bool, roomId: String) async throws(RoomDetailsError) {
+    let fails = lock.withLock {
+      _channelChanges.append("public page \(enabled)")
+      return _channelFails
+    }
+    if fails { throw .requestFailed }
+    lock.withLock { _channel?.publicPage?.isEnabled = enabled }
   }
 
   /// Fed by tests to report a room change, as the SDK does on a sync.

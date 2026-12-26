@@ -69,13 +69,42 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     let level = powerLevels?.userPowerLevels()[ownUserId] ?? 0
     let gifsContent = await stateContent(
       ChannelSettings.gifsStateType, roomId: roomId, client: client)
+    let canChangePage =
+      powerLevels?.canOwnUserSendState(
+        stateEvent: stateEventTypeFromString(s: PublicPage.stateType)) ?? false
     return ChannelSettings(
       isOwner: ChannelSettings.isOwner(canInvite: canInvite, powerLevel: level),
-      gifsEnabled: ChannelSettings.isEnabled(gifsContent) != false)
+      gifsEnabled: ChannelSettings.isEnabled(gifsContent) != false,
+      publicPage: await publicPage(
+        of: room, info: info, canChange: canChangePage, client: client))
+  }
+
+  private func publicPage(of room: Room, info: RoomInfo, canChange: Bool, client: ClientProxy) async
+    -> PublicPage?
+  {
+    guard let base = await capabilities?.current().publicPagesURL else { return nil }
+    let encryption = try? await room.latestEncryptionState()
+    guard
+      PublicPage.isOffered(
+        isDirect: info.isDirect, isSpace: info.isSpace,
+        isKnownUnencrypted: encryption == .notEncrypted,
+        joinRule: Self.joinRule(info.joinRule),
+        historyVisibility: Self.historyVisibility(info.historyVisibility)),
+      let link = PublicPage.link(
+        base: base, alias: info.canonicalAlias, roomId: info.id,
+        serverName: ServerCapabilitiesParser.serverName(ofUserId: room.ownUserId()))
+    else { return nil }
+    let content = await stateContent(PublicPage.stateType, roomId: info.id, client: client)
+    return PublicPage(
+      isEnabled: ChannelSettings.isEnabled(content) == true, canChange: canChange, link: link)
   }
 
   public func setGifs(_ enabled: Bool, roomId: String) async throws(RoomDetailsError) {
     try await sendState(ChannelSettings.gifsStateType, enabled: enabled, roomId: roomId)
+  }
+
+  public func setPublicPage(_ enabled: Bool, roomId: String) async throws(RoomDetailsError) {
+    try await sendState(PublicPage.stateType, enabled: enabled, roomId: roomId)
   }
 
   static func statePath(_ type: String, roomId: String) -> String {

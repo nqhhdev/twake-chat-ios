@@ -1,6 +1,7 @@
 import DesignSystem
 import Domain
 import SwiftUI
+import UIKit
 
 struct ChannelSettingsSection: View {
   let viewModel: RoomDetailsViewModel
@@ -17,6 +18,60 @@ struct ChannelSettingsSection: View {
     } footer: {
       Text(footer)
     }
+    if let page = channel.publicPage, page.isShown {
+      publicPageSection(page)
+    }
+  }
+
+  private func publicPageSection(_ page: PublicPage) -> some View {
+    Section {
+      if page.canChange {
+        Toggle(isOn: publicPageBinding(page)) {
+          Label(localized("Public web page"), systemImage: "globe")
+        }
+        .disabled(viewModel.isChangingChannel)
+        .alert(
+          localized("Turn on the public web page?"),
+          isPresented: Bindable(viewModel).isConfirmingPublicPage
+        ) {
+          Button(localized("Turn On")) { Task { await viewModel.setPublicPage(true) } }
+          Button(localized("Cancel"), role: .cancel) {}
+        } message: {
+          Text(
+            localized(
+              "Anyone on the web will be able to read the messages of this channel, and search engines can index them."
+            ))
+        }
+      }
+      if page.isEnabled {
+        Button {
+          UIPasteboard.general.url = page.link
+          AccessibilityNotification.Announcement(localized("Public link copied")).post()
+        } label: {
+          Label(localized("Copy Public Link"), systemImage: "link")
+        }
+        .disabled(viewModel.isChangingChannel)
+      }
+    } footer: {
+      Text(
+        page.isEnabled
+          ? localized(
+            "Anyone on the web can read the messages of this channel, and search engines can index them."
+          )
+          : localized("This channel has no public web page."))
+    }
+  }
+
+  private func publicPageBinding(_ page: PublicPage) -> Binding<Bool> {
+    Binding(
+      get: { page.isEnabled },
+      set: { enabled in
+        if enabled {
+          viewModel.isConfirmingPublicPage = true
+        } else {
+          Task { await viewModel.setPublicPage(false) }
+        }
+      })
   }
 
   private var gifsBinding: Binding<Bool> {

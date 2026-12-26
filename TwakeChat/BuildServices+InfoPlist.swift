@@ -10,7 +10,8 @@ extension BuildServices {
       supportURL: string("SupportURL").flatMap(URL.init(string:)),
       analyticsEnabled: string("AnalyticsEnabled") == "YES",
       analyticsURL: string("AnalyticsURL").flatMap(URL.init(string:)),
-      apps: string("AppGridFile").map { apps(named: $0, in: bundle) } ?? [])
+      apps: string("AppGridFile").map { apps(named: $0, in: bundle) } ?? [],
+      publicPagesURL: string("PublicPagesURL").flatMap(URL.init(string:)))
   }
 
   static func apps(named name: String, in bundle: Bundle) -> [TwakeApp] {

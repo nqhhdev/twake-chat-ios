@@ -88,6 +88,7 @@ public final class RoomDetailsViewModel {
   public private(set) var channel: ChannelSettings?
   @ObservationIgnored public var onGifsChanged: (@MainActor (Bool) -> Void)?
   public private(set) var isChangingChannel = false
+  public var isConfirmingPublicPage = false
 
   @ObservationIgnored public private(set) lazy var publication = RoomPublicationViewModel(
     repository: repository, roomId: roomId
@@ -360,7 +361,7 @@ public final class RoomDetailsViewModel {
       !isChangingChannel
     else { return }
     let previous = channel
-    channel = ChannelSettings(isOwner: true, gifsEnabled: enabled)
+    channel?.gifsEnabled = enabled
     isChangingChannel = true
     defer { isChangingChannel = false }
     errorMessage = nil
@@ -371,6 +372,25 @@ public final class RoomDetailsViewModel {
     } catch {
       channel = previous
       errorMessage = localized("Could not change the GIFs of this chat. Please try again.")
+    }
+  }
+
+  public func setPublicPage(_ enabled: Bool) async {
+    guard let page = channel?.publicPage, page.canChange, page.isEnabled != enabled,
+      !isChangingChannel
+    else { return }
+    let previous = channel
+    channel?.publicPage?.isEnabled = enabled
+    isChangingChannel = true
+    defer { isChangingChannel = false }
+    errorMessage = nil
+    do {
+      try await repository.setPublicPage(enabled, roomId: roomId)
+      await loadChannel()
+    } catch {
+      channel = previous
+      errorMessage = localized(
+        "Could not change the public web page of this channel. Please try again.")
     }
   }
 

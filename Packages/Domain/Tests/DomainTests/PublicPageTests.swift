@@ -1,0 +1,65 @@
+import Domain
+import Foundation
+import Testing
+
+struct PublicPageTests {
+  private let base = URL(string: "https://pages.example.org")!
+
+  private func capabilities(build: String?, announced: Bool = true) -> ServerCapabilities {
+    ServerCapabilities(
+      twakeChat: .init(
+        sideService: announced ? URL(string: "https://side.example.org") : nil),
+      build: BuildServices(publicPagesURL: build.flatMap(URL.init(string:))))
+  }
+
+  @Test func thePagesNeedAnHttpsBuildSettingAndAnAnnouncedService() {
+    #expect(capabilities(build: "https://pages.example.org").publicPagesURL == base)
+    #expect(capabilities(build: nil).publicPagesURL == nil)
+    #expect(capabilities(build: "").publicPagesURL == nil)
+    #expect(capabilities(build: "http://pages.example.org").publicPagesURL == nil)
+    #expect(capabilities(build: "https://pages.example.org?a=1").publicPagesURL == nil)
+    let unannounced = capabilities(build: "https://pages.example.org", announced: false)
+    #expect(unannounced.publicPagesURL == nil)
+  }
+
+  @Test func theLinkUsesTheAddressOfThisServerElseTheEscapedRoomId() {
+    func link(_ alias: String?, roomId: String = "!a/b?c#d:example.org") -> String? {
+      PublicPage.link(base: base, alias: alias, roomId: roomId, serverName: "example.org")?
+        .absoluteString
+    }
+    let byId = "https://pages.example.org/b/!a%2Fb%3Fc%23d%3Aexample.org"
+    #expect(link("#news-1:example.org") == "https://pages.example.org/b/news-1")
+    #expect(link(nil) == byId)
+    #expect(link("#News:example.org") == byId)
+    #expect(link("#../x:example.org") == byId)
+    #expect(link("#news:elsewhere.org") == byId)
+    #expect(link("#\(String(repeating: "a", count: 65)):example.org") == byId)
+  }
+
+  @Test func aTrailingSlashAndAPathOfTheServiceAreKept() {
+    let link = PublicPage.link(
+      base: URL(string: "https://example.org/pages/")!, alias: nil, roomId: "!abc",
+      serverName: "example.org")
+    #expect(link?.absoluteString == "https://example.org/pages/b/!abc")
+  }
+
+  @Test func onlyAnOpenUnencryptedChannelIsOffered() {
+    func offered(
+      isDirect: Bool = false, isSpace: Bool = false, isKnownUnencrypted: Bool = true,
+      joinRule: RoomDetails.JoinRule? = .public,
+      history: RoomDetails.HistoryVisibility? = .worldReadable
+    ) -> Bool {
+      PublicPage.isOffered(
+        isDirect: isDirect, isSpace: isSpace, isKnownUnencrypted: isKnownUnencrypted,
+        joinRule: joinRule, historyVisibility: history)
+    }
+    #expect(offered())
+    #expect(!offered(isDirect: true))
+    #expect(!offered(isSpace: true))
+    #expect(!offered(isKnownUnencrypted: false))
+    #expect(!offered(joinRule: .invite))
+    #expect(!offered(joinRule: nil))
+    #expect(!offered(history: .shared))
+    #expect(!offered(history: nil))
+  }
+}

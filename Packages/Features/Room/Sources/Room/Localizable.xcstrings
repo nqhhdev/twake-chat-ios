@@ -7,10 +7,46 @@
         "vi": {"stringUnit": {"state": "translated", "value": "Thêm vào Lịch"}}
       }
     },
+    "Anyone on the web can read the messages of this channel, and search engines can index them.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Toute personne sur le web peut lire les messages de ce canal, et les moteurs de recherche peuvent les indexer."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bất kỳ ai trên web đều có thể đọc tin nhắn của kênh này, và các công cụ tìm kiếm có thể lập chỉ mục chúng."}}
+      }
+    },
+    "Anyone on the web will be able to read the messages of this channel, and search engines can index them.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Toute personne sur le web pourra lire les messages de ce canal, et les moteurs de recherche pourront les indexer."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bất kỳ ai trên web đều sẽ đọc được tin nhắn của kênh này, và các công cụ tìm kiếm có thể lập chỉ mục chúng."}}
+      }
+    },
+    "Copy Public Link": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Copier le lien public"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Sao chép liên kết công khai"}}
+      }
+    },
+    "Could not change the public web page of this channel. Please try again.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de modifier la page web publique de ce canal. Veuillez réessayer."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể thay đổi trang web công khai của kênh này. Vui lòng thử lại."}}
+      }
+    },
     "Meetings": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Réunions"}},
         "vi": {"stringUnit": {"state": "translated", "value": "Cuộc họp"}}
+      }
+    },
+    "Public link copied": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Lien public copié"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đã sao chép liên kết công khai"}}
+      }
+    },
+    "Public web page": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Page web publique"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Trang web công khai"}}
       }
     },
     "See all": {
@@ -35,6 +71,12 @@
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Réunion associée au salon"}},
         "vi": {"stringUnit": {"state": "translated", "value": "Đã gắn cuộc họp với phòng"}}
+      }
+    },
+    "This channel has no public web page.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Ce canal n’a pas de page web publique."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Kênh này không có trang web công khai."}}
       }
     },
     "This meeting is already associated with the room.": {
@@ -65,6 +107,12 @@
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Impossible de charger les réunions."}},
         "vi": {"stringUnit": {"state": "translated", "value": "Không tải được các cuộc họp."}}
+      }
+    },
+    "Turn on the public web page?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Activer la page web publique ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bật trang web công khai?"}}
       }
     },
     "You started a voice call": {
