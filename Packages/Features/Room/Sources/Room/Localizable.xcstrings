@@ -1,6 +1,60 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Meetings": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Réunions"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc họp"}}
+      }
+    },
+    "See all": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Tout voir"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xem tất cả"}}
+      }
+    },
+    "Details unavailable": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Détails indisponibles"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không xem được chi tiết"}}
+      }
+    },
+    "Associate with the room": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Associer au salon"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Gắn với phòng"}}
+      }
+    },
+    "Meeting associated with the room": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Réunion associée au salon"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đã gắn cuộc họp với phòng"}}
+      }
+    },
+    "This meeting is already associated with the room.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Cette réunion est déjà associée au salon."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc họp này đã được gắn với phòng."}}
+      }
+    },
+    "Could not associate the meeting.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible d’associer la réunion."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể gắn cuộc họp."}}
+      }
+    },
+    "Could not remove the meeting.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de retirer la réunion."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể gỡ cuộc họp."}}
+      }
+    },
+    "Meeting options": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Options de la réunion"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tuỳ chọn cuộc họp"}}
+      }
+    },
     "You started a voice call": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Vous avez lancé un appel vocal"}},

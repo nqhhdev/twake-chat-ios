@@ -138,6 +138,7 @@ public final class RoomViewModel {
   /// The user may delete other people's messages, as a moderator; loaded with the timeline.
   public private(set) var canRedactOthers = false
   public private(set) var canPin = true
+  var meetingLinks: RoomMeetingLinks?
   @ObservationIgnored let saved: (any SavedMessagesRepository)?
   @ObservationIgnored let threadPrefs: (any ThreadPrefsRepository)?
   /// On a thread's screen: what the user chose for it, shared with the web app; `nil` when nothing was chosen.

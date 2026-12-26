@@ -55,6 +55,7 @@ public struct RoomDetailsScreen: View {
       }
       .sheet(item: $report) { ReportSheet(flow: $0) }
       .task { await viewModel.load() }
+      .task { await viewModel.meetings?.load() }
       .task { await viewModel.followChanges() }
       .task { viewModel.joinRequests?.start() }
       .onDisappear { viewModel.cancelLeaveCheck() }
@@ -189,6 +190,9 @@ public struct RoomDetailsScreen: View {
         }
         if let channel = viewModel.channel {
           ChannelSettingsSection(viewModel: viewModel, channel: channel)
+        }
+        if let meetings = viewModel.meetings, !meetings.meetings.isEmpty {
+          RoomMeetingsSection(viewModel: meetings)
         }
         if viewModel.hasContentTabs {
           Section {

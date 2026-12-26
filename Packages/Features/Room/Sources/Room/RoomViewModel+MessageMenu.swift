@@ -72,6 +72,7 @@ extension RoomViewModel {
     context.canSave = canSave
     context.isSaved = isSaved(message)
     context.isPinned = isPinned(message)
+    context.canAssociateMeeting = canAssociateMeeting(message)
     context.canTranscribe = canTranscribe(message)
     if case .transcribed = transcription(of: message) { context.isTranscribed = true }
     context.canTranslate = canTranslate(message)

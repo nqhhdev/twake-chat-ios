@@ -115,6 +115,9 @@ public final class RoomDetailsViewModel {
 
   public let joinRequests: JoinRequestsViewModel?
 
+  @ObservationIgnored public private(set) lazy var meetings: RoomMeetingsViewModel? = repository
+    .roomMeetings.map { RoomMeetingsViewModel(repository: $0, roomId: roomId) }
+
   func rolesModel() -> RoomRolesViewModel {
     RoomRolesViewModel(repository: repository, roomId: roomId, members: members)
   }
@@ -226,6 +229,7 @@ public final class RoomDetailsViewModel {
       guard case .loaded = state else { continue }
       await reloadDetails()
       if !isChangingChannel { await loadChannel() }
+      await meetings?.load()
       try? await reloadClock.sleep(for: settle)
       if Task.isCancelled { return }
     }
