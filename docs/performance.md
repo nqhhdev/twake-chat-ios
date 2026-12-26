@@ -16,7 +16,8 @@ The first two need Docker. They remove the stack's volumes at the end, as `scrip
 `iPhone 17` on iOS 26 (the normal `scripts/test.sh` stays on iOS 26). `perf` seeds and tests only the local stack: it ignores `E2E_HOMESERVER`. `perf record` stops when the
 tree has uncommitted changes, and writes nothing when a test was skipped or has no measurement. Compare numbers only between runs on the same Mac, simulator and iOS version.
 
-There are no baselines until someone runs `perf record`; commit the file it writes. A later run does not fail on a
+The committed [baselines](performance-baselines.md) were recorded on the simulator named `PR Evidence iPhone`
+(an iPhone 18 Pro) on iOS 27.2. They compare only with runs on the same simulator and iOS version. A later run does not fail on a
 slower number by itself: compare its table with the committed one, or set baselines in Xcode's test report.
 
 ## Budgets
