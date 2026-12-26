@@ -8,7 +8,9 @@ tags: [testing, e2e, xcuitest]
 
 The `TwakeChatUITests` target drives the Debug app on a simulator against a real homeserver. It runs from its own
 test plan, `E2E.xctestplan`, so `xcodebuild test` with the default plan (`TwakeChat.xctestplan`) does not start it.
-Tracking issue: #83.
+Tracking issue: #83. The plan skips
+`PerformanceBudgetTests`: its measurements take longer than the plan's time allowance and need the large seed, so they
+run from `Performance.xctestplan` only ([performance.md](performance.md)).
 
 ## Run it
 
@@ -54,7 +56,7 @@ password login answered `403 M_FORBIDDEN`, so this path is not usable yet.
 ## Harness
 
 - **Launch environment** (`TwakeChat/E2EHarness.swift`, Debug only): `IS_RUNNING_E2E_TESTS=1`,
-  `E2E_RESET_SESSION=1` deletes the saved session and the SDK store before launch, `E2E_HOMESERVER` fills the
+  `E2E_RESET_SESSION=1` deletes the saved session, the SDK store and the saved scroll places before launch, `E2E_HOMESERVER` fills the
   homeserver field.
 - **Test configuration** (`Tests/TwakeChatUITests/E2EApp.swift`): `E2E_HOMESERVER`, `E2E_USER`, `E2E_PASSWORD`,
   `E2E_PEER`, `E2E_DISPLAY_NAME`, passed as `TEST_RUNNER_E2E_*` by `scripts/e2e.sh` (the prefix is stripped,

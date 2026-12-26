@@ -97,9 +97,16 @@ native_up() {
 }
 
 native_down() {
-  [ -f "$NATIVE_DATA/synapse.pid" ] || return 0
-  kill "$(cat "$NATIVE_DATA/synapse.pid")" 2>/dev/null || true
-  rm -f "$NATIVE_DATA/synapse.pid"
+  local pidfile="$NATIVE_DATA/synapse.pid" pid
+  [ -f "$pidfile" ] || return 0
+  pid=$(cat "$pidfile")
+  # Only our own server: after a crash or a reboot the number can belong to another process.
+  if ps -p "$pid" -o command= 2>/dev/null | grep -qF -- "--config-path $NATIVE_DATA/homeserver.yaml"; then
+    kill "$pid" 2>/dev/null || true
+    for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    ! kill -0 "$pid" 2>/dev/null || die "Synapse ($pid) did not stop"
+  fi
+  rm -f "$pidfile"
 }
 
 up() {

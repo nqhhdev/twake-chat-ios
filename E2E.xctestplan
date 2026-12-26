@@ -16,6 +16,9 @@
   },
   "testTargets" : [
     {
+      "skippedTests" : [
+        "PerformanceBudgetTests"
+      ],
       "target" : {
         "containerPath" : "container:TwakeChat.xcodeproj",
         "identifier" : "A100000000000000000E2E03",
