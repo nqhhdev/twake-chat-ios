@@ -440,6 +440,21 @@ public final class SettingsViewModel {
     }
   }
 
+  public var meetingReminders: (any MeetingReminderSettings)? {
+    didSet { meetingReminderLead = meetingReminders?.lead }
+  }
+  public private(set) var meetingReminderLead: MeetingReminderLead?
+
+  public func setMeetingReminderLead(_ lead: MeetingReminderLead) async {
+    guard let meetingReminders else { return }
+    meetingReminderLead = lead
+    await meetingReminders.setLead(lead)
+  }
+
+  static func title(of lead: MeetingReminderLead) -> String {
+    lead == .off ? localized("Off") : localized("\(lead.rawValue) minutes before")
+  }
+
   public var mediaPreviews: (any MediaPreviewRepository)? {
     didSet { mediaPreviewConfig = mediaPreviews?.lastKnown() }
   }

@@ -10,8 +10,13 @@ extension TimelineProxy {
         client: opened.client.client, path: "rooms/\(ClientServerRequest.encode(roomId))/state")
     else { return [] }
     let account = (try? opened.client.userId) ?? ""
-    return await RoomStateStore.shared.events(accountId: account, roomId: roomId, request: request)
-      .events
+    guard
+      let state = await RoomStateStore.shared.read(
+        accountId: account, roomId: roomId, request: request)
+    else { return [] }
+    await opened.client.meetingCards.keep(
+      RoomMeetingState.read(events: state.events), roomId: roomId)
+    return state.events
   }
 
   public func botCommands() async -> [BotCommand] {

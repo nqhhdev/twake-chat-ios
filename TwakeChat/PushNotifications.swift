@@ -23,6 +23,7 @@ final class PushCenter {
   @ObservationIgnored private let repository: (any PushRepository)?
   @ObservationIgnored private let actions: (any NotificationActionRepository)?
   @ObservationIgnored var startSession: (@MainActor () async -> Void)?
+  @ObservationIgnored var roomLeft: (@MainActor (String) -> Void)?
   @ObservationIgnored private let replyFailed: @MainActor (NotificationAction) async -> Void
   @ObservationIgnored private let replyRefused: @MainActor (NotificationAction) async -> Void
   @ObservationIgnored private let requestAuthorization: @MainActor () async -> Bool
@@ -98,7 +99,7 @@ final class PushCenter {
 
   func handle(_ action: NotificationAction) async {
     switch action.kind {
-    case .callBack:
+    case .callBack, .join:
       break
     case .open:
       pendingThreadId = action.threadId
@@ -133,6 +134,7 @@ struct NotificationAction: Sendable, Equatable {
     case reply(String)
     case markAsRead
     case callBack
+    case join(URL)
   }
 
   let kind: Kind
@@ -155,6 +157,10 @@ struct NotificationAction: Sendable, Equatable {
       kind = .reply(text)
     case PushPayload.markAsReadAction:
       kind = .markAsRead
+    case MeetingReminderNotification.joinAction:
+      guard let link = MeetingCard.webLink(userInfo[MeetingReminderNotification.linkKey])
+      else { return nil }
+      kind = .join(link)
     case MissedCall.callBackAction:
       kind = .callBack
     case UNNotificationDefaultActionIdentifier, MissedCall.messageAction:
@@ -169,7 +175,13 @@ struct NotificationAction: Sendable, Equatable {
     ring = (userInfo[CallRingPayload.userInfoKey] as? [AnyHashable: Any]).flatMap(
       CallRing.init(payload:))
     isVoice = userInfo[MissedCall.isVoiceKey] as? Bool
-    self.title = title
+    if userInfo[MeetingReminderNotification.stateKey] == nil {
+      self.title = title
+    } else if case .join = kind {
+      self.title = userInfo[MeetingReminderNotification.titleKey] as? String ?? ""
+    } else {
+      self.title = ""
+    }
   }
 
   static var categories: Set<UNNotificationCategory> {
@@ -180,12 +192,13 @@ struct NotificationAction: Sendable, Equatable {
     let markAsRead = UNNotificationAction(
       identifier: PushPayload.markAsReadAction, title: String(localized: "Mark as read"),
       options: [])
-    return [
+    let others: Set<UNNotificationCategory> = [
       UNNotificationCategory(
         identifier: PushPayload.messageCategory, actions: [reply, markAsRead],
         intentIdentifiers: [], options: []),
       MissedCall.notificationCategory,
     ]
+    return others.union(MeetingReminderNotification.categories)
   }
 
   static func replyFailureContent(for action: NotificationAction) -> UNMutableNotificationContent {
@@ -262,6 +275,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     let roomId = PushPayload.roomId(in: userInfo)
     let ring = (userInfo[CallRingPayload.userInfoKey] as? [AnyHashable: Any]).flatMap(
       CallRing.init(payload:))
+    let isReminder = MeetingReminderNotification.isReminder(
+      category: notification.request.content.categoryIdentifier)
     let completion = MainThreadCompletion(completionHandler)
     Task { @MainActor in
       NotificationCenter.default.post(name: .encryptionKeysImported, object: nil)
@@ -269,7 +284,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         completion.call([])
         return
       }
-      let shows = Self.push?.showsBanner(forRoom: roomId) ?? true
+      let shows = isReminder || Self.push?.showsBanner(forRoom: roomId) ?? true
       completion.call(shows ? [.banner, .list, .sound, .badge] : [])
     }
   }

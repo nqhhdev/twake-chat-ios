@@ -36,11 +36,11 @@ extension MeetingCard {
     else { return nil }
     let attendees = (meeting["attendees"] as? [Any] ?? []).prefix(attendeeLimit)
       .compactMap(attendee)
-    let calendarLink = link(meeting["url"]).flatMap {
+    let calendarLink = webLink(meeting["url"]).flatMap {
       $0.scheme?.lowercased() == "https" ? $0 : nil
     }
     return MeetingCard(
-      title: title, schedule: schedule, joinLink: link(meeting["video_conference_url"]),
+      title: title, schedule: schedule, joinLink: webLink(meeting["video_conference_url"]),
       calendarLink: calendarLink, attendees: attendees, uid: uid(meeting["uid"]),
       timeZone: timeZone(meeting))
   }
@@ -84,7 +84,7 @@ extension MeetingCard {
     return Attendee(userId: userId, name: text(entry["name"]) ?? "")
   }
 
-  private static func link(_ value: Any?) -> URL? {
+  public static func webLink(_ value: Any?) -> URL? {
     guard let text = value as? String, text.utf8.count <= linkLimit,
       let url = URL(string: text, encodingInvalidCharacters: false),
       let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",

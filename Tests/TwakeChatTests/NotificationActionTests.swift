@@ -98,7 +98,7 @@ struct NotificationActionTests {
   @Test func theMessageCategoryOffersReplyAndMarkAsRead() throws {
     let category = try #require(
       NotificationAction.categories.first { $0.identifier == PushPayload.messageCategory })
-    #expect(NotificationAction.categories.count == 2)
+    #expect(NotificationAction.categories.count == 4)
     #expect(
       category.actions.map(\.identifier) == [PushPayload.replyAction, PushPayload.markAsReadAction])
     #expect(category.actions.first is UNTextInputNotificationAction)
