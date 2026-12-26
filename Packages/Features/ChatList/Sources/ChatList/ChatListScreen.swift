@@ -71,6 +71,8 @@ public struct ChatListScreen: View {
       .onAppear { isPageOverList = false }
       .task(id: viewModel.query) { await viewModel.searchMessages() }
       .task(id: viewModel.query) { await viewModel.searchOlderRooms() }
+      .task(id: viewModel.followsOlderUnread) { await viewModel.followOlderUnread() }
+      .task(id: viewModel.followsOlderFavourites) { await viewModel.followOlderFavourites() }
       .task { await connectivity.watch() }
       .task { await viewModel.refreshDoNotDisturb() }
       .task { await viewModel.loadFolders() }

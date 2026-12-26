@@ -229,12 +229,19 @@ public final class ChatListViewModel {
   @ObservationIgnored private var searchedRooms: [RoomSummary] = [] {
     didSet { if searchedRooms != oldValue { rebuildSections(refreshFolds: false) } }
   }
+  @ObservationIgnored private var unloadedUnread: [RoomSummary] = [] {
+    didSet { if unloadedUnread != oldValue { rebuildSections(refreshFolds: true) } }
+  }
+  @ObservationIgnored private var unloadedFavourites: [RoomSummary] = [] {
+    didSet { if unloadedFavourites != oldValue { rebuildSections(refreshFolds: false) } }
+  }
   @ObservationIgnored private var resolvedRooms: [String: RoomSummary] = [:]
   @ObservationIgnored private var stateListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
   @ObservationIgnored private var pagedRoomCount = 0
   @ObservationIgnored private(set) var folderPaging: Task<Void, Never>?
 
   private static let olderRoomsDebounce = Duration.milliseconds(300)
+  private static let goneRoomWait = Duration.seconds(2)
 
   private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -242,13 +249,45 @@ public final class ChatListViewModel {
 
   public func searchOlderRooms(clock: some Clock<Duration> = ContinuousClock()) async {
     let term = searchTerm
-    guard !term.isEmpty, mayHaveOlderRooms else { return }
-    guard (try? await clock.sleep(for: Self.olderRoomsDebounce)) != nil, term == searchTerm else {
-      return
-    }
-    for await found in await repository.rooms(named: term) {
+    guard let older = await olderRooms(named: term, clock: clock) else { return }
+    for await found in older {
       guard !Task.isCancelled, term == searchTerm else { return }
       searchedRooms = found
+    }
+  }
+
+  public func olderRooms(
+    named query: String, clock: some Clock<Duration> = ContinuousClock()
+  ) async -> AsyncStream<[RoomSummary]>? {
+    let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !term.isEmpty, mayHaveOlderRooms else { return nil }
+    guard (try? await clock.sleep(for: Self.olderRoomsDebounce)) != nil else { return nil }
+    return await repository.rooms(matching: .named(term))
+  }
+
+  public var followsOlderUnread: Bool { mayHaveOlderRooms }
+
+  public var followsOlderFavourites: Bool { mayHaveOlderRooms }
+
+  public func followOlderUnread() async {
+    guard followsOlderUnread else {
+      unloadedUnread = []
+      return
+    }
+    for await found in await repository.rooms(matching: .unread) {
+      guard !Task.isCancelled else { return }
+      unloadedUnread = found
+    }
+  }
+
+  public func followOlderFavourites() async {
+    guard followsOlderFavourites else {
+      unloadedFavourites = []
+      return
+    }
+    for await found in await repository.rooms(matching: .favourites) {
+      guard !Task.isCancelled else { return }
+      unloadedFavourites = found
     }
   }
 
@@ -571,13 +610,18 @@ public final class ChatListViewModel {
 
   private func rebuildSections(refreshFolds: Bool) {
     sectionBuilds += 1
-    if refreshFolds { roomIndex = ChatListSections.RoomIndex.make(state: state) }
+    if refreshFolds {
+      roomIndex = ChatListSections.RoomIndex.make(state: state, unloadedUnread: unloadedUnread)
+    }
     var rooms = roomIndex.rooms
     var foldedNames = roomIndex.foldedNames
     var older: [RoomSummary] = []
-    if !searchTerm.isEmpty, !searchedRooms.isEmpty {
-      let loaded = Set(rooms.map(\.id))
-      older = searchedRooms.filter { !loaded.contains($0.id) }
+    var extra = searchTerm.isEmpty ? [] : searchedRooms
+    if filter == .unread { extra += unloadedUnread }
+    extra += unloadedFavourites
+    if !extra.isEmpty {
+      var seen = Set(rooms.map(\.id))
+      older = extra.filter { seen.insert($0.id).inserted }
       rooms += older
       foldedNames += older.map { ChatListSections.FoldedName(name: $0.name) }
     }
@@ -590,6 +634,10 @@ public final class ChatListViewModel {
     built.roomsById = roomIndex.roomsById
     for room in older where !room.isInvite { built.roomsById[room.id] = room }
     built.spaceUnreadById = roomIndex.spaceUnreadById
+    built.inbox = roomIndex.inbox
+    built.mentioned = roomIndex.mentioned
+    built.hasActivity = !roomIndex.inbox.isEmpty
+    built.mentionTotal = roomIndex.mentionTotal
     let identity = built.identity
     if identity != sectionIdentity {
       sectionIdentity = identity
@@ -736,7 +784,9 @@ public final class ChatListViewModel {
     stateListeners[id] = continuation
     defer { stateListeners[id] = nil }
     if let found = await knownSummary(roomId) { return found }
-    let found = try? await withTimeout(limit, clock: clock) { [weak self] () -> RoomSummary? in
+    let isGone = await repository.stay(roomId: roomId) == .gone
+    let wait = isGone ? min(limit, Self.goneRoomWait) : limit
+    let found = try? await withTimeout(wait, clock: clock) { [weak self] () -> RoomSummary? in
       for await _ in changes {
         if let found = await self?.knownSummary(roomId) { return found }
       }

@@ -249,7 +249,8 @@ struct ChatShell: View {
               open(summary)
               room?.receive(share)
             },
-            onCancel: { shares.cancel() })
+            onCancel: { shares.cancel() },
+            search: { await chatList.olderRooms(named: $0) })
         }
       }
       .confirmationDialog(

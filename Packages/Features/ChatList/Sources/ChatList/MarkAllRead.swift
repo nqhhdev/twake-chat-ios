@@ -3,7 +3,7 @@ import SwiftUI
 
 extension ChatListViewModel {
   public var unreadRooms: [RoomSummary] {
-    allJoinedRooms.filter { $0.isUnread && !$0.isSpace }
+    inbox
   }
 
   public func markAllRead(_ rooms: [RoomSummary]) async {

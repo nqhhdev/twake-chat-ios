@@ -174,6 +174,54 @@ struct RoomListProxyTests {
     try await repository.logout()
   }
 
+  private func syncWithOneRoom() -> String {
+    let state = { (type: String, id: String, key: String, content: String) in
+      """
+      {"type":"\(type)","event_id":"\(id)","sender":"@alice:example.org","state_key":"\(key)",\
+      "origin_server_ts":1,"content":\(content)}
+      """
+    }
+    let required = [
+      state("m.room.create", "$create", "", #"{"room_version":"11"}"#),
+      state("m.room.member", "$join", "@alice:example.org", #"{"membership":"join"}"#),
+      state("m.room.name", "$name", "", #"{"name":"Harbour"}"#),
+    ]
+    return """
+      {"pos":"1","lists":{"all_rooms":{"count":1}},"extensions":{},"rooms":{"!harbour:example.org":{\
+      "initial":true,"joined_count":1,"invited_count":0,"bump_stamp":1,\
+      "required_state":[\(required.joined(separator: ","))],"timeline":[]}}}
+      """
+  }
+
+  @Test
+  func aNameSearchStillWorksAfterTheRoomListStoppedAndEndsAtSignOut() async throws {
+    defer { cleanUp() }
+    let server = try homeserver()
+    defer { server.stop() }
+    server.answer(pathEndingWith: "/sync", with: syncWithOneRoom())
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let repository = repository()
+    _ = try #require(try await repository.restoreSession())
+    let roomList = RoomListProxy(authentication: repository)
+    let listed = try await roomList.start()
+    await waitForValue { for await rooms in listed where !rooms.isEmpty { return } }
+    await roomList.stop()
+
+    let found = await roomList.rooms(matching: .named("Harbour"))
+    let names = await waitForValue {
+      for await rooms in found where !rooms.isEmpty { return rooms.map(\.name) }
+      return []
+    }
+    #expect(names == ["Harbour"])
+
+    try await repository.logout()
+    let ended: Void? = await waitForValue(within: .seconds(30)) { for await _ in found {} }
+    #expect(ended != nil)
+  }
+
   // MARK: Tester (TWAK-66, round 2): the `RoomListRepository` contract on the proxy itself.
 
   /// `RoomListRepository`: the stream finishes when `stop()` is called, and a second `start()` finishes the stream of
