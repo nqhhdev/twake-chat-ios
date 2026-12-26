@@ -284,6 +284,7 @@ struct MessageActionsOverlay: View {
     case .pin: "pin"
     case .unpin: "pin.slash"
     case .associateMeeting: "calendar.badge.plus"
+    case .addToCalendar: "calendar"
     case .translate: "translate"
     case .showOriginal: "arrow.uturn.backward"
     case .edit, .editCaption: "pencil"

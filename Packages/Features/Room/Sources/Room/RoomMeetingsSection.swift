@@ -49,11 +49,14 @@ struct RoomMeetingsScreen: View {
 struct RoomMeetingRow: View {
   let meeting: RoomMeeting
   let viewModel: RoomMeetingsViewModel
+  @State private var calendarDraft: CalendarEventDraft?
 
   private var title: String { meeting.card?.title ?? localized("Details unavailable") }
 
   var body: some View {
-    row.task { await viewModel.refresh(meeting) }
+    row
+      .task { await viewModel.refresh(meeting) }
+      .calendarEventEditor($calendarDraft)
   }
 
   private var row: some View {
@@ -66,10 +69,17 @@ struct RoomMeetingRow: View {
           .foregroundStyle(SysColors.textSecondary)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
-      if viewModel.canManage {
+      if meeting.card != nil || viewModel.canManage {
         Menu {
-          Button(localized("Remove"), systemImage: "trash", role: .destructive) {
-            Task { await viewModel.remove(meeting) }
+          if meeting.card != nil {
+            Button(localized("Add to Calendar"), systemImage: "calendar") {
+              calendarDraft = viewModel.calendarDraft(for: meeting)
+            }
+          }
+          if viewModel.canManage {
+            Button(localized("Remove"), systemImage: "trash", role: .destructive) {
+              Task { await viewModel.remove(meeting) }
+            }
           }
         } label: {
           Image(systemName: "ellipsis")

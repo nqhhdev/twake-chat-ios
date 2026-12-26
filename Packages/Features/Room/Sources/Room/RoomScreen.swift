@@ -179,6 +179,7 @@ public struct RoomScreen: View {
     ) {
       if let message = viewModel.infoMessage { MessageInfoSheet(message: message) }
     }
+    .calendarEventEditor($viewModel.calendarDraft)
     .overlay {
       if viewModel.isPreparingShare {
         ProgressView()

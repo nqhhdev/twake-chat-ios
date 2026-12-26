@@ -26,6 +26,7 @@ extension RoomViewModel {
     case .unsave: localized("Unsave")
     case .pin: localized("Pin")
     case .associateMeeting: localized("Associate with the room")
+    case .addToCalendar: localized("Add to Calendar")
     case .unpin: localized("Unpin")
     case .translate: localized("Translate")
     case .showOriginal: localized("Show Original")
@@ -64,6 +65,7 @@ extension RoomViewModel {
     case .save, .unsave: Task { await toggleSaved(message) }
     case .pin, .unpin: Task { await togglePin(message) }
     case .associateMeeting: Task { await associateMeeting(message) }
+    case .addToCalendar: addToCalendar(message)
     case .translate: translate(message)
     case .showOriginal: showOriginal(message)
     case .copyCaption: UIPasteboard.general.string = Self.caption(in: media)

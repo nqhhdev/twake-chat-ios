@@ -187,6 +187,22 @@ struct RoomMeetingsViewModelTests {
     #expect(viewModel.meetings.isEmpty)
   }
 
+  @Test func aMeetingRowOffersTheCalendarOnlyWithDetails() throws {
+    let viewModel = RoomMeetingsViewModel(
+      repository: FakeRoomMeetingsRepository(), roomId: "!r:x")
+    let card = MeetingCard(
+      title: "Weekly sync",
+      schedule: .timed(
+        start: Date(timeIntervalSince1970: 0), end: Date(timeIntervalSince1970: 3600)))
+
+    let draft = try #require(
+      viewModel.calendarDraft(for: RoomMeeting(stateKey: "a", card: card)))
+
+    #expect(draft.title == "Weekly sync")
+    #expect(draft.notes?.contains("https://links.twake.app/chat/!r:x?via=x") == true)
+    #expect(viewModel.calendarDraft(for: RoomMeeting(stateKey: "b", card: nil)) == nil)
+  }
+
   @Test func associatingWritesTheCardsEvent() async {
     let viewModel = room()
 

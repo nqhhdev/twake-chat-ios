@@ -1,5 +1,6 @@
 import Domain
 import DomainTestSupport
+import EventKit
 import Foundation
 import RoomTestSupport
 import SwiftUI
@@ -44,6 +45,38 @@ struct MessageRowActionsTests {
     TimelineMessage(
       eventId: "$1", senderId: "@bob:x", senderName: "Bob", isOwn: false,
       date: Date(timeIntervalSince1970: 0), body: .text("📅 Weekly sync"), meeting: meeting)
+  }
+
+  @Test func aMeetingMessageOffersAddToCalendar() {
+    let viewModel = viewModel()
+    let start = Date(timeIntervalSince1970: 0)
+    let message = meetingMessage(
+      MeetingCard(title: "Weekly sync", schedule: .timed(start: start, end: start)))
+
+    let context = viewModel.actionContext(for: message, media: [message])
+    _ = viewModel.perform(.addToCalendar, on: message, media: [message])
+
+    #expect(MessageActionPages.all(context).contains(.addToCalendar))
+    #expect(viewModel.calendarDraft?.title == "Weekly sync")
+  }
+
+  @Test func theCalendarEventTakesTheDraft() {
+    let start = Date(timeIntervalSince1970: 0)
+    let zone = TimeZone(identifier: "Europe/Paris")
+    let card = MeetingCard(
+      title: "Weekly sync", schedule: .timed(start: start, end: start.addingTimeInterval(3600)),
+      joinLink: URL(string: "https://meet.example.org/abc"), timeZone: zone)
+
+    let event = CalendarEventEditor.event(
+      CalendarEventDraft(meeting: card, roomId: "!r:x"), in: EKEventStore())
+
+    #expect(event.title == "Weekly sync")
+    #expect(event.startDate == start)
+    #expect(event.endDate == start.addingTimeInterval(3600))
+    #expect(event.timeZone == zone)
+    #expect(event.url == card.joinLink)
+    #expect(event.location == "https://meet.example.org/abc")
+    #expect(event.notes?.contains("links.twake.app/chat/") == true)
   }
 
   private func elements(in object: NSObject, seen: inout Set<ObjectIdentifier>) -> [String: Bool] {
