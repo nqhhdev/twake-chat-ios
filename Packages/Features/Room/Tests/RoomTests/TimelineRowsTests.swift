@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Room
@@ -307,6 +308,14 @@ struct TimelineRowsTests {
     // Content shorter than the screen, and no content at all.
     #expect(!TimelineScroll.showsNothing(visible: visible(from: 0), contentHeight: 120))
     #expect(!TimelineScroll.showsNothing(visible: visible(from: 0), contentHeight: 0))
+  }
+
+  @Test func anEmptyViewportIsLeftOnlyWhenTheListIsAtRest() {
+    #expect(TimelineScroll.awaitsReturnToNewest(showsNothing: true, phase: .idle))
+    #expect(!TimelineScroll.awaitsReturnToNewest(showsNothing: false, phase: .idle))
+    for phase in [ScrollPhase.tracking, .interacting, .decelerating, .animating] {
+      #expect(!TimelineScroll.awaitsReturnToNewest(showsNothing: true, phase: phase))
+    }
   }
 
   @Test func appendingOneItemReusesEveryEarlierRow() {
