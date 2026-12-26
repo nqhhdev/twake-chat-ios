@@ -20,9 +20,11 @@ struct TimelineRefillTests {
         eventId: "$1", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
         date: Date(timeIntervalSince1970: 1_700_000_000), body: .redacted)))
 
-  private func show(_ viewModel: RoomViewModel) {
-    window.rootViewController = UIHostingController(
+  private func show(_ viewModel: RoomViewModel, inNavigation: Bool = false) {
+    let screen = UIHostingController(
       rootView: TimelineScroll(viewModel: viewModel, bubbleWidth: 300, columnWidth: 361))
+    window.rootViewController =
+      inNavigation ? UINavigationController(rootViewController: screen) : screen
     window.isHidden = false
     window.layoutIfNeeded()
   }
@@ -79,44 +81,13 @@ struct TimelineRefillTests {
     }
   }
 
-  @discardableResult
-  private func bringNearTheTop() throws -> UIScrollView {
-    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
-    window.frame.size.height = scroll.contentSize.height - 200
-    window.layoutIfNeeded()
-    return scroll
-  }
-
-  @Test(arguments: [false, true])
-  func aReaderWhoStaysAtTheTopGetsPageAfterPage(pressesTheButton: Bool) async throws {
-    let (viewModel, repository, task) = await open(messages(30))
-    viewModel.historyLoading = HistoryLoading(pause: .zero, maxEmptyPagesAtTop: 3)
-    if !pressesTheButton { viewModel.readerMoved() }
-
-    try bringNearTheTop()
-    if pressesTheButton { await viewModel.resumeHistory() }
-
-    await waitUntil { pages(repository) >= 3 }
-    #expect(pages(repository) >= 3)
-    await close(repository, task)
-  }
-
-  @Test func openingALongRoomNearItsTopAsksForNoPageBeforeATouch() async throws {
-    let (_, repository, task) = await open(messages(30))
-
-    let scroll = try bringNearTheTop()
-    await waitUntil { scroll.contentOffset.y < 400 }
-
-    #expect(pages(repository) == 0)
-    await close(repository, task)
-  }
-
-  @Test(arguments: [false, true])
-  func openingOnASavedOrUnreadPlaceAsksForNoPage(isUnread: Bool) async {
+  private func openNearTheTop(
+    unreadInstead: Bool = false, inNavigation: Bool = false
+  ) async -> (RoomViewModel, FakeTimelineRepository, Task<Void, Never>) {
     let repository = FakeTimelineRepository()
     let memory = TimelineScrollMemory()
     var list = messages(30)
-    if isUnread {
+    if unreadInstead {
       repository.position = ReadPosition(eventId: "$hidden")
       list.insert(TimelineItem(id: "marker", kind: .readMarker), at: 2)
     } else {
@@ -125,12 +96,41 @@ struct TimelineRefillTests {
     let viewModel = RoomViewModel(
       roomId: "!room:example.org", roomName: "Team", repository: repository,
       media: FakeMediaRepository(), scrollMemory: memory)
+    viewModel.historyLoading = HistoryLoading(pause: .zero, maxEmptyPagesAtTop: 3)
     let task = Task { await viewModel.start() }
     await waitUntil { repository.calls.contains(.open) }
     repository.publish(list)
     await waitUntil { viewModel.restoreTarget != nil }
-    show(viewModel)
+    show(viewModel, inNavigation: inNavigation)
     await waitUntil { viewModel.restoreTarget == nil && !viewModel.isFollowingLive }
+    return (viewModel, repository, task)
+  }
+
+  @Test(arguments: [false, true])
+  func aReaderWhoStaysAtTheTopGetsPageAfterPage(pressesTheButton: Bool) async {
+    let (viewModel, repository, task) = await openNearTheTop()
+
+    if pressesTheButton {
+      await viewModel.resumeHistory()
+    } else {
+      viewModel.readerMoved()
+    }
+
+    await waitUntil { pages(repository) >= 3 }
+    #expect(pages(repository) >= 3)
+    await close(repository, task)
+  }
+
+  @Test func openingALongRoomAsksForNoPage() async {
+    let (_, repository, task) = await open(messages(30))
+
+    #expect(pages(repository) == 0)
+    await close(repository, task)
+  }
+
+  @Test(arguments: [false, true])
+  func openingOnASavedOrUnreadPlaceAsksForNoPage(isUnread: Bool) async {
+    let (_, repository, task) = await openNearTheTop(unreadInstead: isUnread)
 
     #expect(pages(repository) == 0)
     await close(repository, task)
@@ -138,20 +138,15 @@ struct TimelineRefillTests {
 
   @Test(arguments: [false, true])
   func pagingStopsInTheBackgroundAndUnderAnotherScreen(isCovered: Bool) async throws {
-    let (viewModel, repository, task) = await open(messages(30))
+    let (viewModel, repository, task) = await openNearTheTop(inNavigation: true)
     let (held, release) = AsyncStream<Void>.makeStream()
     let cancelled = OSAllocatedUnfairLock(initialState: false)
     repository.beforeOlderAnswers = {
       for await _ in held {}
       if Task.isCancelled { cancelled.withLock { $0 = true } }
     }
-    let screen = try #require(window.rootViewController)
-    let stack = UINavigationController()
-    window.rootViewController = stack
-    stack.setViewControllers([screen], animated: false)
-    window.layoutIfNeeded()
+    let stack = try #require(window.rootViewController as? UINavigationController)
     viewModel.readerMoved()
-    try bringNearTheTop()
     await waitUntil { pages(repository) == 1 }
 
     if isCovered {
@@ -166,11 +161,6 @@ struct TimelineRefillTests {
     #expect(pages(repository) == 1)
     release.finish()
     await close(repository, task)
-  }
-
-  private static func scrollView(in view: UIView) -> UIScrollView? {
-    if let scroll = view as? UIScrollView { return scroll }
-    return view.subviews.lazy.compactMap { Self.scrollView(in: $0) }.first
   }
 
   @Test func aMessageArrivingInAnEmptyListDoesNotStopThePaging() async {
