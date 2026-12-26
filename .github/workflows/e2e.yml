@@ -85,24 +85,39 @@ jobs:
             | xcbeautify --renderer github-actions
 
       - name: Run E2E suite
-        timeout-minutes: 50
+        timeout-minutes: 55
         run: |
           set -euo pipefail
-          grep --line-buffered -E "Test Case .*(passed|failed|skipped)" \
+          grep --line-buffered -E "Test Case .*(passed|failed|skipped)|error: " \
             < <(tail -F build/e2e.log 2>/dev/null) &
           trap 'pkill -f "tail -F build/e2e.log" || true' EXIT
           scripts/e2e.sh test
 
-      - name: Upload xcresult and logs
+      - name: Upload logs
         if: always()
-        timeout-minutes: 8
+        timeout-minutes: 3
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-xcresult
+          name: e2e-logs
           path: |
-            build/e2e.xcresult
             build/e2e.log
             build/e2e-build.log
             build/synapse/synapse.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      # A step that times out leaves xcodebuild writing the bundle, and the zip of the upload then fails.
+      - name: Stop what still writes the result bundle
+        if: always()
+        timeout-minutes: 2
+        run: pkill -9 xcodebuild || true
+
+      - name: Upload xcresult
+        if: always()
+        timeout-minutes: 6
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-xcresult
+          path: build/e2e.xcresult
           if-no-files-found: warn
           retention-days: 7

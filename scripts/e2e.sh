@@ -219,8 +219,27 @@ seed() {
         "{\"msgtype\":\"m.text\",\"body\":\"History $i\"}" >/dev/null
     done
   fi
-  log "seeded: E2E Chat, E2E History (300 messages)"
+  log "seeded: E2E Chat, E2E History (300 messages), E2E Layout"
+  seed_layout "$alice" "$bob"
   if [ -n "${E2E_PERF_SEED:-}" ]; then seed_performance "$alice" "$bob"; fi
+}
+
+seed_layout() { # alice token, bob token -> the room RoomLayoutStabilityFlowTests opens
+  local alice=$1 bob=$2 room quote i
+  room=$(seed_room "$alice" "E2E Layout")
+  api "$alice" POST "/rooms/$room/invite" '{"user_id":"@ios-bob:localhost"}' >/dev/null || true
+  api "$bob" POST "/join/$room" '{}' >/dev/null
+  if api "$alice" GET "/rooms/$room/messages?dir=b&limit=5" | grep -q 'et la chute de mes tokens'; then return; fi
+  quote=$(api "$bob" PUT "/rooms/$room/send/m.room.message/layout-quote" \
+    '{"msgtype":"m.text","body":"I'\''ll let you guess which one I prefer"}' | sed -n 's/.*"event_id":"\([^"]*\)".*/\1/p')
+  for i in $(seq 1 40); do
+    api "$bob" PUT "/rooms/$room/send/m.room.message/layout-$i" \
+      "{\"msgtype\":\"m.text\",\"body\":\"Layout filler $i, long enough to wrap onto a second line of its bubble\"}" >/dev/null
+  done
+  api "$alice" PUT "/rooms/$room/send/m.room.message/layout-reply" \
+    "{\"msgtype\":\"m.text\",\"body\":\"Layout filler reply\",\"m.relates_to\":{\"m.in_reply_to\":{\"event_id\":\"$quote\"}}}" >/dev/null
+  api "$bob" PUT "/rooms/$room/send/m.room.message/layout-last" \
+    '{"msgtype":"m.text","body":"et la chute de mes tokens"}' >/dev/null
 }
 
 seed_performance() { # alice token, bob token

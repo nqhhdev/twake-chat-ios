@@ -41,7 +41,8 @@ Synapse in `e2e/` of this repo starts. Results: `build/e2e.xcresult` (screenshot
 4. Registers the admin `e2eadmin` with `register_new_matrix_user`, then with the admin API the users `ios-alice`
    (display name "Alice E2E") and `ios-bob`, password `password`.
 5. Seeds, as ios-bob: room "E2E Chat" with "Hello from Bob", room "E2E History" with 300 messages
-   ("History 1"…"History 300"); both users joined. Rooms are unencrypted.
+   ("History 1"…"History 300"), room "E2E Layout" (a quoted message, a reply to it and long
+   messages, for the layout test); both users joined. Rooms are unencrypted.
 
 ### Staging fallback (ADR 0020)
 
