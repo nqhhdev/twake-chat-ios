@@ -12,6 +12,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
   private var deliver: ((UNNotificationContent) -> Void)?
   private var pending: UNMutableNotificationContent?
   private var work: Task<Void, Never>?
+  private var isSilent = false
 
   override func didReceive(
     _ request: UNNotificationRequest,
@@ -36,7 +37,11 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     if let badge { content.badge = NSNumber(value: badge) }
     let account = Self.account(accounts, slot: slot)
     if let userId = account.userId { content.userInfo[PushPayload.userIdKey] = userId }
+    let focus = FocusFilterStore.inAppGroup().data()
+    let silent = FocusFilter.silences(
+      userId: account.userId, isRing: false, stored: focus, accounts: accounts)
     lock.withLock {
+      isSilent = silent
       deliver = contentHandler
       pending = content
     }
@@ -68,6 +73,9 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         let ringing =
           ring?.ringsSystem(
             callsAvailable: AccountCallAvailability.inAppGroup()?.isAvailable(for: slot)) == true
+        let silences = FocusFilter.silences(
+          userId: account.userId, isRing: ringing, stored: focus, accounts: accounts)
+        lock.withLock { isSilent = silences }
         if let ring, ringing, await Self.reportRing(ring) {
           lock.withLock { pending = UNMutableNotificationContent() }
           break
@@ -82,7 +90,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
               }
               return pending.mutableCopy() as? UNMutableNotificationContent
             }
-            if let shown,
+            if !silences, let shown,
               let updated = await CommunicationNotification.content(
                 shown,
                 intent: CommunicationNotification.intent(
@@ -164,6 +172,10 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
 
   private func finish() {
     let (deliver, content) = lock.withLock {
+      if isSilent, let pending {
+        pending.interruptionLevel = .passive
+        pending.sound = nil
+      }
       defer {
         self.deliver = nil
         self.pending = nil

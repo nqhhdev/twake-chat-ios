@@ -1,6 +1,114 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Chat": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Discussion"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc trò chuyện"}}
+      }
+    },
+    "Open Chat": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Ouvrir la discussion"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mở cuộc trò chuyện"}}
+      }
+    },
+    "Open ${room}": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Ouvrir ${room}"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mở ${room}"}}
+      }
+    },
+    "Send Message": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Envoyer un message"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Gửi tin nhắn"}}
+      }
+    },
+    "Send ${text} to ${room}": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Envoyer ${text} à ${room}"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Gửi ${text} tới ${room}"}}
+      }
+    },
+    "What is your message?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Quel est votre message ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn muốn nhắn gì?"}}
+      }
+    },
+    "Opens the chat with your text ready to send. Nothing is sent until you send it.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Ouvre la discussion avec votre texte prêt à partir. Rien n’est envoyé tant que vous ne l’envoyez pas."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mở cuộc trò chuyện với nội dung đã soạn sẵn. Không có gì được gửi cho đến khi bạn gửi."}}
+      }
+    },
+    "This chat is not on this device any more.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Cette discussion n’est plus sur cet appareil."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc trò chuyện này không còn trên thiết bị."}}
+      }
+    },
+    "Account": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Compte"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tài khoản"}}
+      }
+    },
+    "Account %lld": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Compte %lld"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tài khoản %lld"}}
+      }
+    },
+    "Accounts: %lld": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Comptes : %lld"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tài khoản: %lld"}}
+      }
+    },
+    "All accounts": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Tous les comptes"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tất cả tài khoản"}}
+      }
+    },
+    "Choose accounts": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Choisir les comptes"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chọn tài khoản"}}
+      }
+    },
+    "Messages of the other accounts arrive silently while this Focus is on. Calls still ring.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les messages des autres comptes arrivent en silence pendant ce mode de concentration. Les appels sonnent toujours."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tin nhắn của các tài khoản khác đến lặng lẽ khi chế độ tập trung này bật. Cuộc gọi vẫn đổ chuông."}}
+      }
+    },
+    "Replace your unsent message?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Remplacer votre message non envoyé ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thay tin nhắn chưa gửi?"}}
+      }
+    },
+    "This chat already has a message you have not sent.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Cette discussion contient déjà un message non envoyé."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc trò chuyện này đã có tin nhắn bạn chưa gửi."}}
+      }
+    },
+    "Replace": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Remplacer"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thay thế"}}
+      }
+    },
+    "Keep": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Conserver"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Giữ lại"}}
+      }
+    },
     "Meeting reminder": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Rappel de réunion"}},
