@@ -102,6 +102,7 @@ struct TimelineRefillTests {
       roomId: "!room:example.org", roomName: "Team", repository: repository,
       media: FakeMediaRepository(), scrollMemory: memory)
     viewModel.historyLoading = HistoryLoading(pause: .zero, maxEmptyPagesAtTop: 3)
+    viewModel.unreadHoldLimit = .seconds(600)
     let task = Task { await viewModel.start() }
     await waitUntil { repository.calls.contains(.open) }
     repository.publish(list)
