@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Report a problem": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Signaler un problème"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Báo cáo sự cố"}}
+      }
+    },
+    "Shake to report a problem": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Secouer pour signaler un problème"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Lắc máy để báo cáo sự cố"}}
+      }
+    },
+    "What went wrong?": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Que s’est-il passé ?"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đã xảy ra chuyện gì?"}}
+      }
+    },
+    "Include logs": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Inclure les journaux"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Kèm nhật ký"}}
+      }
+    },
+    "Share report": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Partager le rapport"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chia sẻ báo cáo"}}
+      }
+    },
+    "Could not prepare the report.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de préparer le rapport."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể chuẩn bị báo cáo."}}
+      }
+    },
+    "Logs can hold the ids of your rooms and users, server addresses and times of activity. Names, message text and keys are filtered out before sharing.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les journaux peuvent contenir les identifiants de vos salons et utilisateurs, les adresses des serveurs et les heures d’activité. Les noms, le texte des messages et les clés sont retirés avant le partage."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhật ký có thể chứa mã định danh phòng và người dùng, địa chỉ máy chủ và thời điểm hoạt động. Tên, nội dung tin nhắn và khoá được lọc bỏ trước khi chia sẻ."}}
+      }
+    },
+    "Your description and the app, iOS and device model versions are included. You choose where to send the report.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Votre description ainsi que les versions de l’app, d’iOS et le modèle de l’appareil sont inclus. Vous choisissez où envoyer le rapport."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Báo cáo gồm mô tả của bạn, phiên bản ứng dụng, phiên bản iOS và kiểu máy. Bạn chọn nơi gửi."}}
+      }
+    },
     "Message previews in widgets": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Aperçus des messages dans les widgets"}},

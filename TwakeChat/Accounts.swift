@@ -101,6 +101,8 @@ final class AccountsCoordinator {
   @ObservationIgnored private let messageTexts: MessageTextCache
   @ObservationIgnored private let background: any BackgroundAssertions
   @ObservationIgnored private let images: DecodedImageCache
+  @ObservationIgnored private let logs: DiagnosticLogs?
+  @ObservationIgnored private let restartLogs: @MainActor () -> Void
 
   init(
     registry: AccountRegistry, legacyUserId: String?, badges: AccountBadges? = nil,
@@ -117,13 +119,16 @@ final class AccountsCoordinator {
     messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
     background: any BackgroundAssertions = SystemBackgroundAssertions(),
     leftovers: LeftoverStoreSweep? = nil, meetingReminders: MeetingReminders? = nil,
-    widgets: Widgets? = nil,
+    widgets: Widgets? = nil, logs: DiagnosticLogs? = nil,
+    restartLogs: @escaping @MainActor () -> Void = { MatrixPlatform.restartLogFiles() },
     openOutside: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0) },
     stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = {
       $0.stopRemoteNotifications()
     },
     makeRoot: @escaping MakeRoot
   ) {
+    self.logs = logs
+    self.restartLogs = restartLogs
     self.removeWebData = removeWebData
     self.meetingReminders = meetingReminders
     self.openOutside = openOutside
@@ -566,7 +571,10 @@ final class AccountsCoordinator {
       scrollPlaces?.forget(slot)
       await widgets?.remove(slot)
       reloadList()
-      if list.accounts.isEmpty { stopRemoteNotifications(root.push) }
+      if list.accounts.isEmpty {
+        stopRemoteNotifications(root.push)
+        eraseLogs()
+      }
       if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {
         PlayedVoiceDefaults.forget(userId: userId)
@@ -582,6 +590,7 @@ final class AccountsCoordinator {
       if case .signInAgain(let known) = notice { userIds = known }
       if !userIds.contains(userId) { notice = .signInAgain(userIds + [userId]) }
     case .storeCleared(let failed):
+      eraseLogs()
       if failed { notice = .cacheNotCleared }
       await widgets?.remove(slot)
       if let userId = list.account(slot: slot)?.userId {
@@ -589,6 +598,12 @@ final class AccountsCoordinator {
       }
       if slot == rootSlot { await rebuild(slot) }
     }
+  }
+
+  private func eraseLogs() {
+    guard let logs else { return }
+    logs.removeAll()
+    restartLogs()
   }
 
   private func rebuild(_ slot: AccountSlot) async {
@@ -660,6 +675,7 @@ struct AccountsView: View {
 
   var body: some View {
     RootView(coordinator: accounts.root)
+      .modifier(ShakeToReport())
       .id(ObjectIdentifier(accounts.root))
       .environment(restoration)
       .lockWindow(accounts.root.appLock)

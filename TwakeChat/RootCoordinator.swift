@@ -496,7 +496,9 @@ final class RootCoordinator {
     }
     if let capabilities {
       viewModel.appGrid = AppGridViewModel(capabilities: capabilities)
-      viewModel.help = HelpViewModel(capabilities: capabilities, openDirectChat: openDirectChat())
+      viewModel.help = HelpViewModel(
+        capabilities: capabilities, openDirectChat: openDirectChat(),
+        reporter: ProblemReportService.inAppGroup())
     }
     if let capabilities, let analyticsRepository {
       viewModel.usageAnalytics = UsageAnalyticsViewModel(

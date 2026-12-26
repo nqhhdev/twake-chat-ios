@@ -1,3 +1,4 @@
+import AppShared
 import MatrixRustSDK
 import os
 
@@ -40,6 +41,21 @@ public enum MatrixPlatform {
     _ = isSetUp
   }
 
+  public static func restartLogFiles() {
+    guard isSetUp, let files = fileConfiguration() else { return }
+    try? reloadTracingFileWriter(configuration: files)
+  }
+
+  private static func fileConfiguration() -> TracingFileConfiguration? {
+    let source: LogSource =
+      runtimeChoice.withLock { $0.lightweight } ? .notificationExtension : .app
+    guard let logs = DiagnosticLogs.inAppGroup(), logs.prepare() else { return nil }
+    return TracingFileConfiguration(
+      path: logs.directory.path(percentEncoded: false), filePrefix: source.rawValue,
+      fileSuffix: nil, maxTotalSizeBytes: UInt64(source.maxBytes),
+      maxAgeSeconds: UInt64(DiagnosticLogs.maxAge))
+  }
+
   private struct RuntimeChoice: Sendable {
     var lightweight = false
     var captured = false
@@ -58,8 +74,9 @@ public enum MatrixPlatform {
     #endif
     // No trace log packs and no level below info: the SDK's logs then carry no message content.
     let config = TracingConfiguration(
-      logLevel: logLevel, traceLogPacks: [], extraTargets: [],
-      writeToStdoutOrSystem: writeToStdoutOrSystem, writeToFiles: nil, sentryConfig: nil)
+      logLevel: logLevel, traceLogPacks: [], extraTargets: [DebugLog.target],
+      writeToStdoutOrSystem: writeToStdoutOrSystem, writeToFiles: fileConfiguration(),
+      sentryConfig: nil)
     let lightweight = runtimeChoice.withLock { $0.lightweight }
     do {
       try initPlatform(config: config, useLightweightTokioRuntime: lightweight)

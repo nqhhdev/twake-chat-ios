@@ -1,0 +1,143 @@
+import DesignSystem
+import Domain
+import SwiftUI
+import UIKit
+
+public enum ProblemReportDefaults {
+  public static let shakeKey = "shakeToReportProblem"
+}
+
+public struct ProblemReportArchive: Identifiable, Equatable {
+  public let url: URL
+
+  public var id: URL { url }
+}
+
+@MainActor
+@Observable
+public final class ReportProblemViewModel: Identifiable {
+  public var text = ""
+  public var includesLogs = true
+  public var archive: ProblemReportArchive?
+  public private(set) var files: [ProblemLogFile] = []
+  public private(set) var isPreparing = false
+  public private(set) var errorMessage: String?
+
+  @ObservationIgnored private let reporter: any ProblemReporting
+
+  public init(reporter: any ProblemReporting) {
+    self.reporter = reporter
+  }
+
+  public func load() async {
+    files = await reporter.logFiles()
+  }
+
+  public func share() async {
+    guard !isPreparing else { return }
+    isPreparing = true
+    defer { isPreparing = false }
+    errorMessage = nil
+    do {
+      let url = try await reporter.makeReport(description: text, includeLogs: includesLogs)
+      archive = ProblemReportArchive(url: url)
+    } catch {
+      errorMessage = localized("Could not prepare the report.")
+    }
+  }
+
+  public func discard() async {
+    archive = nil
+    await reporter.discardReport()
+  }
+}
+
+public struct ReportProblemScreen: View {
+  @Bindable private var viewModel: ReportProblemViewModel
+  @AppStorage(ProblemReportDefaults.shakeKey) private var opensOnShake = false
+  @Environment(\.dismiss) private var dismiss
+
+  public init(viewModel: ReportProblemViewModel) {
+    self.viewModel = viewModel
+  }
+
+  public var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField(localized("What went wrong?"), text: $viewModel.text, axis: .vertical)
+            .lineLimit(4...10)
+            .accessibilityIdentifier("reportProblem.description")
+        }
+        Section {
+          Toggle(localized("Include logs"), isOn: $viewModel.includesLogs)
+            .accessibilityIdentifier("reportProblem.includeLogs")
+          if viewModel.includesLogs {
+            ForEach(viewModel.files) { file in
+              LabeledContent(file.name, value: Int64(file.size).formatted(.byteCount(style: .file)))
+                .accessibilityElement(children: .combine)
+            }
+          }
+        } footer: {
+          Text(
+            localized(
+              "Logs can hold the ids of your rooms and users, server addresses and times of activity. Names, message text and keys are filtered out before sharing."
+            ))
+        }
+        Section {
+          Button {
+            Task { await viewModel.share() }
+          } label: {
+            HStack {
+              Text(localized("Share report"))
+              if viewModel.isPreparing {
+                Spacer()
+                ProgressView()
+              }
+            }
+          }
+          .disabled(viewModel.isPreparing)
+          .accessibilityIdentifier("reportProblem.share")
+          if let message = viewModel.errorMessage {
+            Text(message).foregroundStyle(SysColors.error)
+          }
+        } footer: {
+          Text(
+            localized(
+              "Your description and the app, iOS and device model versions are included. You choose where to send the report."
+            ))
+        }
+        Section {
+          Toggle(localized("Shake to report a problem"), isOn: $opensOnShake)
+        }
+      }
+      .navigationTitle(localized("Report a problem"))
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button(localized("Cancel")) { dismiss() }
+        }
+      }
+      .task { await viewModel.load() }
+      .sheet(item: $viewModel.archive, onDismiss: { Task { await viewModel.discard() } }) {
+        ActivitySheet(url: $0.url) { viewModel.archive = nil }
+      }
+    }
+    .onDisappear { Task { await viewModel.discard() } }
+  }
+}
+
+private struct ActivitySheet: UIViewControllerRepresentable {
+  let url: URL
+  let finished: @MainActor () -> Void
+
+  func makeUIViewController(context: Context) -> UIActivityViewController {
+    let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    controller.completionWithItemsHandler = { _, _, _, _ in
+      MainActor.assumeIsolated { finished() }
+    }
+    return controller
+  }
+
+  func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}

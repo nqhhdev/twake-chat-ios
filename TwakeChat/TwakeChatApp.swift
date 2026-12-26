@@ -12,6 +12,7 @@ struct TwakeChatApp: App {
 
   init() {
     MatrixPlatform.setUp()
+    ProblemReportService.cleanUpAtLaunch()
     guard let registry = AccountRegistry.inAppGroup(),
       let accessGroup = Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String
     else {
@@ -43,6 +44,7 @@ struct TwakeChatApp: App {
         leftovers: LeftoverStoreSweep(registry: registry, sessionStore: composition.sessionStore),
         meetingReminders: MeetingReminders(accounts: { registry.load() }),
         widgets: widgets,
+        logs: .inAppGroup(),
         makeRoot: composition.root(for:onSessionChange:)))
   }
 
