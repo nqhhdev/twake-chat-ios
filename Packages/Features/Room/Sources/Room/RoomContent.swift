@@ -51,6 +51,8 @@ public final class RoomContentViewModel {
   @ObservationIgnored private var items: [TimelineItem] = []
   @ObservationIgnored private var gifsOff = true
   @ObservationIgnored private var isLoadingOlder = false
+  @ObservationIgnored private var listStart = ListStart()
+  @ObservationIgnored var pagePause: Duration = .milliseconds(250)
 
   public init(
     kind: RoomContentKind, repository: any TimelineRepository, media: any MediaRepository
@@ -86,7 +88,7 @@ public final class RoomContentViewModel {
     for await list in items {
       self.items = list
       show()
-      if list.contains(where: { $0.kind == .timelineStart }) { reachedStart = true }
+      reachedStart = listStart.note(list, reachedStart: reachedStart)
       if !askedForOlderPage, !reachedStart, !list.isEmpty {
         askedForOlderPage = true
         _ = await loadOlder()
@@ -115,8 +117,12 @@ public final class RoomContentViewModel {
   }
 
   public func loadOlderWhileVisible() async {
-    guard !reachedStart, !Task.isCancelled else { return }
-    _ = await loadOlder()
+    while !reachedStart, !failed, !Task.isCancelled {
+      if isOpen, !isLoadingOlder {
+        guard await loadOlder() else { return }
+      }
+      try? await Task.sleep(for: pagePause)
+    }
   }
 
   /// Loads one older page; `false` only when the page failed. Before the timeline is open, it does nothing.
@@ -255,6 +261,7 @@ struct RoomContentScreen: View {
   @State private var downloading: String?
   @State private var downloadTask: Task<Void, Never>?
   @Environment(\.openURL) private var openURL
+  @Environment(\.scenePhase) private var scenePhase
 
   init(viewModel: RoomContentViewModel) {
     _viewModel = State(initialValue: viewModel)
@@ -303,7 +310,9 @@ struct RoomContentScreen: View {
       ProgressView()
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
-        .task { await viewModel.loadOlderWhileVisible() }
+        .task(id: scenePhase == .background) {
+          if scenePhase != .background { await viewModel.loadOlderWhileVisible() }
+        }
     }
   }
 

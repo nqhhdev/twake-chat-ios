@@ -42,6 +42,8 @@ public final class RoomSearchViewModel {
   @ObservationIgnored private var isOpen = false
   @ObservationIgnored private var indexHits: [RoomSearchResult] = []
   @ObservationIgnored private var isLoadingOlder = false
+  @ObservationIgnored private var listStart = ListStart()
+  @ObservationIgnored var pagePause: Duration = .milliseconds(250)
 
   public init(
     roomId: String, server: (any RoomSearchRepository)?, textTimeline: (any TimelineRepository)?,
@@ -76,7 +78,7 @@ public final class RoomSearchViewModel {
       messages = list.reversed().compactMap { item in
         if case .message(let message) = item.kind { message } else { nil }
       }
-      if list.contains(where: { $0.kind == .timelineStart }) { reachedStart = true }
+      reachedStart = listStart.note(list, reachedStart: reachedStart)
       filterOnDevice()
     }
     isOpen = false
@@ -109,14 +111,19 @@ public final class RoomSearchViewModel {
   }
 
   public func loadOlderWhileVisible() async {
-    guard mode == .onDevice, hasMore, !Task.isCancelled, isOpen, !isLoadingOlder,
-      let textTimeline
-    else { return }
-    isLoadingOlder = true
-    defer { isLoadingOlder = false }
-    do {
-      if try await textTimeline.loadOlder() { reachedStart = true }
-    } catch {}
+    guard mode == .onDevice, let textTimeline else { return }
+    while hasMore, errorMessage == nil, !Task.isCancelled {
+      if isOpen, !isLoadingOlder {
+        isLoadingOlder = true
+        defer { isLoadingOlder = false }
+        do {
+          if try await textTimeline.loadOlder() { reachedStart = true }
+        } catch {
+          return
+        }
+      }
+      try? await Task.sleep(for: pagePause)
+    }
   }
 
   private func queryChanged() {
@@ -239,6 +246,7 @@ struct RoomSearchScreen: View {
   @Bindable var viewModel: RoomSearchViewModel
   let onPick: (String) -> Void
   @State private var isFieldPresented = true
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
     List {
@@ -261,7 +269,9 @@ struct RoomSearchScreen: View {
         }
         .frame(maxWidth: .infinity)
         .listRowBackground(Color.clear)
-        .task(id: viewModel.query) { await viewModel.loadOlderWhileVisible() }
+        .task(id: scenePhase == .background ? nil : viewModel.query) {
+          if scenePhase != .background { await viewModel.loadOlderWhileVisible() }
+        }
       }
       if let message = viewModel.errorMessage {
         Text(message).foregroundStyle(SysColors.error)

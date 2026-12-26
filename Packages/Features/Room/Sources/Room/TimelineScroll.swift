@@ -21,6 +21,9 @@ struct TimelineScroll: View {
   @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
   @State private var isAtBottom = true
   @State private var isShort = false
+  @State private var isNearTop = false
+  @State private var isNearBottom = false
+  @State private var pulls = 0
   /// The newest row when the user scrolled up; what arrives after it is counted on the scroll-down button.
   @State private var lastSeenRowId: String?
   /// The row at the top of the viewport when a page was asked for, so a prepend keeps it there.
@@ -33,6 +36,14 @@ struct TimelineScroll: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
+
+  private var topRequest: Int? {
+    isNearTop && !isShort && scenePhase != .background ? pulls : nil
+  }
+
+  private var newerRequest: Int? {
+    viewModel.isFocused && isNearBottom && scenePhase != .background ? pulls : nil
+  }
 
   private var needsOlder: Bool {
     guard case .loaded = viewModel.state else { return false }
@@ -70,7 +81,7 @@ struct TimelineScroll: View {
               .opacity(viewModel.isLoadingOlder ? 1 : 0)
           }
         }
-        if viewModel.reachedStart, !rows.contains(where: Self.isMessage) {
+        if viewModel.reachedStart, !rows.contains(where: \.isMessage) {
           EmptyChatCardView(card: viewModel.emptyChatCard)
             .padding(.vertical, 24)
         }
@@ -124,9 +135,11 @@ struct TimelineScroll: View {
       if phase == .interacting {
         didInteract = true
         viewModel.readerMoved()
+        if isNearTop || isNearBottom { pulls += 1 }
       } else if phase == .idle, didInteract {
         didInteract = false
         if isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
+        if isNearTop { anchorPagination() }
       }
     }
     .onChange(of: viewModel.unreadTarget, initial: true) { old, target in
@@ -160,19 +173,21 @@ struct TimelineScroll: View {
       lastSeenRowId = geometry.isAtBottom ? nil : viewModel.rows.last?.id
       withAnimation(.easeOut(duration: 0.2)) { isAtBottom = geometry.isAtBottom }
       viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
-      if viewModel.isFocused, geometry.isNearBottom { Task { await viewModel.loadNewer() } }
+      isNearBottom = geometry.isNearBottom
       isShort = geometry.isShort
-      if !geometry.isShort {
-        if geometry.isNearTop {
-          if paginationAnchorId == nil {
-            paginationAnchorId =
-              position.viewID(type: String.self) ?? viewModel.rows.first?.id
-          }
-        } else {
-          paginationAnchorId = nil
-        }
-        Task { await viewModel.topZoneChanged(isNearTop: geometry.isNearTop) }
-      }
+      let nearTop = geometry.isNearTop && !geometry.isShort
+      if nearTop, !isNearTop { anchorPagination() }
+      if !geometry.isNearTop { paginationAnchorId = nil }
+      isNearTop = nearTop
+    }
+    .task(id: topRequest) {
+      if topRequest != nil { await viewModel.loadOlderAtTop() }
+    }
+    .task(id: newerRequest) {
+      if newerRequest != nil { await viewModel.loadNewerAtBottom() }
+    }
+    .onChange(of: viewModel.isLoadingOlder) { _, isLoading in
+      if isLoading, isNearTop { anchorPagination() }
     }
     .task(id: needsOlder) {
       if needsOlder { await viewModel.loadOlderWhileVisible() }
@@ -282,6 +297,11 @@ struct TimelineScroll: View {
     }
   }
 
+  private func anchorPagination() {
+    paginationAnchorId = viewModel.paginationAnchor(
+      atOrAfterRow: position.viewID(type: String.self))
+  }
+
   private func rememberPlace() {
     viewModel.rememberScroll(
       isAtBottom: isAtBottom, topRowId: position.viewID(type: String.self))
@@ -313,13 +333,6 @@ struct TimelineScroll: View {
     var transaction = Transaction()
     transaction.disablesAnimations = true
     withTransaction(transaction) { position.scrollTo(id: id, anchor: RoomMetrics.topAnchor) }
-  }
-
-  private static func isMessage(_ row: ChatRow) -> Bool {
-    switch row {
-    case .message, .album: true
-    case .other, .notices: false
-    }
   }
 
   /// A new bubble grows from its sender's side and rises a little; other rows fade in.

@@ -67,6 +67,32 @@ struct TimelineRefillTests {
     await close(repository, task)
   }
 
+  @Test func aReaderWhoStaysAtTheTopGetsPageAfterPage() async throws {
+    let messages = (1...60).map { index in
+      TimelineItem(
+        id: "\(index)",
+        kind: .message(
+          TimelineMessage(
+            eventId: "$\(index)", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+            date: Date(timeIntervalSince1970: 1_700_000_000), body: .redacted)))
+    }
+    let (viewModel, repository, task) = await open(messages)
+    viewModel.historyLoading = HistoryLoading(pause: .zero, maxEmptyPagesAtTop: 3)
+    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
+
+    scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
+    window.layoutIfNeeded()
+
+    await waitUntil { pages(repository) >= 3 }
+    #expect(pages(repository) >= 3)
+    await close(repository, task)
+  }
+
+  private static func scrollView(in view: UIView) -> UIScrollView? {
+    if let scroll = view as? UIScrollView { return scroll }
+    return view.subviews.lazy.compactMap { Self.scrollView(in: $0) }.first
+  }
+
   @Test func aMessageArrivingInAnEmptyListDoesNotStopThePaging() async {
     let (held, release) = AsyncStream<Void>.makeStream()
     let (viewModel, repository, task) = await open([]) { for await _ in held {} }

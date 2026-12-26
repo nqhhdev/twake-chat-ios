@@ -188,4 +188,21 @@ struct RoomSearchViewModelTests {
     timeline.finish()
     await task.value
   }
+
+  @Test func theOlderMessagesRowOnScreenGetsPageAfterPage() async {
+    let timeline = FakeTimelineRepository()
+    let viewModel = RoomSearchViewModel(
+      roomId: "!r", server: nil, textTimeline: timeline, isEncrypted: { true })
+    viewModel.pagePause = .zero
+    let task = Task { await viewModel.start() }
+    await waitUntil { viewModel.mode == .onDevice && timeline.calls.contains(.open) }
+    viewModel.query = "lunch"
+    let row = Task { await viewModel.loadOlderWhileVisible() }
+    await waitUntil { timeline.calls.filter { $0 == .loadOlder }.count >= 3 }
+    timeline.reachesStart = true
+    await row.value
+    #expect(viewModel.reachedStart)
+    timeline.finish()
+    await task.value
+  }
 }
