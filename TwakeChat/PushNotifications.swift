@@ -14,6 +14,7 @@ final class PushCenter {
   var pendingThreadId: String?
   var pendingDraftUserId: String?
   var pendingCall: PersonCall?
+  var showsChatList = false
   @ObservationIgnored var openRoomId: String? {
     didSet { if let openRoomId { clearNotifications(roomId: openRoomId) } }
   }

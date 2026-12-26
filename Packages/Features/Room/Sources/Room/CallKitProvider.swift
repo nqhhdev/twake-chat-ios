@@ -65,6 +65,12 @@ public final class CallKitProvider: NSObject, CallProviding {
       CXTransaction(action: CXSetMutedCallAction(call: id, muted: muted)))
   }
 
+  public func setListsCallsInRecents(_ lists: Bool) {
+    let configuration = provider.configuration
+    configuration.includesCallsInRecents = lists
+    provider.configuration = configuration
+  }
+
   private func cxUpdate(_ update: CallProviderUpdate) -> CXCallUpdate {
     let call = CXCallUpdate()
     call.remoteHandle = CXHandle(type: .generic, value: update.handle)

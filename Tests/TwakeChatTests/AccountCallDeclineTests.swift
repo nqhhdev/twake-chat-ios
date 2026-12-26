@@ -88,6 +88,8 @@ struct AccountCallDeclineTests {
     await waitUntil { !released.isAlive }
     #expect(released.wasKept)
     #expect(!released.isAlive)
+    #expect(await decliner().isJoined(roomId: roomId, accountSlot: "b") == true)
+    #expect(await decliner().isJoined(roomId: "!other:example.org", accountSlot: "b") == false)
   }
 
   @Test
@@ -95,6 +97,7 @@ struct AccountCallDeclineTests {
     defer { cleanUp() }
 
     await decliner().decline(roomId: roomId, eventId: eventId, accountSlot: "b")
+    #expect(await decliner().isJoined(roomId: roomId, accountSlot: "b") == nil)
 
     #expect(!FileManager.default.fileExists(atPath: storeDirectory.path(percentEncoded: false)))
   }

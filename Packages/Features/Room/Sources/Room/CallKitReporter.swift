@@ -9,8 +9,9 @@ public enum CallAnswerEnd: Sendable, Equatable {
 }
 
 @MainActor
-public final class CallKitReporter: NSObject, CallSystemReporting {
+public final class CallKitReporter: NSObject, CallSystemReporting, CallRecentsSettings {
   public static let answerTimeout: Duration = .seconds(30)
+  public static let listsCallsInRecentsKey = "calls.listsInRecents"
 
   public var onEndedBySystem: (@MainActor (UUID) -> Void)?
   public var onMicrophoneMuted: (@MainActor (Bool) -> Void)?
@@ -28,6 +29,16 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   public var onRingShown: (@MainActor () -> Void)?
   public var onIncomingEnded: (@MainActor (CallRing, CallRingEnd?) -> Void)?
   public var onAnswerEnded: (@MainActor (CallRing, CallAnswerEnd) -> Void)?
+  public var onStarted: (@MainActor (String, String, Bool) -> Void)?
+  public var accountUserId: (@MainActor () -> String?)?
+  public var onStoppedListingCalls: (@MainActor () -> Void)?
+  public var listsCallsInRecents: Bool {
+    didSet {
+      defaults?.set(listsCallsInRecents, forKey: Self.listsCallsInRecentsKey)
+      if oldValue, !listsCallsInRecents { onStoppedListingCalls?() }
+      applyRecentsSetting()
+    }
+  }
   private let provider: any CallProviding
   private let clock: any Clock<Duration>
   private let audio: AudioSessionCoordinator
@@ -45,25 +56,51 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
   private var routesAsVoice = false
   private var startedUpdate: CallProviderUpdate?
   private var heldMute = false
+  private var appliedListsCallsInRecents = true
+  private let defaults: UserDefaults?
 
   public var latestAnswer: Int { standingAnswers.values.max() ?? 0 }
 
   public init(
     provider: any CallProviding, audio: AudioSessionCoordinator,
-    clock: any Clock<Duration> = ContinuousClock()
+    clock: any Clock<Duration> = ContinuousClock(), defaults: UserDefaults? = nil
   ) {
+    self.defaults = defaults
+    listsCallsInRecents =
+      defaults?.object(forKey: Self.listsCallsInRecentsKey) as? Bool ?? true
     self.provider = provider
     self.audio = audio
     self.clock = clock
-    rings = CallRingDispatcher(provider: RingAdapter(provider: provider), clock: clock)
+    let adapter = RingAdapter(provider: provider)
+    rings = CallRingDispatcher(provider: adapter, clock: clock)
     super.init()
+    adapter.handle = { [weak self] roomId, userId in
+      self?.handle(roomId: roomId, userId: userId) ?? roomId
+    }
     rings.onFinished = { [weak self] ring, reason in
       self?.onIncomingEnded?(ring, reason)
     }
+    adapter.ended = { [weak self] in self?.applyRecentsSetting() }
     provider.events = self
     NotificationCenter.default.addObserver(
       self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification,
       object: AVAudioSession.sharedInstance())
+    applyRecentsSetting()
+  }
+
+  private func handle(roomId: String, userId: String?) -> String {
+    guard let userId = userId ?? accountUserId?(),
+      let handle = CallHandle(userId: userId, roomId: roomId)
+    else { return roomId }
+    return handle.value
+  }
+
+  private func applyRecentsSetting() {
+    guard listsCallsInRecents != appliedListsCallsInRecents, callId == nil,
+      !lifecycle.isAwaitingJoin, rings.ringingRings.isEmpty
+    else { return }
+    appliedListsCallsInRecents = listsCallsInRecents
+    provider.setListsCallsInRecents(listsCallsInRecents)
   }
 
   @objc nonisolated private func routeChanged() {
@@ -126,8 +163,10 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
 
   public func reportStarted(_ id: UUID, roomId: String, title: String, hasVideo: Bool) async {
     callId = id
-    let update = CallProviderUpdate(handle: roomId, title: title, hasVideo: hasVideo)
+    let update = CallProviderUpdate(
+      handle: handle(roomId: roomId, userId: nil), title: title, hasVideo: hasVideo)
     startedUpdate = update
+    onStarted?(roomId, title, hasVideo)
     if heldMute {
       heldMute = false
       onMicrophoneMuted?(true)
@@ -163,6 +202,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
       provider.reportEnded(systemId, reason: .remoteEnded)
     }
     releaseAudioIfIdle()
+    applyRecentsSetting()
   }
 
   public func reportMicrophoneMuted(_ muted: Bool) {
@@ -212,6 +252,7 @@ public final class CallKitReporter: NSObject, CallSystemReporting {
     if end != .endedBySystem { provider.reportEnded(id, reason: .failed) }
     releaseAudioIfIdle()
     onAnswerEnded?(ring, end)
+    applyRecentsSetting()
   }
 
   private func cancelExpiry(_ id: UUID) {
@@ -279,6 +320,7 @@ extension CallKitReporter: CallProviderEvents {
   }
 
   public func providerEnded(_ id: UUID) {
+    defer { applyRecentsSetting() }
     if rings.consumeAcknowledgement(id) { return }
     if let ring = rings.decline(id) {
       if let onDecline {
@@ -317,6 +359,7 @@ extension CallKitReporter: CallProviderEvents {
     audio.releaseSystemCall()
     for ring in unjoined { onAnswerEnded?(ring, .endedBySystem) }
     if let ended { onEndedBySystem?(ended) }
+    applyRecentsSetting()
   }
 
   public func providerMuted(_ muted: Bool) {
@@ -328,6 +371,8 @@ extension CallKitReporter: CallProviderEvents {
 @MainActor
 private final class RingAdapter: CallRingProviding {
   private let provider: any CallProviding
+  var handle: (@MainActor (String, String?) -> String)?
+  var ended: (@MainActor () -> Void)?
 
   init(provider: any CallProviding) {
     self.provider = provider
@@ -337,10 +382,12 @@ private final class RingAdapter: CallRingProviding {
     try await provider.reportIncoming(
       call.id,
       update: CallProviderUpdate(
-        handle: call.handle, title: call.callerName, hasVideo: call.hasVideo))
+        handle: handle?(call.handle, call.accountUserId) ?? call.handle, title: call.callerName,
+        hasVideo: call.hasVideo))
   }
 
   func end(_ id: UUID, reason: CallRingEnd) {
     provider.reportEnded(id, reason: reason)
+    ended?()
   }
 }

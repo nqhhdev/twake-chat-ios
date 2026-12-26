@@ -12,6 +12,7 @@ public final class FakeCallProvider: CallProviding {
     case start(UUID, CallProviderUpdate)
     case end(UUID)
     case muted(UUID, Bool)
+    case listsCallsInRecents(Bool)
   }
 
   public weak var events: (any CallProviderEvents)?
@@ -82,6 +83,10 @@ public final class FakeCallProvider: CallProviding {
   public func requestMuted(_ id: UUID, muted: Bool) async throws {
     record(.muted(id, muted))
     if muteRequestFails { throw CancellationError() }
+  }
+
+  public func setListsCallsInRecents(_ lists: Bool) {
+    record(.listsCallsInRecents(lists))
   }
 
   private func record(_ action: Action) {

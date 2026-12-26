@@ -40,9 +40,27 @@ public actor AccountCallDecliner: CallDeclining {
   }
 
   public func decline(roomId: String, eventId: String, accountSlot: String) async {
+    await withClient(of: accountSlot, "Decline") { client in
+      do {
+        try await send(roomId: roomId, ringEventId: eventId, with: client)
+      } catch {
+        DebugLog.failure("declineOtherAccount", error)
+      }
+    }
+  }
+
+  public func isJoined(roomId: String, accountSlot: String) async -> Bool? {
+    await withClient(of: accountSlot, "Call") { client in
+      (try? client.client.getRoom(roomId: roomId))?.membership() == .joined
+    }
+  }
+
+  private func withClient<Value: Sendable>(
+    of accountSlot: String, _ purpose: String, _ body: (ClientProxy) async -> Value
+  ) async -> Value? {
     guard let location = locate(accountSlot), let stored = try? location.sessionStore.load(),
       StorePresence.of(location.storeDirectory) == .present
-    else { return }
+    else { return nil }
     await RetiringClients.end(at: location.storeDirectory)
     do {
       let client = try await StoreLock.retrying {
@@ -51,15 +69,13 @@ public actor AccountCallDecliner: CallDeclining {
           storeDirectory: location.storeDirectory, sessionStore: location.sessionStore,
           lockHolderName: Self.lockHolderName)
       }
-      do {
-        try await send(roomId: roomId, ringEventId: eventId, with: client)
-      } catch {
-        DebugLog.failure("declineOtherAccount", error)
-      }
+      let value = await body(client)
       await client.pauseSync()
       released(client)
+      return value
     } catch {
-      DebugLog.failure("restoreForDecline", error)
+      DebugLog.failure("restoreFor\(purpose)", error)
+      return nil
     }
   }
 

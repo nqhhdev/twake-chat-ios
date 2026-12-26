@@ -57,6 +57,10 @@ struct TwakeChatApp: App {
             accounts.root.links.handle(url)
           }
         }
+        .onContinueUserActivity(CallIntentRequest.activityType) { activity in
+          guard let request = CallIntentRequest(activity.interaction?.intent) else { return }
+          Task { await accounts.startCall(request) }
+        }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
           IncomingLink.deliver(activity, handle: { accounts.root.links.handle($0) }) { url in
             UIApplication.shared.open(url)

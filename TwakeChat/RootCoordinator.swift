@@ -78,6 +78,7 @@ final class RootCoordinator {
   @ObservationIgnored private let knockRequests: (any KnockRequestsRepository)?
   @ObservationIgnored private let mediaPreviews: (any MediaPreviewRepository)?
   @ObservationIgnored private let dataSaver: DataSaver?
+  @ObservationIgnored private let callRecents: (any CallRecentsSettings)?
   @ObservationIgnored private let activitySharing: (any ActivitySharingRepository)?
 
   init(
@@ -121,6 +122,7 @@ final class RootCoordinator {
     analytics: (any AnalyticsRepository)? = nil,
     knockRequests: (any KnockRequestsRepository)? = nil,
     mediaPreviews: (any MediaPreviewRepository)? = nil, dataSaver: DataSaver? = nil,
+    callRecents: (any CallRecentsSettings)? = nil,
     activitySharing: (any ActivitySharingRepository)? = nil,
     shares: ShareCenter = ShareCenter(), client: (any Closable)? = nil,
     messageIndex: (any Closable)? = nil
@@ -171,6 +173,7 @@ final class RootCoordinator {
     self.knockRequests = knockRequests
     self.mediaPreviews = mediaPreviews
     self.dataSaver = dataSaver
+    self.callRecents = callRecents
     self.activitySharing = activitySharing
     self.links = LinkRouter(rooms: roomLinks, openDirectChat: openDirectChat())
     pushCenter.startSession = { [weak self] in await self?.start() }
@@ -203,6 +206,7 @@ final class RootCoordinator {
       })
     viewModel.mediaPreviews = mediaPreviews
     viewModel.dataSaver = dataSaver
+    viewModel.onRoomGone = { [shareSuggestions] in shareSuggestions.forget($0) }
     chatList = (signedIn, viewModel)
     lifecycle.unreadCount = { [weak viewModel] in
       viewModel.map { RoomSummary.appBadge(for: $0.allJoinedRooms) } ?? 0
@@ -426,7 +430,7 @@ final class RootCoordinator {
       userId: signedIn.userId, repository: accountSettings ?? UnavailableAccountSettings(),
       media: media, verification: verificationRepository.map(VerificationViewModel.init),
       devices: devicesRepository.map(DevicesViewModel.init), chatDisplay: chatDisplay,
-      appLock: appLock, dataSaver: dataSaver
+      appLock: appLock, dataSaver: dataSaver, callRecents: callRecents
     ) { [weak signedIn, push, shareSuggestions] in
       guard let signedIn else { return false }
       await push.stop()
@@ -524,6 +528,18 @@ final class RootCoordinator {
         await self?.sessionExpired()
       }
     }
+  }
+
+  func mayCall(roomId: String) async -> CallPermission {
+    await start()
+    while state == .restoring {
+      do { try await Task.sleep(for: .milliseconds(100)) } catch { return .notNow }
+    }
+    if state == .restoreFailed { return .notNow }
+    guard case .signedIn? = authentication?.screen, let roomList, let roomCalls,
+      await roomList.stay(roomId: roomId) == .joined
+    else { return .no }
+    return CallPermission(await roomCalls.availability())
   }
 
   func applyCommonSettingsLanguage() async {

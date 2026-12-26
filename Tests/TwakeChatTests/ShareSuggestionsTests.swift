@@ -76,6 +76,29 @@ struct ShareSuggestionsTests {
     #expect(intent.content == nil)
   }
 
+  @Test func aCallIsDonatedWithItsHandleSoLeavingAndSigningOutDeleteIt() throws {
+    let recorder = Recorder()
+    let suggestions = ShareSuggestions(system: recorder.system)
+    let handle = try #require(CallHandle(userId: "@alice:a", roomId: "!a:x"))
+
+    suggestions.suggestCall(roomId: "!a:x", name: "Team", handle: handle, hasVideo: false)
+
+    let interaction = try #require(recorder.donated.first)
+    #expect(interaction.direction == .outgoing)
+    #expect(interaction.groupIdentifier == "!a:x")
+    let intent = try #require(interaction.intent as? INStartCallIntent)
+    #expect(intent.callCapability == .audioCall)
+    #expect(intent.contacts?.first?.displayName == "Team")
+    let request = try #require(CallIntentRequest(intent))
+    #expect(request.handle == handle)
+    #expect(request.isVoice == true)
+
+    suggestions.forget("!a:x")
+    suggestions.forgetAll()
+    #expect(recorder.forgotten == ["!a:x"])
+    #expect(recorder.forgotAll == 1)
+  }
+
   @Test func theChatPictureIsLoadedOnce() async throws {
     let recorder = Recorder()
     let suggestions = ShareSuggestions(system: recorder.system)

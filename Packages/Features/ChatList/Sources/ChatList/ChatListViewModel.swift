@@ -86,6 +86,7 @@ public final class ChatListViewModel {
   @ObservationIgnored private let repository: any RoomListRepository
   public var leaveRequest: LeaveRequest?
   public private(set) var leftRoomIds: Set<String> = []
+  @ObservationIgnored public var onRoomGone: (@MainActor (String) -> Void)?
   public private(set) var isCheckingLeave = false
   @ObservationIgnored private var leaveCheck = 0
   @ObservationIgnored private let logOutAction: @MainActor () async -> Bool
@@ -558,12 +559,22 @@ public final class ChatListViewModel {
     }
     defer { typingUpdates.cancel() }
     checkCallAvailability()
+    var listed: Set<String> = []
     for await list in rooms where thisStart == startCount {
       state = list.isEmpty ? .empty : .loaded(list)
       if list.contains(where: \.hasActiveCall) { checkCallAvailability() }
       await dropGoneReports()
+      let now = Set(list.filter { !$0.isInvite }.map(\.id))
+      await noteGoneRooms(listed.subtracting(now))
+      listed = now
     }
     if thisStart == startCount { await repository.stop() }
+  }
+
+  private func noteGoneRooms(_ roomIds: Set<String>) async {
+    for roomId in roomIds where await repository.stay(roomId: roomId) == .gone {
+      onRoomGone?(roomId)
+    }
   }
 
   func rowAppeared(_ roomId: String) {

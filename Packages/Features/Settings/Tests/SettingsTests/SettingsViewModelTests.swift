@@ -14,6 +14,24 @@ struct SettingsViewModelTests {
     SettingsViewModel(userId: "@alice:example.org", repository: repository) { logOut }
   }
 
+  private final class Recents: CallRecentsSettings {
+    var listsCallsInRecents = true
+  }
+
+  @Test func theRecentsChoiceShowsAndAChangeReachesTheSetting() {
+    let recents = Recents()
+    let viewModel = SettingsViewModel(
+      userId: "@alice:example.org", repository: FakeAccountSettingsRepository(),
+      callRecents: recents
+    ) { true }
+    #expect(viewModel.listsCallsInRecents == true)
+
+    viewModel.listsCallsInRecents = false
+
+    #expect(!recents.listsCallsInRecents)
+    #expect(self.viewModel(FakeAccountSettingsRepository()).listsCallsInRecents == nil)
+  }
+
   @Test func theDownloadChoiceReachesTheDataSaver() {
     let saver = DataSaver()
     let viewModel = SettingsViewModel(

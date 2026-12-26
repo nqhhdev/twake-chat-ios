@@ -97,7 +97,7 @@ and `twake.app` list only `livekit_base_url` (Meet), which is not a token servic
     up (the room call was active, then is not) or an MSC4075 stop-ring arrives: a withdrawn `m.rtc.invite` or
     `m.rtc.notification` (empty content, or only a sticky key), or a notification whose `lifetime` is 0. A locked or
     suspended app is not syncing, so that ring still stops only at expiry (#271). The lock-screen check is a device task.
-  - **One call per ring, stable handle (#265).** `CXHandle` is the room id (`.generic`); `localizedCallerName` is the
+  - **One call per ring, stable handle (#265).** `CXHandle` names account and room (`.generic`, see the amendment on Recents); `localizedCallerName` is the
     room name, incoming and outgoing. The event id is reserved before `reportNewIncomingCall` and kept (64, then the
     oldest) until ten minutes after receipt, including after answer, decline or expiry, so the same ring is not
     reported twice. The time it keeps ringing is `RingLifetime`: the remaining lifetime at receipt, clamped to 90 s,
@@ -200,6 +200,20 @@ driver covers it.
 A retired account's client is closed only once its send queue is empty and no call decline is under way, or after
 30 s, inside a background task; switching back to it, a decline from another account or a sign-out closes it first
 (#295).
+
+## Amendment, 2026-12-25: calls in Recents (Proposed, #274)
+
+- **Handle.** `twake:<account>/<room>`, with `%` and `/` inside each part percent-encoded. It replaces the bare room
+  id, so it is unique across accounts. A call started from Recents or a suggestion is checked before it is placed: the
+  account is signed in on this device, the room is joined, calls are available. Anything else in a handle is ignored.
+- **Donated calls.** Each call started here (outgoing or answered) is donated as an `INStartCallIntent` with the
+  room's name and the handle, grouped by room. Leaving the room and signing out delete the donations. A room left
+  while the app is not running keeps them. Siri by voice is not offered: the app has no Siri entitlement.
+- **Setting.** Settings > Notifications > "Show calls in Recents", on by default. Off: later calls are not listed
+  and not donated, and every donation of the app is deleted, message suggestions included (they come back by use). A
+  change during a call or a ring applies when it ends.
+- **What iCloud gets.** With the setting on, iOS syncs Recents through iCloud: the room name, the handle (the Matrix
+  ids of the account and the room), the time and the duration. Entries already there stay when it is turned off.
 
 ## When to revisit
 When the SDK gains a native call API, when Twake hosts Element Call, or when the push work above is planned.

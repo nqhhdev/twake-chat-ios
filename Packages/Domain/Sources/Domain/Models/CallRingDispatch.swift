@@ -22,10 +22,11 @@ public struct ReportedCall: Sendable, Equatable {
   public let hasVideo: Bool
   public let deadline: ContinuousClock.Instant
   public let remaining: TimeInterval
+  public let accountUserId: String?
 
   public init(
     id: UUID, handle: String, callerName: String, hasVideo: Bool,
-    deadline: ContinuousClock.Instant, remaining: TimeInterval
+    deadline: ContinuousClock.Instant, remaining: TimeInterval, accountUserId: String? = nil
   ) {
     self.id = id
     self.handle = handle
@@ -33,6 +34,7 @@ public struct ReportedCall: Sendable, Equatable {
     self.hasVideo = hasVideo
     self.deadline = deadline
     self.remaining = remaining
+    self.accountUserId = accountUserId
   }
 }
 
@@ -105,7 +107,7 @@ public final class CallRingDispatcher {
     order.append(ring.eventId)
     let call = ReportedCall(
       id: id, handle: ring.roomId, callerName: ring.roomName, hasVideo: !ring.isVoice,
-      deadline: life.deadline, remaining: life.remaining)
+      deadline: life.deadline, remaining: life.remaining, accountUserId: ring.accountUserId)
     do {
       try await provider.reportIncoming(call)
     } catch {
@@ -133,7 +135,7 @@ public final class CallRingDispatcher {
     let now = monotonic()
     let call = ReportedCall(
       id: id, handle: ring.roomId, callerName: ring.roomName, hasVideo: !ring.isVoice,
-      deadline: now, remaining: 0)
+      deadline: now, remaining: 0, accountUserId: ring.accountUserId)
     try? await provider.reportIncoming(call)
     provider.end(id, reason: reason)
   }

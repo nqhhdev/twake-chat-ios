@@ -17,7 +17,7 @@ struct AppComposition: Sendable {
   @MainActor static let audioSession = AudioSessionCoordinator(session: SystemAudioSession())
   @MainActor static let network = NetworkPathWatcher()
   @MainActor static let callSystem = CallKitReporter(
-    provider: CallKitProvider(), audio: audioSession)
+    provider: CallKitProvider(), audio: audioSession, defaults: .standard)
 
   func sessionStore(_ slot: AccountSlot) -> KeychainSessionStore {
     KeychainSessionStore(
@@ -172,7 +172,7 @@ struct AppComposition: Sendable {
       capabilities: capabilities, accountDeletion: devices,
       analytics: AnalyticsProxy(authentication: repository),
       knockRequests: KnockRequestsProxy(authentication: repository),
-      mediaPreviews: mediaPreviews, dataSaver: Self.network.dataSaver,
+      mediaPreviews: mediaPreviews, dataSaver: Self.network.dataSaver, callRecents: Self.callSystem,
       activitySharing: ActivitySharingProxy(authentication: repository), client: repository,
       messageIndex: messageIndex)
     root.scrollMemory = .stored(in: ScrollPlaceStore.inAppGroup(), for: slot)

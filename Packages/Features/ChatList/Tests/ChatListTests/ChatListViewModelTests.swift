@@ -68,6 +68,25 @@ struct ChatListViewModelTests {
     await task.value
   }
 
+  @Test func aRoomTheAccountIsNoLongerInIsReportedOnce() async {
+    let repository = FakeRoomListRepository()
+    repository.stays = ["!team:example.org": .gone, "!family:example.org": .joined]
+    let viewModel = ChatListViewModel(repository: repository, logOut: { true })
+    var gone: [String] = []
+    viewModel.onRoomGone = { gone.append($0) }
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.isStarted }
+    repository.send([team, family])
+    await waitUntil { viewModel.state == .loaded([team, family]) }
+    repository.send([])
+    await waitUntil { !gone.isEmpty }
+    repository.send([family])
+    await waitUntil { viewModel.state == .loaded([family]) }
+    #expect(gone == ["!team:example.org"])
+    task.cancel()
+    await task.value
+  }
+
   @Test(arguments: [RoomListError.notSignedIn, .syncUnavailable])
   func aStartErrorShowsAnErrorMessage(error: RoomListError) async {
     let repository = FakeRoomListRepository()

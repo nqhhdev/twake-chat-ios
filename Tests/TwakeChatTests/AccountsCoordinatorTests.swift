@@ -40,6 +40,8 @@ private final class ScriptedDecliner: CallDeclining, @unchecked Sendable {
   private var gate: Gate?
   private var elsewhere = false
 
+  func isJoined(roomId: String, accountSlot: String) async -> Bool? { nil }
+
   var calls: [Call] { lock.withLock { recorded } }
   var checks: [Call] { lock.withLock { checked } }
   var openAssertionsWhenDeclining: [String] { lock.withLock { open } }
