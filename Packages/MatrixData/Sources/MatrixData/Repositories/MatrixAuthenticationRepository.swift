@@ -279,10 +279,12 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
         if lockHolderName == "app" {
           Task { [rediscovery] in await rediscovery.run(for: stored) }
         }
-        OutgoingFiles.open(outgoingDirectory)
-        sendQueueEnableCount += 1
-        await client.enableSendQueues()
-        await applyStoredMediaRetention(to: client)
+        if ClientProxy.sendsQueuedMessages(lockHolderName) {
+          OutgoingFiles.open(outgoingDirectory)
+          sendQueueEnableCount += 1
+          await client.enableSendQueues()
+          await applyStoredMediaRetention(to: client)
+        }
       }
       return UserSessionMapper.userSession(from: stored)
     } catch {

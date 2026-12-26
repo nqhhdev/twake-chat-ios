@@ -116,8 +116,13 @@ public final class ClientProxy: Sendable {
       lockHolderName: lockHolderName, signingIn: false,
       storedIsNative: session.slidingSyncVersion != .none, deviceId: session.deviceId)
     try await client.restoreSession(session: session)
-    return ClientProxy(
-      client: client, watchesSendQueue: !["nse", "decline"].contains(lockHolderName))
+    let sends = sendsQueuedMessages(lockHolderName)
+    if !sends { await client.enableAllSendQueues(enable: false) }
+    return ClientProxy(client: client, watchesSendQueue: sends)
+  }
+
+  static func sendsQueuedMessages(_ lockHolderName: String) -> Bool {
+    !["nse", "decline"].contains(lockHolderName)
   }
 
   /// Starts the client's sync service once and returns its room list service; later calls reuse the running service.
@@ -446,6 +451,7 @@ struct SyncBoundObjects: Sendable {
   let objects: [any Sendable]
   /// Names these objects for `ClientProxy.release(_:)`.
   let id = UUID()
+  var onCancel: @Sendable () -> Void = {}
 
   /// Cancels `entries` and waits until its task has ended. The SDK's room list entries task borrows the room list, and
   /// cancelling only asks it to stop: a list freed while the task still ran crashed inside the SDK. Call this before
@@ -453,6 +459,7 @@ struct SyncBoundObjects: Sendable {
   func cancelEntries() async {
     entries.cancel()
     await Self.waitUntilFinished(clock: ContinuousClock()) { entries.isFinished() }
+    onCancel()
   }
 
   static func waitUntilFinished<C: Clock>(

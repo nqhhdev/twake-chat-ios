@@ -10,6 +10,12 @@ public enum RoomStay: Sendable, Equatable {
   case gone
 }
 
+public enum RoomListScope: Sendable, Equatable {
+  case named(String)
+  case unread
+  case favourites
+}
+
 /// What the chat list needs from the data layer: the signed-in user's joined rooms, kept up to date. Implemented in
 /// MatrixData; no SDK type appears here (ADR 0006).
 public protocol RoomListRepository: LeaveCheckRepository {
@@ -48,7 +54,7 @@ public protocol RoomListRepository: LeaveCheckRepository {
 
   func loadMore() async
 
-  func rooms(named query: String) async -> AsyncStream<[RoomSummary]>
+  func rooms(matching scope: RoomListScope) async -> AsyncStream<[RoomSummary]>
 
   func summary(roomId: String) async -> RoomSummary?
 
@@ -69,7 +75,7 @@ extension RoomListRepository {
 
   public func loadMore() async {}
 
-  public func rooms(named query: String) async -> AsyncStream<[RoomSummary]> {
+  public func rooms(matching scope: RoomListScope) async -> AsyncStream<[RoomSummary]> {
     AsyncStream { $0.finish() }
   }
 
