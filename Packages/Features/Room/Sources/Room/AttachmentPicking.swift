@@ -391,6 +391,7 @@ struct SendPreviewSheet: View {
   @State private var descriptions: [UUID: String] = [:]
   @State private var describing: UUID?
   @State private var descriptionText = ""
+  @State private var editing: AttachmentLoader.Loaded?
   @State var quality: MediaQuality
   @State private var estimates: [Int]?
   @State private var limit: Int?
@@ -429,6 +430,9 @@ struct SendPreviewSheet: View {
     }
     .presentationDetents(items.allSatisfy(\.isVisual) ? [.large] : [.medium, .large])
     .interactiveDismissDisabled()
+    .fullScreenCover(item: $editing) { item in
+      PictureEditorScreen(item: item, account: viewModel.outgoingDirectory) { replace($0) }
+    }
     .alert(
       localized("Describe this picture"),
       isPresented: Binding(get: { describing != nil }, set: { if !$0 { describing = nil } })
@@ -463,6 +467,30 @@ struct SendPreviewSheet: View {
     .padding(12)
   }
 
+  private func editButton(_ item: AttachmentLoader.Loaded) -> some View {
+    Button {
+      editing = item
+    } label: {
+      Label(localized("Edit"), systemImage: "crop.rotate")
+        .font(.caption.weight(.bold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.black.opacity(0.6), in: Capsule())
+    }
+    .accessibilityLabel(localized("Edit picture"))
+    .padding(12)
+  }
+
+  private func replace(_ edited: AttachmentLoader.Loaded) {
+    guard let index = items.firstIndex(where: { $0.id == edited.id }) else {
+      return AttachmentLoader.remove(edited)
+    }
+    let old = items[index]
+    items[index] = edited
+    AttachmentLoader.remove(old)
+  }
+
   private var title: String {
     let count = items.count
     if items.allSatisfy(\.isVisual) {
@@ -480,6 +508,9 @@ struct SendPreviewSheet: View {
             LocalPreview(item: item)
               .overlay(alignment: .bottomLeading) {
                 if case .image = item.kind { describeButton(item) }
+              }
+              .overlay(alignment: .bottomTrailing) {
+                if item.isEditable { editButton(item) }
               }
               .containerRelativeFrame([.horizontal, .vertical])
               .id(item.id)
@@ -533,6 +564,12 @@ struct SendPreviewSheet: View {
             if let size = RoomViewModel.sizeText(item.size) {
               Text(size).font(.footnote).foregroundStyle(SysColors.textSecondary)
             }
+          }
+          if item.isEditable {
+            Spacer()
+            Button(localized("Edit picture"), systemImage: "crop.rotate") { editing = item }
+              .labelStyle(.iconOnly)
+              .buttonStyle(.borderless)
           }
         }
         .swipeActions {
@@ -598,14 +635,14 @@ struct SendPreviewSheet: View {
     .padding(.horizontal, 16)
     .padding(.top, 8)
     .task { limit = await viewModel.media.maxUploadSize() }
-    .task(id: EstimateKey(items: items.map(\.id), quality: quality)) {
+    .task(id: EstimateKey(files: items.map(\.fileURL), quality: quality)) {
       estimates = nil
       estimates = await Self.estimates(items, quality: quality)
     }
   }
 
   private struct EstimateKey: Equatable {
-    let items: [UUID]
+    let files: [URL]
     let quality: MediaQuality
   }
 
@@ -690,7 +727,7 @@ private struct LocalPreview: View {
           .shadow(radius: 3)
       }
     }
-    .task(id: item.id) { image = await item.previewImage() }
+    .task(id: item.fileURL) { image = await item.previewImage() }
   }
 }
 
@@ -701,6 +738,18 @@ extension AttachmentLoader.Loaded {
     case .image, .video: true
     default: false
     }
+  }
+
+  var isEditable: Bool {
+    guard case .image = kind else { return false }
+    return PictureEdit.isEditable(fileURL)
+  }
+
+  func edited(_ steps: [PictureEdit.Step], in account: URL) async throws -> Self {
+    let output = try await PictureEdit.write(steps, editing: fileURL, in: account)
+    return Self(
+      id: id, kind: .image(width: output.width, height: output.height), fileURL: output.url,
+      mimeType: output.type.preferredMIMEType, size: output.size)
   }
 
   /// The picture itself, or a video's first frame.

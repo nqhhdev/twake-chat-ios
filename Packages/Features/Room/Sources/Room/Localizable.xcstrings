@@ -1,6 +1,120 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Edit picture": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Modifier l’image"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chỉnh sửa ảnh"}}
+      }
+    },
+    "Free": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Libre"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tự do"}}
+      }
+    },
+    "Square": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Carré"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Vuông"}}
+      }
+    },
+    "Crop": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rogner"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cắt"}}
+      }
+    },
+    "Rotate": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Pivoter"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xoay"}}
+      }
+    },
+    "Draw": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Dessiner"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Vẽ"}}
+      }
+    },
+    "Hide": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Masquer"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Che"}}
+      }
+    },
+    "Undo": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Annuler l’action"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Hoàn tác"}}
+      }
+    },
+    "Apply": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appliquer"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Áp dụng"}}
+      }
+    },
+    "Add Text": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Ajouter du texte"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thêm văn bản"}}
+      }
+    },
+    "Crop area": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Zone de rognage"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Vùng cắt"}}
+      }
+    },
+    "Drawing area": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Zone de dessin"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Vùng vẽ"}}
+      }
+    },
+    "Top left corner": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Coin supérieur gauche"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Góc trên bên trái"}}
+      }
+    },
+    "Top right corner": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Coin supérieur droit"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Góc trên bên phải"}}
+      }
+    },
+    "Bottom left corner": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Coin inférieur gauche"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Góc dưới bên trái"}}
+      }
+    },
+    "Bottom right corner": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Coin inférieur droit"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Góc dưới bên phải"}}
+      }
+    },
+    "Drag over what to hide": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Faites glisser sur la zone à masquer"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Kéo trên phần cần che"}}
+      }
+    },
+    "Hide the middle": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Masquer le centre"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Che phần giữa"}}
+      }
+    },
+    "This picture could not be edited.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de modifier cette image."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể chỉnh sửa ảnh này."}}
+      }
+    },
     "Add to Calendar": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Ajouter au calendrier"}},
