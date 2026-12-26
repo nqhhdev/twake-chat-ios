@@ -420,6 +420,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   func logout(
     stopLimit: Duration,
     finalStopLimit: Duration = ClientProxy.syncStopLimit,
+    answerLimit: Duration = ClientProxy.logoutAnswerLimit,
     delayingStop: @escaping @Sendable () async -> Void
   ) async throws(AuthenticationError) {
     isLoggingOut = true
@@ -431,7 +432,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     var serverError: (any Error)?
     do {
       try await logOutOfServer(
-        stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+        stopLimit: stopLimit, finalStopLimit: finalStopLimit, answerLimit: answerLimit,
+        delayingStop: delayingStop)
     } catch {
       serverError = error
     }
@@ -459,13 +461,12 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     } catch {
       localError = localError ?? error
     }
-    if let error = serverError ?? localError {
-      throw UserSessionMapper.authenticationError(from: error)
-    }
+    if let localError { throw UserSessionMapper.authenticationError(from: localError) }
+    if serverError != nil { throw .serverNotInformed }
   }
 
   private func logOutOfServer(
-    stopLimit: Duration, finalStopLimit: Duration,
+    stopLimit: Duration, finalStopLimit: Duration, answerLimit: Duration,
     delayingStop: @escaping @Sendable () async -> Void
   ) async throws {
     var client = proxy
@@ -477,7 +478,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       client = try await restoredClient(for: stored)
     }
     try await client?.logout(
-      stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+      stopLimit: stopLimit, finalStopLimit: finalStopLimit, answerLimit: answerLimit,
+      delayingStop: delayingStop)
   }
 
   private func logOutInScratchStore(

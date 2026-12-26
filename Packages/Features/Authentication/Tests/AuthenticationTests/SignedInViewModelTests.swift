@@ -158,6 +158,51 @@ struct SignedInViewModelTests {
     #expect(loggedOut == 1)
   }
 
+  @Test(arguments: [false, true])
+  func aServerThatWasNotToldStillSignsOutAndSaysSoLast(isSSO: Bool) async {
+    let repository = FakeAuthenticationRepository()
+    repository.logoutResult = .failure(.serverNotInformed)
+    let web = FakeWebAuthenticator()
+    var events: [String] = []
+    let viewModel = SignedInViewModel(
+      session: isSSO ? ssoSession : session, repository: repository, webAuthenticator: web,
+      onLoggedOut: { events.append("loggedOut after \(web.calls.count) pages") },
+      onServerNotInformed: { events.append("notice after \(web.calls.count) pages") })
+    await viewModel.logOut()
+    let pages = isSSO ? 1 : 0
+    #expect(events == ["notice after \(pages) pages", "loggedOut after \(pages) pages"])
+    #expect(viewModel.errorMessage == nil)
+  }
+
+  @Test(arguments: [Result<Void, AuthenticationError>.success(()), .failure(.unknown)])
+  func noNoticeAboutTheServerComesOtherwise(result: Result<Void, AuthenticationError>) async {
+    let repository = FakeAuthenticationRepository()
+    repository.logoutResult = result
+    var notices = 0
+    let viewModel = SignedInViewModel(
+      session: session, repository: repository, webAuthenticator: FakeWebAuthenticator(),
+      onLoggedOut: {}, onServerNotInformed: { notices += 1 })
+    await viewModel.logOut()
+    #expect(notices == 0)
+  }
+
+  @Test func aSecondTapWhileTheServerDoesNotAnswerGivesOneNotice() async {
+    let repository = FakeAuthenticationRepository()
+    repository.logoutResult = .failure(.serverNotInformed)
+    repository.holdLogout()
+    var notices = 0
+    let viewModel = SignedInViewModel(
+      session: session, repository: repository, webAuthenticator: FakeWebAuthenticator(),
+      onLoggedOut: {}, onServerNotInformed: { notices += 1 })
+    let first = Task { await viewModel.logOut() }
+    await waitUntil { repository.logoutCallCount != 0 }
+    await viewModel.logOut()
+    repository.releaseLogout()
+    await first.value
+    #expect(repository.logoutCallCount == 1)
+    #expect(notices == 1)
+  }
+
   @Test func theSSOLogoutURLAddsLogoutToTheIssuer() {
     #expect(
       SignInConfiguration.ssoLogoutURL(issuer: URL(string: "https://sign-up.stg.lin-saas.com/")!)

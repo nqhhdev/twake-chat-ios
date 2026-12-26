@@ -10,6 +10,7 @@ public enum AuthenticationError: Error, Sendable, Equatable {
   case network
   /// The homeserver address is not a usable URL, or no Matrix server answers there.
   case invalidHomeserverURL
+  case serverNotInformed
   /// Any other failure.
   case unknown
 }

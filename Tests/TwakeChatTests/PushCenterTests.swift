@@ -27,6 +27,25 @@ struct PushCenterTests {
     #expect(asked == 1)
   }
 
+  @Test func afterTheLastSignOutNothingRegistersUntilANewSignIn() async {
+    var asked = 0
+    var unasked = 0
+    let center = PushCenter(
+      repository: RecordingPush(), requestAuthorization: { true },
+      registerForRemoteNotifications: { asked += 1 },
+      unregisterForRemoteNotifications: { unasked += 1 })
+    await center.start()
+    center.stopRemoteNotifications()
+
+    await center.refreshToken()
+    #expect(asked == 1)
+    #expect(unasked == 1)
+
+    await center.start()
+    await center.refreshToken()
+    #expect(asked == 3)
+  }
+
   @Test func refusedNotificationsDoNotRegister() async {
     var asked = 0
     let center = PushCenter(

@@ -138,7 +138,7 @@ struct RoomListProxyTests {
       failure = error
     }
 
-    #expect(failure == (serverAcceptsLogout ? nil : .unknown))
+    #expect(failure == (serverAcceptsLogout ? nil : .serverNotInformed))
 
     #expect(storeAtStop.withLock { $0 } == true)
     #expect(!FileManager.default.fileExists(atPath: store))
