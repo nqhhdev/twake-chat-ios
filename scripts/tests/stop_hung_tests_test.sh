@@ -135,6 +135,13 @@ grep -q 'CPU user 10% system 9% idle 81%,' "$work/busy/vitals.txt" || fail "the 
 grep -q 'swapin ?' "$work/busy/vitals.txt" || fail "a missing figure is marked"
 grep -q 'disk 0MB' "$work/busy.log" || fail "a green run prints the record to the job log"
 
+echo "Test case 'quiet()' passed after 0.1 seconds" >>"$work/output"
+SAMPLE_INTERVAL=1 STALL_CPU_PERCENT=50 STALL_SILENCE=2 start silent
+await "a busy host that finishes no test is sampled" test -s "$work/silent/host-1-4242.txt"
+stop silent
+grep -q "last finished: Test case 'quiet()' passed" "$work/silent/stalls.txt" || fail "the last finished test is named"
+echo started >"$work/output"
+
 touch "$work/slow-iostat"
 SAMPLE_INTERVAL=1 COMMAND_LIMIT=2 start slow-disk
 await "a hung iostat does not stop the record" has_lines "$work/slow-disk/vitals.txt" 2
