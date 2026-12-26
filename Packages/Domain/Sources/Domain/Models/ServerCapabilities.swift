@@ -101,6 +101,14 @@ public struct ServerCapabilities: Sendable, Equatable {
     return twakeChat.sideService?.appending(path: "analytics/events")
   }
 
+  public var publicPagesURL: URL? {
+    guard twakeChat.sideService != nil, let url = build.publicPagesURL,
+      url.scheme?.lowercased() == "https", url.host()?.isEmpty == false,
+      url.query() == nil, url.fragment() == nil
+    else { return nil }
+    return url
+  }
+
   static func localpart(of userId: String) -> String? {
     guard userId.hasPrefix("@"), let colon = userId.firstIndex(of: ":") else { return nil }
     let localpart = userId[userId.index(after: userId.startIndex)..<colon]
@@ -118,11 +126,13 @@ public struct BuildServices: Sendable, Equatable {
   public let analyticsEnabled: Bool
   public let analyticsURL: URL?
   public let apps: [TwakeApp]
+  public let publicPagesURL: URL?
 
   public init(
     supportURL: URL? = nil, analyticsEnabled: Bool = false, analyticsURL: URL? = nil,
-    apps: [TwakeApp] = []
+    apps: [TwakeApp] = [], publicPagesURL: URL? = nil
   ) {
+    self.publicPagesURL = publicPagesURL
     self.supportURL = supportURL
     self.analyticsEnabled = analyticsEnabled
     self.analyticsURL = analyticsURL

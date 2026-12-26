@@ -287,6 +287,7 @@ public protocol RoomDetailsRepository: LeaveCheckRepository {
   /// The group chats the user and `userId` are both in, by name (direct chats left out).
   func channelSettings(roomId: String) async -> ChannelSettings?
   func setGifs(_ enabled: Bool, roomId: String) async throws(RoomDetailsError)
+  func setPublicPage(_ enabled: Bool, roomId: String) async throws(RoomDetailsError)
   func roomsInCommon(with userId: String) async -> [RoomInCommon]
   /// The status message `userId` set (Matrix presence `status_msg`), or `nil`.
   func statusMessage(of userId: String) async -> String?
@@ -299,6 +300,9 @@ public protocol RoomDetailsRepository: LeaveCheckRepository {
 extension RoomDetailsRepository {
   public func channelSettings(roomId: String) async -> ChannelSettings? { nil }
   public func setGifs(_ enabled: Bool, roomId: String) async throws(RoomDetailsError) {
+    throw .requestFailed
+  }
+  public func setPublicPage(_ enabled: Bool, roomId: String) async throws(RoomDetailsError) {
     throw .requestFailed
   }
   public func roomsInCommon(with userId: String) async -> [RoomInCommon] { [] }

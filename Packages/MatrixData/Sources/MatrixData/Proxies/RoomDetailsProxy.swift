@@ -69,13 +69,63 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     let level = powerLevels?.userPowerLevels()[ownUserId] ?? 0
     let gifsContent = await stateContent(
       ChannelSettings.gifsStateType, roomId: roomId, client: client)
+    let canChangePage = PublicPage.canChange(
+      canInvite: canInvite, powerLevel: level,
+      maySend: powerLevels?.canOwnUserSendState(
+        stateEvent: stateEventTypeFromString(s: PublicPage.stateType)) ?? false)
     return ChannelSettings(
       isOwner: ChannelSettings.isOwner(canInvite: canInvite, powerLevel: level),
-      gifsEnabled: ChannelSettings.isEnabled(gifsContent) != false)
+      gifsEnabled: ChannelSettings.isEnabled(gifsContent) != false,
+      publicPage: await publicPage(
+        of: room, info: info, canChange: canChangePage, client: client))
+  }
+
+  private func publicPage(of room: Room, info: RoomInfo, canChange: Bool, client: ClientProxy) async
+    -> PublicPage?
+  {
+    guard !info.isDirect, !info.isSpace,
+      let base = await capabilities?.current().publicPagesURL
+    else { return nil }
+    let isOffered = PublicPage.isOffered(
+      isDirect: info.isDirect, isSpace: info.isSpace,
+      isUnencrypted: await isUnencrypted(room),
+      joinRule: Self.joinRule(info.joinRule),
+      historyVisibility: Self.historyVisibility(info.historyVisibility))
+    let link = PublicPage.link(
+      base: base, alias: info.canonicalAlias, roomId: info.id,
+      serverName: ServerCapabilitiesParser.serverName(ofUserId: room.ownUserId()))
+    return PublicPage(
+      isEnabled: await isPublicPageEnabled(roomId: info.id, client: client),
+      canChange: canChange, link: isOffered == true ? link : nil,
+      isKnownNotPublic: isOffered == false)
+  }
+
+  private func isUnencrypted(_ room: Room) async -> Bool? {
+    switch try? await room.latestEncryptionState() {
+    case .notEncrypted: true
+    case .encrypted: false
+    default: nil
+    }
+  }
+
+  private func isPublicPageEnabled(roomId: String, client: ClientProxy) async -> Bool? {
+    guard
+      let request = ClientServerRequest.make(
+        client: client.client, path: Self.statePath(PublicPage.stateType, roomId: roomId))
+    else { return nil }
+    let answer = await ClientServerRequest.answer(request)
+    let content = answer.flatMap {
+      try? JSONSerialization.jsonObject(with: $0.1) as? [String: Any]
+    }
+    return PublicPage.isEnabled(status: answer?.0, content: content)
   }
 
   public func setGifs(_ enabled: Bool, roomId: String) async throws(RoomDetailsError) {
     try await sendState(ChannelSettings.gifsStateType, enabled: enabled, roomId: roomId)
+  }
+
+  public func setPublicPage(_ enabled: Bool, roomId: String) async throws(RoomDetailsError) {
+    try await sendState(PublicPage.stateType, enabled: enabled, roomId: roomId)
   }
 
   static func statePath(_ type: String, roomId: String) -> String {
