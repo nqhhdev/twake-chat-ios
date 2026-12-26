@@ -70,6 +70,7 @@ public actor RoomListProxy: RoomListRepository {
             batch.map { ListDiff<Room>($0) }, to: &summaries, atMost: Self.mappingWidth
           ) { await RoomSummaryMapper.summary(for: $0, drafts: client.drafts) }
           guard !Task.isCancelled else { continue }
+          output.receivedEntries()
           typing.follow(summaries, shown: shown)
           output.publish(typing: typing.takeRows())
           await index?.purgeLeft(among: Array(Set(listed).subtracting(summaries.map(\.id))))
@@ -446,6 +447,7 @@ struct RoomListOutput {
   let rooms: AsyncStream<[RoomSummary]>.Continuation
   let typing: AsyncStream<[String: [String]]>.Continuation
   private var publishedTyping: [String: [String]] = [:]
+  private var hasEntries = false
 
   init(
     rooms: AsyncStream<[RoomSummary]>.Continuation,
@@ -455,7 +457,12 @@ struct RoomListOutput {
     self.typing = typing
   }
 
+  mutating func receivedEntries() {
+    hasEntries = true
+  }
+
   func publish(rooms list: [RoomSummary]) {
+    guard hasEntries else { return }
     rooms.yield(list)
   }
 

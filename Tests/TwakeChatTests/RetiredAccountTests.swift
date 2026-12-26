@@ -64,6 +64,7 @@ private final class WatchedCalls: RoomCallRepository {
   private let state = OSAllocatedUnfairLock(initialState: State())
 
   var asked: Int { state.withLock { $0.asked } }
+  var made: Int { state.withLock { $0.made } }
   var followed: Int { state.withLock { $0.followed } }
   var open: Int { state.withLock { $0.made - $0.cancelled.count } }
 
@@ -191,7 +192,7 @@ struct RetiredAccountTests {
   private let directory: URL
   private let registry: AccountRegistry
   private let inbox: SharedInbox
-  private let reporter = CallKitReporter(provider: FakeCallProvider())
+  private let reporter = CallKitReporter(provider: FakeCallProvider(), clock: TestClock())
 
   init() {
     directory = FileManager.default.temporaryDirectory.appending(
@@ -305,6 +306,7 @@ struct RetiredAccountTests {
     await waitUntil { roots.calls.asked == 1 }
     await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: accounts.rootSlot)
     roots.calls.release()
+    await waitUntil { roots.calls.made == 1 }
     await waitUntil { roots.calls.open == 0 }
     #expect(roots.calls.followed == 0)
   }

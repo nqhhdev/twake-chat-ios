@@ -45,4 +45,17 @@ struct RoomListOutputTests {
 
     #expect(await collected(typing) == [[room: ["Alice"]], [:]])
   }
+
+  @Test func noRoomListIsPublishedBeforeTheFirstEntries() async {
+    let (rooms, roomsContinuation) = AsyncStream<[RoomSummary]>.makeStream()
+    let (_, typingContinuation) = AsyncStream<[String: [String]]>.makeStream()
+    var output = RoomListOutput(rooms: roomsContinuation, typing: typingContinuation)
+
+    output.publish(rooms: [])
+    output.receivedEntries()
+    output.publish(rooms: [])
+    output.finish()
+
+    #expect(await collected(rooms) == [[]])
+  }
 }
