@@ -259,11 +259,11 @@ extension RoomViewModel {
 
   /// Keeps where the chat is left: on the newest message, or the message at the top of the screen (the first one at
   /// or after `topRowId`, which may be a day divider). Nothing is kept for a thread.
-  public func rememberScroll(isAtBottom: Bool, topRowId: String?) {
+  public func rememberScroll(isAtBottom: Bool, topRowId: String?, offset: Double = 0) {
     guard let scrollMemory, place == nil, case .loaded = state else { return }
     let position: TimelineScrollMemory.Position =
       if !isAtBottom, let topRowId, let eventId = firstEventId(atOrAfterRow: topRowId) {
-        .message(eventId: eventId)
+        .message(eventId: eventId, offset: offset)
       } else {
         .bottom
       }
@@ -278,11 +278,13 @@ extension RoomViewModel {
     didRestoreScroll = true
     guard pendingEventId == nil else { return }
     if let saved = unread.savedEventId, let row = rowId(containingEvent: saved) {
+      restoreOffset = unread.savedOffset
       restoreTarget = row
       holdReadReceiptForNewMessages()
     } else if unread.position?.isAllRead != true,
       rows.contains(where: { $0.id == Self.unreadDividerId })
     {
+      restoreOffset = 0
       restoreTarget = Self.unreadDividerId
     }
   }

@@ -788,6 +788,7 @@ public final class RoomViewModel {
   var scrollTarget: String?
   /// The row put back at the top of the screen when the chat reopens where it was left, then clears.
   var restoreTarget: String?
+  @ObservationIgnored var restoreOffset: Double = 0
   /// Where this room's chats were left; `nil` for a thread, which always opens on its newest message.
   @ObservationIgnored let scrollMemory: TimelineScrollMemory?
   /// The saved position is applied once, to the first messages that show.

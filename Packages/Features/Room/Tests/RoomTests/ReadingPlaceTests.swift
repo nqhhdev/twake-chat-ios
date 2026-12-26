@@ -41,6 +41,35 @@ struct ReadingPlaceTests {
     #expect(place(rows) == ReadingPlace(rowId: "b", anchorY: 1))
   }
 
+  @Test(arguments: [-40.0, 0, 30, 4000])
+  func theAnchorStaysWithinTheViewportForARowAboutAsTall(distance: CGFloat) {
+    for height in [599.5, 600, 601] {
+      let anchor = VisibleRows.anchorY(distance: distance, rowHeight: height, viewportHeight: 600)
+      #expect((0...1).contains(anchor))
+    }
+  }
+
+  @Test func aRowCutOffAtTheTopWithNoOtherIsAnchoredAtTheTop() {
+    let rows = rows(top: 50)
+    rows.ids = ["a"]
+
+    #expect(place(rows)?.anchorY == 0)
+  }
+
+  @Test func theSavedPlaceIsTheFirstRowThatStartsOnTheScreenAndItsDistance() {
+    let saved = rows(top: 90).placeToSave(messages: old)
+
+    #expect(saved?.rowId == "b")
+    #expect(saved?.offset == 10)
+  }
+
+  @Test func aRowThatCoversTheScreenIsSavedWithItsNegativeDistance() {
+    let saved = rows(top: 800, height: 700).placeToSave(messages: old)
+
+    #expect(saved?.rowId == "b")
+    #expect(saved?.offset == -100)
+  }
+
   @Test func rowsOffTheScreenAndRowsNoLongerShownAreNotThePlace() {
     let rows = rows(top: 150)
     rows.ids = ["c", "d"]

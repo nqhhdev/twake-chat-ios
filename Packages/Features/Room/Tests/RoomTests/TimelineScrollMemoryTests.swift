@@ -57,6 +57,18 @@ struct TimelineScrollMemoryTests {
     await close(second)
   }
 
+  @Test func theDistanceFromTheTopComesBackWithTheMessage() async {
+    let memory = TimelineScrollMemory()
+    let first = await open([item("a1", event: "$1"), item("a2", event: "$2")], memory: memory)
+    first.0.rememberScroll(isAtBottom: false, topRowId: "a2", offset: 42)
+    await close(first)
+
+    let second = await open([item("b1", event: "$1"), item("b2", event: "$2")], memory: memory)
+    #expect(second.0.restoreTarget == "b2")
+    #expect(second.0.restoreOffset == 42)
+    await close(second)
+  }
+
   @Test func aChatLeftOnTheNewestMessageReopensThere() async {
     let memory = TimelineScrollMemory()
     let first = await open([item("a1", event: "$1"), item("a2", event: "$2")], memory: memory)

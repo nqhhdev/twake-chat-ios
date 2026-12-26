@@ -4,7 +4,7 @@ import Foundation
 public final class TimelineScrollMemory {
   public enum Position: Equatable, Sendable {
     case bottom
-    case message(eventId: String)
+    case message(eventId: String, offset: Double = 0)
   }
 
   private var positions: [String: Position]
