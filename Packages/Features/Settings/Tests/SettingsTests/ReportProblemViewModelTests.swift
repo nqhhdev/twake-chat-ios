@@ -72,6 +72,44 @@ struct ReportProblemViewModelTests {
     #expect(model.recording == LogRecordingState(isOn: true, needsRelaunch: true))
   }
 
+  @Test func cancellingWhileTheReportIsPreparedRemovesIt() async {
+    let reporter = SlowReporter()
+    let model = ReportProblemViewModel(reporter: reporter)
+    let sharing = Task { await model.share() }
+    await reporter.started()
+
+    await model.discard()
+    await sharing.value
+
+    #expect(model.archive == nil)
+    #expect(model.errorMessage == nil)
+    #expect(await reporter.discards == 2)
+  }
+
+  private actor SlowReporter: ProblemReporting {
+    private(set) var discards = 0
+    private var isStarted = false
+    private var waiter: CheckedContinuation<Void, Never>?
+    private let gate = AsyncStream<Void>.makeStream()
+
+    func started() async {
+      if !isStarted { await withCheckedContinuation { waiter = $0 } }
+    }
+
+    func recordingState() -> LogRecordingState { LogRecordingState() }
+    func setRecording(_ isOn: Bool) -> LogRecordingState { LogRecordingState() }
+    func logFiles() -> [ProblemLogFile] { [] }
+
+    func makeReport(description: String, includeLogs: Bool) async throws -> URL {
+      isStarted = true
+      waiter?.resume()
+      for await _ in gate.stream {}
+      return URL(filePath: "/tmp/report.zip")
+    }
+
+    func discardReport() { discards += 1 }
+  }
+
   @Test func aReportThatCannotBeBuiltSaysSo() async {
     let reporter = Reporter()
     await reporter.fail()

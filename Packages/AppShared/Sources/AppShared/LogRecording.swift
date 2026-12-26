@@ -1,6 +1,12 @@
 import Foundation
 
 public struct LogRecording: Sendable {
+  public enum Status: Sendable, Equatable {
+    case on(until: Date)
+    case off
+    case unreadable
+  }
+
   public static let duration: TimeInterval = 24 * 60 * 60
 
   public let logs: DiagnosticLogs
@@ -16,16 +22,32 @@ public struct LogRecording: Sendable {
     group.containerURL().map(LogRecording.init(containerURL:))
   }
 
+  public func check(now: Date = Date()) -> Status {
+    let text: String
+    do {
+      text = try String(contentsOf: marker, encoding: .utf8)
+    } catch {
+      let exists = FileManager.default.fileExists(atPath: marker.path(percentEncoded: false))
+      return exists ? .unreadable : .off
+    }
+    let times = text.split(separator: " ").compactMap { TimeInterval($0) }
+    let seconds = now.timeIntervalSince1970
+    guard times.count == 2, seconds >= times[0], seconds >= times[1],
+      seconds - times[0] < Self.duration
+    else {
+      try? FileManager.default.removeItem(at: marker)
+      return .off
+    }
+    if seconds > times[1] { overwrite(start: times[0], latest: seconds) }
+    return .on(until: Date(timeIntervalSince1970: times[0] + Self.duration))
+  }
+
   public func isOn(now: Date = Date()) -> Bool {
-    guard let text = try? String(contentsOf: marker, encoding: .utf8),
-      let seconds = TimeInterval(text)
-    else { return false }
-    let left = seconds - now.timeIntervalSince1970
-    return left > 0 && left <= Self.duration
+    if case .on = check(now: now) { true } else { false }
   }
 
   public func start(now: Date = Date()) {
-    let end = now.addingTimeInterval(Self.duration).timeIntervalSince1970
+    let seconds = now.timeIntervalSince1970
     #if os(iOS)
       let options: Data.WritingOptions = [
         .atomic, .completeFileProtectionUntilFirstUserAuthentication,
@@ -33,7 +55,8 @@ public struct LogRecording: Sendable {
     #else
       let options: Data.WritingOptions = [.atomic]
     #endif
-    guard (try? Data(String(end).utf8).write(to: marker, options: options)) != nil else { return }
+    let data = Self.record(start: seconds, latest: seconds)
+    guard (try? data.write(to: marker, options: options)) != nil else { return }
     BackupExclusion.exclude(marker)
     _ = logs.prepare()
   }
@@ -44,6 +67,17 @@ public struct LogRecording: Sendable {
   }
 
   public func expire(now: Date = Date()) {
-    if !isOn(now: now) { stop() }
+    if check(now: now) == .off { stop() }
+  }
+
+  private func overwrite(start: TimeInterval, latest: TimeInterval) {
+    guard let handle = try? FileHandle(forWritingTo: marker) else { return }
+    defer { try? handle.close() }
+    try? handle.write(contentsOf: Self.record(start: start, latest: latest))
+  }
+
+  private static func record(start: TimeInterval, latest: TimeInterval) -> Data {
+    let floored = [start, latest].map { ($0 * 1000).rounded(.down) / 1000 }
+    return Data(String(format: "%017.3f %017.3f", floored[0], floored[1]).utf8)
   }
 }

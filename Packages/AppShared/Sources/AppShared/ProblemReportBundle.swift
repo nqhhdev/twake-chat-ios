@@ -17,7 +17,17 @@ public struct ProblemReportBundle: Sendable {
 
   public func make(description: String, versions: String, includeLogs: Bool) throws -> URL {
     discard()
-    let staged = try stage(description: description, versions: versions, includeLogs: includeLogs)
+    do {
+      return try zipped(
+        stage(description: description, versions: versions, includeLogs: includeLogs))
+    } catch {
+      discard()
+      throw error
+    }
+  }
+
+  private func zipped(_ staged: URL) throws -> URL {
+    try Task.checkCancellation()
     let archive = root.appending(path: Self.folderName + ".zip", directoryHint: .notDirectory)
     var coordinationError: NSError?
     var copyError: (any Error)?
@@ -61,9 +71,11 @@ public struct ProblemReportBundle: Sendable {
     var pending = Data()
     for line in data.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false) {
       let text = String(decoding: line, as: UTF8.self)
-      pending.append(contentsOf: LogRedactor.redact(text[...]).utf8)
+      guard let kept = LogRedactor.redact(text[...]) else { continue }
+      pending.append(contentsOf: kept.utf8)
       pending.append(UInt8(ascii: "\n"))
       if pending.count > 256 * 1024 {
+        try Task.checkCancellation()
         try handle.write(contentsOf: pending)
         pending.removeAll(keepingCapacity: true)
       }

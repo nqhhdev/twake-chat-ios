@@ -97,6 +97,7 @@ public enum MatrixPlatform {
     do {
       try initPlatform(config: config, useLightweightTokioRuntime: lightweight)
       runtimeChoice.withLock { $0.writesFiles = files != nil }
+      if files != nil { LogRecording.inAppGroup()?.expire() }
       return true
     } catch {
       return false

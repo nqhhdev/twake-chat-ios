@@ -25,6 +25,7 @@ public final class ReportProblemViewModel: Identifiable {
   public private(set) var recording = LogRecordingState()
 
   @ObservationIgnored private let reporter: any ProblemReporting
+  @ObservationIgnored private var making: Task<URL, any Error>?
 
   public init(reporter: any ProblemReporting) {
     self.reporter = reporter
@@ -45,16 +46,23 @@ public final class ReportProblemViewModel: Identifiable {
     isPreparing = true
     defer { isPreparing = false }
     errorMessage = nil
-    do {
-      let url = try await reporter.makeReport(
-        description: text, includeLogs: includesLogs && !files.isEmpty)
-      archive = ProblemReportArchive(url: url)
-    } catch {
-      errorMessage = localized("Could not prepare the report.")
+    let description = text
+    let includeLogs = includesLogs && !files.isEmpty
+    let work = Task { [reporter] in
+      try await reporter.makeReport(description: description, includeLogs: includeLogs)
+    }
+    making = work
+    let result = await work.result
+    making = nil
+    guard !work.isCancelled else { return await reporter.discardReport() }
+    switch result {
+    case .success(let url): archive = ProblemReportArchive(url: url)
+    case .failure: errorMessage = localized("Could not prepare the report.")
     }
   }
 
   public func discard() async {
+    making?.cancel()
     archive = nil
     await reporter.discardReport()
   }
@@ -103,7 +111,7 @@ public struct ReportProblemScreen: View {
           if !viewModel.files.isEmpty {
             Text(
               localized(
-                "Logs can hold the ids of your rooms and users, server addresses and times of activity. Names, message text and keys are filtered out before sharing."
+                "Most names, all message text we recognise and keys are removed. User and room ids stay. Look at the file before you share it."
               ))
           }
         }

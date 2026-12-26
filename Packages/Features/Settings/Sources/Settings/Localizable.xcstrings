@@ -61,10 +61,10 @@
         "vi": {"stringUnit": {"state": "translated", "value": "Không thể chuẩn bị báo cáo."}}
       }
     },
-    "Logs can hold the ids of your rooms and users, server addresses and times of activity. Names, message text and keys are filtered out before sharing.": {
+    "Most names, all message text we recognise and keys are removed. User and room ids stay. Look at the file before you share it.": {
       "localizations": {
-        "fr": {"stringUnit": {"state": "translated", "value": "Les journaux peuvent contenir les identifiants de vos salons et utilisateurs, les adresses des serveurs et les heures d’activité. Les noms, le texte des messages et les clés sont retirés avant le partage."}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Nhật ký có thể chứa mã định danh phòng và người dùng, địa chỉ máy chủ và thời điểm hoạt động. Tên, nội dung tin nhắn và khoá được lọc bỏ trước khi chia sẻ."}}
+        "fr": {"stringUnit": {"state": "translated", "value": "La plupart des noms, tout le texte de message que nous reconnaissons et les clés sont retirés. Les identifiants d’utilisateurs et de salons restent. Regardez le fichier avant de le partager."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Phần lớn tên, mọi nội dung tin nhắn mà ứng dụng nhận ra và các khoá đã được gỡ bỏ. Mã định danh người dùng và phòng vẫn còn. Hãy xem tệp trước khi chia sẻ."}}
       }
     },
     "Your description and the app, iOS and device model versions are included. You choose where to send the report.": {

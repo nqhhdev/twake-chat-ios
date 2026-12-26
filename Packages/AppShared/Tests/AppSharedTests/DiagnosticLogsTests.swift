@@ -65,7 +65,8 @@ struct DiagnosticLogsTests {
 
   @Test func theBundleHoldsOnlyTheLogsTheDescriptionAndTheVersions() throws {
     defer { try? FileManager.default.removeItem(at: root) }
-    try write("app.1.log", "name=\"Alice Martin\" room=\"!a:example.org\"")
+    let head = "2026-12-26T10:00:00.000001Z  INFO matrix_sdk::client: "
+    try write("app.1.log", head + "name=\"Alice Martin\" room=\"!a:example.org\"\nsecond line")
     try write("session.sqlite3", "secret-store")
     try write("notes.txt", "secret-note")
     try write("keys.log", "secret-key", in: root.appending(path: "store"))
@@ -82,7 +83,7 @@ struct DiagnosticLogsTests {
     ).sorted()
     #expect(paths == ["Logs", "Logs/app.1.log", "description.txt", "versions.txt"])
     let copied = try String(contentsOf: staged.appending(path: "Logs/app.1.log"), encoding: .utf8)
-    #expect(copied == "name=\"…\" room=\"!a:example.org\"\n")
+    #expect(copied == head + "name=\"…\" room=\"!a:example.org\"\n")
   }
 
   @Test func theBundleWithoutLogsHasNone() throws {

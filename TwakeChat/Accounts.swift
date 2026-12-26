@@ -120,7 +120,10 @@ final class AccountsCoordinator {
     background: any BackgroundAssertions = SystemBackgroundAssertions(),
     leftovers: LeftoverStoreSweep? = nil, meetingReminders: MeetingReminders? = nil,
     widgets: Widgets? = nil, recording: LogRecording? = nil,
-    restartLogs: @escaping @MainActor () -> Void = { MatrixPlatform.restartLogFiles() },
+    restartLogs: @escaping @MainActor () -> Void = {
+      MatrixPlatform.restartLogFiles()
+      ProblemReportService.checkRecording()
+    },
     openOutside: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0) },
     stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = {
       $0.stopRemoteNotifications()
@@ -574,6 +577,7 @@ final class AccountsCoordinator {
       if list.accounts.isEmpty {
         stopRemoteNotifications(root.push)
         recording?.stop()
+        restartLogs()
       }
       if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {

@@ -5,6 +5,10 @@ import MatrixData
 import UIKit
 
 struct ProblemReportService: ProblemReporting {
+  private static let timer = LogRecording.inAppGroup().map {
+    LogRecordingTimer(recording: $0)
+  }
+
   let recording: LogRecording
   var logs: DiagnosticLogs { recording.logs }
   var bundle: ProblemReportBundle { ProblemReportBundle(logs: logs) }
@@ -20,12 +24,12 @@ struct ProblemReportService: ProblemReporting {
       recording.expire()
       recording.logs.sweep()
     }
+    checkRecording()
   }
 
-  static func enteredForeground(recording: LogRecording? = .inAppGroup()) {
-    guard let recording else { return }
+  static func checkRecording() {
     Task.detached(priority: .utility) {
-      recording.expire()
+      await timer?.refresh()
     }
   }
 
@@ -42,6 +46,7 @@ struct ProblemReportService: ProblemReporting {
     } else {
       recording.stop()
     }
+    await Self.timer?.refresh()
     return await recordingState()
   }
 

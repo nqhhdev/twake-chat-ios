@@ -271,6 +271,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
+    ProblemReportService.checkRecording()
     let userInfo = notification.request.content.userInfo
     let roomId = PushPayload.roomId(in: userInfo)
     let ring = (userInfo[CallRingPayload.userInfoKey] as? [AnyHashable: Any]).flatMap(
@@ -293,6 +294,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
+    ProblemReportService.checkRecording()
     let content = response.notification.request.content
     let action = NotificationAction(
       actionIdentifier: response.actionIdentifier,
@@ -310,6 +312,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     _ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload,
     for type: PKPushType, completion: @escaping () -> Void
   ) {
+    ProblemReportService.checkRecording()
     let ring = CallRing(payload: payload.dictionaryPayload)
     let done = MainThreadCompletion<Void> { _ in completion() }
     Task { @MainActor in
