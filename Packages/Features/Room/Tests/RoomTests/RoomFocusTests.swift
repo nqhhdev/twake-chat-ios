@@ -403,7 +403,7 @@ struct RoomFocusTests {
   }
 }
 
-private struct ImmediateRowsClock: Clock {
+struct ImmediateRowsClock: Clock {
   struct Instant: InstantProtocol {
     var offset: Duration
     func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }

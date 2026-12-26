@@ -29,21 +29,49 @@ extension RoomViewModel {
     }
   }
 
-  /// One approach of the top of the timeline loads one page. Leaving the top re-arms the trigger. A call while a page
-  /// is already loading, or at the start of the room, does nothing.
-  public func topZoneChanged(isNearTop: Bool) async {
-    if !isNearTop {
-      topArmed = true
-      return
+  public func loadOlderAtTop() async {
+    var emptyPages = 0
+    while !reachedStart, !isHistoryPaused, !Task.isCancelled,
+      emptyPages < historyLoading.maxEmptyPagesAtTop
+    {
+      if !isLoadingOlder {
+        let generation = rowsGeneration
+        let count = rows.count
+        let first = rows.first?.id
+        guard await loadOlder() else { return }
+        if rowsGeneration == generation, !reachedStart {
+          await waitForRows(after: generation, upTo: historyLoading.pause * 4)
+        }
+        guard rows.count == count, rows.first?.id == first else { return }
+        emptyPages += 1
+      }
+      try? await Task.sleep(for: historyLoading.pause)
     }
-    guard topArmed, !isLoadingOlder, !reachedStart, !isHistoryPaused else { return }
-    topArmed = false
-    await loadOlder()
   }
 
-  /// Loads older pages to fill a timeline that is shorter than the viewport, or that has nothing to show yet, until
-  /// the start of the room or the limits of `historyLoading`. A long room is not filled this way: the user scrolls
-  /// to the top for each next page (`topZoneChanged`).
+  public func loadNewerAtBottom() async {
+    while !Task.isCancelled, let current = place, !current.reachedEnd {
+      if !isLoadingNewer {
+        let newest = rows.last?.id
+        await loadNewer()
+        guard rows.last?.id != newest else { return }
+      }
+      try? await Task.sleep(for: historyLoading.pause)
+    }
+  }
+
+  func paginationAnchor(topRowId: String?) -> String? {
+    let rows = rows
+    let top = rows.firstIndex { $0.id == topRowId } ?? rows.startIndex
+    return rows[top...].first(where: \.isMessage)?.id
+  }
+
+  private func waitForRunningPage() async {
+    while isLoadingOlder, !Task.isCancelled {
+      try? await Task.sleep(for: historyLoading.pause)
+    }
+  }
+
   public func loadOlderWhileVisible() async {
     var pages = 0
     var failures = 0
@@ -80,20 +108,16 @@ extension RoomViewModel {
   /// `nil` once a message shows or the start of the room is reached (the empty-chat card takes over there).
   public var placeholder: Placeholder? {
     guard case .loaded = state, !reachedStart else { return nil }
-    let hasMessage = rows.contains { row in
-      switch row {
-      case .message, .album: true
-      case .other, .notices: false
-      }
-    }
-    if hasMessage { return nil }
+    if rows.contains(where: \.isMessage) { return nil }
     return isHistoryPaused ? .paused : .loading
   }
 
-  /// The user asked for earlier messages after loading paused: one page, not another automatic run.
+  var offersEarlierMessages: Bool {
+    !isLoadingOlder && (isHistoryPaused || !readerTouched)
+  }
+
   public func resumeHistory() async {
     isHistoryPaused = false
-    topArmed = false
     await loadOlder()
   }
 
@@ -157,6 +181,12 @@ extension RoomViewModel {
     var pages = 0
     while rowId(containingEvent: eventId) == nil {
       guard !reachedStart, pages < limit else { break }
+      if isLoadingOlder {
+        await waitForRunningPage()
+        guard jump == jumpSequence else { return }
+        guard !isLoadingOlder else { break }
+        continue
+      }
       let generation = rowsGeneration
       let loaded = await loadOlder()
       guard jump == jumpSequence else { return }
@@ -192,6 +222,11 @@ extension RoomViewModel {
     let day = calendar.startOfDay(for: date)
     var pages = 0
     while !reachedStart, pages < maxPages, oldestMessageDate.map({ $0 >= day }) ?? true {
+      if isLoadingOlder {
+        await waitForRunningPage()
+        guard !isLoadingOlder else { break }
+        continue
+      }
       let generation = rowsGeneration
       guard await loadOlder() else { break }
       pages += 1
@@ -284,5 +319,14 @@ extension RoomViewModel {
       }
     }
     return nil
+  }
+}
+
+extension ChatRow {
+  var isMessage: Bool {
+    switch self {
+    case .message, .album: true
+    case .other, .notices: false
+    }
   }
 }

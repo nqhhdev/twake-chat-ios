@@ -205,6 +205,22 @@
         "vi": {"stringUnit": {"state": "translated", "value": "Không thể thay đổi trang web công khai của kênh này. Vui lòng thử lại."}}
       }
     },
+    "Load more": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charger plus"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tải thêm"
+          }
+        }
+      }
+    },
     "Meetings": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Réunions"}},
@@ -221,6 +237,22 @@
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Page web publique"}},
         "vi": {"stringUnit": {"state": "translated", "value": "Trang web công khai"}}
+      }
+    },
+    "Search older messages": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher dans les messages plus anciens"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm trong tin nhắn cũ hơn"
+          }
+        }
       }
     },
     "See all": {

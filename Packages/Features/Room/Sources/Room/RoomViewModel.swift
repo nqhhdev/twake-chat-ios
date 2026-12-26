@@ -102,11 +102,10 @@ public final class RoomViewModel {
   @ObservationIgnored var didLoadMembers = false
   public internal(set) var composerMode: ComposerMode = .new
   public internal(set) var isLoadingOlder = false
+  var readerTouched = false
   public internal(set) var reachedStart = false
   /// How far the timeline loads older pages by itself.
   public var historyLoading = HistoryLoading()
-  /// The top of the timeline must leave the viewport before another page can be asked for (one trigger, one page).
-  var topArmed = true
   /// Loading by itself stopped (`HistoryLoading`): the top of the timeline offers "Load earlier messages".
   public internal(set) var isHistoryPaused = false
   /// A list of this timeline held the start of the room; a later list without it means the SDK reset the timeline.

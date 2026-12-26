@@ -53,7 +53,7 @@ extension RoomViewModel {
     let epoch = timelineEpoch
     var pages = 0
     let newest = rows.last?.id
-    while pages < Self.maxEmptyForwardPages, rows.last?.id == newest {
+    while pages < Self.maxEmptyForwardPages, rows.last?.id == newest, !Task.isCancelled {
       let generation = rowsGeneration
       let reachedEnd = try? await current.timeline.loadNewer()
       guard epoch == timelineEpoch else { return }
@@ -236,7 +236,7 @@ extension RoomViewModel {
     timelineEpoch += 1
     isLoadingOlder = false
     isLoadingNewer = false
-    topArmed = true
+    readerTouched = false
     highlightedEventId = nil
     scrollTarget = nil
     endSelecting()

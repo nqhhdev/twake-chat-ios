@@ -160,20 +160,80 @@ struct RoomContentViewModelTests {
     return item(id, body, media: kind == .links || kind == .text ? nil : media, date: date)
   }
 
-  @Test func loadingWhileVisibleLoadsOnePage() async {
+  @Test func theLoaderOnScreenKeepsPagingUntilItGoes() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomContentViewModel(
+      kind: .files, repository: repository, media: FakeMediaRepository())
+    viewModel.pagePause = .zero
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    repository.publish([])
+    let loader = Task { await viewModel.loadOlderWhileVisible() }
+    await waitUntil { repository.calls.filter { $0 == .loadOlder }.count >= 4 }
+    loader.cancel()
+    await loader.value
+    let pages = repository.calls.filter { $0 == .loadOlder }.count
+    await Task.yield()
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == pages)
+    repository.finish()
+    await task.value
+  }
+
+  @Test func aListTheSDKEmptiedIsNoLongerAtTheStart() async {
     let repository = FakeTimelineRepository()
     let viewModel = RoomContentViewModel(
       kind: .files, repository: repository, media: FakeMediaRepository())
     let task = Task { await viewModel.start() }
     await waitUntil { repository.calls.contains(.open) }
+    repository.publish([
+      TimelineItem(id: "start", kind: .timelineStart),
+      page(.files, "first", date: Date(timeIntervalSince1970: 1_700_000_000)),
+    ])
+    await waitUntil { viewModel.reachedStart }
+    repository.publish([])
+    await waitUntil { !viewModel.reachedStart }
+    #expect(!viewModel.reachedStart)
+    repository.finish()
+    await task.value
+  }
+
+  @Test func pagesThatShowNothingStopAtALimitAndTheButtonGoesOn() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomContentViewModel(
+      kind: .files, repository: repository, media: FakeMediaRepository())
+    viewModel.pagePause = .zero
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
     repository.publish([])
     await waitUntil {
-      if repository.calls.filter({ $0 == .loadOlder }).count < 2 {
-        await viewModel.loadOlderWhileVisible()
-      }
-      return repository.calls.filter({ $0 == .loadOlder }).count >= 2
+      await viewModel.loadOlderWhileVisible()
+      return viewModel.isPaused
     }
-    #expect(repository.calls.filter { $0 == .loadOlder }.count == 2)
+    let pages = repository.calls.filter { $0 == .loadOlder }.count
+    #expect(pages == HistoryLoading.maxUnshownPages)
+
+    await viewModel.loadOlderWhileVisible()
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == pages)
+    viewModel.resumeLoadingOlder()
+    await viewModel.loadOlderWhileVisible()
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 2 * pages)
+    repository.finish()
+    await task.value
+  }
+
+  @Test func aFailedPageShowsTheButton() async {
+    let repository = FakeTimelineRepository()
+    repository.failsOlder = true
+    let viewModel = RoomContentViewModel(
+      kind: .files, repository: repository, media: FakeMediaRepository())
+    viewModel.pagePause = .zero
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    await waitUntil {
+      await viewModel.loadOlderWhileVisible()
+      return viewModel.isPaused
+    }
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
     repository.finish()
     await task.value
   }
