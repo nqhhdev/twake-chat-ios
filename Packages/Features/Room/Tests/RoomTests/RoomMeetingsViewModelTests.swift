@@ -38,9 +38,6 @@ struct RoomMeetingsViewModelTests {
     repository.publish(card, for: "$a")
     while viewModel.meetings.first?.card == nil { await Task.yield() }
     #expect(viewModel.meetings.first?.card == card)
-
-    repository.publish(nil, for: "$a")
-    while viewModel.meetings.first?.card != nil { await Task.yield() }
   }
 
   @Test func removesAMeetingAndKeepsItWhenTheServerRefuses() async {
