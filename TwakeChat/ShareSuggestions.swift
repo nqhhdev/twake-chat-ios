@@ -8,11 +8,13 @@ import Room
 @MainActor
 final class ShareSuggestions {
   struct System {
+    var picture: @Sendable (Data) -> sending INImage?
     var donate: @MainActor (INInteraction) -> Void
     var forget: @MainActor (String) -> Void
     var forgetAll: @MainActor () -> Void
 
     static let live = System(
+      picture: { INImage(imageData: $0) },
       donate: { $0.donate(completion: nil) },
       forget: { INInteraction.delete(with: $0, completion: nil) },
       forgetAll: { INInteraction.deleteAll(completion: nil) })
@@ -23,6 +25,7 @@ final class ShareSuggestions {
   private let system: System
   var accountUserId: String?
   private var avatars: [MediaReference: Data] = [:]
+  private var forgets = 0
   private let memoryWarnings: MemoryWarnings
 
   var cachedAvatarCount: Int { avatars.count }
@@ -52,7 +55,12 @@ final class ShareSuggestions {
   func suggest(
     roomId: String, name: String, avatar: MediaReference?, media: any MediaRepository
   ) async {
-    let image = await avatarData(avatar, media: media).map { INImage(imageData: $0) }
+    let forgetsBefore = forgets
+    var image: INImage?
+    if let data = await avatarData(avatar, media: media) {
+      image = await Self.picture(data, system.picture)
+    }
+    guard forgets == forgetsBefore else { return }
     let interaction = INInteraction(
       intent: Self.intent(roomId: roomId, name: name, image: image, accountUserId: accountUserId),
       response: nil)
@@ -62,10 +70,12 @@ final class ShareSuggestions {
   }
 
   func forget(_ roomId: String) {
+    forgets += 1
     system.forget(roomId)
   }
 
   func forgetAll() {
+    forgets += 1
     avatars = [:]
     system.forgetAll()
   }
@@ -86,6 +96,13 @@ final class ShareSuggestions {
       intent.setImage(image, forParameterNamed: \.speakableGroupName)
     }
     return intent
+  }
+
+  @concurrent
+  private nonisolated static func picture(
+    _ data: Data, _ make: @Sendable (Data) -> sending INImage?
+  ) async -> sending INImage? {
+    make(data)
   }
 
   private func avatarData(_ avatar: MediaReference?, media: any MediaRepository) async -> Data? {
