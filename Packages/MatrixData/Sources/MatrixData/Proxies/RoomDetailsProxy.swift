@@ -9,7 +9,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   /// How many members one read takes from the SDK's member iterator.
   static let chunkSize: UInt32 = 500
 
-  let clientProxy: @Sendable () async -> ClientProxy?
+  nonisolated let clientProxy: @Sendable () async -> ClientProxy?
   private let mustEncrypt: MustEncryptRooms
   private let leaving: RoomLeaving
   private let presenceStore: PresenceStore
@@ -18,6 +18,9 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   private let memoryWarnings = MemoryWarnings()
   private let index: MessageIndex?
   public nonisolated let reports: (any ReportRepository)?
+  public nonisolated var roomMeetings: (any RoomMeetingsRepository)? {
+    RoomMeetingsProxy(clientProxy: clientProxy)
+  }
 
   public init(
     authentication: MatrixAuthenticationRepository,
@@ -133,7 +136,10 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
         canPin: powerLevels?.canOwnUserPinUnpin() ?? true,
         historyVisibility: Self.historyVisibility(info.historyVisibility),
         canChangeHistoryVisibility: !info.isDirect && !info.isSpace
-          && (powerLevels?.canOwnUserSendState(stateEvent: .roomHistoryVisibility) ?? false)
+          && (powerLevels?.canOwnUserSendState(stateEvent: .roomHistoryVisibility) ?? false),
+        canManageMeetings: !info.isSpace
+          && (powerLevels?.canOwnUserSendState(
+            stateEvent: stateEventTypeFromString(s: MeetingCard.contentKey)) ?? false)
       )
     } catch {
       throw .requestFailed

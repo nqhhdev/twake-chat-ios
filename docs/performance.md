@@ -58,6 +58,6 @@ A new cache that can grow follows the warning and has a test that posts it and f
 
 | Level | A subscriber |
 |---|---|
-| Warning | Drops everything it can read or compute again: decoded pictures, thumbnails, emote pictures no view shows, message text, link previews, room state, mutual rooms, presence |
+| Warning | Drops everything it can read or compute again: decoded pictures, thumbnails, emote pictures no view shows, message text, link previews, room state, meeting cards (`MeetingCards`), mutual rooms, presence |
 | Critical | Also releases the chat that is off screen (compact layout), which closes its timeline |
 | Never | A session or key, a message not yet sent, a draft, a reply or edit in progress, a running send, upload or call, a voice note, the send queue, what is on screen |

@@ -14,7 +14,10 @@ public actor TimelineProxy: TimelineRepository {
   let content: RoomContentKind?
   let threadRoot: String?
   var namedListeners: [(handle: TaskHandle, stop: @Sendable () -> Void)] = []
-  let clientProxy: @Sendable () async -> ClientProxy?
+  nonisolated let clientProxy: @Sendable () async -> ClientProxy?
+  public nonisolated var roomMeetings: (any RoomMeetingsRepository)? {
+    RoomMeetingsProxy(clientProxy: clientProxy)
+  }
   let mustEncrypt: MustEncryptRooms
   let threadDrafts: ThreadDrafts
   let gifRules: GifRules
@@ -131,6 +134,7 @@ public actor TimelineProxy: TimelineRepository {
         if let items = update.items { itemsContinuation.yield(items) }
         if !update.changed.isEmpty {
           pinned.note(update.changed)
+          await client.meetingCards.note(update.changed, roomId: roomId)
           await recorder?.record(roomId: roomId, items: update.changed)
         }
       }

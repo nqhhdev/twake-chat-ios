@@ -92,12 +92,20 @@ actor RoomStateStore {
   var cachedCount: Int { cache.count }
 
   func events(accountId: String, roomId: String, request: URLRequest) async -> RoomStateEvents {
+    await read(accountId: accountId, roomId: roomId, request: request) ?? .empty
+  }
+
+  func cached(accountId: String, roomId: String) -> RoomStateEvents? {
+    cache[Key(accountId: accountId, roomId: roomId)]?.events
+  }
+
+  func read(accountId: String, roomId: String, request: URLRequest) async -> RoomStateEvents? {
     let key = Key(accountId: accountId, roomId: roomId)
     if let entry = cache[key], now().timeIntervalSince(entry.at) < ttl {
       return entry.events
     }
     if let task = inflight[key] {
-      return await task.value ?? .empty
+      return await task.value
     }
     let token = generation[key, default: 0]
     let session = session
@@ -111,7 +119,7 @@ actor RoomStateStore {
       cache[key] = Entry(events: loaded, at: now())
       return loaded
     }
-    return loaded ?? .empty
+    return loaded
   }
 
   func invalidate(accountId: String, roomId: String) {
