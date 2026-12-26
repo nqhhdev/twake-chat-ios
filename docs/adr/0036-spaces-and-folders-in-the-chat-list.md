@@ -1,7 +1,7 @@
 ---
 type: ADR
 title: "ADR 0036: Create spaces and keep chat folders as the web and Flutter do"
-description: "Proposed: spaces and sub-spaces are created with the web's /createRoom body; chat folders use the shared app.twake.chat.folders account data and u.<name> room tags; the public page link stays off; a tap on the chat preview opens the chat through a UIKit context menu."
+description: "Proposed: spaces and sub-spaces are created with the web's /createRoom body; chat folders use the shared app.twake.chat.folders account data and u.<name> room tags; the public page link needs a build setting and the side service; a tap on the chat preview opens the chat through a UIKit context menu."
 tags: [adr, chat-list, spaces, folders]
 status: draft
 ---
@@ -50,12 +50,24 @@ status: draft
   Colours are kept, not shown.
 
 ## Decision: the public web page link (#189)
-- Not built. ADR 0026 keeps the public page of a channel off until the owner asks: it needs twake-chat-side-service and
-  a build setting for its URL (the web's `PUBLIC_PAGES_URL`), and no deployment of that service is known for this app.
-  Building the switch and Copy Public Link behind an empty setting would ship code no build can run (ADR 0011's rule
-  against code for a deferred feature), so #189 stays open and the channel info keeps copying the matrix.to link.
-- New spaces already carry what the web needs to publish a room later: only an owner may send
-  `app.twake.chat.public_page` (power level 100).
+- Built on 2026-12-26, when the owner asked (ADR 0026 kept it off until then). Contract of the web (D178, D388, D398,
+  D896) and of twake-chat-side-service, which serves the pages:
+  - State `app.twake.chat.public_page`, state key `""`, content `{"enabled": true|false}`. The switch sends only this
+    event and never changes the room directory (D896).
+  - Link `<service>/b/<slug>`, the slug of the canonical address when it is one, else `<service>/b/<room id>` with the
+    id escaped as `encodeURIComponent` does. Unlike the web, an address of another server is not used as a slug: the
+    service resolves a slug on its own server and would open another room.
+  - Offered only for a room that is not direct, not a space, known to be unencrypted, with join rule `public` and
+    history `world_readable`: the service serves no other room.
+  - "Channel" means what the web means here: any such room, not only a Broadcast (`app.twake.chat.page`).
+- The switch shows to an owner (as the web's `isRoomOwner`) who may send that state event, and turning it on asks to
+  confirm, naming what the page shows. Others see Copy Public Link only while the page is on.
+- Only a missing event (404 `M_NOT_FOUND`) means off. After another failed read the last known value stays; without one
+  nothing shows. When the encryption state cannot be read, there is no link, no turning on and no word about the
+  channel; turning off stays possible.
+- A page left on in a room that no longer qualifies keeps the switch, to turn it off only, without the link.
+- `TWAKE_PUBLIC_PAGES_URL` (the web's `PUBLIC_PAGES_URL`) is empty in every build. The feature also needs
+  `app.twake.chat.side_service` in the well-known. Without both, nothing shows and nothing is requested. Only `https`.
 
 ## Decision: the chat preview (#132)
 - PR #154 built the preview: a long press, or a secondary click with a pointer, shows the room's latest messages above
