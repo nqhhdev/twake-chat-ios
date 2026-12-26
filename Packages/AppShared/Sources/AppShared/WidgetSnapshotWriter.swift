@@ -22,6 +22,11 @@ public struct WidgetEnvironment: Sendable {
   }
 }
 
+private final class Scrubs: @unchecked Sendable {
+  var counts: [String: Int] = [:]
+  var unapplied: Set<String> = []
+}
+
 public actor WidgetSnapshotWriter {
   public typealias Builder = @Sendable () async -> WidgetSnapshot.Account?
 
@@ -34,7 +39,8 @@ public actor WidgetSnapshotWriter {
   private let sleep: @Sendable (Duration) async throws -> Void
 
   private var entries: [String: WidgetSnapshot.Account]?
-  private var pending: [String: Builder] = [:]
+  private var pending: [String: (make: Builder, scrubs: Int)] = [:]
+  private let scrubs = Scrubs()
   private var removals: [String: Int] = [:]
   private var worker: Task<Void, Never>?
   private var pause: Task<Void, Never>?
@@ -53,7 +59,7 @@ public actor WidgetSnapshotWriter {
   }
 
   public func update(_ slot: AccountSlot, _ make: @escaping Builder) {
-    pending[slot.id] = make
+    pending[slot.id] = (make, scrubCount(slot.id))
     guard worker == nil else { return }
     startPause()
     worker = Task { await self.work() }
@@ -71,6 +77,10 @@ public actor WidgetSnapshotWriter {
   public nonisolated func scrub(_ slot: AccountSlot? = nil) {
     store.lock.lock()
     defer { store.lock.unlock() }
+    if let slot {
+      scrubs.counts[slot.id, default: 0] += 1
+      scrubs.unapplied.insert(slot.id)
+    }
     guard let stored = store.data() else { return }
     guard var snapshot = WidgetSnapshot.decoded(from: stored) else {
       if store.delete() { environment.reload() }
@@ -124,10 +134,10 @@ public actor WidgetSnapshotWriter {
       if !isFlushing { await pause?.value }
       let builders = pending
       pending = [:]
-      for (id, make) in builders {
+      for (id, builder) in builders {
         let removed = removals[id]
-        guard let account = await make(), removals[id] == removed, account.slot == id,
-          isListed(account)
+        guard let account = await builder.make(), removals[id] == removed, account.slot == id,
+          isListed(account), accepts(id, scrubs: builder.scrubs)
         else { continue }
         var known = knownEntries()
         known[id] = account
@@ -137,6 +147,18 @@ public actor WidgetSnapshotWriter {
       if !pending.isEmpty { startPause() }
     }
     worker = nil
+  }
+
+  private func scrubCount(_ id: String) -> Int {
+    store.lock.withLock { scrubs.counts[id, default: 0] }
+  }
+
+  private func accepts(_ id: String, scrubs asked: Int) -> Bool {
+    store.lock.withLock {
+      guard scrubs.counts[id, default: 0] == asked else { return false }
+      scrubs.unapplied.remove(id)
+      return true
+    }
   }
 
   private func isListed(_ account: WidgetSnapshot.Account) -> Bool {
@@ -161,7 +183,12 @@ public actor WidgetSnapshotWriter {
     store.lock.lock()
     defer { store.lock.unlock() }
     guard let listed = environment.accounts()?.accounts else { return }
-    let known = knownEntries()
+    var known = knownEntries()
+    for id in scrubs.unapplied {
+      known[id]?.rooms = []
+      known[id]?.favourites = []
+    }
+    scrubs.unapplied = []
     entries = known
     guard !listed.isEmpty else {
       if store.delete() { reload(atOnce: atOnce) }
