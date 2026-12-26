@@ -27,6 +27,7 @@ final class PushCenter {
   @ObservationIgnored private let replyRefused: @MainActor (NotificationAction) async -> Void
   @ObservationIgnored private let requestAuthorization: @MainActor () async -> Bool
   @ObservationIgnored private let registerForRemoteNotifications: @MainActor () -> Void
+  @ObservationIgnored private let unregisterForRemoteNotifications: @MainActor () -> Void
 
   init(
     repository: (any PushRepository)?,
@@ -44,6 +45,9 @@ final class PushCenter {
     },
     registerForRemoteNotifications: @escaping @MainActor () -> Void = {
       UIApplication.shared.registerForRemoteNotifications()
+    },
+    unregisterForRemoteNotifications: @escaping @MainActor () -> Void = {
+      UIApplication.shared.unregisterForRemoteNotifications()
     }
   ) {
     self.repository = repository
@@ -52,6 +56,7 @@ final class PushCenter {
     self.replyRefused = replyRefused
     self.requestAuthorization = requestAuthorization
     self.registerForRemoteNotifications = registerForRemoteNotifications
+    self.unregisterForRemoteNotifications = unregisterForRemoteNotifications
   }
 
   func start() async {
@@ -67,6 +72,11 @@ final class PushCenter {
   func refreshToken() async {
     guard repository != nil, didRegister else { return }
     registerForRemoteNotifications()
+  }
+
+  func stopRemoteNotifications() {
+    didRegister = false
+    unregisterForRemoteNotifications()
   }
 
   func clearNotifications(roomId: String) {

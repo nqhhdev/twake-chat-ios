@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import OSLog
 import UIKit
 
 @globalActor
@@ -15,6 +16,9 @@ actor ImageDecodeWork {
 
 enum ImageDecoding: Sendable {
   static let viewerNeighborMaxPixelSize = 1200
+
+  private static let signposter = OSSignposter(
+    subsystem: "app.twake.ios.chat", category: "Performance")
 
   static func maxPixelSize(fitting points: CGSize, scale: CGFloat) -> Int {
     let side = max(points.width, points.height) * scale
@@ -65,6 +69,8 @@ enum ImageDecoding: Sendable {
   }
 
   private static func cgThumbnail(of source: CGImageSource, maxPixelSize: Int) -> CGImage? {
+    let interval = signposter.beginInterval("ImageDecode")
+    defer { signposter.endInterval("ImageDecode", interval) }
     let options =
       [
         kCGImageSourceCreateThumbnailFromImageAlways: true,

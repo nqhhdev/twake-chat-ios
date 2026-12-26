@@ -94,7 +94,18 @@ extension XCTestCase {
       : app.buttons.matching(identifier: "Chats").firstMatch
     XCTAssertTrue(
       chats.waitForExistence(timeout: Self.timeout), "Signed in", file: file, line: line)
+    dismissSavePasswordSheet(app, file: file, line: line)
     dismissInterruptions(app, waiting: 5)
+  }
+
+  @MainActor func dismissSavePasswordSheet(
+    _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    let notNow = app.buttons["Not Now"]
+    guard notNow.waitForExistence(timeout: 15) else { return }
+    dismissSystemAlerts()
+    notNow.tap()
+    waitUntilGone(notNow, "The Save Password sheet closes", file: file, line: line)
   }
 
   @MainActor func openSettings(_ app: XCUIApplication) {

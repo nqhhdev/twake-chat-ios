@@ -31,6 +31,10 @@ public protocol TimelineRepository: Sendable {
   /// Sends a poll (MSC3381).
   func createPoll(_ draft: PollDraft) async throws(TimelineError)
 
+  func sendLocation(
+    _ location: LocationShare, replyTo eventId: String?
+  ) async throws(TimelineError)
+
   /// Votes in the poll `pollEventId` for `answerIds`, replacing the user's earlier vote.
   func vote(_ answerIds: [String], in pollEventId: String) async throws(TimelineError)
 

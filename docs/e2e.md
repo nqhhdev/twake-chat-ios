@@ -23,7 +23,7 @@ scripts/e2e.sh down         # docker compose down -v
 scripts/e2e.sh cold-start   # after up: kill the app, simctl push, tap the banner; a new room and a chat opened before (#84, #119)
 ```
 
-Needs Docker (Docker Desktop locally, or Colima on GitHub Actions). When
+Needs Docker (Docker Desktop locally; CI runs Synapse without it, see [CI](#ci)). When
 `~/Documents/Linagora/twake-space-chat/e2e` is present it is used (set `WEB_E2E` to override); otherwise the bundled
 Synapse in `e2e/` of this repo starts. Results: `build/e2e.xcresult` (screenshots kept for every test) and
 `build/e2e.log`. `SIMULATOR_NAME` picks another simulator; if that name is missing the script takes a present iPhone.
@@ -89,7 +89,8 @@ list is lazy and other runs add rooms.
 `dismissInterruptions` (in `E2EApp.swift`) runs after sign-in for up to 20 seconds and before opening a room or
 Settings. It taps:
 - SpringBoard alerts: notifications (`Allow`), pasting from the test runner (`Allow Paste`).
-- AutoFill's "Save Password?" sheet after the password form (`Not Now`).
+- AutoFill's "Save Password?" sheet after the password form (`Not Now`). `signIn` waits 15 seconds for it: on a slow
+  runner it shows well after the chat list and would swallow the next tap.
 - The app's "Unlock your encrypted messages" prompt (`Later`). The account has cross-signing from earlier runs, so
   each new device is unverified; the app asks 3 or 13 seconds after the chat list shows.
 
@@ -98,12 +99,19 @@ harness does not provide (#79, #81).
 
 ### CI
 
-`.github/workflows/e2e.yml` is manual only (`workflow_dispatch`). It is not a required check of `main`. The job uses
-`macos-26-intel` (Xcode 26.6 and iOS 26.5, as `ci.yml`; Xcode 26.3, the newest on `macos-15-intel`, does not compile
-the app) with Colima so Docker Synapse and the simulator share `http://localhost:8008`, and installs a pinned,
-checksummed Docker Compose v2 plugin. It runs `scripts/e2e.sh up`, builds, then runs `scripts/e2e.sh test` once on
-iPhone 17, with no retry. The job stops at 75 minutes and each step has its own limit. The result bundle, the
-`xcodebuild` logs and the Synapse log are uploaded also on failure. It does not run `scripts/e2e.sh cold-start`.
+`.github/workflows/e2e.yml` is manual only (`workflow_dispatch`). It is not a required check of `main`. It uses the
+runner, Xcode and simulator of `ci.yml` (arm64 `macos-26`, Xcode 26.6, iOS 26.5, iPhone 17), so do not start it while
+a CI run on `main` waits for a macOS runner. That runner has no Docker: the job installs Synapse with pip and runs the
+bundled config with `E2E_SYNAPSE=native`. It runs `scripts/e2e.sh up`, builds, then runs `scripts/e2e.sh test` once,
+with no retry. The job stops at 75 minutes and each step has its own limit. The result bundle, the `xcodebuild` logs
+and the Synapse log are uploaded also on failure. It does not run `scripts/e2e.sh cold-start`.
+
+### Synapse without Docker
+
+Docker stays the default. `E2E_SYNAPSE=native scripts/e2e.sh up` (and `down`) starts the config of
+`e2e/docker/homeserver.yaml` with the Synapse installed in `E2E_SYNAPSE_PYTHON`, data in `build/synapse`.
+`e2e/requirements-synapse.txt` pins the version of the Docker image and the versions of its `poetry.lock`: change both
+together.
 
 ## Borrowed from element-x-ios
 

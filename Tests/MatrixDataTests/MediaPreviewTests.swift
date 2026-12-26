@@ -154,10 +154,24 @@ struct MediaPreviewProxyTests {
   @Test func onlyAnInvitationLosesItsAvatars() {
     #expect(
       !NotificationContentProxy.loadsAvatars(
-        of: .invite(sender: "@bob:example.org"), showsInviteAvatars: false))
+        of: .invite(sender: "@bob:example.org"), showsInviteAvatars: false,
+        availableMemory: 20 * 1024 * 1024))
     #expect(
       NotificationContentProxy.loadsAvatars(
-        of: .invite(sender: "@bob:example.org"), showsInviteAvatars: true))
+        of: .invite(sender: "@bob:example.org"), showsInviteAvatars: true,
+        availableMemory: 20 * 1024 * 1024))
+  }
+
+  @Test(arguments: [(4 * 1024 * 1024, false), (20 * 1024 * 1024, true), (0, true)])
+  func noAvatarIsLoadedWhenMemoryIsLow(available: Int, loads: Bool) {
+    #expect(
+      NotificationContentProxy.loadsAvatars(
+        of: .invite(sender: "@bob:example.org"), showsInviteAvatars: true,
+        availableMemory: available) == loads)
+  }
+
+  @Test func thePeakFootprintCanBeRead() throws {
+    #expect(try #require(ProcessMemory.peakFootprint()) > 0)
   }
 }
 

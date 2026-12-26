@@ -3,11 +3,11 @@
 # Manual only (`workflow_dispatch`) and not a required check of main. The
 # repository is public, so the runner minutes are free.
 #
-# An Intel runner can run Colima, so Synapse and the simulator share
-# http://localhost:8008. macos-26-intel has the Xcode and simulator of ci.yml;
-# the newest Xcode of macos-15-intel (26.3) does not compile the app. The app is
-# built from nothing, hence the limits. The suite runs once: a flaky test must
-# be seen.
+# The runner, Xcode and simulator of ci.yml. An arm64 runner has no Docker, so
+# Synapse runs natively (E2E_SYNAPSE=native) on http://localhost:8008; an Intel
+# runner with Colima was too slow for the 75-minute limit. It shares the macOS
+# runners with ci.yml: do not start it while CI on main waits for one. The suite
+# runs once: a flaky test must be seen.
 name: E2E
 
 on:
@@ -23,14 +23,14 @@ concurrency:
 jobs:
   e2e:
     name: e2e (Synapse + XCUITest)
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 75
     env:
       XCODE_VERSION: "26.6"
       SIMULATOR_NAME: iPhone 17
       SIMULATOR_DESTINATION: "platform=iOS Simulator,OS=26.5,name=iPhone 17"
-      COMPOSE_VERSION: v2.40.3
-      COMPOSE_SHA256: 53528ecff0182546d92d7cc3f50dc78f9b387c3da68b4a3fd0cf2c48dab77133
+      E2E_SYNAPSE: native
+      E2E_SYNAPSE_PYTHON: ${{ github.workspace }}/build/synapse-venv/bin/python
     steps:
       - uses: actions/checkout@v7
         timeout-minutes: 3
@@ -48,24 +48,22 @@ jobs:
           sudo xcode-select -s "/Applications/Xcode_$XCODE_VERSION.app"
           xcodebuild -version
 
-      - name: Set up Docker (Colima)
-        timeout-minutes: 15
-        uses: docker/setup-docker-action@v5
-
-      - name: Install the Docker Compose v2 plugin
+      - name: Set up Python
         timeout-minutes: 3
-        run: |
-          set -euo pipefail
-          plugin="$HOME/.docker/cli-plugins/docker-compose"
-          mkdir -p "$(dirname "$plugin")"
-          curl -fsSL --retry 3 -o "$plugin" \
-            "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-darwin-x86_64"
-          echo "$COMPOSE_SHA256  $plugin" | shasum -a 256 -c -
-          chmod +x "$plugin"
-          docker compose version
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
 
-      - name: Start Synapse and seed the rooms
-        timeout-minutes: 8
+      - name: Install Synapse
+        timeout-minutes: 12
+        env:
+          PIP_BUILD_CONSTRAINT: e2e/constraints-synapse-build.txt
+        run: |
+          python -m venv build/synapse-venv
+          "$E2E_SYNAPSE_PYTHON" -m pip install --quiet --require-hashes -r e2e/requirements-synapse.txt
+
+      - name: Start Synapse, log in and seed the rooms
+        timeout-minutes: 5
         run: scripts/e2e.sh up
 
       - name: Boot the simulator
@@ -76,7 +74,7 @@ jobs:
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
 
       - name: Build the app and the UI tests
-        timeout-minutes: 35
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           mkdir -p build
@@ -87,22 +85,13 @@ jobs:
             | xcbeautify --renderer github-actions
 
       - name: Run E2E suite
-        timeout-minutes: 45
+        timeout-minutes: 50
         run: |
           set -euo pipefail
           grep --line-buffered -E "Test Case .*(passed|failed|skipped)" \
             < <(tail -F build/e2e.log 2>/dev/null) &
           trap 'pkill -f "tail -F build/e2e.log" || true' EXIT
           scripts/e2e.sh test
-
-      - name: Collect the Synapse log
-        if: always()
-        timeout-minutes: 3
-        continue-on-error: true
-        run: |
-          mkdir -p build
-          docker compose -p twake-ios-e2e -f e2e/docker/docker-compose.yaml logs --no-color \
-            > build/e2e-synapse.log 2>&1
 
       - name: Upload xcresult and logs
         if: always()
@@ -114,6 +103,6 @@ jobs:
             build/e2e.xcresult
             build/e2e.log
             build/e2e-build.log
-            build/e2e-synapse.log
+            build/synapse/synapse.log
           if-no-files-found: warn
           retention-days: 7

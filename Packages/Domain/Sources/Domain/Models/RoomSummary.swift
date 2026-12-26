@@ -57,7 +57,7 @@ public struct RoomSummary: Sendable, Equatable, Identifiable {
   /// What a room's last message is.
   public enum MessageKind: Sendable, Equatable {
     case text, emote, notice, picture, video, audio, voice, file, location, sticker, poll, deleted,
-      encrypted
+      encrypted, call, voiceCall, videoCall
   }
 
   /// Where the user's own last message is.

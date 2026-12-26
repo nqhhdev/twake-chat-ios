@@ -44,6 +44,20 @@ struct CallMarkTests {
       isSpace: isSpace, hasActiveCall: hasActiveCall)
   }
 
+  @Test func theLastRingReadsAsACall() {
+    func preview(_ kind: RoomSummary.MessageKind, live: Bool = false) -> String? {
+      ChatListViewModel.preview(
+        of: RoomSummary(
+          id: "!r:example.org", name: "Team", lastMessageText: nil, lastMessageSender: "Alice",
+          lastActivity: nil, lastMessageKind: kind, hasActiveCall: live))
+    }
+
+    #expect(preview(.voiceCall) == "Alice: Voice call")
+    #expect(preview(.videoCall) == "Alice: Video call")
+    #expect(preview(.call) == "Alice: Call")
+    #expect(preview(.videoCall, live: true) == "Alice: Call in progress")
+  }
+
   private func viewModel(_ calls: FakeCalls) -> ChatListViewModel {
     ChatListViewModel(repository: repository, calls: calls, logOut: { true })
   }

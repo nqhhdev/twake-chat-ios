@@ -19,7 +19,7 @@ final class ChatPreviewFlowTests: XCTestCase {
     row.press(forDuration: 1)
     tapWhenReady(app.buttons["Leave"], "Leave in the menu")
     XCTAssertTrue(
-      app.staticTexts["You will no longer receive its messages."].waitForExistence(
+      message(app, containing: "You will no longer receive its messages.").waitForExistence(
         timeout: Self.timeout), "Leaving asks first")
     keep(app, "leave")
     app.coordinate(withNormalizedOffset: .zero)

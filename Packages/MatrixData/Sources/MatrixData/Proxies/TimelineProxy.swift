@@ -322,6 +322,20 @@ public actor TimelineProxy: TimelineRepository {
     }
   }
 
+  public func sendLocation(
+    _ location: LocationShare, replyTo eventId: String?
+  ) async throws(TimelineError) {
+    try await requireEncryption()
+    let timeline = try openedTimeline()
+    do {
+      try await timeline.sendLocation(
+        body: location.body, geoUri: location.geoUri, description: nil, zoomLevel: 15,
+        assetType: LocationSend.assetType(of: location.kind), repliedToEventId: eventId)
+    } catch {
+      throw Self.failure("sendLocation", error)
+    }
+  }
+
   public func createPoll(_ draft: PollDraft) async throws(TimelineError) {
     try await requireEncryption()
     let timeline = try openedTimeline()

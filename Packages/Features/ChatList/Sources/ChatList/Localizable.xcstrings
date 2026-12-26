@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc gọi"}}
+      }
+    },
+    "Voice call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel vocal"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc gọi thoại"}}
+      }
+    },
+    "Video call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel vidéo"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc gọi video"}}
+      }
+    },
     "Call in progress": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Appel en cours"}},

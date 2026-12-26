@@ -12,7 +12,9 @@
 #                           killed (issue #84); needs `up` first
 #
 # Environment: WEB_E2E (path of twake-space-chat/e2e), SIMULATOR_NAME, SIMULATOR_UDID (`test`: this simulator, when
-# a name exists in several runtimes), E2E_HOMESERVER (skip `up`, use this server).
+# a name exists in several runtimes), E2E_HOMESERVER (skip `up`, use this server), E2E_PERF_SEED=1 (`up` also seeds
+# the large rooms of the performance tests), E2E_SYNAPSE=native (`up` and `down` run the bundled config with the
+# Synapse of $E2E_SYNAPSE_PYTHON, default python3, without Docker; e2e/requirements-synapse.txt).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -25,6 +27,14 @@ if [ -z "${WEB_E2E:-}" ]; then
     WEB_E2E="$ROOT/e2e"
   fi
 fi
+SYNAPSE="${E2E_SYNAPSE:-docker}"
+case "$SYNAPSE" in
+  docker) ;;
+  native) WEB_E2E="$ROOT/e2e" ;;
+  *) printf '[e2e] error: E2E_SYNAPSE is docker or native\n' >&2; exit 1 ;;
+esac
+SYNAPSE_PYTHON="${E2E_SYNAPSE_PYTHON:-python3}"
+NATIVE_DATA="$ROOT/build/synapse"
 COMPOSE=(docker compose -p twake-ios-e2e -f "$WEB_E2E/docker/docker-compose.yaml")
 SYNAPSE_IMAGE=ghcr.io/element-hq/synapse:v1.162.0
 HS="${E2E_HOMESERVER:-http://localhost:8008}"
@@ -61,7 +71,45 @@ check_server() {
   fi
 }
 
+native_up() {
+  "$SYNAPSE_PYTHON" -c 'import synapse' 2>/dev/null ||
+    die "no Synapse in $SYNAPSE_PYTHON (pip install -r e2e/requirements-synapse.txt)"
+  native_down
+  ! curl -fsS -o /dev/null "$HS/_matrix/client/versions" 2>/dev/null || die "another server already answers at $HS"
+  rm -rf "$NATIVE_DATA"
+  mkdir -p "$NATIVE_DATA"
+  # The config of the container, with its folder and its listen address moved to this host.
+  sed -e "s#/data/#$NATIVE_DATA/#g" -e 's#"0\.0\.0\.0"#"127.0.0.1"#' "$WEB_E2E/docker/homeserver.yaml" \
+    >"$NATIVE_DATA/homeserver.yaml"
+  cp "$WEB_E2E/docker/log.config" "$NATIVE_DATA/localhost.log.config"
+  cp "$WEB_E2E/docker/localhost.signing.key" "$NATIVE_DATA/"
+  nohup "$SYNAPSE_PYTHON" -m synapse.app.homeserver --config-path "$NATIVE_DATA/homeserver.yaml" \
+    >"$NATIVE_DATA/synapse.log" 2>&1 &
+  local pid=$!
+  echo "$pid" >"$NATIVE_DATA/synapse.pid"
+  for _ in $(seq 1 60); do
+    curl -fsS -o /dev/null "$HS/_matrix/client/versions" 2>/dev/null && return 0
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 2
+  done
+  tail -30 "$NATIVE_DATA/synapse.log" >&2
+  die "Synapse did not start"
+}
+
+native_down() {
+  [ -f "$NATIVE_DATA/synapse.pid" ] || return 0
+  kill "$(cat "$NATIVE_DATA/synapse.pid")" 2>/dev/null || true
+  rm -f "$NATIVE_DATA/synapse.pid"
+}
+
 up() {
+  if [ "$SYNAPSE" = native ]; then
+    log "starting Synapse (native, config of $WEB_E2E)"
+    native_up
+    check_server
+    seed
+    return
+  fi
   python3 - <<'PY' || die "Docker did not become ready in 120s (Colima hang)"
 import subprocess, sys
 try:
@@ -122,10 +170,18 @@ open(path, "w").write("".join(out))
 PY
 }
 
+register_new_user() { # register_new_matrix_user arguments
+  if [ "$SYNAPSE" = native ]; then
+    "$(dirname "$(command -v "$SYNAPSE_PYTHON")")/register_new_matrix_user" "$@" \
+      -c "$NATIVE_DATA/homeserver.yaml" http://localhost:8008
+  else
+    "${COMPOSE[@]}" exec -T synapse register_new_matrix_user "$@" -c /data/homeserver.yaml http://localhost:8008
+  fi
+}
+
 register_admin() {
   for _ in $(seq 1 15); do
-    "${COMPOSE[@]}" exec -T synapse register_new_matrix_user -u e2eadmin -p e2eadmin-password --admin \
-      -c /data/homeserver.yaml http://localhost:8008 >/dev/null 2>&1 || true
+    register_new_user -u e2eadmin -p e2eadmin-password --admin >/dev/null 2>&1 || true
     [ -n "$(login_token e2eadmin e2eadmin-password 2>/dev/null)" ] && return 0
     sleep 2
   done
@@ -164,6 +220,57 @@ seed() {
     done
   fi
   log "seeded: E2E Chat, E2E History (300 messages)"
+  if [ -n "${E2E_PERF_SEED:-}" ]; then seed_performance "$alice" "$bob"; fi
+}
+
+seed_performance() { # alice token, bob token
+  local alice=$1 bob=$2 history media room picture i rooms
+  rooms=$(api "$alice" GET /joined_rooms | grep -o '![^"]*' | wc -l)
+  for i in $(seq $((rooms + 1)) 40); do
+    api "$alice" POST /createRoom "{\"name\":\"E2E Filler $i\",\"preset\":\"private_chat\"}" >/dev/null
+  done
+  history=$(seed_room "$alice" "E2E Large History")
+  media=$(seed_room "$alice" "E2E Media")
+  for room in "$history" "$media"; do
+    api "$alice" POST "/rooms/$room/invite" '{"user_id":"@ios-bob:localhost"}' >/dev/null || true
+    api "$bob" POST "/join/$room" '{}' >/dev/null
+  done
+  if ! api "$alice" GET "/rooms/$history/messages?dir=b&limit=5" | grep -q '"History 2000"'; then
+    log "seeding 2000 messages"
+    for i in $(seq 1 2000); do
+      api "$bob" PUT "/rooms/$history/send/m.room.message/perf-$i" \
+        "{\"msgtype\":\"m.text\",\"body\":\"History $i\"}" >/dev/null
+    done
+  fi
+  if ! api "$alice" GET "/rooms/$media/messages?dir=b&limit=5" | grep -q '"Picture 60"'; then
+    log "seeding 60 pictures"
+    picture=$(png 1600 1200 | curl -fsS -X POST "$HS/_matrix/media/v3/upload?filename=picture.png" \
+      -H "Authorization: Bearer $bob" -H 'Content-Type: image/png' --data-binary @- |
+      sed -n 's/.*"content_uri":"\([^"]*\)".*/\1/p')
+    [ -n "$picture" ] || die "could not upload the picture"
+    for i in $(seq 1 60); do
+      api "$bob" PUT "/rooms/$media/send/m.room.message/perf-picture-$i" \
+        "{\"msgtype\":\"m.image\",\"body\":\"picture.png\",\"url\":\"$picture\",\"info\":{\"mimetype\":\"image/png\",\"w\":1600,\"h\":1200}}" >/dev/null
+      api "$bob" PUT "/rooms/$media/send/m.room.message/perf-caption-$i" \
+        "{\"msgtype\":\"m.text\",\"body\":\"Picture $i\"}" >/dev/null
+    done
+  fi
+  log "seeded: at least 40 chats, E2E Large History (2000 messages), E2E Media (60 pictures)"
+}
+
+png() { # width height -> a PNG on stdout
+  python3 - "$1" "$2" <<'PY'
+import struct, sys, zlib
+width, height = int(sys.argv[1]), int(sys.argv[2])
+def chunk(kind, body):
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+rows = b"".join(
+    b"\0" + bytes(value for x in range(width) for value in (x % 256, y % 256, (x + y) % 256))
+    for y in range(height))
+sys.stdout.buffer.write(
+    b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+PY
 }
 
 seed_room() { # token name -> room id (reuses a joined room of that name)
@@ -226,6 +333,10 @@ run_tests() { # homeserver user password
 
 down() {
   log "stopping the stack"
+  if [ "$SYNAPSE" = native ]; then
+    native_down
+    return
+  fi
   "${COMPOSE[@]}" down -v
 }
 
@@ -293,5 +404,5 @@ case "${1:-all}" in
     HS="$MATRIX_HOMESERVER" check_server
     run_tests "$MATRIX_HOMESERVER" "$MATRIX_USER" "$MATRIX_PASSWORD"
     ;;
-  *) sed -n '2,14p' "$0"; exit 2 ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac
