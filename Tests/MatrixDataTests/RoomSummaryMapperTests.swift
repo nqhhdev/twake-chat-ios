@@ -48,7 +48,8 @@ struct RoomSummaryMapperTests {
     #expect(
       summary
         == RoomSummary(
-          id: id, name: "Team", lastMessageText: nil, lastMessageSender: "Bob", lastActivity: date))
+          id: id, name: "Team", lastMessageText: nil, lastMessageSender: "Bob", lastActivity: date,
+          lastMessageKind: .call))
   }
 
   @Test(arguments: [false, true])
@@ -150,7 +151,24 @@ struct RoomSummaryMapperTests {
   }
 
   @Test func anEventThatIsNotAMessageHasNoKind() {
-    #expect(RoomSummaryMapper.message(of: .callInvite) == nil)
+    #expect(
+      RoomSummaryMapper.message(
+        of: .roomMembership(
+          userId: "@bob:example.org", userDisplayName: nil, change: nil, reason: nil)) == nil)
+  }
+
+  @Test func aCallIsNamedByWhatItRangFor() {
+    for (intent, kind) in [
+      ("audio", RoomSummary.MessageKind.voiceCall), ("video", .videoCall), (nil, .call),
+    ] as [(String?, RoomSummary.MessageKind)] {
+      let message = RoomSummaryMapper.message(
+        of: .rtcNotification(
+          callIntent: intent, declinedBy: [], activeMembers: [], callStartTsMillis: nil,
+          isJoined: false))
+      #expect(message?.kind == kind)
+      #expect(message?.text == nil)
+    }
+    #expect(RoomSummaryMapper.message(of: .callInvite)?.kind == .call)
   }
 
   @Test func aBodyThatOpensWithTheFallbackQuoteIsRecognised() {

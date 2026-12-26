@@ -254,8 +254,10 @@ public final class FakeAuthenticationRepository: AuthenticationRepository, @unch
         if !stillHeld { continuation.resume() }
       }
     }
-    try logoutResult.get()
+    let result = logoutResult
+    if case .failure(let error) = result, error != .serverNotInformed { throw error }
     savedSession = nil
     await onSignedOut?()
+    try result.get()
   }
 }

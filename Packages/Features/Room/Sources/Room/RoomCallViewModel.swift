@@ -274,6 +274,10 @@ public final class RoomCallViewModel {
   public private(set) var state = RoomCallState.idle
   public private(set) var isOpening = false
   private var loadedFaces: [CallParticipant] = []
+  private var earliestStart: Date?
+  private var sawNoCall = false
+  private var isExpired = false
+  @ObservationIgnored private var windowWatch: Task<Void, Never>?
   @ObservationIgnored private var faceLoad: (ids: [String], task: Task<Void, Never>)?
   @ObservationIgnored private var availabilityCheck: Task<Void, Never>?
   public var errorMessage: String?
@@ -309,7 +313,23 @@ public final class RoomCallViewModel {
   static let shownFaces = 3
 
   public var isLive: Bool {
-    RoomCallState.isLive(hasRoomCall: state.isActive, isOwnCall: activeCall != nil)
+    RoomCallState.isLive(
+      hasRoomCall: state.isActive && !isExpired, isOwnCall: activeCall != nil)
+  }
+
+  func isLive(ringSentAt: Date, newestRingAt: Date? = nil) -> Bool {
+    guard isLive, newestRingAt.map({ ringSentAt >= $0 }) ?? true else { return false }
+    if let earliestStart,
+      RunningCallWindow.includesRing(sentAt: ringSentAt, startedAt: earliestStart)
+    {
+      return true
+    }
+    return !sawNoCall
+      && RunningCallWindow.isWithinLongestLife(ringSentAt: ringSentAt, now: Date())
+  }
+
+  var canJoinFromTimeline: Bool {
+    isAvailable && isLive && center.call == nil
   }
 
   private var faceIds: [String] { Array(state.people.prefix(Self.shownFaces)) }
@@ -381,13 +401,43 @@ public final class RoomCallViewModel {
 
   public func watch() async {
     var wasActive = false
+    earliestStart = nil
+    sawNoCall = false
     for await next in await repository.callStates(roomId: roomId) {
       state = next
       if wasActive && !next.isActive { system?.endIncoming(roomId: roomId) }
       wasActive = next.isActive
       if next.isActive { checkAvailability() }
+      watchWindow(isActive: next.isActive)
       loadFaces(isAvailable ? faceIds : [])
     }
+  }
+
+  private func watchWindow(isActive: Bool) {
+    windowWatch?.cancel()
+    guard isActive else {
+      sawNoCall = true
+      earliestStart = nil
+      isExpired = false
+      return
+    }
+    windowWatch = Task { [weak self, repository, roomId] in
+      while !Task.isCancelled {
+        let next = await repository.runningCallWindow(roomId: roomId)
+        guard !Task.isCancelled else { return }
+        let isExpired = next?.isExpired(at: Date()) == true
+        self?.isExpired = isExpired
+        guard let next, !isExpired else { return }
+        self?.noteStart(next.startedAt)
+        do {
+          try await Task.sleep(for: .seconds(next.expiresAt.timeIntervalSinceNow))
+        } catch { return }
+      }
+    }
+  }
+
+  private func noteStart(_ date: Date) {
+    earliestStart = min(earliestStart ?? date, date)
   }
 
   private func checkAvailability() {

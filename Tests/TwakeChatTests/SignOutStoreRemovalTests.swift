@@ -101,6 +101,24 @@ struct SignOutStoreRemovalTests {
     #expect(try sessionStore.load() == nil)
   }
 
+  @Test(arguments: [true, false])
+  func onlyARemovedStoreIsReportedAsAServerThatWasNotTold(isRemovable: Bool) async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver(
+      responses: [
+        "/logout": (status: "400 Bad Request", body: #"{"errcode":"M_UNKNOWN","error":"rejected"}"#)
+      ])
+    defer { server.stop() }
+    try signedIn(to: server)
+    let repository = repository(removal: Removal(failures: isRemovable ? 0 : .max))
+
+    let error = await #expect(throws: AuthenticationError.self) { try await repository.logout() }
+
+    #expect((error == .serverNotInformed) == isRemovable)
+    #expect(storeExists != isRemovable)
+    #expect(try sessionStore.load() == nil)
+  }
+
   @Test
   func aStoreThatStaysBehindIsNotACleanSignOut() async throws {
     defer { cleanUp() }
