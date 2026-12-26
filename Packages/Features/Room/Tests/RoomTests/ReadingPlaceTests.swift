@@ -1,0 +1,60 @@
+import CoreGraphics
+import Testing
+
+@testable import Room
+
+struct ReadingPlaceTests {
+  private let old = ["a", "b", "c", "d"]
+  private let new = ["x", "y", "a", "b", "c", "d"]
+
+  private func rows(top: CGFloat, height: CGFloat = 100) -> VisibleRows {
+    let rows = VisibleRows()
+    rows.viewport = CGRect(x: 0, y: top, width: 400, height: 600)
+    rows.ids = Set(old)
+    for (index, id) in old.enumerated() {
+      rows.frames[id] = CGRect(x: 0, y: CGFloat(index) * height, width: 400, height: height)
+    }
+    return rows
+  }
+
+  private func place(_ rows: VisibleRows, new: [String]? = nil) -> ReadingPlace? {
+    rows.readingPlace(messages: new ?? self.new, old: old, new: new ?? self.new)
+  }
+
+  @Test func theTopmostMessageKeepsItsDistanceFromTheTop() {
+    #expect(place(rows(top: 50)) == ReadingPlace(rowId: "b", anchorY: 0.1))
+  }
+
+  @Test func aMessageRestingBelowTheTopKeepsThatDistance() {
+    #expect(place(rows(top: -250)) == ReadingPlace(rowId: "b", anchorY: 0.7))
+  }
+
+  @Test func theOldestMessageIsKeptOnlyWhenNoOtherFits() {
+    let rows = rows(top: 0, height: 700)
+
+    #expect(place(rows) == ReadingPlace(rowId: "a", anchorY: 0))
+  }
+
+  @Test func aRowTallerThanTheScreenKeepsItsCutOffPlace() {
+    let rows = rows(top: 800, height: 700)
+
+    #expect(place(rows) == ReadingPlace(rowId: "b", anchorY: 1))
+  }
+
+  @Test func rowsOffTheScreenAndRowsNoLongerShownAreNotThePlace() {
+    let rows = rows(top: 150)
+    rows.ids = ["c", "d"]
+
+    #expect(rows.onScreen(old) == ["c", "d"])
+    rows.ids = Set(old)
+    #expect(rows.onScreen(old) == ["b", "c", "d"])
+  }
+
+  @Test func aMessageThatLeftTheListGivesItsPlaceToTheNextOne() {
+    #expect(place(rows(top: 100), new: ["x", "y", "a", "c", "d"])?.rowId == "c")
+  }
+
+  @Test func newMessagesBelowMoveNothing() {
+    #expect(place(rows(top: 50), new: old + ["e"]) == nil)
+  }
+}

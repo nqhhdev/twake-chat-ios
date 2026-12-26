@@ -15,7 +15,6 @@ private struct TimelineScrollGeometry: Equatable {
 /// bottom; scrolled up, a button brings the user back down, as in Telegram and iMessage.
 struct TimelineScroll: View {
   private static let contentSpace = "timeline"
-  private static let restBeforeReturn = Duration.milliseconds(500)
 
   let viewModel: RoomViewModel
   let bubbleWidth: CGFloat
@@ -30,12 +29,9 @@ struct TimelineScroll: View {
   /// The newest row when the user scrolled up; what arrives after it is counted on the scroll-down button.
   @State private var lastSeenRowId: String?
   @State private var shownLastRowId: String?
-  @State private var pageAnchorId: String?
   @State private var visibleRows: VisibleRows
   @State private var isDividerAbove = false
   @State private var didInteract = false
-  @State private var scrollPhase = ScrollPhase.idle
-  @State private var isShowingNothing = false
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -59,10 +55,6 @@ struct TimelineScroll: View {
     viewModel.isFocused && isNearBottom && viewModel.isSceneActive ? pulls : nil
   }
 
-  private var awaitsReturnToNewest: Bool {
-    Self.awaitsReturnToNewest(showsNothing: isShowingNothing, phase: scrollPhase)
-  }
-
   private var needsOlder: Bool {
     guard case .loaded = viewModel.state else { return false }
     return switch viewModel.placeholder {
@@ -77,7 +69,6 @@ struct TimelineScroll: View {
       viewModel.offersEarlierMessages && (viewModel.isHistoryPaused || !needsOlder)
     return ZStack {
       Button(localized("Load earlier messages")) {
-        anchorPagination(topRowId: nil)
         Task { await viewModel.resumeHistory() }
       }
       .buttonStyle(.bordered)
@@ -162,7 +153,6 @@ struct TimelineScroll: View {
       updateDividerPosition()
     }
     .onScrollPhaseChange { _, phase in
-      scrollPhase = phase
       if phase == .interacting {
         didInteract = true
         viewModel.readerMoved()
@@ -170,7 +160,6 @@ struct TimelineScroll: View {
       } else if phase == .idle, didInteract {
         didInteract = false
         if isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
-        if isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
       }
     }
     .onChange(of: viewModel.unreadTarget, initial: true) { old, target in
@@ -206,10 +195,12 @@ struct TimelineScroll: View {
       viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
       isNearBottom = geometry.isNearBottom
       isShort = geometry.isShort
-      let nearTop = geometry.isNearTop && !geometry.isShort
-      if nearTop, !isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
-      if !geometry.isNearTop { pageAnchorId = nil }
-      isNearTop = nearTop
+      isNearTop = geometry.isNearTop && !geometry.isShort
+    }
+    .onScrollGeometryChange(for: CGRect.self) { geometry in
+      geometry.visibleRect
+    } action: { _, visible in
+      visibleRows.viewport = visible
     }
     .task(id: topRequest) {
       if topRequest != nil { await viewModel.loadOlderAtTop() }
@@ -217,31 +208,17 @@ struct TimelineScroll: View {
     .task(id: newerRequest) {
       if newerRequest != nil { await viewModel.loadNewerAtBottom() }
     }
-    .onChange(of: viewModel.isLoadingOlder) { _, isLoading in
-      if isLoading, isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
-    }
     .task(id: needsOlder) {
       if needsOlder { await viewModel.loadOlderWhileVisible() }
     }
     .onChange(of: viewModel.rows.map(\.id)) { old, new in
-      restorePaginationAnchor(from: old, to: new)
+      keepReadingPlace(from: old, to: new)
       updateDividerPosition()
     }
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
     // the scroll offset outside the new content, which shows as an empty screen until the user drags. Come back to
     // the newest message when nothing of the content is in view.
-    .onScrollGeometryChange(for: Bool.self) { geometry in
-      TimelineScroll.showsNothing(
-        visible: geometry.visibleRect, contentHeight: geometry.contentSize.height)
-    } action: { _, showsNothing in
-      isShowingNothing = showsNothing
-    }
-    .task(id: awaitsReturnToNewest) {
-      guard awaitsReturnToNewest else { return }
-      try? await Task.sleep(for: Self.restBeforeReturn)
-      guard !Task.isCancelled else { return }
-      position.scrollTo(edge: .bottom)
-    }
+    .modifier(ReturnsToNewestWhenEmpty(position: $position))
     // Sending brings the reader back to the newest message, as the Flutter chat does: the message they just wrote
     // shows even when they were reading older ones.
     .onChange(of: viewModel.sendCount) {
@@ -336,8 +313,10 @@ struct TimelineScroll: View {
 
   private func rememberPlace() {
     viewModel.rememberScroll(
-      isAtBottom: isAtBottom, topRowId: position.viewID(type: String.self))
+      isAtBottom: isAtBottom, topRowId: visibleRows.onScreen(messageRowIds).first)
   }
+
+  private var messageRowIds: [String] { viewModel.rows.filter(\.isMessage).map(\.id) }
 
   private func updateDividerPosition() {
     let rows = viewModel.rows
@@ -361,17 +340,15 @@ struct TimelineScroll: View {
     showsNothing && phase == .idle
   }
 
-  private func anchorPagination(topRowId: String?) {
-    pageAnchorId = viewModel.paginationAnchor(topRowId: topRowId)
-  }
-
-  private func restorePaginationAnchor(from old: [String], to new: [String]) {
-    guard let id = pageAnchorId, let oldIndex = old.firstIndex(of: id),
-      let newIndex = new.firstIndex(of: id), newIndex > oldIndex
+  private func keepReadingPlace(from old: [String], to new: [String]) {
+    guard !followsBottom,
+      let place = visibleRows.readingPlace(messages: messageRowIds, old: old, new: new)
     else { return }
+    let anchor = UnitPoint(x: 0, y: place.anchorY)
     var transaction = Transaction()
     transaction.disablesAnimations = true
-    withTransaction(transaction) { position.scrollTo(id: id, anchor: RoomMetrics.topAnchor) }
+    transaction.scrollTargetAnchor = anchor
+    withTransaction(transaction) { position.scrollTo(id: place.rowId, anchor: anchor) }
   }
 
   /// A new bubble grows from its sender's side and rises a little; other rows fade in.
@@ -390,21 +367,46 @@ struct TimelineScroll: View {
   }
 }
 
+private struct ReturnsToNewestWhenEmpty: ViewModifier {
+  private static let restBeforeReturn = Duration.milliseconds(500)
+
+  @Binding var position: ScrollPosition
+  @State private var phase = ScrollPhase.idle
+  @State private var isShowingNothing = false
+
+  private var awaitsReturn: Bool {
+    TimelineScroll.awaitsReturnToNewest(showsNothing: isShowingNothing, phase: phase)
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .onScrollPhaseChange { _, phase in self.phase = phase }
+      .onScrollGeometryChange(for: Bool.self) { geometry in
+        TimelineScroll.showsNothing(
+          visible: geometry.visibleRect, contentHeight: geometry.contentSize.height)
+      } action: { _, showsNothing in
+        isShowingNothing = showsNothing
+      }
+      .task(id: awaitsReturn) {
+        guard awaitsReturn else { return }
+        try? await Task.sleep(for: Self.restBeforeReturn)
+        guard !Task.isCancelled else { return }
+        position.scrollTo(edge: .bottom)
+      }
+  }
+}
+
 private struct TracksFrame: ViewModifier {
   let rowId: String
   let space: String
   let visibleRows: VisibleRows
 
   func body(content: Content) -> some View {
-    if visibleRows.tracksFrames {
-      let space = space
-      content.onGeometryChange(for: CGRect.self) { proxy in
-        proxy.frame(in: .named(space))
-      } action: { frame in
-        visibleRows.frames[rowId] = frame
-      }
-    } else {
-      content
+    let space = space
+    content.onGeometryChange(for: CGRect.self) { proxy in
+      proxy.frame(in: .named(space))
+    } action: { frame in
+      visibleRows.frames[rowId] = frame
     }
   }
 }
