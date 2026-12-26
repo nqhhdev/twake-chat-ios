@@ -25,7 +25,9 @@ public struct ScrollPlaceStore: Sendable {
 
   private var defaults: UserDefaults? { SharedDefaults.open(suiteName) }
 
-  static func key(_ slot: AccountSlot) -> String { "scroll.\(slot.id)" }
+  private static let keyPrefix = "scroll."
+
+  static func key(_ slot: AccountSlot) -> String { keyPrefix + slot.id }
 
   public func places(for slot: AccountSlot) -> [ScrollPlace] {
     let stored = defaults?.object(forKey: Self.key(slot)) as? [[String]] ?? []
@@ -46,5 +48,12 @@ public struct ScrollPlaceStore: Sendable {
 
   public func forget(_ slot: AccountSlot) {
     defaults?.removeObject(forKey: Self.key(slot))
+  }
+
+  public func forgetAll() {
+    guard let defaults else { return }
+    for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Self.keyPrefix) {
+      defaults.removeObject(forKey: key)
+    }
   }
 }

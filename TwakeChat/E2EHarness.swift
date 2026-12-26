@@ -26,6 +26,7 @@ enum E2EHarness {
   ) {
     guard isRunning, environment["E2E_RESET_SESSION"] == "1" else { return }
     try? sessionStore.delete()
+    ScrollPlaceStore.inAppGroup()?.forgetAll()
     try? FileManager.default.removeItem(at: registry.fileURL)
     let files = FileManager.default
     for item

@@ -29,7 +29,13 @@ struct SpaceViewModelTests {
     func makePublic() { isPublicSpace = true }
     func isPublic(_ spaceId: String) async -> Bool { isPublicSpace }
 
-    func canAddChannel(to spaceId: String) async -> Bool { true }
+    var permissionAnswers: [Bool] = []
+    private(set) var permissionChecks = 0
+    func answerPermission(_ answers: [Bool]) { permissionAnswers = answers }
+    func canAddChannel(to spaceId: String) async -> Bool {
+      permissionChecks += 1
+      return permissionAnswers.isEmpty ? true : permissionAnswers.removeFirst()
+    }
 
     func createChannel(named name: String, in spaceId: String) async throws(SpacesError) -> String {
       if let creationError { throw creationError }
@@ -167,6 +173,29 @@ struct SpaceViewModelTests {
     await viewModel.createChannel(named: "  Design ")
     #expect(await spaces.created == ["Design"])
     #expect(opened.ids == ["!new"])
+  }
+
+  @Test func aSpaceThatSyncHasNotBroughtYetIsAskedAgain() async {
+    let spaces = Spaces()
+    await spaces.answerPermission([false, false, true])
+    let viewModel = SpaceViewModel(
+      space: space, repository: spaces, picture: { _ in nil }, onOpen: { _ in }, sleep: { _ in })
+    await viewModel.load()
+    #expect(!viewModel.canAddChannel)
+    await viewModel.recheckAddPermission()
+    #expect(viewModel.canAddChannel)
+    #expect(await spaces.permissionChecks == 3)
+  }
+
+  @Test func aSpaceThatStaysClosedToAddingStopsBeingAsked() async {
+    let spaces = Spaces()
+    await spaces.answerPermission(Array(repeating: false, count: 10))
+    let viewModel = SpaceViewModel(
+      space: space, repository: spaces, picture: { _ in nil }, onOpen: { _ in }, sleep: { _ in })
+    await viewModel.load()
+    await viewModel.recheckAddPermission()
+    #expect(!viewModel.canAddChannel)
+    #expect(await spaces.permissionChecks == 1 + SpaceViewModel.permissionPauses.count)
   }
 
   @Test func markingASpaceReadMarksEachJoinedRoomOnceIncludingSubSpaces() async {
