@@ -204,7 +204,7 @@ struct PictureCopyTests {
       roomId: "!r:example.org", roomName: "Team", repository: FakeTimelineRepository(),
       media: media)
     let task = try #require(viewModel.startPictureCopy([message()], to: pasteboard))
-    await waitUntil(within: .seconds(30)) { media.calls == 1 }
+    await waitUntil { media.calls == 1 }
     return (media, viewModel, task)
   }
 
@@ -229,7 +229,7 @@ struct PictureCopyTests {
       MediaReference(source: "a"), from: media, to: pasteboard, stillAllowed: { true },
       finished: { _ in outcomes += 1 })
     let task = try #require(started)
-    await waitUntil(within: .seconds(30)) { media.calls == 1 }
+    await waitUntil { media.calls == 1 }
 
     copier.cancel()
     media.release()
@@ -259,13 +259,13 @@ struct PictureCopyTests {
       roomId: "!r:example.org", roomName: "Team", repository: timeline, media: media)
     let started = Task { await viewModel.start() }
     defer { started.cancel() }
-    await waitUntil(within: .seconds(30)) { timeline.calls.contains(.open) }
+    await waitUntil { timeline.calls.contains(.open) }
     let task = try #require(viewModel.startPictureCopy([message()], to: pasteboard))
-    await waitUntil(within: .seconds(30)) { media.calls == 1 }
+    await waitUntil { media.calls == 1 }
 
     let deleted = message(.redacted)
     timeline.publish([TimelineItem(id: "$a", kind: .message(deleted))])
-    await waitUntil(within: .seconds(30)) { !viewModel.mayCopyPicture(message()) }
+    await waitUntil { !viewModel.mayCopyPicture(message()) }
     media.release()
     await task.value
 
@@ -280,7 +280,7 @@ struct PictureCopyTests {
       mediaPreviews: FakeMediaPreviewRepository(MediaPreviewConfig(previews: .never)))
     viewModel.mediaGate.reveal([message()])
     let task = try #require(viewModel.startPictureCopy([message()], to: pasteboard))
-    await waitUntil(within: .seconds(30)) { media.calls == 1 }
+    await waitUntil { media.calls == 1 }
 
     viewModel.mediaGate.hideRevealed()
     media.release()
