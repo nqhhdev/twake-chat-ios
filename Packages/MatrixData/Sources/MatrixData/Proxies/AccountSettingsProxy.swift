@@ -446,11 +446,15 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
   }
 
   public func isDoNotDisturbOn() async -> Bool {
+    await doNotDisturbAnswer() ?? false
+  }
+
+  public func doNotDisturbAnswer() async -> Bool? {
     guard let request = await masterRuleRequest(method: "GET", body: nil),
       let (data, response) = try? await URLSession.shared.data(for: request),
       (response as? HTTPURLResponse)?.statusCode == 200,
       let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    else { return false }
+    else { return nil }
     return object["enabled"] as? Bool ?? false
   }
 

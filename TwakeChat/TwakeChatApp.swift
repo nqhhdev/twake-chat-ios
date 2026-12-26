@@ -37,13 +37,19 @@ struct TwakeChatApp: App {
         callCenter: composition.callCenter(),
         callSystem: AppComposition.callSystem,
         leftovers: LeftoverStoreSweep(registry: registry, sessionStore: composition.sessionStore),
+        meetingReminders: MeetingReminders(accounts: { registry.load() }),
         makeRoot: composition.root(for:onSessionChange:)))
   }
 
   var body: some Scene {
     WindowGroup {
       AccountsView(accounts: accounts)
-        .onChange(of: scenePhase) { _, phase in accounts.root.lifecycle.phaseChanged(to: phase) }
+        .onChange(of: scenePhase) { _, phase in
+          accounts.root.lifecycle.phaseChanged(to: phase)
+          if phase != .inactive {
+            Task { await accounts.refreshMeetingReminders() }
+          }
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
           accounts.root.appLock?.phaseChanged(to: phase)
           if phase == .active {

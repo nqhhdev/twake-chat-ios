@@ -68,7 +68,7 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
     let reading = Task {
       let publish = { @Sendable in
         let read = await Self.read(eventId, in: timeline)
-        if let card = read.card { await cache.keep(card, eventId: eventId, roomId: roomId) }
+        await cache.keep(read, eventId: eventId, roomId: roomId)
         continuation.yield(read)
       }
       await publish()
@@ -191,13 +191,39 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
   }
 
   private static func read(_ eventId: String, in timeline: Timeline) async -> MeetingRead {
-    guard let item = try? await timeline.getEventTimelineItemByEventId(eventId: eventId),
-      case .msgLike(let content) = item.content
-    else { return .unavailable }
+    guard let item = try? await timeline.getEventTimelineItemByEventId(eventId: eventId)
+    else { return .failed }
+    guard case .msgLike(let content) = item.content else { return .unavailable }
     if case .unableToDecrypt = content.kind { return .undecrypted }
+    if case .redacted = content.kind { return .unavailable }
     let debug = item.lazyProvider.debugInfo()
+    guard debug.originalJson != nil || debug.latestEditJson != nil else { return .failed }
     let card = MeetingCard.read(
       originalJSON: debug.originalJson, latestEditJSON: debug.latestEditJson)
     return card.map(MeetingRead.card) ?? .unavailable
+  }
+}
+
+public struct MeetingReminderProxy: MeetingReminderRepository {
+  private let clientProxy: @Sendable () async -> ClientProxy?
+
+  public init(authentication: MatrixAuthenticationRepository) {
+    clientProxy = { await authentication.clientProxy }
+  }
+
+  public func meetingUpdates() async -> AsyncStream<String> {
+    await clientProxy()?.meetingCards.updates() ?? AsyncStream { $0.finish() }
+  }
+
+  public func knownRoomMeetings(roomId: String) async -> [RoomMeeting]? {
+    await clientProxy()?.meetingCards.knownMeetings(roomId: roomId)
+  }
+
+  public func reminderRoomState(roomId: String) async -> MeetingReminderRoomState {
+    guard let client = await clientProxy(), let room = try? client.client.getRoom(roomId: roomId)
+    else { return MeetingReminderRoomState() }
+    let isLeft = room.membership() == .left || room.membership() == .banned
+    let mode = (try? await room.roomInfo())?.cachedUserDefinedNotificationMode
+    return MeetingReminderRoomState(isLeft: isLeft, isMuted: mode == .mute)
   }
 }

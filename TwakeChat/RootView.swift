@@ -66,6 +66,9 @@ struct RootView: View {
           .environment(\.personCaller, coordinator.personCaller(for: signedIn))
           // Signed in: ask for notifications and register this device.
           .task { await coordinator.push.start() }
+          .task(id: signedIn.userId) {
+            await coordinator.followMeetingReminders(userId: signedIn.userId)
+          }
           .task { await coordinator.unlockDevice(for: signedIn) }
           .task { await coordinator.capabilities?.refresh() }
           .task { await coordinator.applyCommonSettingsLanguage() }
