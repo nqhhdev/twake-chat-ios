@@ -32,6 +32,7 @@ public final class MessageTextCache {
   private let parse: @Sendable (String) -> AttributedString
   let detector: NSDataDetector?
   private let parser = Parser()
+  private let parsingExecutor: (any TaskExecutor)?
   private var loads: [NSString: Load] = [:]
   private var isClosed = false
   private let texts = NSCache<NSString, Entry<AttributedString>>()
@@ -43,8 +44,10 @@ public final class MessageTextCache {
     parse: @escaping @Sendable (String) -> AttributedString = { MessageTextCache.parsed($0) },
     detector: NSDataDetector? = MatrixHTML.linkDetector,
     notifications: NotificationCenter = .default,
-    encoded: EncodedImageCache = EncodedImageCache()
+    encoded: EncodedImageCache = EncodedImageCache(),
+    parsingExecutor: (any TaskExecutor)? = nil
   ) {
+    self.parsingExecutor = parsingExecutor
     self.encoded = encoded
     self.parse = parse
     self.detector = detector
@@ -92,9 +95,12 @@ public final class MessageTextCache {
     let started = generation
     let parse = parse
     let parser = parser
+    let executor = parsingExecutor
     let load = Load(
       Task(priority: .userInitiated) {
-        let text = await parser.parsed(source, with: parse)
+        let text = await withTaskExecutorPreference(executor) {
+          await parser.parsed(source, with: parse)
+        }
         if let text, started == generation {
           store(text, for: source)
           loads[key] = nil

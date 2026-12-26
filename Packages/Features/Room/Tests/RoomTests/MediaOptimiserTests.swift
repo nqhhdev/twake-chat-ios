@@ -1,5 +1,6 @@
 import AVFoundation
 import Domain
+import DomainTestSupport
 import Foundation
 import ImageIO
 import Synchronization
@@ -74,8 +75,8 @@ struct MediaOptimiserTests {
   }
 
   @Test func aPictureThatWouldGrowIsSentAsItWas() async throws {
-    let file = try TestMedia.file(
-      try TestMedia.checkerboard(width: 4400, height: 1500), named: "board.png")
+    let board = try await onOwnThread { try TestMedia.checkerboard(width: 4400, height: 1500) }
+    let file = try TestMedia.file(board, named: "board.png")
     let original = try await prepare(file, kind: image, quality: .original)
     let before = leftovers().count
     let optimised = try await prepare(file, kind: image, quality: .optimised)
@@ -86,9 +87,10 @@ struct MediaOptimiserTests {
   }
 
   @Test func aTransparentPngStaysATransparentPng() async throws {
-    let file = try TestMedia.file(
-      try TestMedia.noisePicture(.png, width: 4400, height: 1500, isHalfClear: true),
-      named: "clear.png")
+    let clear = try await onOwnThread {
+      try TestMedia.noisePicture(.png, width: 4400, height: 1500, isHalfClear: true)
+    }
+    let file = try TestMedia.file(clear, named: "clear.png")
     let optimised = try await prepare(file, kind: image, quality: .optimised)
 
     let source = try #require(CGImageSourceCreateWithURL(optimised.fileURL as CFURL, nil))

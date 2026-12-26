@@ -39,6 +39,7 @@ struct LeftoverStoreSweepTests {
 
   private func sweep(
     items: (any KeychainItems)? = nil,
+    removalExecutor: (any TaskExecutor)? = nil,
     removeStore: @escaping @Sendable (URL) throws -> Void = {
       try FileManager.default.removeItem(at: $0)
     }
@@ -52,6 +53,7 @@ struct LeftoverStoreSweepTests {
           service: "app.twake.ios.chat.tests.leftover-sweep", accessGroup: group,
           account: $0.keychainAccount, items: items)
       },
+      removalExecutor: removalExecutor,
       removeStore: removeStore)
   }
 
@@ -192,15 +194,15 @@ struct LeftoverStoreSweepTests {
     try writeStore(second)
     try registry.save(AccountList())
     let events = Events()
-    let release = DispatchSemaphore(value: 0)
-    let sweep = sweep(removeStore: { directory in
+    let removal = ThreadHold()
+    let sweep = sweep(removalExecutor: removal) { directory in
       events.add("removing")
-      _ = release.wait(timeout: .now() + 240)
+      removal.hold()
       try FileManager.default.removeItem(at: directory)
       events.add("removed")
-    })
+    }
     let sweeping = Task { await sweep.run() }
-    await waitUntil { !events.all.isEmpty }
+    await waitUntil { removal.isHolding }
 
     let signingIn = MatrixAuthenticationRepository(
       storeDirectory: registry.storeDirectory(for: first),
@@ -218,7 +220,7 @@ struct LeftoverStoreSweepTests {
     }
     sweep.claim(second)
     try await Task.sleep(for: .milliseconds(200))
-    release.signal()
+    removal.release()
     await sweeping.value
     await login.value
 
