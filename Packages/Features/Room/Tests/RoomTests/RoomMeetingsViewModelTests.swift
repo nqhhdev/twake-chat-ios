@@ -60,12 +60,59 @@ struct RoomMeetingsViewModelTests {
     #expect(repository.requests.filter { $0 == "reread $a" }.count == 2)
   }
 
+  @Test func aRedactedPointerGivesItsFollowSlotToTheNextUndecryptedOne() async {
+    repository.states = (0..<6).map {
+      RoomMeetingState(stateKey: "\($0)", content: .pointer(eventId: "$\($0)"))
+    }
+    repository.server = ["$0": .unavailable]
+    let viewModel = RoomMeetingsViewModel(repository: repository, roomId: "!r")
+
+    await viewModel.load()
+    while repository.followed.count < 4 { await Task.yield() }
+    #expect(repository.followed == ["$1", "$2", "$3", "$4"])
+
+    repository.yield(.unavailable, for: "$1")
+    while !repository.followed.contains("$5") { await Task.yield() }
+  }
+
+  @Test func theRightToRemoveFollowsTheLiveDetails() async {
+    let details = FakeRoomDetailsRepository()
+    details.roomMeetings = repository
+    let viewModel = RoomDetailsViewModel(roomId: "!r", repository: details, onLeft: {})
+    for allowed in [false, true, false] {
+      details.detailsResult = .success(
+        RoomDetails(
+          id: "!r", name: "Team", topic: nil, alias: nil, isDirect: false, isEncrypted: false,
+          isPublic: false, joinedMemberCount: 2, canManageMeetings: allowed))
+      await viewModel.load()
+      #expect(viewModel.meetings?.canManage == allowed)
+    }
+    #expect(!repository.requests.contains("states"))
+  }
+
+  @Test func theMenuFollowsTheLiveRightToSendTheState() async {
+    let details = FakeRoomDetailsRepository()
+    let timeline = FakeTimelineRepository()
+    timeline.roomMeetings = repository
+    let viewModel = RoomViewModel(
+      roomId: "!r", roomName: "Team", repository: timeline, media: FakeMediaRepository(),
+      details: details)
+    let message = message()
+    for allowed in [false, true, false] {
+      details.detailsResult = .success(
+        RoomDetails(
+          id: "!r", name: "Team", topic: nil, alias: nil, isDirect: false, isEncrypted: false,
+          isPublic: false, joinedMemberCount: 2, canManageMeetings: allowed))
+      await viewModel.loadRoomState()
+      let context = viewModel.actionContext(for: message, media: [message])
+      #expect(context.canAssociateMeeting == allowed)
+    }
+  }
+
   @Test func removesAMeetingAndKeepsItWhenTheServerRefuses() async {
     repository.states = [RoomMeetingState(stateKey: "k", content: .meeting(card))]
-    repository.canManage = true
     let viewModel = RoomMeetingsViewModel(repository: repository, roomId: "!r")
     await viewModel.load()
-    #expect(viewModel.canManage)
 
     repository.writeError = .unavailable
     await viewModel.remove(viewModel.meetings[0])

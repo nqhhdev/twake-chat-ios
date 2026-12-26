@@ -1,7 +1,12 @@
 public enum MeetingRead: Sendable, Equatable {
   case card(MeetingCard)
   case unavailable
+  case undecrypted
   case failed
+
+  public var card: MeetingCard? {
+    if case .card(let card) = self { card } else { nil }
+  }
 }
 
 public actor MeetingCards {
@@ -14,7 +19,7 @@ public actor MeetingCards {
 
   private var cards: [Key: MeetingCard] = [:]
   private var states: [String: [RoomMeetingState]] = [:]
-  private var pending: [Key: Task<MeetingCard?, Never>] = [:]
+  private var pending: [Key: Task<MeetingRead, Never>] = [:]
   private var free = MeetingCards.resolveLimit
   private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -44,24 +49,31 @@ public actor MeetingCards {
     states[roomId]?.removeAll { $0.stateKey == stateKey }
   }
 
+  public var count: Int { cards.count + states.count }
+
+  public func trimMemory() {
+    cards = [:]
+    states = [:]
+  }
+
   public func resolve(
     eventId: String, roomId: String,
-    load: @escaping @Sendable () async -> MeetingCard?
-  ) async -> MeetingCard? {
+    load: @escaping @Sendable () async -> MeetingRead
+  ) async -> MeetingRead {
     let key = Key(roomId: roomId, eventId: eventId)
-    if let card = cards[key] { return card }
+    if let card = cards[key] { return .card(card) }
     if let task = pending[key] { return await task.value }
     let task = Task {
       await acquire()
-      let card = await load()
+      let read = await load()
       release()
-      return card
+      return read
     }
     pending[key] = task
-    let card = await task.value
+    let read = await task.value
     pending[key] = nil
-    if let card { cards[key] = card }
-    return card
+    if let card = read.card { cards[key] = card }
+    return read
   }
 
   public func reread(
@@ -78,7 +90,7 @@ public actor MeetingCards {
     switch read {
     case .card(let card): cards[key] = card
     case .unavailable: cards[key] = nil
-    case .failed: break
+    case .undecrypted, .failed: break
     }
     return read
   }

@@ -15,7 +15,8 @@ import os
 public final class ClientProxy: Sendable {
   let client: Client
   let focusKeys = FocusKeys()
-  let meetingCards = MeetingCards()
+  private let meetingMemory = MeetingCardMemory()
+  var meetingCards: MeetingCards { meetingMemory.cards }
   let drafts = DraftCache()
   private let sync: SyncServiceHolder
   public let syncStates: AsyncStream<SyncState>

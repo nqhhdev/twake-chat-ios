@@ -21,7 +21,10 @@ public final class RoomDetailsViewModel {
   }
 
   public private(set) var state: State = .loading {
-    didSet { reconcileHistory() }
+    didSet {
+      reconcileHistory()
+      if case .loaded(let details) = state { meetings?.canManage = details.canManageMeetings }
+    }
   }
   private var pendingHistory: PendingHistory?
   public private(set) var isChangingHistory = false

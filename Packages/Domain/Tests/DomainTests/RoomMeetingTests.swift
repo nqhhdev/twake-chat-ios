@@ -171,7 +171,7 @@ struct RoomMeetingTests {
             await gauge.enter()
             for _ in 0..<20 { await Task.yield() }
             await gauge.leave()
-            return card
+            return .card(card)
           }
         }
       }
@@ -246,9 +246,11 @@ private struct Stub: RoomMeetingsRepository {
   func meetingStates(roomId: String) async -> [RoomMeetingState]? { states }
   func knownMeetingStates(roomId: String) async -> [RoomMeetingState] { states ?? [] }
   func knownMeetingCard(eventId: String, roomId: String) async -> MeetingCard? { card }
-  func currentMeetingCard(eventId: String, roomId: String) async -> MeetingCard? { card }
+  func readMeeting(eventId: String, roomId: String) async -> MeetingRead {
+    card.map(MeetingRead.card) ?? .undecrypted
+  }
   func rereadMeetingCard(eventId: String, roomId: String) async -> MeetingRead { .failed }
-  func meetingCard(eventId: String, roomId: String) async -> AsyncStream<MeetingCard?> {
+  func followMeeting(eventId: String, roomId: String) async -> AsyncStream<MeetingRead> {
     AsyncStream { $0.finish() }
   }
   func canManageMeetings(roomId: String) async -> Bool { true }

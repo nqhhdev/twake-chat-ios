@@ -41,15 +41,18 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
       stateEvent: stateEventTypeFromString(s: MeetingCard.contentKey))
   }
 
-  func meetingCard(eventId: String, roomId: String) async -> AsyncStream<MeetingCard?> {
-    let (cards, continuation) = AsyncStream<MeetingCard?>.makeStream(
+  func followMeeting(eventId: String, roomId: String) async -> AsyncStream<MeetingRead> {
+    let (reads, continuation) = AsyncStream<MeetingRead>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
-    guard let (client, room) = await room(roomId),
-      let timeline = try? await Self.timeline(on: eventId, in: room)
-    else {
-      continuation.yield(nil)
+    guard let (client, room) = await room(roomId) else {
+      continuation.yield(.failed)
       continuation.finish()
-      return cards
+      return reads
+    }
+    guard let timeline = try? await Self.timeline(on: eventId, in: room) else {
+      continuation.yield(await Self.openFailure(eventId, in: room))
+      continuation.finish()
+      return reads
     }
     let (diffs, diffsContinuation) = AsyncStream<[TimelineDiff]>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
@@ -57,16 +60,16 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
     let objects = SyncBoundObjects(entries: handle, objects: [room, timeline])
     guard await client.keepWhileSyncing(objects) else {
       await objects.cancelEntries()
-      continuation.yield(nil)
+      continuation.yield(.failed)
       continuation.finish()
-      return cards
+      return reads
     }
     let cache = client.meetingCards
     let reading = Task {
       let publish = { @Sendable in
-        let card = await Self.card(eventId, in: timeline)
-        if let card { await cache.keep(card, eventId: eventId, roomId: roomId) }
-        continuation.yield(card)
+        let read = await Self.read(eventId, in: timeline)
+        if let card = read.card { await cache.keep(card, eventId: eventId, roomId: roomId) }
+        continuation.yield(read)
       }
       await publish()
       for await _ in diffs {
@@ -81,27 +84,20 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
       Task { await client.release(objects.id) }
     }
     timeline.retryDecryption(sessionIds: [])
-    return cards
+    return reads
   }
 
-  func currentMeetingCard(eventId: String, roomId: String) async -> MeetingCard? {
-    guard let (client, room) = await room(roomId) else { return nil }
+  func readMeeting(eventId: String, roomId: String) async -> MeetingRead {
+    guard let (client, room) = await room(roomId) else { return .failed }
     return await client.meetingCards.resolve(eventId: eventId, roomId: roomId) {
-      guard let timeline = try? await Self.timeline(on: eventId, in: room) else { return nil }
-      return await Self.card(eventId, in: timeline)
+      await Self.read(eventId, in: room)
     }
   }
 
   func rereadMeetingCard(eventId: String, roomId: String) async -> MeetingRead {
     guard let (client, room) = await room(roomId) else { return .failed }
     return await client.meetingCards.reread(eventId: eventId, roomId: roomId) {
-      guard let timeline = try? await Self.timeline(on: eventId, in: room),
-        let item = try? await timeline.getEventTimelineItemByEventId(eventId: eventId),
-        case .msgLike(let content) = item.content
-      else { return .failed }
-      if case .unableToDecrypt = content.kind { return .failed }
-      let card = await Self.card(eventId, in: timeline)
-      return card.map(MeetingRead.card) ?? .unavailable
+      await Self.read(eventId, in: room)
     }
   }
 
@@ -176,12 +172,32 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
     }
   }
 
-  private static func card(_ eventId: String, in timeline: Timeline) async -> MeetingCard? {
+  private static func read(_ eventId: String, in room: Room) async -> MeetingRead {
+    guard let timeline = try? await timeline(on: eventId, in: room) else {
+      return await openFailure(eventId, in: room)
+    }
+    return await read(eventId, in: timeline)
+  }
+
+  private static func openFailure(_ eventId: String, in room: Room) async -> MeetingRead {
+    do {
+      _ = try await room.loadOrFetchEvent(eventId: eventId)
+      return .failed
+    } catch ClientError.MatrixApi(let kind, _, _, _) where kind == .notFound {
+      return .unavailable
+    } catch {
+      return .failed
+    }
+  }
+
+  private static func read(_ eventId: String, in timeline: Timeline) async -> MeetingRead {
     guard let item = try? await timeline.getEventTimelineItemByEventId(eventId: eventId),
-      case .msgLike = item.content
-    else { return nil }
+      case .msgLike(let content) = item.content
+    else { return .unavailable }
+    if case .unableToDecrypt = content.kind { return .undecrypted }
     let debug = item.lazyProvider.debugInfo()
-    return MeetingCard.read(
+    let card = MeetingCard.read(
       originalJSON: debug.originalJson, latestEditJSON: debug.latestEditJson)
+    return card.map(MeetingRead.card) ?? .unavailable
   }
 }

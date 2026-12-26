@@ -6,7 +6,7 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
   private var _states: [RoomMeetingState]? = []
   private var _canManage = false
   private var _cards: [String: MeetingCard] = [:]
-  private var _followers: [String: AsyncStream<MeetingCard?>.Continuation] = [:]
+  private var _followers: [String: AsyncStream<MeetingRead>.Continuation] = [:]
   private var _associated: [String] = []
   private var _removed: [String] = []
   private var _writeError: RoomMeetingsError?
@@ -45,7 +45,11 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
       _cards[eventId] = card
       return _followers[eventId]
     }
-    follower?.yield(card)
+    if let card { follower?.yield(.card(card)) }
+  }
+
+  public func yield(_ read: MeetingRead, for eventId: String) {
+    lock.withLock { _followers[eventId] }?.yield(read)
   }
 
   public func meetingStates(roomId: String) async -> [RoomMeetingState]? {
@@ -59,21 +63,26 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
     lock.withLock { _cards[eventId] }
   }
 
-  public func meetingCard(eventId: String, roomId: String) async -> AsyncStream<MeetingCard?> {
-    let (cards, continuation) = AsyncStream<MeetingCard?>.makeStream()
-    let card = lock.withLock {
+  public func followMeeting(eventId: String, roomId: String) async -> AsyncStream<MeetingRead> {
+    let (reads, continuation) = AsyncStream<MeetingRead>.makeStream()
+    let first = lock.withLock {
       _followers[eventId] = continuation
-      return _cards[eventId]
+      return read(eventId)
     }
-    continuation.yield(card)
-    return cards
+    continuation.yield(first)
+    return reads
   }
 
-  public func currentMeetingCard(eventId: String, roomId: String) async -> MeetingCard? {
+  public func readMeeting(eventId: String, roomId: String) async -> MeetingRead {
     lock.withLock {
       _requests.append(eventId)
-      return _cards[eventId]
+      return read(eventId)
     }
+  }
+
+  private func read(_ eventId: String) -> MeetingRead {
+    if let card = _cards[eventId] { return .card(card) }
+    return _server[eventId] ?? .undecrypted
   }
 
   public func rereadMeetingCard(eventId: String, roomId: String) async -> MeetingRead {
