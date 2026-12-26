@@ -1,6 +1,72 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Keep editing": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Continuer la modification"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tiếp tục chỉnh sửa"}}
+      }
+    },
+    "Discard changes": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Abandonner les modifications"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bỏ thay đổi"}}
+      }
+    },
+    "Edited pictures are reduced to 16.7 megapixels.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les images modifiées sont réduites à 16,7 mégapixels."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ảnh đã chỉnh sửa được giảm còn 16,7 megapixel."}}
+      }
+    },
+    "Move up": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Déplacer vers le haut"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chuyển lên"}}
+      }
+    },
+    "Move down": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Déplacer vers le bas"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chuyển xuống"}}
+      }
+    },
+    "Move left": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Déplacer vers la gauche"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chuyển sang trái"}}
+      }
+    },
+    "Move right": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Déplacer vers la droite"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chuyển sang phải"}}
+      }
+    },
+    "Larger": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Agrandir"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "To hơn"}}
+      }
+    },
+    "Smaller": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Réduire"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhỏ hơn"}}
+      }
+    },
+    "Cover this area": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Masquer cette zone"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Che vùng này"}}
+      }
+    },
+    "Left %lld percent, top %lld percent, width %lld percent, height %lld percent": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Gauche %lld pour cent, haut %lld pour cent, largeur %lld pour cent, hauteur %lld pour cent"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Trái %lld phần trăm, trên %lld phần trăm, rộng %lld phần trăm, cao %lld phần trăm"}}
+      }
+    },
     "Edit picture": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Modifier l’image"}},
@@ -101,12 +167,6 @@
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Faites glisser sur la zone à masquer"}},
         "vi": {"stringUnit": {"state": "translated", "value": "Kéo trên phần cần che"}}
-      }
-    },
-    "Hide the middle": {
-      "localizations": {
-        "fr": {"stringUnit": {"state": "translated", "value": "Masquer le centre"}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Che phần giữa"}}
       }
     },
     "This picture could not be edited.": {

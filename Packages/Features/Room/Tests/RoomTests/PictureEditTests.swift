@@ -230,6 +230,76 @@ struct PictureEditTests {
     #expect(edited.fileURL != source)
   }
 
+  @Test func aCoverAfterACropAndATurnCoversTheShownPlace() throws {
+    let edited = try #require(
+      PictureEdit.apply(
+        [
+          .crop(CGRect(x: 0.25, y: 0, width: 0.75, height: 1)), .rotate,
+          .hide(CGRect(x: 0, y: 0, width: 0.5, height: 0.25)),
+        ], to: try quadrants()))
+    #expect(try pixel(edited, 1, 1) == Self.black)
+    #expect(try pixel(edited, 19, 14) == Self.black)
+    #expect(isClose(try pixel(edited, 38, 1), Self.red))
+    #expect(isClose(try pixel(edited, 1, 16), Self.blue))
+  }
+
+  @Test func anEditedPictureCanBeEditedAgain() async throws {
+    let folder = try TestMedia.folder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = try file(try quadrants(), as: .png, in: folder)
+    let first = try await PictureEdit.write([.rotate], editing: source, in: folder)
+    let second = try await PictureEdit.write(
+      [.hide(CGRect(x: 0, y: 0, width: 1, height: 0.5))], editing: first.url, in: folder)
+    #expect(second.width == 40)
+    #expect(second.height == 80)
+    let image = try #require(PictureEdit.decode(second.url))
+    #expect(try pixel(image, 10, 10) == Self.black)
+    #expect(isClose(try pixel(image, 1, 78), Self.white))
+    #expect(isClose(try pixel(image, 38, 78), Self.green))
+  }
+
+  @Test func replacingAndRemovingDeleteTheOldCopy() throws {
+    func copy() throws -> URL { try TestMedia.file(Data("copy".utf8), named: "a.png") }
+    func exists(_ file: URL) -> Bool {
+      FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
+    }
+    func item(_ id: UUID, _ file: URL) -> AttachmentLoader.Loaded {
+      AttachmentLoader.Loaded(
+        id: id, kind: .image(width: 1, height: 1), fileURL: file, mimeType: "image/png", size: 4)
+    }
+    let id = UUID()
+    let old = try copy()
+    let new = try copy()
+    var items = [item(id, old)]
+    AttachmentLoader.replace(item(id, new), in: &items)
+    #expect(items.map(\.fileURL) == [new])
+    #expect(!exists(old))
+    #expect(exists(new))
+    let orphan = try copy()
+    AttachmentLoader.replace(item(UUID(), orphan), in: &items)
+    #expect(!exists(orphan))
+    AttachmentLoader.remove(items[0], from: &items)
+    #expect(items.isEmpty)
+    #expect(!exists(new))
+  }
+
+  @Test func textWrapsTheSameAtEverySize() {
+    let long = String(repeating: "a long line of words ", count: 8)
+    let layouts = [CGSize(width: 300, height: 600), CGSize(width: 2048, height: 4096)].map {
+      PictureEdit.textLayout(long, in: $0, centre: CGPoint(x: 0.5, y: 0.5), scale: 1)
+    }
+    #expect(layouts[0].frame == layouts[1].frame)
+    #expect(layouts[0].frame.height > 150)
+    #expect(layouts[0].frame.width <= 901)
+  }
+
+  @Test func aCoverAreaGrowsInsideThePicture() {
+    let area = CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5)
+    #expect(PictureEdit.resized(area, by: 4) == PictureEdit.full)
+    #expect(
+      PictureEdit.resized(area, by: 0.5) == CGRect(x: 0.625, y: 0.625, width: 0.25, height: 0.25))
+  }
+
   @Test func animatedPicturesAndOtherFilesAreNotEditable() throws {
     let folder = try TestMedia.folder()
     defer { try? FileManager.default.removeItem(at: folder) }

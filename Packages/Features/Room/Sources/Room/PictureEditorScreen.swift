@@ -61,10 +61,12 @@ struct PictureEditorScreen: View {
   @State private var text = ""
   @State private var typed = ""
   @State private var textCentre = CGPoint(x: 0.5, y: 0.5)
+  @State private var textScale: CGFloat = 1
   @State private var isAskingText = false
   @State private var isSaving = false
   @State private var hasFailed = false
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.displayScale) private var displayScale
 
   private var isBusy: Bool { isSaving || rendered?.steps != steps.count }
 
@@ -106,6 +108,7 @@ struct PictureEditorScreen: View {
       if let image {
         rendered = Rendered(image: image, steps: wanted.count)
       } else {
+        steps.removeLast()
         hasFailed = true
       }
     }
@@ -117,10 +120,16 @@ struct PictureEditorScreen: View {
         start(.text)
         text = typed
         textCentre = CGPoint(x: 0.5, y: 0.5)
+        textScale = 1
       }
     }
     .alert(localized("This picture could not be edited."), isPresented: $hasFailed) {
-      Button(localized("Cancel"), role: .cancel) { dismiss() }
+      if base == nil {
+        Button(localized("Cancel"), role: .cancel) { dismiss() }
+      } else {
+        Button(localized("Keep editing"), role: .cancel) {}
+        Button(localized("Discard changes"), role: .destructive) { dismiss() }
+      }
     }
   }
 
@@ -306,9 +315,45 @@ struct PictureEditorScreen: View {
     )
     .accessibilityElement()
     .accessibilityLabel(localized("Drag over what to hide"))
-    .accessibilityAction(named: localized("Hide the middle")) {
-      steps.append(.hide(CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)))
+    .accessibilityValue(hiding.map(areaValue) ?? "")
+    .accessibilityActions {
+      moveActions { delta in hiding = PictureEdit.moved(hiding ?? Self.middle, by: delta) }
+      Button(localized("Larger")) {
+        hiding = PictureEdit.resized(hiding ?? Self.middle, by: 1.25)
+      }
+      Button(localized("Smaller")) {
+        hiding = PictureEdit.resized(hiding ?? Self.middle, by: 0.8)
+      }
+      Button(localized("Cover this area")) {
+        steps.append(.hide(hiding ?? Self.middle))
+        hiding = nil
+      }
     }
+  }
+
+  private static let middle = CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)
+
+  private func areaValue(_ area: CGRect) -> String {
+    let left = Int((area.minX * 100).rounded())
+    let top = Int((area.minY * 100).rounded())
+    let width = Int((area.width * 100).rounded())
+    let height = Int((area.height * 100).rounded())
+    return localized(
+      "Left \(left) percent, top \(top) percent, width \(width) percent, height \(height) percent")
+  }
+
+  @ViewBuilder
+  private func moveActions(_ move: @escaping (CGSize) -> Void) -> some View {
+    Button(localized("Move up")) { move(CGSize(width: 0, height: -0.05)) }
+    Button(localized("Move down")) { move(CGSize(width: 0, height: 0.05)) }
+    Button(localized("Move left")) { move(CGSize(width: -0.05, height: 0)) }
+    Button(localized("Move right")) { move(CGSize(width: 0.05, height: 0)) }
+  }
+
+  private func moveText(by delta: CGSize) {
+    textCentre = CGPoint(
+      x: min(max(textCentre.x + delta.width, 0), 1),
+      y: min(max(textCentre.y + delta.height, 0), 1))
   }
 
   private func area(from value: DragGesture.Value, in size: CGSize) -> CGRect {
@@ -321,16 +366,12 @@ struct PictureEditorScreen: View {
   }
 
   private func textOverlay(in size: CGSize) -> some View {
-    let fontSize = PictureEdit.textFontSize(in: size)
-    return Text(verbatim: text)
-      .font(.system(size: fontSize, weight: .semibold))
-      .foregroundStyle(.white)
-      .multilineTextAlignment(.leading)
-      .padding(.horizontal, fontSize * 0.35)
-      .padding(.vertical, fontSize * 0.15)
-      .background(.black.opacity(0.6), in: .rect(cornerRadius: fontSize * 0.3))
-      .frame(maxWidth: size.width * 0.9)
-      .position(x: textCentre.x * size.width, y: textCentre.y * size.height)
+    let layout = PictureEdit.textLayout(text, in: size, centre: textCentre, scale: textScale)
+    let plate = layout.plate.applying(CGAffineTransform(scaleX: layout.unit, y: layout.unit))
+    return Image(uiImage: PictureEdit.textImage(layout, pixelsPerUnit: layout.unit * displayScale))
+      .resizable()
+      .frame(width: plate.width, height: plate.height)
+      .position(x: plate.midX, y: plate.midY)
       .gesture(
         DragGesture(coordinateSpace: .named("picture"))
           .onChanged { value in
@@ -341,6 +382,13 @@ struct PictureEditorScreen: View {
       )
       .frame(width: size.width, height: size.height)
       .coordinateSpace(.named("picture"))
+      .accessibilityElement()
+      .accessibilityLabel(text)
+      .accessibilityActions {
+        moveActions(moveText)
+        Button(localized("Larger")) { textScale = min(textScale * 1.25, 4) }
+        Button(localized("Smaller")) { textScale = max(textScale * 0.8, 0.5) }
+      }
   }
 
   private var ratioBar: some View {
@@ -426,8 +474,11 @@ struct PictureEditorScreen: View {
     case .draw:
       if !drawing.strokes.isEmpty { steps.append(.draw(drawing, canvas: canvasSize)) }
     case .text:
-      steps.append(.text(text, centre: textCentre))
-    case .hide, nil:
+      steps.append(.text(text, centre: textCentre, scale: textScale))
+    case .hide:
+      if let hiding { steps.append(.hide(hiding)) }
+      hiding = nil
+    case nil:
       break
     }
     tool = nil

@@ -19,6 +19,26 @@ enum AttachmentLoader {
     let fileURL: URL
     let mimeType: String?
     let size: Int?
+    var isReduced = false
+  }
+
+  static func replace(_ edited: Loaded, in items: inout [Loaded]) {
+    guard let index = items.firstIndex(where: { $0.id == edited.id }) else {
+      return remove(edited)
+    }
+    let old = items[index]
+    items[index] = edited
+    remove(old)
+  }
+
+  static func remove(_ item: Loaded, from items: inout [Loaded]) {
+    remove(item)
+    items.removeAll { $0.id == item.id }
+  }
+
+  @ImageDecodeWork
+  static func editable(_ files: [URL]) -> [URL: Bool] {
+    Dictionary(files.map { ($0, PictureEdit.isEditable($0)) }) { first, _ in first }
   }
 
   static func keepsVideoAsFile(_ types: [UTType]) -> Bool {
@@ -392,6 +412,7 @@ struct SendPreviewSheet: View {
   @State private var describing: UUID?
   @State private var descriptionText = ""
   @State private var editing: AttachmentLoader.Loaded?
+  @State private var editable: [URL: Bool] = [:]
   @State var quality: MediaQuality
   @State private var estimates: [Int]?
   @State private var limit: Int?
@@ -431,7 +452,14 @@ struct SendPreviewSheet: View {
     .presentationDetents(items.allSatisfy(\.isVisual) ? [.large] : [.medium, .large])
     .interactiveDismissDisabled()
     .fullScreenCover(item: $editing) { item in
-      PictureEditorScreen(item: item, account: viewModel.outgoingDirectory) { replace($0) }
+      PictureEditorScreen(item: item, account: viewModel.outgoingDirectory) {
+        AttachmentLoader.replace($0, in: &items)
+      }
+    }
+    .task(id: items.map(\.fileURL)) {
+      let files = items.filter(\.isPicture).map(\.fileURL).filter { editable[$0] == nil }
+      guard !files.isEmpty else { return }
+      editable.merge(await AttachmentLoader.editable(files)) { _, new in new }
     }
     .alert(
       localized("Describe this picture"),
@@ -482,15 +510,6 @@ struct SendPreviewSheet: View {
     .padding(12)
   }
 
-  private func replace(_ edited: AttachmentLoader.Loaded) {
-    guard let index = items.firstIndex(where: { $0.id == edited.id }) else {
-      return AttachmentLoader.remove(edited)
-    }
-    let old = items[index]
-    items[index] = edited
-    AttachmentLoader.remove(old)
-  }
-
   private var title: String {
     let count = items.count
     if items.allSatisfy(\.isVisual) {
@@ -510,7 +529,7 @@ struct SendPreviewSheet: View {
                 if case .image = item.kind { describeButton(item) }
               }
               .overlay(alignment: .bottomTrailing) {
-                if item.isEditable { editButton(item) }
+                if editable[item.fileURL] == true { editButton(item) }
               }
               .containerRelativeFrame([.horizontal, .vertical])
               .id(item.id)
@@ -565,7 +584,7 @@ struct SendPreviewSheet: View {
               Text(size).font(.footnote).foregroundStyle(SysColors.textSecondary)
             }
           }
-          if item.isEditable {
+          if editable[item.fileURL] == true {
             Spacer()
             Button(localized("Edit picture"), systemImage: "crop.rotate") { editing = item }
               .labelStyle(.iconOnly)
@@ -592,8 +611,7 @@ struct SendPreviewSheet: View {
   }
 
   private func remove(_ item: AttachmentLoader.Loaded) {
-    AttachmentLoader.remove(item)
-    withAnimation { items.removeAll { $0.id == item.id } }
+    withAnimation { AttachmentLoader.remove(item, from: &items) }
     if items.isEmpty {
       dismiss()
     } else if page == item.id {
@@ -612,6 +630,12 @@ struct SendPreviewSheet: View {
         Text(localized("Estimated size: \(size)"))
           .font(.footnote)
           .foregroundStyle(SysColors.textSecondary)
+      }
+      if quality == .original, items.contains(where: \.isReduced) {
+        Text(localized("Edited pictures are reduced to 16.7 megapixels."))
+          .font(.footnote)
+          .foregroundStyle(SysColors.textSecondary)
+          .multilineTextAlignment(.center)
       }
       if let limit, Self.offersOptimised(items, quality: quality, limit: limit) {
         let size = RoomViewModel.sizeText(limit) ?? localized("\(limit) bytes")
@@ -740,16 +764,16 @@ extension AttachmentLoader.Loaded {
     }
   }
 
-  var isEditable: Bool {
-    guard case .image = kind else { return false }
-    return PictureEdit.isEditable(fileURL)
+  var isPicture: Bool {
+    if case .image = kind { true } else { false }
   }
 
   func edited(_ steps: [PictureEdit.Step], in account: URL) async throws -> Self {
     let output = try await PictureEdit.write(steps, editing: fileURL, in: account)
     return Self(
       id: id, kind: .image(width: output.width, height: output.height), fileURL: output.url,
-      mimeType: output.type.preferredMIMEType, size: output.size)
+      mimeType: output.type.preferredMIMEType, size: output.size,
+      isReduced: isReduced || output.isReduced)
   }
 
   /// The picture itself, or a video's first frame.

@@ -12,7 +12,7 @@ enum PictureEdit {
     case crop(CGRect)
     case hide(CGRect)
     case draw(PKDrawing, canvas: CGSize)
-    case text(String, centre: CGPoint)
+    case text(String, centre: CGPoint, scale: CGFloat = 1)
   }
 
   enum Corner: CaseIterable, Sendable {
@@ -25,6 +25,15 @@ enum PictureEdit {
     let width: Int
     let height: Int
     let size: Int?
+    let isReduced: Bool
+  }
+
+  struct TextLayout {
+    let written: NSAttributedString
+    let frame: CGRect
+    let plate: CGRect
+    let cornerRadius: CGFloat
+    let unit: CGFloat
   }
 
   enum Failure: Error {
@@ -79,8 +88,48 @@ enum PictureEdit {
     .intersection(CGRect(x: 0, y: 0, width: width, height: height))
   }
 
-  static func textFontSize(in size: CGSize) -> CGFloat {
-    max(min(size.width, size.height) * 0.07, 1)
+  static func textLayout(
+    _ text: String, in size: CGSize, centre: CGPoint, scale: CGFloat
+  ) -> TextLayout {
+    let unit = max(min(size.width, size.height), 1) / 1000
+    let canvas = CGSize(width: size.width / unit, height: size.height / unit)
+    let fontSize = 70 * scale
+    let written = NSAttributedString(
+      string: text,
+      attributes: [
+        .font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
+        .foregroundColor: UIColor.white,
+      ])
+    let bounds = written.boundingRect(
+      with: CGSize(width: canvas.width * 0.9, height: .greatestFiniteMagnitude),
+      options: .usesLineFragmentOrigin, context: nil)
+    let frame = CGRect(
+      x: centre.x * canvas.width - bounds.width / 2,
+      y: centre.y * canvas.height - bounds.height / 2,
+      width: bounds.width, height: bounds.height
+    ).integral
+    return TextLayout(
+      written: written, frame: frame,
+      plate: frame.insetBy(dx: -fontSize * 0.35, dy: -fontSize * 0.15),
+      cornerRadius: fontSize * 0.3, unit: unit)
+  }
+
+  static func textImage(_ layout: TextLayout, pixelsPerUnit: CGFloat) -> UIImage {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = pixelsPerUnit
+    format.opaque = false
+    return UIGraphicsImageRenderer(size: layout.plate.size, format: format).image { context in
+      context.cgContext.translateBy(x: -layout.plate.minX, y: -layout.plate.minY)
+      draw(layout)
+    }
+  }
+
+  static func resized(_ rect: CGRect, by factor: CGFloat) -> CGRect {
+    let width = min(max(rect.width * factor, smallestCrop), 1)
+    let height = min(max(rect.height * factor, smallestCrop), 1)
+    let grown = CGRect(
+      x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
+    return moved(grown, by: .zero)
   }
 
   static func centredCrop(aspect: CGFloat, in size: CGSize) -> CGRect {
@@ -145,9 +194,11 @@ enum PictureEdit {
     guard CGImageDestinationFinalize(destination) else { throw Failure.unreadable }
     OutgoingFiles.protect(url)
     keepsFolder = true
+    let shown = ImageDecoding.shownSize(of: file)
     return Output(
       url: url, type: type, width: image.width, height: image.height,
-      size: MediaPreparer.fileSize(url))
+      size: MediaPreparer.fileSize(url),
+      isReduced: shown.map { $0.width * $0.height > maxPixels } ?? false)
   }
 
   private static func apply(_ step: Step, to image: CGImage) -> CGImage? {
@@ -192,39 +243,23 @@ enum PictureEdit {
       }
       if let overlay { context.draw(overlay, in: whole) }
       return context.makeImage()
-    case .text(let text, let centre):
+    case .text(let text, let centre, let scale):
       guard let context = context(width: width, height: height, like: image) else { return nil }
       context.draw(image, in: whole)
-      draw(text, centre: centre, in: context, size: whole.size)
+      let layout = textLayout(text, in: whole.size, centre: centre, scale: scale)
+      context.translateBy(x: 0, y: whole.height)
+      context.scaleBy(x: layout.unit, y: -layout.unit)
+      UIGraphicsPushContext(context)
+      draw(layout)
+      UIGraphicsPopContext()
       return context.makeImage()
     }
   }
 
-  private static func draw(_ text: String, centre: CGPoint, in context: CGContext, size: CGSize) {
-    let fontSize = textFontSize(in: size)
-    let written = NSAttributedString(
-      string: text,
-      attributes: [
-        .font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
-        .foregroundColor: UIColor.white,
-      ])
-    let bounds = written.boundingRect(
-      with: CGSize(width: size.width * 0.9, height: size.height),
-      options: .usesLineFragmentOrigin, context: nil)
-    let frame = CGRect(
-      x: centre.x * size.width - bounds.width / 2, y: centre.y * size.height - bounds.height / 2,
-      width: bounds.width, height: bounds.height
-    ).integral
-    context.translateBy(x: 0, y: size.height)
-    context.scaleBy(x: 1, y: -1)
-    UIGraphicsPushContext(context)
+  private static func draw(_ layout: TextLayout) {
     UIColor.black.withAlphaComponent(0.6).setFill()
-    UIBezierPath(
-      roundedRect: frame.insetBy(dx: -fontSize * 0.35, dy: -fontSize * 0.15),
-      cornerRadius: fontSize * 0.3
-    ).fill()
-    written.draw(with: frame, options: .usesLineFragmentOrigin, context: nil)
-    UIGraphicsPopContext()
+    UIBezierPath(roundedRect: layout.plate, cornerRadius: layout.cornerRadius).fill()
+    layout.written.draw(with: layout.frame, options: .usesLineFragmentOrigin, context: nil)
   }
 
   private static func context(width: Int, height: Int, like image: CGImage) -> CGContext? {
