@@ -238,6 +238,7 @@ struct AttachmentButton: View {
   @State private var gifPicker: GifPicker?
   @State private var isStickerPickerShown = false
   @State private var drivePicker: DrivePicker?
+  @State private var pasteboard = PasteboardPictures()
   @Environment(\.colorScheme) private var colorScheme
 
   private func sendPreview(_ picked: [AttachmentLoader.Loaded]) {
@@ -271,7 +272,7 @@ struct AttachmentButton: View {
       if !viewModel.stickerPacks.isEmpty {
         Button(localized("Sticker"), systemImage: "face.smiling") { isStickerPickerShown = true }
       }
-      if UIPasteboard.general.hasImages {
+      if pasteboard.hasPictures {
         Button(localized("Paste Picture"), systemImage: "doc.on.clipboard") {
           AttachmentDrop.paste(
             UIPasteboard.general.itemProviders, in: viewModel.outgoingDirectory
@@ -288,6 +289,7 @@ struct AttachmentButton: View {
     }
     .accessibilityLabel(localized("Attach"))
     .accessibilityIdentifier(A11yIdentifiers.room.attach)
+    .onAppear { pasteboard.follow() }
     .photosPicker(
       isPresented: $isGalleryShown, selection: $pickedPhotos, maxSelectionCount: 10,
       matching: .any(of: [.images, .videos]), preferredItemEncoding: .current

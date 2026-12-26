@@ -21,6 +21,7 @@ public actor MeetingCards {
 
   private var cards: [Key: MeetingCard] = [:]
   private var states: [String: [RoomMeetingState]] = [:]
+  private var stateOrders: [String: Int] = [:]
   private var pending: [Key: Task<MeetingRead, Never>] = [:]
   private var free = MeetingCards.resolveLimit
   private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -75,7 +76,11 @@ public actor MeetingCards {
     states[roomId] ?? []
   }
 
-  public func keep(_ read: [RoomMeetingState], roomId: String) {
+  public func keep(_ read: [RoomMeetingState], roomId: String, order: Int? = nil) {
+    if let order {
+      guard order >= stateOrders[roomId, default: 0] else { return }
+      stateOrders[roomId] = order
+    }
     let previous = states.updateValue(read, forKey: roomId)
     if previous != read { changed(roomId) }
   }
