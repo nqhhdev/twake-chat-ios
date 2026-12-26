@@ -216,7 +216,11 @@ public struct AccountBadges: Sendable {
   }
 
   public func count(for slot: AccountSlot) -> Int {
-    defaults?.integer(forKey: Self.key(slot)) ?? 0
+    recorded(for: slot) ?? 0
+  }
+
+  public func recorded(for slot: AccountSlot) -> Int? {
+    defaults?.object(forKey: Self.key(slot)) as? Int
   }
 
   public func forget(_ slot: AccountSlot) {

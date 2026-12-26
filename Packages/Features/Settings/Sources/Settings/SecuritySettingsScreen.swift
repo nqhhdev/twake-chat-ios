@@ -45,6 +45,9 @@ struct SecurityScreen: View {
       if let appLock = viewModel.appLock {
         AppLockSection(lock: appLock)
       }
+      if let widgets = viewModel.widgets {
+        WidgetPreviewSection(widgets: widgets, isLocked: viewModel.appLock?.isEnabled == true)
+      }
       if viewModel.activitySharing != nil {
         ActivitySharingSection(viewModel: viewModel)
       }
@@ -257,6 +260,28 @@ public struct RecoveryKeySheet: View {
     .padding(24)
     .presentationDetents([.medium, .large])
     .interactiveDismissDisabled()
+  }
+}
+
+private struct WidgetPreviewSection: View {
+  let widgets: any WidgetSettings
+  let isLocked: Bool
+
+  var body: some View {
+    Section {
+      Toggle(
+        localized("Message previews in widgets"),
+        isOn: Binding(
+          get: { widgets.showsPreviews && !isLocked },
+          set: { widgets.setShowsPreviews($0) })
+      )
+      .disabled(isLocked)
+    } footer: {
+      Text(
+        localized(
+          "Widgets can show the last message of your chats on the Home Screen. With App Lock on, they show only the number of unread messages."
+        ))
+    }
   }
 }
 

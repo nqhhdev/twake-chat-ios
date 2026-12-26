@@ -124,6 +124,17 @@ struct MissedCallTests {
       expiresAt: Date().addingTimeInterval(endsIn), accountUserId: account)
   }
 
+  @Test func aWidgetLinkOpensItsRoomOnlyForAnAccountOfThisDevice() async {
+    defer { cleanUp() }
+    let accounts = coordinator(ScriptedCheck())
+
+    await accounts.open(WidgetLink(userId: "@stranger:a", roomId: "!room:a"))
+    #expect(accounts.root.links.opening == nil)
+
+    await accounts.open(WidgetLink(userId: "@alice:a", roomId: "!room:a"))
+    #expect(accounts.root.links.opening?.roomId == "!room:a")
+  }
+
   @Test func anExpiredRingLeavesOneMissedCall() async throws {
     defer { cleanUp() }
     let accounts = coordinator(ScriptedCheck())

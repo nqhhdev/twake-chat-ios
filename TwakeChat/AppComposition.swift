@@ -13,6 +13,7 @@ struct AppComposition: Sendable {
   let appLock: AppLock
   let badges: AccountBadges?
   let calls: AccountCallAvailability?
+  var widgets: Widgets?
 
   @MainActor static let audioSession = AudioSessionCoordinator(session: SystemAudioSession())
   @MainActor static let network = NetworkPathWatcher()
@@ -176,6 +177,10 @@ struct AppComposition: Sendable {
       activitySharing: ActivitySharingProxy(authentication: repository), client: repository,
       messageIndex: messageIndex)
     root.meetingReminderRepository = MeetingReminderProxy(authentication: repository)
+    if let widgets {
+      root.widgetSettings = widgets
+      root.onRooms = { widgets.roomsChanged($0, slot: slot, media: $1) }
+    }
     root.scrollMemory = .stored(in: ScrollPlaceStore.inAppGroup(), for: slot)
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }

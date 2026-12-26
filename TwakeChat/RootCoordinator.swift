@@ -204,6 +204,10 @@ final class RootCoordinator {
       })
     viewModel.mediaPreviews = mediaPreviews
     viewModel.dataSaver = dataSaver
+    viewModel.onRooms = { [weak self] rooms in
+      guard let self else { return }
+      onRooms?(rooms, media)
+    }
     chatList = (signedIn, viewModel)
     lifecycle.unreadCount = { [weak viewModel] in
       viewModel.map { RoomSummary.appBadge(for: $0.allJoinedRooms) } ?? 0
@@ -267,6 +271,8 @@ final class RootCoordinator {
   }
 
   @ObservationIgnored var scrollMemory = TimelineScrollMemory()
+  @ObservationIgnored var onRooms: (@MainActor ([RoomSummary], any MediaRepository) -> Void)?
+  @ObservationIgnored var widgetSettings: (any WidgetSettings)?
   @ObservationIgnored var meetingReminders: MeetingReminders?
   @ObservationIgnored var meetingReminderRepository: (any MeetingReminderRepository)?
   @ObservationIgnored private var startWaiters: [CheckedContinuation<Void, Never>] = []
@@ -478,6 +484,7 @@ final class RootCoordinator {
       return signedIn.errorMessage == nil
     }
     viewModel.mediaPreviews = mediaPreviews
+    viewModel.widgets = widgetSettings
     viewModel.activitySharing = activitySharing
     viewModel.meetingReminders = meetingReminders
     viewModel.isInCall = { [weak lifecycle] in lifecycle?.isSyncNeeded() ?? false }
