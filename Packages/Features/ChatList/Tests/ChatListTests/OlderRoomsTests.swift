@@ -173,7 +173,7 @@ struct OlderRoomsTests {
     let task = Task { await viewModel.start() }
     await waitUntil { repository.isStarted }
     repository.send([space, room(0, unread: 2)] + all[1..<RoomListPage.size])
-    await waitUntil { viewModel.followsOlderUnread }
+    await waitUntil { viewModel.followsOlderRooms }
     #expect(viewModel.spaceUnread(of: space)?.unread == 2)
     let follow = Task { await viewModel.followOlderUnread() }
     await waitUntil { viewModel.spaceUnread(of: space)?.unread == 5 }
@@ -186,7 +186,7 @@ struct OlderRoomsTests {
     let (viewModel, repository, task) = await started()
     repository.known = [room(900, unread: 1)]
     viewModel.filter = .unread
-    #expect(viewModel.followsOlderUnread)
+    #expect(viewModel.followsOlderRooms)
     let follow = Task { await viewModel.followOlderUnread() }
     await waitUntil { !viewModel.otherRooms.isEmpty }
     #expect(viewModel.otherRooms.map(\.id) == [all[900].id])

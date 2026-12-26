@@ -64,6 +64,15 @@ enum ListDiff<Element> {
 extension ListDiff: Sendable where Element: Sendable {}
 
 extension ListDiff where Element: Sendable {
+  static func apply<T: Sendable>(
+    _ batch: [ListDiff], to list: inout [T], atMost limit: Int,
+    _ transform: @escaping @Sendable (Element) async -> T
+  ) async {
+    for diff in batch {
+      await diff.map(atMost: limit, transform).apply(to: &list)
+    }
+  }
+
   func map<T: Sendable>(
     atMost limit: Int, _ transform: @escaping @Sendable (Element) async -> T
   ) async -> ListDiff<T> {

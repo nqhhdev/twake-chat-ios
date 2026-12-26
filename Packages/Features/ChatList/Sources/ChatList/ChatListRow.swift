@@ -98,6 +98,8 @@ struct ChatListRow: View {
     }
     .padding(.vertical, 10)
     .contentShape(Rectangle())
+    .onAppear { viewModel.rowAppeared(room.id) }
+    .onDisappear { viewModel.rowDisappeared(room.id) }
   }
 }
 
