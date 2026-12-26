@@ -95,4 +95,15 @@ struct AppLifecycleTests {
     for _ in 0..<50 { await Task.yield() }
     #expect(await sync.calls == ["foreground"])
   }
+
+  @Test func aCountThatIsNotKnownYetLeavesTheBadge() {
+    let lifecycle = AppLifecycle(sync: nil, push: PushCenter(repository: nil))
+    var recorded: [Int] = []
+    lifecycle.badgeTotal = {
+      recorded.append($0)
+      return $0
+    }
+    lifecycle.phaseChanged(to: .background)
+    #expect(recorded.isEmpty)
+  }
 }

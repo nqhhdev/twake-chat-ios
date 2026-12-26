@@ -276,7 +276,7 @@ struct WidgetSnapshotWriterTests {
     await fixture.update(total: 1)
     fixture.writer.scrub(.legacy)
     await fixture.writer.flush()
-    #expect(fixture.store.load()?.accounts.first?.rooms == [])
+    #expect(fixture.store.data() == nil)
   }
 
   @Test func scrubbingWhileContentIsBeingBuiltDropsIt() async {
@@ -324,6 +324,7 @@ struct WidgetSnapshotWriterTests {
     await fixture.writer.flush()
     await fixture.writer.remove(.legacy)
     #expect(fixture.store.load()?.accounts.first?.rooms == [])
+    #expect(fixture.total == 1)
   }
 
   @Test func anotherUserInTheSameSlotDoesNotGetTheOldRooms() async {
@@ -333,8 +334,46 @@ struct WidgetSnapshotWriterTests {
     await fixture.writer.flush()
     fixture.list.value = AccountList(
       accounts: [AccountRecord(userId: "@bob:b", slot: .legacy)])
+    fixture.counts.value = 2
     await fixture.writer.refresh()
     #expect(fixture.store.load()?.accounts.first?.rooms == [])
     #expect(fixture.store.load()?.accounts.first?.userId == "@bob:b")
+  }
+
+  @Test func aCountThatIsNotKnownYetIsNotWrittenAsZero() async {
+    let fixture = Fixture()
+    defer { fixture.remove() }
+    await fixture.writer.refresh()
+    #expect(fixture.store.data() == nil)
+    fixture.counts.value = 0
+    await fixture.writer.refresh()
+    #expect(fixture.total == 0)
+  }
+
+  @Test func theListTriesEveryLengthBeforeItShowsOneRoom() {
+    #expect(WidgetContent.listLengths(upTo: 3) == [3, 2, 1])
+    #expect(WidgetContent.listLengths(upTo: 2) == [2, 1])
+  }
+
+  @Test func aPushOfAGoneAccountLeavesTheCountOfTheOthers() throws {
+    let name = "widget-283-\(UUID().uuidString)"
+    defer { UserDefaults(suiteName: name)?.removePersistentDomain(forName: name) }
+    let badges = try #require(AccountBadges(suiteName: name))
+    let other = AccountSlot(id: "other")
+    let list = AccountList(accounts: [AccountRecord(userId: "@bob:b", slot: other)])
+    badges.record(3, for: other)
+    badges.record(22, for: .legacy)
+    #expect(badges.totalIfGone(.legacy, userId: "@alice:b", in: list) == 3)
+    #expect(badges.recorded(for: .legacy) == nil)
+    #expect(badges.totalIfGone(other, userId: "@bob:b", in: list) == nil)
+    #expect(badges.totalIfGone(other, userId: "@old:b", in: list) == 3)
+    #expect(badges.recorded(for: other) == 3)
+    badges.record(22, for: .legacy)
+    #expect(badges.totalIfGone(.legacy, userId: nil, in: AccountList()) == 0)
+    #expect(badges.totalIfGone(.legacy, userId: nil, in: nil) == nil)
+    badges.record(22, for: .legacy)
+    let readLate = AccountList(accounts: [AccountRecord(userId: "@alice:b", slot: .legacy)])
+    #expect(badges.totalIfGone(.legacy, userId: nil, in: readLate) == nil)
+    #expect(badges.recorded(for: .legacy) == 22)
   }
 }

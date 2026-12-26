@@ -238,6 +238,10 @@ public struct WidgetContent: Sendable, Equatable {
   public let unread: [Item]
   public let favourites: [Item]
 
+  public static func listLengths(upTo limit: Int) -> [Int] {
+    Array(stride(from: limit, through: 1, by: -1))
+  }
+
   public init?(
     snapshot: WidgetSnapshot?, appLockIsOn: Bool?, showsPreviews: Bool,
     count: (AccountSlot) -> Int?

@@ -11,8 +11,7 @@ final class AppLifecycle {
 
   private let sync: (any SyncLifecycle)?
   private let push: PushCenter
-  /// The unread messages of all chats, for the badge.
-  var unreadCount: () -> Int = { 0 }
+  var unreadCount: () -> Int? = { nil }
   var badgeTotal: (Int) -> Int = { $0 }
   private(set) var pausing: Task<Void, Never>?
   private(set) var pauseWork: Task<Void, Never>?
@@ -96,8 +95,10 @@ final class AppLifecycle {
   }
 
   private func enterBackground() {
-    let total = badgeTotal(unreadCount())
-    Task { try? await UNUserNotificationCenter.current().setBadgeCount(total) }
+    if let count = unreadCount() {
+      let total = badgeTotal(count)
+      Task { try? await UNUserNotificationCenter.current().setBadgeCount(total) }
+    }
     guard let sync, pausing == nil else { return }
     endBackgroundTask()
     endAssertion = assertions.begin("Sync") { [weak self] in

@@ -56,6 +56,20 @@ struct ChatListViewModelTests {
     await task.value
   }
 
+  @Test func theUnreadCountIsNotKnownUntilTheFirstRoomList() async {
+    let repository = FakeRoomListRepository()
+    let viewModel = ChatListViewModel(repository: repository, logOut: { true })
+    #expect(viewModel.knownUnread == nil)
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.isStarted }
+    #expect(viewModel.knownUnread == nil)
+    repository.send([])
+    await waitUntil { viewModel.state != .loading }
+    #expect(viewModel.knownUnread == 0)
+    task.cancel()
+    await task.value
+  }
+
   @Test func anEmptyListShowsTheEmptyState() async {
     let repository = FakeRoomListRepository()
     let viewModel = ChatListViewModel(repository: repository, logOut: { true })

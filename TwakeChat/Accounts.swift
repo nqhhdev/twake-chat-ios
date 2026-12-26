@@ -6,6 +6,7 @@ import MatrixData
 import Observation
 import Room
 import SwiftUI
+import UserNotifications
 
 @MainActor @Observable
 final class AccountsCoordinator {
@@ -72,6 +73,8 @@ final class AccountsCoordinator {
   @ObservationIgnored private let makeRoot: MakeRoot
   @ObservationIgnored private let relay: SessionRelay
   @ObservationIgnored private let badges: AccountBadges?
+  @ObservationIgnored private let setBadge: @MainActor (Int) async -> Void
+  @ObservationIgnored private(set) var badgeClear: Task<Void, Never>?
   @ObservationIgnored let widgets: Widgets?
   @ObservationIgnored let chatIndex: ChatIndex?
   @ObservationIgnored private let calls: AccountCallAvailability?
@@ -123,8 +126,12 @@ final class AccountsCoordinator {
     stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = {
       $0.stopRemoteNotifications()
     },
+    setBadge: @escaping @MainActor (Int) async -> Void = {
+      try? await UNUserNotificationCenter.current().setBadgeCount($0)
+    },
     makeRoot: @escaping MakeRoot
   ) {
+    self.setBadge = setBadge
     self.removeWebData = removeWebData
     self.meetingReminders = meetingReminders
     self.openOutside = openOutside
@@ -171,6 +178,10 @@ final class AccountsCoordinator {
     rootSlot = slot
     root = claimingRoot(slot, relay.forward(slot))
     relay.target = self
+    if !isAccountListLost, list.accounts.isEmpty {
+      badges?.forget(.legacy)
+      badgeClear = Task { await setBadge(0) }
+    }
     keepSyncWhileCalling(root)
     callCenter.onCallEnded = { [weak self] in
       Task { await self?.root.lifecycle.settleSync() }
@@ -563,13 +574,14 @@ final class AccountsCoordinator {
         await callCenter.end()
         await root.messageIndex?.close()
       }
-      registry.update { _ = $0.remove(slot: slot) }
+      let removed = registry.update { $0.remove(slot: slot) }
       badges?.forget(slot)
       calls?.forget(slot)
       scrollPlaces?.forget(slot)
       await widgets?.remove(slot)
       await chatIndex?.remove(slot)
       reloadList()
+      if removed != nil, let badges { await setBadge(badges.total(for: list)) }
       if list.accounts.isEmpty { stopRemoteNotifications(root.push) }
       if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {
