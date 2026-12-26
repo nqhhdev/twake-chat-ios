@@ -344,11 +344,11 @@ struct TimelineScroll: View {
     guard !followsBottom,
       let place = visibleRows.readingPlace(messages: messageRowIds, old: old, new: new)
     else { return }
+    let anchor = UnitPoint(x: 0, y: place.anchorY)
     var transaction = Transaction()
     transaction.disablesAnimations = true
-    withTransaction(transaction) {
-      position.scrollTo(id: place.rowId, anchor: UnitPoint(x: 0, y: place.anchorY))
-    }
+    transaction.scrollTargetAnchor = anchor
+    withTransaction(transaction) { position.scrollTo(id: place.rowId, anchor: anchor) }
   }
 
   /// A new bubble grows from its sender's side and rises a little; other rows fade in.

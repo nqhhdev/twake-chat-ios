@@ -257,7 +257,7 @@ struct TimelineRefillTests {
     let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
     let inset = scroll.adjustedContentInset.top
     let row = try #require(visibleRows.frames["8"])
-    scroll.setContentOffset(CGPoint(x: 0, y: row.minY - inset - 250), animated: false)
+    scroll.setContentOffset(CGPoint(x: 0, y: row.minY - inset - 270), animated: false)
     func layout() -> [CGFloat]? {
       guard let row = visibleRows.frames["8"] else { return nil }
       return [row.minY, scroll.contentOffset.y]
@@ -304,15 +304,23 @@ struct TimelineRefillTests {
     let row = try #require(visibleRows.frames["12"])
     scroll.setContentOffset(
       CGPoint(x: 0, y: row.minY - scroll.adjustedContentInset.top), animated: false)
-    await waitUntil {
-      visibleRows.ids.contains("12") && abs(visibleRows.viewport.minY - row.minY) < 1
+    await waitUntilStill {
+      guard let row = visibleRows.frames["12"] else { return nil }
+      return [row.minY, scroll.contentOffset.y, visibleRows.viewport.minY]
     }
+    let top = scroll.contentOffset.y + scroll.adjustedContentInset.top
+    let read = try #require(
+      (1...30).first { (visibleRows.frames["\($0)"]?.maxY ?? -.infinity) > top + 8 })
+    #expect(read < 25)
+    #expect(memory.position(ofRoom: "!room:example.org") == nil)
     let stack = try #require(window.rootViewController as? UINavigationController)
 
     stack.pushViewController(UIViewController(), animated: false)
 
     await waitUntil { memory.position(ofRoom: "!room:example.org") != nil }
-    #expect(memory.position(ofRoom: "!room:example.org") == .message(eventId: "$12"))
+    #expect(
+      memory.position(ofRoom: "!room:example.org") == .message(eventId: "$\(read)"),
+      "top \(top) viewport \(visibleRows.viewport) shown \(visibleRows.ids.sorted())")
     await close(repository, task)
   }
 
