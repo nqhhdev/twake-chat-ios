@@ -258,6 +258,55 @@ struct WidgetSnapshotWriterTests {
     #expect(fixture.store.data() == nil)
   }
 
+  @Test func aWriteAfterScrubbingDoesNotBringTheCachedRoomsBack() async {
+    let fixture = Fixture()
+    defer { fixture.remove() }
+    await fixture.update(total: 1)
+    await fixture.writer.flush()
+    fixture.writer.scrub(.legacy)
+    fixture.counts.value = 4
+    await fixture.writer.refresh()
+    #expect(fixture.total == 4)
+    #expect(fixture.store.load()?.accounts.first?.rooms == [])
+  }
+
+  @Test func contentAskedForBeforeAScrubIsDropped() async {
+    let fixture = Fixture()
+    defer { fixture.remove() }
+    await fixture.update(total: 1)
+    fixture.writer.scrub(.legacy)
+    await fixture.writer.flush()
+    #expect(fixture.store.load()?.accounts.first?.rooms == [])
+  }
+
+  @Test func scrubbingWhileContentIsBeingBuiltDropsIt() async {
+    let fixture = Fixture()
+    defer { fixture.remove() }
+    await fixture.update(total: 1)
+    await fixture.writer.flush()
+    let writer = fixture.writer
+    await writer.update(.legacy) {
+      writer.scrub(.legacy)
+      return WidgetSnapshot.Account(
+        slot: "legacy", userId: "@alice:b", unreadTotal: 2,
+        rooms: [WidgetSnapshot.Room(id: "!r:b", name: "Secret room", unread: 2)])
+    }
+    await writer.flush()
+    #expect(fixture.store.load()?.accounts.first?.rooms == [])
+  }
+
+  @Test func contentAskedForAfterAScrubIsWritten() async {
+    let fixture = Fixture()
+    defer { fixture.remove() }
+    await fixture.update(total: 1)
+    await fixture.writer.flush()
+    fixture.writer.scrub(.legacy)
+    fixture.clock.advance(by: .seconds(60))
+    await fixture.update(total: 2)
+    await fixture.writer.flush()
+    #expect(fixture.store.load()?.accounts.first?.rooms.map(\.name) == ["Secret room"])
+  }
+
   @Test func keepsTheFileWhileTheAccountListCannotBeRead() async {
     let fixture = Fixture()
     defer { fixture.remove() }
