@@ -135,6 +135,51 @@ struct TimelineRefillTests {
     return view.subviews.lazy.compactMap { Self.scrollView(in: $0) }.first
   }
 
+  @Test func probesAnOlderPage() async throws {
+    var lines: [String] = []
+    let variants = [
+      "asNow", "released", "noSizeAnchor", "releasedNoSizeAnchor", "bottomPosition", "noButtonRow",
+    ]
+    for variant in variants {
+      for place in [Place.atOffsetZero, .cutOffAtTheTop] {
+        ScrollProbe.variant = variant
+        let visibleRows = VisibleRows()
+        let (viewModel, repository, task) = await openNearTheTop(
+          inNavigation: true, visibleRows: visibleRows)
+        try await Task.sleep(for: .milliseconds(500))
+        let scroll = try #require(
+          window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
+        let inset = scroll.adjustedContentInset.top
+        let firstTop = try #require(visibleRows.frames["1"]).minY - inset
+        let offset = place == .cutOffAtTheTop ? firstTop + 20 : firstTop
+        scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+        try await Task.sleep(for: .milliseconds(500))
+        func rows() -> String {
+          ["1", "2", "5"].map { id in
+            let frame = visibleRows.frames[id] ?? .zero
+            return "\(id):\(Int(frame.minY - visibleRows.viewport.minY))/\(Int(frame.height))"
+          }.joined(separator: " ")
+        }
+        let before = rows()
+        let older = (1...20).map { index in
+          TimelineItem(
+            id: "o\(index)",
+            kind: .message(
+              TimelineMessage(
+                eventId: "$o\(index)", senderId: "@bob:example.org", senderName: "Bob",
+                isOwn: false, date: Date(timeIntervalSince1970: 1_700_000_000),
+                body: .text("older"))))
+        }
+        repository.publish(older + messages(30))
+        try await Task.sleep(for: .seconds(2))
+        lines.append("\(variant) \(place) [\(before)] -> [\(rows())]")
+        await close(repository, task)
+      }
+    }
+    ScrollProbe.variant = ""
+    Issue.record("PROBE\n\(lines.joined(separator: "\n"))")
+  }
+
   @Test(arguments: Place.allCases)
   func anOlderPageDoesNotMoveTheMessagesOnTheScreen(place: Place) async throws {
     let visibleRows = VisibleRows()

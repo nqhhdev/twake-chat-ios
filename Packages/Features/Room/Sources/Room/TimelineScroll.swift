@@ -13,6 +13,10 @@ private struct TimelineScrollGeometry: Equatable {
 
 /// The scrolling timeline. New messages spring in from the bottom and the view follows them while the user is at the
 /// bottom; scrolled up, a button brings the user back down, as in Telegram and iMessage.
+enum ScrollProbe {
+  nonisolated(unsafe) static var variant = ""
+}
+
 struct TimelineScroll: View {
   private static let contentSpace = "timeline"
 
@@ -93,7 +97,7 @@ struct TimelineScroll: View {
           TimelinePlaceholderView(placeholder: placeholder, bubbleWidth: bubbleWidth) {
             Task { await viewModel.resumeHistory() }
           }
-        } else if !viewModel.reachedStart {
+        } else if !viewModel.reachedStart, ScrollProbe.variant != "noButtonRow" {
           earlierMessagesRow
         }
         if viewModel.reachedStart, !rows.contains(where: \.isMessage) {
@@ -119,7 +123,11 @@ struct TimelineScroll: View {
       .frame(width: columnWidth + 2 * RoomMetrics.gutter, alignment: .leading)
       .coordinateSpace(.named(Self.contentSpace))
     }
-    .scrollPosition($position, anchor: RoomMetrics.topAnchor)
+    .scrollPosition(
+      $position,
+      anchor: ScrollProbe.variant == "bottomPosition" && viewModel.prependsOlder
+        ? .bottom : RoomMetrics.topAnchor
+    )
     .onChange(of: rows.last?.id, initial: true) { _, lastId in shownLastRowId = lastId }
     .onChange(of: viewModel.scrollTarget, initial: true) { old, target in
       guard let target else { return }
@@ -144,6 +152,9 @@ struct TimelineScroll: View {
         try? await Task.sleep(for: .milliseconds(100))
         guard visibleRows.ids.contains(target) else { return }
         viewModel.restoreSettled(isAtBottom: isAtBottom)
+        if ScrollProbe.variant.hasPrefix("released") {
+          position = ScrollPosition(idType: String.self)
+        }
       }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
@@ -178,7 +189,8 @@ struct TimelineScroll: View {
     // Pinning size changes to the bottom while scrolled up would drag the reader with new
     // messages or with a prepend; only the bottom of a chat they are already following stays put.
     .defaultScrollAnchor(
-      followsBottom || viewModel.prependsOlder ? RoomMetrics.bottomAnchor : nil,
+      followsBottom || viewModel.prependsOlder && ScrollProbe.variant != "noSizeAnchor"
+        ? RoomMetrics.bottomAnchor : nil,
       for: .sizeChanges
     )
     .scrollDismissesKeyboard(.interactively)
