@@ -131,7 +131,8 @@ struct TimelineScroll: View {
       ) {
         position.scrollTo(id: target, anchor: RoomMetrics.middleAnchor)
       }
-      missedScroll = MissedScroll(rowId: target, anchorY: RoomMetrics.middleAnchor.y)
+      missedScroll = MissedScroll.arming(
+        rowId: target, anchorY: RoomMetrics.middleAnchor.y, isDragging: didInteract)
       viewModel.scrollTarget = nil
     }
     // Reopened where it was left (issue #138): the same message at the top, without animation. `initial` because the
@@ -144,6 +145,7 @@ struct TimelineScroll: View {
         position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
       }
       let offset = viewModel.restoreOffset
+      missedScroll = nil
       viewModel.restoreTarget = nil
       Task {
         try? await Task.sleep(for: .milliseconds(100))
@@ -180,7 +182,8 @@ struct TimelineScroll: View {
       ) {
         position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
       }
-      missedScroll = MissedScroll(rowId: target, anchorY: RoomMetrics.topAnchor.y)
+      missedScroll = MissedScroll.arming(
+        rowId: target, anchorY: RoomMetrics.topAnchor.y, isDragging: didInteract)
       viewModel.unreadTarget = nil
     }
     .onDisappear { rememberPlace() }
@@ -239,6 +242,7 @@ struct TimelineScroll: View {
     // Sending brings the reader back to the newest message, as the Flutter chat does: the message they just wrote
     // shows even when they were reading older ones.
     .onChange(of: viewModel.sendCount) {
+      missedScroll = nil
       withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
         position.scrollTo(edge: .bottom)
       }
@@ -292,6 +296,7 @@ struct TimelineScroll: View {
       if !isAtBottom, !viewModel.isFocused {
         Button {
           viewModel.reachedLatest()
+          missedScroll = nil
           withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
             position.scrollTo(edge: .bottom)
           }
@@ -418,11 +423,6 @@ private struct ReturnsToNewestWhenEmpty: ViewModifier {
   }
 }
 
-private struct MissedScroll: Equatable {
-  let rowId: String
-  let anchorY: CGFloat
-}
-
 private struct ScrollsAgainToMissedRow: ViewModifier {
   private static let settle = Duration.milliseconds(500)
 
@@ -443,7 +443,7 @@ private struct ScrollsAgainToMissedRow: ViewModifier {
         guard let waiting = pending else { return }
         try? await Task.sleep(for: Self.settle)
         guard !Task.isCancelled else { return }
-        if !visibleRows.ids.contains(waiting.rowId) { scroll(waiting) }
+        if waiting.fires(shown: visibleRows.ids) { scroll(waiting) }
         missed = nil
       }
   }

@@ -8,7 +8,7 @@ public struct ScrollPlace: Equatable, Sendable {
   public init(roomId: String, eventId: String?, offset: Double = 0) {
     self.roomId = roomId
     self.eventId = eventId
-    self.offset = eventId == nil ? 0 : offset
+    self.offset = eventId == nil || !offset.isFinite ? 0 : offset
   }
 }
 
