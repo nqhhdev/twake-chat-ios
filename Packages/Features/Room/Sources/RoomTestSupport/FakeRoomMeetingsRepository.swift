@@ -92,7 +92,7 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
       switch read {
       case .card(let card): _cards[eventId] = card
       case .unavailable: _cards[eventId] = nil
-      case .failed: break
+      case .undecrypted, .failed: break
       }
       return read
     }
