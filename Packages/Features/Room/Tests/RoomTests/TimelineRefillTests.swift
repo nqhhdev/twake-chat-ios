@@ -138,10 +138,10 @@ struct TimelineRefillTests {
   @Test func probesAnOlderPage() async throws {
     var lines: [String] = []
     let variants = [
-      "asNow", "released", "noSizeAnchor", "releasedNoSizeAnchor", "bottomPosition", "noButtonRow",
+      "asNow", "center", "bottom", "centerNearTop", "bottomNearTop",
     ]
     for variant in variants {
-      for place in [Place.atOffsetZero, .cutOffAtTheTop] {
+      for place in [Place.atOffsetZero, .belowTheButton, .cutOffAtTheTop] {
         ScrollProbe.variant = variant
         let visibleRows = VisibleRows()
         let (_, repository, task) = await openNearTheTop(
@@ -151,7 +151,13 @@ struct TimelineRefillTests {
           window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
         let inset = scroll.adjustedContentInset.top
         let firstTop = try #require(visibleRows.frames["1"]).minY - inset
-        let offset = place == .cutOffAtTheTop ? firstTop + 20 : firstTop
+        let offset =
+          switch place {
+          case .belowTheButton: -inset
+          case .cutOffAtTheTop: firstTop + 20
+          case .atOffsetZero, .atTheSavedPlace: firstTop
+          }
+        let restored = Int(firstTop + inset - visibleRows.viewport.minY)
         scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
         try await Task.sleep(for: .milliseconds(500))
         func rows() -> String {
@@ -172,7 +178,7 @@ struct TimelineRefillTests {
         }
         repository.publish(older + messages(30))
         try await Task.sleep(for: .seconds(2))
-        lines.append("\(variant) \(place) [\(before)] -> [\(rows())]")
+        lines.append("\(variant) \(place) r\(restored) [\(before)] -> [\(rows())]")
         await close(repository, task)
       }
     }

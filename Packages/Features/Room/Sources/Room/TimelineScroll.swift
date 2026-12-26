@@ -68,6 +68,16 @@ struct TimelineScroll: View {
     }
   }
 
+  private var probeAnchor: UnitPoint {
+    switch ScrollProbe.variant {
+    case "center": .center
+    case "bottom": .bottom
+    case "centerNearTop": isNearTop ? .center : RoomMetrics.topAnchor
+    case "bottomNearTop": isNearTop ? .bottom : RoomMetrics.topAnchor
+    default: RoomMetrics.topAnchor
+    }
+  }
+
   private var earlierMessagesRow: some View {
     let showsButton =
       viewModel.offersEarlierMessages && (viewModel.isHistoryPaused || !needsOlder)
@@ -97,7 +107,7 @@ struct TimelineScroll: View {
           TimelinePlaceholderView(placeholder: placeholder, bubbleWidth: bubbleWidth) {
             Task { await viewModel.resumeHistory() }
           }
-        } else if !viewModel.reachedStart, ScrollProbe.variant != "noButtonRow" {
+        } else if !viewModel.reachedStart {
           earlierMessagesRow
         }
         if viewModel.reachedStart, !rows.contains(where: \.isMessage) {
@@ -125,8 +135,7 @@ struct TimelineScroll: View {
     }
     .scrollPosition(
       $position,
-      anchor: ScrollProbe.variant == "bottomPosition" && viewModel.prependsOlder
-        ? .bottom : RoomMetrics.topAnchor
+      anchor: probeAnchor
     )
     .onChange(of: rows.last?.id, initial: true) { _, lastId in shownLastRowId = lastId }
     .onChange(of: viewModel.scrollTarget, initial: true) { old, target in
@@ -152,9 +161,6 @@ struct TimelineScroll: View {
         try? await Task.sleep(for: .milliseconds(100))
         guard visibleRows.ids.contains(target) else { return }
         viewModel.restoreSettled(isAtBottom: isAtBottom)
-        if ScrollProbe.variant.hasPrefix("released") {
-          position = ScrollPosition(idType: String.self)
-        }
       }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
@@ -189,8 +195,7 @@ struct TimelineScroll: View {
     // Pinning size changes to the bottom while scrolled up would drag the reader with new
     // messages or with a prepend; only the bottom of a chat they are already following stays put.
     .defaultScrollAnchor(
-      followsBottom || viewModel.prependsOlder && ScrollProbe.variant != "noSizeAnchor"
-        ? RoomMetrics.bottomAnchor : nil,
+      followsBottom ? RoomMetrics.bottomAnchor : nil,
       for: .sizeChanges
     )
     .scrollDismissesKeyboard(.interactively)
