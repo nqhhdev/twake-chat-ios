@@ -20,6 +20,7 @@ final class LinkRouter {
   struct Opening: Equatable {
     let roomId: String
     let eventId: String?
+    var draft: String?
   }
 
   /// A room the user is not in, shown before joining.
@@ -61,9 +62,9 @@ final class LinkRouter {
     return true
   }
 
-  func open(roomId: String) {
+  func open(roomId: String, draft: String? = nil) {
     errorMessage = nil
-    opening = Opening(roomId: roomId, eventId: nil)
+    opening = Opening(roomId: roomId, eventId: nil, draft: draft)
   }
 
   func follow(_ idOrAlias: String, eventId: String?, via: [String]) async {

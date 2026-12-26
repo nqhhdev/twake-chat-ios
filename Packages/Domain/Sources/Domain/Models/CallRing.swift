@@ -70,6 +70,12 @@ public struct CallRing: Sendable, Equatable {
     callsAvailable == true && isRinging(at: date)
   }
 
+  public func notificationHandling(callsAvailable: Bool?, at date: Date = Date()) -> (
+    ringsSystem: Bool, passesFocus: Bool
+  ) {
+    (ringsSystem(callsAvailable: callsAvailable, at: date), isRinging(at: date))
+  }
+
   public func with(accountUserId: String?) -> CallRing {
     CallRing(
       roomId: roomId, eventId: eventId, roomName: roomName, isVoice: isVoice,
