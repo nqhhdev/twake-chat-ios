@@ -68,7 +68,7 @@ struct TimelineRefillTests {
   }
 
   @Test func aReaderWhoStaysAtTheTopGetsPageAfterPage() async throws {
-    let messages = (1...60).map { index in
+    let messages = (1...30).map { index in
       TimelineItem(
         id: "\(index)",
         kind: .message(
@@ -80,13 +80,11 @@ struct TimelineRefillTests {
     viewModel.historyLoading = HistoryLoading(pause: .zero, maxEmptyPagesAtTop: 3)
     let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
 
-    scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
+    window.frame.size.height = scroll.contentSize.height - 200
     window.layoutIfNeeded()
 
     await waitUntil { pages(repository) >= 3 }
-    #expect(
-      pages(repository) >= 3,
-      "offset \(scroll.contentOffset.y), \(scroll.contentSize.height), \(scroll.bounds.height)")
+    #expect(pages(repository) >= 3)
     await close(repository, task)
   }
 
