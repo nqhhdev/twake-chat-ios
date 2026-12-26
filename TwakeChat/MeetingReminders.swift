@@ -113,6 +113,19 @@ struct MeetingReminderSource: Sendable {
   let repository: any MeetingReminderRepository
   var isDoNotDisturbOn: @Sendable () async -> Bool? = { false }
   var schedule: @Sendable () async throws -> NotificationSchedule? = { nil }
+
+  static func quietHours(
+    userId: String, capabilities: any ServerCapabilitiesRepository,
+    repository: any NotificationScheduleRepository
+  ) -> @Sendable () async throws -> NotificationSchedule? {
+    return {
+      guard let known = await capabilities.known() else {
+        throw NotificationScheduleError.requestFailed
+      }
+      guard known.twakeChat.quietHoursEnabled else { return nil }
+      return try await repository.readSchedule(for: userId)
+    }
+  }
 }
 
 @MainActor

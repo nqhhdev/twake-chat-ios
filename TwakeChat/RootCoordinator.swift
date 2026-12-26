@@ -281,12 +281,8 @@ final class RootCoordinator {
       source.isDoNotDisturbOn = { await accountSettings.doNotDisturbAnswer() }
     }
     if let capabilities, let notificationSchedule {
-      source.schedule = {
-        guard await capabilities.current().twakeChat.quietHoursEnabled else {
-          throw NotificationScheduleError.requestFailed
-        }
-        return try await notificationSchedule.readSchedule(for: userId)
-      }
+      source.schedule = MeetingReminderSource.quietHours(
+        userId: userId, capabilities: capabilities, repository: notificationSchedule)
     }
     await meetingReminders.follow(source)
   }

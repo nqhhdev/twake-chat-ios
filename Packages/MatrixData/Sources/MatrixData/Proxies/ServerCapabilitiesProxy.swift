@@ -37,6 +37,12 @@ public actor ServerCapabilitiesProxy: ServerCapabilitiesRepository {
     return await load(account)
   }
 
+  public func known() async -> ServerCapabilities? {
+    guard let account = await account() else { return nil }
+    _ = await current()
+    return cached?.userId == account.userId ? cached?.capabilities : nil
+  }
+
   @discardableResult public func refresh() async -> ServerCapabilities {
     guard let account = await account() else { return ServerCapabilities(build: build) }
     if let loading, loading.userId == account.userId { return await loading.task.value }

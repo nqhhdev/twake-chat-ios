@@ -77,6 +77,33 @@ private final class Meetings: MeetingReminderRepository {
   }
 }
 
+private final class Capabilities: ServerCapabilitiesRepository, @unchecked Sendable {
+  private let lock = NSLock()
+  private var quietHours: Bool?
+
+  func set(_ quietHours: Bool?) { lock.withLock { self.quietHours = quietHours } }
+
+  func current() async -> ServerCapabilities { await known() ?? ServerCapabilities() }
+
+  func known() async -> ServerCapabilities? {
+    lock.withLock { quietHours }.map {
+      ServerCapabilities(twakeChat: ServerCapabilities.TwakeChat(quietHoursEnabled: $0))
+    }
+  }
+
+  func refresh() async -> ServerCapabilities { await current() }
+}
+
+private struct AlwaysQuiet: NotificationScheduleRepository {
+  func schedule(for userId: String) async -> NotificationSchedule? {
+    NotificationSchedule(enabled: true, timeZone: "UTC", days: [], start: 0, end: 60)
+  }
+
+  func save(_ schedule: NotificationSchedule, for userId: String)
+    async throws(NotificationScheduleError)
+  {}
+}
+
 @MainActor
 struct MeetingReminderTests {
   private let center = Center()
@@ -209,6 +236,28 @@ struct MeetingReminderTests {
     #expect(center.requests.isEmpty)
     source.schedule = { nil }
     await relaunched.follow(source)
+    #expect(center.requests.count == 1)
+  }
+
+  @Test func aServerThatTurnsQuietHoursOffDropsThemAndAFailedReadDoesNot() async throws {
+    defer { clean() }
+    let reminders = try reminders()
+    let capabilities = Capabilities()
+    var source = MeetingReminderSource(userId: alice, repository: Meetings(alice))
+    source.schedule = MeetingReminderSource.quietHours(
+      userId: alice, capabilities: capabilities, repository: AlwaysQuiet())
+
+    capabilities.set(true)
+    await reminders.follow(source)
+    capabilities.set(nil)
+    await reminders.follow(source)
+    #expect(center.requests.isEmpty)
+
+    capabilities.set(false)
+    await reminders.follow(source)
+    #expect(center.requests.count == 1)
+    capabilities.set(nil)
+    await reminders.follow(source)
     #expect(center.requests.count == 1)
   }
 
