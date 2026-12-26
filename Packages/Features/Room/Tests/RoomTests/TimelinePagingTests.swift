@@ -160,6 +160,7 @@ struct TimelinePagingTests {
     let (viewModel, task) = await open(repository, showing: [item("$9")])
     let (held, release) = AsyncStream<Void>.makeStream()
     repository.beforeOlderAnswers = { for await _ in held {} }
+    repository.refuse(focusOn: "$missing")
     let running = Task { await viewModel.loadOlder() }
     await waitUntil { pages(repository) == 1 }
 
