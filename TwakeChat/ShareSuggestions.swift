@@ -98,11 +98,15 @@ final class ShareSuggestions {
     return intent
   }
 
-  @concurrent
+  private nonisolated static let pictures = DispatchQueue(
+    label: "app.twake.ios.chat.share-suggestion-picture")
+
   private nonisolated static func picture(
-    _ data: Data, _ make: @Sendable (Data) -> sending INImage?
+    _ data: Data, _ make: @escaping @Sendable (Data) -> sending INImage?
   ) async -> sending INImage? {
-    make(data)
+    await withCheckedContinuation { continuation in
+      pictures.async { continuation.resume(returning: make(data)) }
+    }
   }
 
   private func avatarData(_ avatar: MediaReference?, media: any MediaRepository) async -> Data? {
