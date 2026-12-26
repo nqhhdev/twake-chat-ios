@@ -38,6 +38,7 @@ public struct RoomDetails: Sendable, Equatable {
   /// Only moderators and administrators post (`events_default` 50 or more): a Broadcast, as `RoomSummary.isBroadcast`.
   public let isBroadcast: Bool
   public let canPin: Bool
+  public let canManageMeetings: Bool
   public let historyVisibility: HistoryVisibility
   public let canChangeHistoryVisibility: Bool
 
@@ -82,8 +83,10 @@ public struct RoomDetails: Sendable, Equatable {
     canEnableEncryption: Bool = false, canBan: Bool = false, canRedactOthers: Bool = false,
     successorRoomId: String? = nil, directUserId: String? = nil, canSendMessages: Bool = true,
     canNotifyRoom: Bool = false, isBroadcast: Bool = false, canPin: Bool = true,
-    historyVisibility: HistoryVisibility = .shared, canChangeHistoryVisibility: Bool = false
+    historyVisibility: HistoryVisibility = .shared, canChangeHistoryVisibility: Bool = false,
+    canManageMeetings: Bool = false
   ) {
+    self.canManageMeetings = canManageMeetings
     self.historyVisibility = historyVisibility
     self.canChangeHistoryVisibility = canChangeHistoryVisibility
     self.canPin = canPin

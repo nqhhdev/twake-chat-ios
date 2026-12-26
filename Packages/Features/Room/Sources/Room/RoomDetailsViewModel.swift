@@ -229,7 +229,6 @@ public final class RoomDetailsViewModel {
       guard case .loaded = state else { continue }
       await reloadDetails()
       if !isChangingChannel { await loadChannel() }
-      await meetings?.load()
       try? await reloadClock.sleep(for: settle)
       if Task.isCancelled { return }
     }

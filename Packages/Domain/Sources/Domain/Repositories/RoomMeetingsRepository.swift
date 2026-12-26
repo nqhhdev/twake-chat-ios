@@ -8,35 +8,47 @@ public enum RoomMeetingsError: Error, Equatable {
 
 public protocol RoomMeetingsRepository: Sendable {
   func meetingStates(roomId: String) async -> [RoomMeetingState]?
-  func meetingCard(eventId: String, roomId: String) async -> AsyncStream<MeetingCard?>
+  func knownMeetingStates(roomId: String) async -> [RoomMeetingState]
+  func knownMeetingCard(eventId: String, roomId: String) async -> MeetingCard?
   func currentMeetingCard(eventId: String, roomId: String) async -> MeetingCard?
+  func meetingCard(eventId: String, roomId: String) async -> AsyncStream<MeetingCard?>
   func canManageMeetings(roomId: String) async -> Bool
   func associateMeeting(eventId: String, roomId: String) async throws(RoomMeetingsError)
   func removeMeeting(stateKey: String, roomId: String) async throws(RoomMeetingsError)
 }
 
 extension RoomMeetingsRepository {
-  public func meetingLinks(roomId: String) async -> RoomMeetingLinks {
-    guard await canManageMeetings(roomId: roomId), let states = await meetingStates(roomId: roomId)
-    else { return RoomMeetingLinks(canManage: false) }
-    return await meetingLinks(of: states, roomId: roomId)
+  public func knownMeetingLinks(roomId: String) async -> RoomMeetingLinks {
+    let states = await knownMeetingStates(roomId: roomId)
+    var cards: [String: MeetingCard] = [:]
+    for case .pointer(let eventId) in states.map(\.content) {
+      cards[eventId] = await knownMeetingCard(eventId: eventId, roomId: roomId)
+    }
+    return RoomMeetingLinks(states: states, cards: cards)
   }
 
-  public func meetingLinks(of states: [RoomMeetingState], roomId: String) async
-    -> RoomMeetingLinks
+  public func requireNotAssociated(_ card: MeetingCard, eventId: String, roomId: String)
+    async throws(RoomMeetingsError)
   {
-    var eventIds: Set<String> = []
-    var uids: Set<String> = []
-    for state in states {
-      switch state.content {
-      case .meeting(let card):
-        if let uid = card.uid { uids.insert(uid) }
-      case .pointer(let eventId):
-        eventIds.insert(eventId)
-        let card = await currentMeetingCard(eventId: eventId, roomId: roomId)
-        if let uid = card?.uid { uids.insert(uid) }
-      }
+    guard let states = await meetingStates(roomId: roomId) else { throw .unavailable }
+    let pointers = states.compactMap { state -> String? in
+      if case .pointer(let pointer) = state.content { pointer } else { nil }
     }
-    return RoomMeetingLinks(canManage: true, eventIds: eventIds, uids: uids)
+    let cards = await meetingCards(eventIds: pointers, roomId: roomId)
+    let links = RoomMeetingLinks(states: states, cards: cards)
+    guard links.allowsAssociating(card, eventId: eventId) else { throw .duplicate }
+  }
+
+  private func meetingCards(eventIds: [String], roomId: String) async -> [String: MeetingCard] {
+    await withTaskGroup(of: (String, MeetingCard?).self) { group in
+      for eventId in eventIds {
+        group.addTask {
+          (eventId, await currentMeetingCard(eventId: eventId, roomId: roomId))
+        }
+      }
+      var cards: [String: MeetingCard] = [:]
+      for await (eventId, card) in group { cards[eventId] = card }
+      return cards
+    }
   }
 }

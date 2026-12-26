@@ -191,7 +191,7 @@ public struct RoomDetailsScreen: View {
         if let channel = viewModel.channel {
           ChannelSettingsSection(viewModel: viewModel, channel: channel)
         }
-        if let meetings = viewModel.meetings, !meetings.meetings.isEmpty {
+        if let meetings = viewModel.meetings, meetings.showsSection {
           RoomMeetingsSection(viewModel: meetings)
         }
         if viewModel.hasContentTabs {

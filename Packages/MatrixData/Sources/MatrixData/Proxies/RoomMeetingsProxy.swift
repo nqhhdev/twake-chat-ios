@@ -6,12 +6,31 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
   let clientProxy: @Sendable () async -> ClientProxy?
 
   func meetingStates(roomId: String) async -> [RoomMeetingState]? {
-    guard let (client, room) = await room(roomId), !room.isSpace(),
+    guard let (client, room) = await room(roomId) else { return nil }
+    guard !room.isSpace() else { return [] }
+    guard
       let request = ClientServerRequest.make(
         client: client.client, path: "rooms/\(ClientServerRequest.encode(roomId))/state"),
-      let (status, data) = await ClientServerRequest.answer(request), status == 200
+      let state = await RoomStateStore.shared.read(
+        accountId: Self.account(client), roomId: roomId, request: request)
     else { return nil }
-    return RoomMeetingState.read(roomState: data)
+    let states = RoomMeetingState.read(events: state.events)
+    await client.meetingCards.keep(states, roomId: roomId)
+    return states
+  }
+
+  func knownMeetingStates(roomId: String) async -> [RoomMeetingState] {
+    guard let client = await clientProxy() else { return [] }
+    if let state = await RoomStateStore.shared.cached(
+      accountId: Self.account(client), roomId: roomId)
+    {
+      return RoomMeetingState.read(events: state.events)
+    }
+    return await client.meetingCards.states(roomId: roomId)
+  }
+
+  func knownMeetingCard(eventId: String, roomId: String) async -> MeetingCard? {
+    await clientProxy()?.meetingCards.card(eventId: eventId, roomId: roomId)
   }
 
   func canManageMeetings(roomId: String) async -> Bool {
@@ -42,11 +61,17 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
       continuation.finish()
       return cards
     }
+    let cache = client.meetingCards
     let reading = Task {
-      continuation.yield(await Self.card(eventId, in: timeline))
+      let publish = { @Sendable in
+        let card = await Self.card(eventId, in: timeline)
+        if let card { await cache.keep(card, eventId: eventId, roomId: roomId) }
+        continuation.yield(card)
+      }
+      await publish()
       for await _ in diffs {
         guard !Task.isCancelled else { break }
-        continuation.yield(await Self.card(eventId, in: timeline))
+        await publish()
       }
       continuation.finish()
     }
@@ -60,15 +85,16 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
   }
 
   func currentMeetingCard(eventId: String, roomId: String) async -> MeetingCard? {
-    guard let (_, room) = await room(roomId),
-      let timeline = try? await Self.timeline(on: eventId, in: room)
-    else { return nil }
-    return await Self.card(eventId, in: timeline)
+    guard let (client, room) = await room(roomId) else { return nil }
+    return await client.meetingCards.resolve(eventId: eventId, roomId: roomId) {
+      guard let timeline = try? await Self.timeline(on: eventId, in: room) else { return nil }
+      return await Self.card(eventId, in: timeline)
+    }
   }
 
   func associateMeeting(eventId: String, roomId: String) async throws(RoomMeetingsError) {
     guard await canManageMeetings(roomId: roomId) else { throw .notAllowed }
-    guard let (_, room) = await room(roomId),
+    guard let (client, room) = await room(roomId),
       let timeline = try? await Self.timeline(on: eventId, in: room),
       let item = try? await timeline.getEventTimelineItemByEventId(eventId: eventId),
       case .msgLike = item.content
@@ -78,20 +104,25 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
       let card = MeetingCard.read(
         originalJSON: debug.originalJson, latestEditJSON: debug.latestEditJson)
     else { throw .unavailable }
-    let links = await meetingLinks(roomId: roomId)
-    guard links.allowsAssociating(card, eventId: eventId) else { throw .duplicate }
+    await RoomStateStore.shared.invalidate(accountId: Self.account(client), roomId: roomId)
+    try await requireNotAssociated(card, eventId: eventId, roomId: roomId)
     let isEncrypted = (try? await room.latestEncryptionState()) != .notEncrypted
     guard
       let content = RoomMeetingContent.state(
         eventId: eventId, isEncrypted: isEncrypted, originalJSON: debug.originalJson,
         latestEditJSON: debug.latestEditJson)
     else { throw .unavailable }
-    try await write(content, stateKey: UUID().uuidString.lowercased(), roomId: roomId)
+    let stateKey = UUID().uuidString.lowercased()
+    try await write(content, stateKey: stateKey, roomId: roomId)
+    await client.meetingCards.keep(card, eventId: eventId, roomId: roomId)
+    await client.meetingCards.add(
+      RoomMeetingState(stateKey: stateKey, content: .pointer(eventId: eventId)), roomId: roomId)
   }
 
   func removeMeeting(stateKey: String, roomId: String) async throws(RoomMeetingsError) {
     guard await canManageMeetings(roomId: roomId) else { throw .notAllowed }
     try await write(Data("{}".utf8), stateKey: stateKey, roomId: roomId)
+    await clientProxy()?.meetingCards.remove(stateKey: stateKey, roomId: roomId)
   }
 
   private func write(_ content: Data, stateKey: String, roomId: String)
@@ -106,6 +137,11 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
     request.httpBody = content
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     guard await ClientServerRequest.succeeds(request) else { throw .unavailable }
+    await RoomStateStore.shared.invalidate(accountId: Self.account(client), roomId: roomId)
+  }
+
+  private static func account(_ client: ClientProxy) -> String {
+    (try? client.userId) ?? ""
   }
 
   private func room(_ roomId: String) async -> (ClientProxy, Room)? {

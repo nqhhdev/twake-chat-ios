@@ -19,8 +19,8 @@ struct RoomMeetingTests {
     ["type": type, "state_key": key, "content": content]
   }
 
-  private static func read(_ events: [[String: Any]]) -> [RoomMeetingState]? {
-    RoomMeetingState.read(roomState: try! JSONSerialization.data(withJSONObject: events))
+  private static func read(_ events: [[String: Any]]) -> [RoomMeetingState] {
+    RoomMeetingState.read(events: events)
   }
 
   private static func message(_ meeting: [String: Any]) -> String {
@@ -42,13 +42,12 @@ struct RoomMeetingTests {
     return RoomMeeting(stateKey: key, card: card)
   }
 
-  @Test func readsPointersAndMeetingsInEitherShape() throws {
-    let states = try #require(
-      Self.read([
-        Self.state(["event_id": "$a"], key: "a"),
-        Self.state(Self.meeting, key: "b"),
-        Self.state(["app.twake.chat.meeting": Self.meeting], key: "c"),
-      ]))
+  @Test func readsPointersAndMeetingsInEitherShape() {
+    let states = Self.read([
+      Self.state(["event_id": "$a"], key: "a"),
+      Self.state(Self.meeting, key: "b"),
+      Self.state(["app.twake.chat.meeting": Self.meeting], key: "c"),
+    ])
 
     #expect(states.map(\.stateKey) == ["a", "b", "c"])
     #expect(states[0].content == .pointer(eventId: "$a"))
@@ -70,7 +69,6 @@ struct RoomMeetingTests {
     ])
 
     #expect(states == [])
-    #expect(RoomMeetingState.read(roomState: Data("{}".utf8)) == nil)
   }
 
   @Test func theEncryptedStateHoldsOnlyThePointer() {
@@ -119,14 +117,104 @@ struct RoomMeetingTests {
     #expect(card.isOver(at: day.addingTimeInterval(86_400)))
   }
 
-  @Test func associatingIsOfferedOncePerUidAndOnlyWithTheRight() {
-    let card = MeetingCard(
-      title: "x", schedule: .timed(start: Self.now, end: Self.now), uid: "u1")
+  @Test func keepsTheNewestHundredByServerTime() {
+    let events = (0..<120).map { index in
+      var event = Self.state(["event_id": "$\(index)"], key: "\(index)")
+      event["origin_server_ts"] = index
+      return event
+    }
 
-    #expect(RoomMeetingLinks(canManage: true).allowsAssociating(card, eventId: "$a"))
-    #expect(!RoomMeetingLinks(canManage: false).allowsAssociating(card, eventId: "$a"))
-    #expect(!RoomMeetingLinks(canManage: true, uids: ["u1"]).allowsAssociating(card, eventId: "$a"))
-    #expect(
-      !RoomMeetingLinks(canManage: true, eventIds: ["$a"]).allowsAssociating(card, eventId: "$a"))
+    let states = Self.read(events)
+
+    #expect(states.count == 100)
+    #expect(states.first?.stateKey == "119")
+    #expect(states.last?.stateKey == "20")
   }
+
+  @Test func associatingIsOfferedOncePerUidAndEvent() {
+    let card = Self.card(uid: "u1")
+
+    #expect(RoomMeetingLinks().allowsAssociating(card, eventId: "$a"))
+    #expect(!RoomMeetingLinks(uids: ["u1"]).allowsAssociating(card, eventId: "$a"))
+    #expect(!RoomMeetingLinks(eventIds: ["$a"]).allowsAssociating(card, eventId: "$a"))
+  }
+
+  @Test func aFailedStateReadIsNotADuplicate() async {
+    let repository = Stub(states: nil)
+
+    await #expect(throws: RoomMeetingsError.unavailable) {
+      try await repository.requireNotAssociated(
+        Self.card(uid: "u1"), eventId: "$a", roomId: "!r")
+    }
+  }
+
+  @Test func aPointerWithTheSameUidIsADuplicate() async {
+    let repository = Stub(
+      states: [RoomMeetingState(stateKey: "k", content: .pointer(eventId: "$b"))],
+      card: Self.card(uid: "u1"))
+
+    await #expect(throws: RoomMeetingsError.duplicate) {
+      try await repository.requireNotAssociated(
+        Self.card(uid: "u1"), eventId: "$a", roomId: "!r")
+    }
+  }
+
+  @Test func resolvesAtMostFourAtATimeAndOncePerEvent() async {
+    let cards = MeetingCards()
+    let gauge = Gauge()
+    let card = Self.card(uid: "u1")
+
+    await withTaskGroup(of: Void.self) { group in
+      for index in 0..<40 {
+        group.addTask {
+          _ = await cards.resolve(eventId: "$\(index % 20)", roomId: "!r") {
+            await gauge.enter()
+            for _ in 0..<20 { await Task.yield() }
+            await gauge.leave()
+            return card
+          }
+        }
+      }
+    }
+
+    #expect(await gauge.peak <= MeetingCards.resolveLimit)
+    #expect(await gauge.total == 20)
+    #expect(await cards.card(eventId: "$0", roomId: "!r") == card)
+  }
+
+  private static func card(uid: String) -> MeetingCard {
+    MeetingCard(title: "x", schedule: .timed(start: now, end: now), uid: uid)
+  }
+}
+
+private actor Gauge {
+  private var running = 0
+  private(set) var peak = 0
+  private(set) var total = 0
+
+  func enter() {
+    running += 1
+    total += 1
+    peak = max(peak, running)
+  }
+
+  func leave() {
+    running -= 1
+  }
+}
+
+private struct Stub: RoomMeetingsRepository {
+  let states: [RoomMeetingState]?
+  var card: MeetingCard?
+
+  func meetingStates(roomId: String) async -> [RoomMeetingState]? { states }
+  func knownMeetingStates(roomId: String) async -> [RoomMeetingState] { states ?? [] }
+  func knownMeetingCard(eventId: String, roomId: String) async -> MeetingCard? { card }
+  func currentMeetingCard(eventId: String, roomId: String) async -> MeetingCard? { card }
+  func meetingCard(eventId: String, roomId: String) async -> AsyncStream<MeetingCard?> {
+    AsyncStream { $0.finish() }
+  }
+  func canManageMeetings(roomId: String) async -> Bool { true }
+  func associateMeeting(eventId: String, roomId: String) async throws(RoomMeetingsError) {}
+  func removeMeeting(stateKey: String, roomId: String) async throws(RoomMeetingsError) {}
 }

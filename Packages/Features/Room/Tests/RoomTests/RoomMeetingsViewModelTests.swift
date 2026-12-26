@@ -69,14 +69,58 @@ struct RoomMeetingsViewModelTests {
     await viewModel.loadMeetingLinks(for: message)
     #expect(!viewModel.actionContext(for: message, media: [message]).canAssociateMeeting)
 
-    repository.canManage = true
-    await viewModel.loadMeetingLinks(for: message)
+    viewModel.canManageMeetings = true
     #expect(viewModel.actionContext(for: message, media: [message]).canAssociateMeeting)
 
     repository.states = [RoomMeetingState(stateKey: "k", content: .pointer(eventId: "$b"))]
     repository.publish(card, for: "$b")
     await viewModel.loadMeetingLinks(for: message)
     #expect(!viewModel.actionContext(for: message, media: [message]).canAssociateMeeting)
+    #expect(repository.requests.isEmpty)
+  }
+
+  @Test func showsAnErrorWhenTheStateCannotBeReadAndReadsOnce() async {
+    repository.states = nil
+    let viewModel = RoomMeetingsViewModel(repository: repository, roomId: "!r")
+
+    await viewModel.load()
+    #expect(viewModel.loadFailed)
+    #expect(viewModel.showsSection)
+
+    repository.states = [RoomMeetingState(stateKey: "k", content: .meeting(card))]
+    await viewModel.load()
+    await viewModel.load()
+    #expect(!viewModel.loadFailed)
+    #expect(repository.requests == ["states", "states"])
+  }
+
+  @Test func followsOnlyTheNewestFourWithoutDetails() async {
+    repository.states = (0..<6).map {
+      RoomMeetingState(stateKey: "\($0)", content: .pointer(eventId: "$\($0)"))
+    }
+    let viewModel = RoomMeetingsViewModel(repository: repository, roomId: "!r")
+
+    await viewModel.load()
+    while repository.followed.count < 4 { await Task.yield() }
+
+    #expect(repository.followed == ["$0", "$1", "$2", "$3"])
+    repository.publish(card, for: "$0")
+    while !repository.followed.contains("$4") { await Task.yield() }
+  }
+
+  @Test func showsOneUidOnceAndRemovesEveryCopy() async {
+    repository.states = [
+      RoomMeetingState(stateKey: "new", content: .meeting(card)),
+      RoomMeetingState(stateKey: "old", content: .meeting(card)),
+    ]
+    let viewModel = RoomMeetingsViewModel(repository: repository, roomId: "!r")
+    await viewModel.load()
+
+    #expect(viewModel.meetings.map(\.stateKey) == ["new"])
+    await viewModel.remove(viewModel.meetings[0])
+
+    #expect(repository.removed == ["new", "old"])
+    #expect(viewModel.meetings.isEmpty)
   }
 
   @Test func associatingWritesTheCardsEvent() async {

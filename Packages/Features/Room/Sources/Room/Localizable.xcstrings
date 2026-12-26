@@ -49,10 +49,16 @@
         "vi": {"stringUnit": {"state": "translated", "value": "Không thể gỡ cuộc họp."}}
       }
     },
-    "Meeting options": {
+    "Meeting options for %@": {
       "localizations": {
-        "fr": {"stringUnit": {"state": "translated", "value": "Options de la réunion"}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Tuỳ chọn cuộc họp"}}
+        "fr": {"stringUnit": {"state": "translated", "value": "Options de la réunion %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tuỳ chọn cho cuộc họp %@"}}
+      }
+    },
+    "Could not load the meetings.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de charger les réunions."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không tải được các cuộc họp."}}
       }
     },
     "You started a voice call": {

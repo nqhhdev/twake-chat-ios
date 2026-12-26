@@ -4,7 +4,10 @@ import Observation
 
 @MainActor @Observable
 public final class RoomMeetingsViewModel {
+  static let followLimit = 4
+
   public private(set) var canManage = false
+  public private(set) var loadFailed = false
   public private(set) var errorMessage: String?
   private var states: [RoomMeetingState] = []
   private var cards: [String: MeetingCard] = [:]
@@ -12,7 +15,8 @@ public final class RoomMeetingsViewModel {
   @ObservationIgnored private let repository: any RoomMeetingsRepository
   @ObservationIgnored private let roomId: String
   @ObservationIgnored private let followers = Followers()
-  @ObservationIgnored private var loads = 0
+  @ObservationIgnored private var isLoaded = false
+  @ObservationIgnored private var isLoading = false
 
   init(repository: any RoomMeetingsRepository, roomId: String) {
     self.repository = repository
@@ -20,56 +24,97 @@ public final class RoomMeetingsViewModel {
   }
 
   public var meetings: [RoomMeeting] {
-    states.map { state in
-      switch state.content {
-      case .meeting(let card):
-        RoomMeeting(stateKey: state.stateKey, card: card)
-      case .pointer(let eventId):
-        RoomMeeting(stateKey: state.stateKey, eventId: eventId, card: cards[eventId])
-      }
+    var shown: Set<String> = []
+    return states.compactMap { state -> RoomMeeting? in
+      let meeting =
+        switch state.content {
+        case .meeting(let card):
+          RoomMeeting(stateKey: state.stateKey, card: card)
+        case .pointer(let eventId):
+          RoomMeeting(stateKey: state.stateKey, eventId: eventId, card: cards[eventId])
+        }
+      if let uid = meeting.card?.uid, !shown.insert(uid).inserted { return nil }
+      return meeting
     }
   }
 
+  public var showsSection: Bool { loadFailed || !states.isEmpty }
+
   public func load() async {
-    loads += 1
-    let load = loads
-    let canManage = await repository.canManageMeetings(roomId: roomId)
-    let read = await repository.meetingStates(roomId: roomId)
-    guard load == loads else { return }
-    self.canManage = canManage
-    guard let read else { return }
+    guard !isLoaded, !isLoading else { return }
+    isLoading = true
+    defer { isLoading = false }
+    canManage = await repository.canManageMeetings(roomId: roomId)
+    guard let read = await repository.meetingStates(roomId: roomId) else {
+      loadFailed = true
+      return
+    }
+    loadFailed = false
+    isLoaded = true
     states = read
-    followPointers()
+    await resolvePointers()
+    followNewestUnresolved()
   }
 
   public func remove(_ meeting: RoomMeeting) async {
     errorMessage = nil
+    let same = states.filter { state in
+      if state.stateKey == meeting.stateKey { return true }
+      guard let uid = meeting.card?.uid else { return false }
+      return card(of: state)?.uid == uid
+    }
     do {
-      try await repository.removeMeeting(stateKey: meeting.stateKey, roomId: roomId)
-      loads += 1
-      states.removeAll { $0.stateKey == meeting.stateKey }
-      followPointers()
+      for state in same {
+        try await repository.removeMeeting(stateKey: state.stateKey, roomId: roomId)
+        states.removeAll { $0.stateKey == state.stateKey }
+      }
     } catch {
       errorMessage = localized("Could not remove the meeting.")
     }
+    followNewestUnresolved()
   }
 
-  private func followPointers() {
-    var wanted: Set<String> = []
-    for state in states {
-      if case .pointer(let eventId) = state.content { wanted.insert(eventId) }
+  private func card(of state: RoomMeetingState) -> MeetingCard? {
+    switch state.content {
+    case .meeting(let card): card
+    case .pointer(let eventId): cards[eventId]
     }
+  }
+
+  private var pointers: [String] {
+    states.compactMap { state in
+      if case .pointer(let eventId) = state.content { eventId } else { nil }
+    }
+  }
+
+  private func resolvePointers() async {
+    await withTaskGroup(of: (String, MeetingCard?).self) { group in
+      for eventId in pointers {
+        group.addTask { [repository, roomId] in
+          (eventId, await repository.currentMeetingCard(eventId: eventId, roomId: roomId))
+        }
+      }
+      for await (eventId, card) in group {
+        if let card { cards[eventId] = card }
+      }
+    }
+  }
+
+  private func followNewestUnresolved() {
+    let wanted = Array(pointers.filter { cards[$0] == nil }.prefix(Self.followLimit))
     for eventId in followers.tasks.keys where !wanted.contains(eventId) {
       followers.tasks.removeValue(forKey: eventId)?.cancel()
-      cards[eventId] = nil
     }
     for eventId in wanted where followers.tasks[eventId] == nil {
       followers.tasks[eventId] = Task { [weak self, repository, roomId] in
         for await card in await repository.meetingCard(eventId: eventId, roomId: roomId) {
           guard !Task.isCancelled, let self else { return }
-          cards[eventId] = card
+          if let card {
+            cards[eventId] = card
+            followNewestUnresolved()
+            return
+          }
         }
-        if !Task.isCancelled { self?.followers.tasks[eventId] = nil }
       }
     }
   }

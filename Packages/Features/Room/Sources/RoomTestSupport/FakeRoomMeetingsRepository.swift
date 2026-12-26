@@ -10,6 +10,7 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
   private var _associated: [String] = []
   private var _removed: [String] = []
   private var _writeError: RoomMeetingsError?
+  private var _requests: [String] = []
 
   public init() {}
 
@@ -28,6 +29,7 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
     set { lock.withLock { _writeError = newValue } }
   }
 
+  public var requests: [String] { lock.withLock { _requests } }
   public var associated: [String] { lock.withLock { _associated } }
   public var removed: [String] { lock.withLock { _removed } }
   public var followed: Set<String> { lock.withLock { Set(_followers.keys) } }
@@ -40,7 +42,16 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
     follower?.yield(card)
   }
 
-  public func meetingStates(roomId: String) async -> [RoomMeetingState]? { states }
+  public func meetingStates(roomId: String) async -> [RoomMeetingState]? {
+    lock.withLock { _requests.append("states") }
+    return states
+  }
+
+  public func knownMeetingStates(roomId: String) async -> [RoomMeetingState] { states ?? [] }
+
+  public func knownMeetingCard(eventId: String, roomId: String) async -> MeetingCard? {
+    lock.withLock { _cards[eventId] }
+  }
 
   public func meetingCard(eventId: String, roomId: String) async -> AsyncStream<MeetingCard?> {
     let (cards, continuation) = AsyncStream<MeetingCard?>.makeStream()
@@ -53,7 +64,10 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
   }
 
   public func currentMeetingCard(eventId: String, roomId: String) async -> MeetingCard? {
-    lock.withLock { _cards[eventId] }
+    lock.withLock {
+      _requests.append(eventId)
+      return _cards[eventId]
+    }
   }
 
   public func canManageMeetings(roomId: String) async -> Bool { canManage }

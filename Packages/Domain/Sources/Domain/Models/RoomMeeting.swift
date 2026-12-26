@@ -9,28 +9,32 @@ public struct RoomMeetingState: Sendable, Equatable {
   public let stateKey: String
   public let content: Content
 
-  public init(stateKey: String, content: Content) {
+  public let serverTime: Int64
+
+  public init(stateKey: String, content: Content, serverTime: Int64 = 0) {
     self.stateKey = stateKey
     self.content = content
+    self.serverTime = serverTime
   }
 
-  private static let stateLimit = 4_194_304
   private static let countLimit = 100
   private static let idLimit = 255
 
-  public static func read(roomState: Data) -> [RoomMeetingState]? {
-    guard roomState.count <= stateLimit,
-      let events = try? JSONSerialization.jsonObject(with: roomState) as? [Any]
-    else { return nil }
-    let states = events.lazy.compactMap { value -> RoomMeetingState? in
+  public static func read(events: [Any]) -> [RoomMeetingState] {
+    let states = events.compactMap { value -> RoomMeetingState? in
       guard let event = value as? [String: Any],
         event["type"] as? String == MeetingCard.contentKey,
         let stateKey = event["state_key"] as? String, stateKey.utf8.count <= idLimit,
         let content = (event["content"] as? [String: Any]).flatMap(content)
       else { return nil }
-      return RoomMeetingState(stateKey: stateKey, content: content)
+      return RoomMeetingState(
+        stateKey: stateKey, content: content,
+        serverTime: (event["origin_server_ts"] as? NSNumber)?.int64Value ?? 0)
     }
-    return Array(states.prefix(countLimit))
+    let newestFirst = states.sorted {
+      $0.serverTime == $1.serverTime ? $0.stateKey < $1.stateKey : $0.serverTime > $1.serverTime
+    }
+    return Array(newestFirst.prefix(countLimit))
   }
 
   private static func content(_ object: [String: Any]) -> Content? {
@@ -83,18 +87,31 @@ public struct RoomMeeting: Sendable, Equatable, Identifiable {
 }
 
 public struct RoomMeetingLinks: Sendable, Equatable {
-  public let canManage: Bool
   public let eventIds: Set<String>
   public let uids: Set<String>
 
-  public init(canManage: Bool, eventIds: Set<String> = [], uids: Set<String> = []) {
-    self.canManage = canManage
+  public init(eventIds: Set<String> = [], uids: Set<String> = []) {
     self.eventIds = eventIds
     self.uids = uids
   }
 
+  public init(states: [RoomMeetingState], cards: [String: MeetingCard]) {
+    var eventIds: Set<String> = []
+    var uids: Set<String> = []
+    for state in states {
+      switch state.content {
+      case .meeting(let card):
+        if let uid = card.uid { uids.insert(uid) }
+      case .pointer(let eventId):
+        eventIds.insert(eventId)
+        if let uid = cards[eventId]?.uid { uids.insert(uid) }
+      }
+    }
+    self.init(eventIds: eventIds, uids: uids)
+  }
+
   public func allowsAssociating(_ card: MeetingCard, eventId: String) -> Bool {
-    canManage && !eventIds.contains(eventId) && card.uid.map(uids.contains) != true
+    !eventIds.contains(eventId) && card.uid.map(uids.contains) != true
   }
 }
 

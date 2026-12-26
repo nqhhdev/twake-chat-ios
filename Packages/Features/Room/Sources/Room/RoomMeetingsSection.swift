@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RoomMeetingsSection: View {
   let viewModel: RoomMeetingsViewModel
+  @Environment(MeetCallViewModel.self) private var calls: MeetCallViewModel?
 
   var body: some View {
     let meetings = viewModel.meetings
@@ -13,9 +14,13 @@ struct RoomMeetingsSection: View {
       if meetings.count > preview.count {
         NavigationLink {
           RoomMeetingsScreen(viewModel: viewModel)
+            .environment(calls)
         } label: {
           Text(localized("See all"))
         }
+      }
+      if viewModel.loadFailed {
+        Text(localized("Could not load the meetings.")).foregroundStyle(SysColors.error)
       }
       if let message = viewModel.errorMessage {
         Text(message).foregroundStyle(SysColors.error)
@@ -45,6 +50,8 @@ struct RoomMeetingRow: View {
   let meeting: RoomMeeting
   let viewModel: RoomMeetingsViewModel
 
+  private var title: String { meeting.card?.title ?? localized("Details unavailable") }
+
   var body: some View {
     HStack(alignment: .top) {
       if let card = meeting.card {
@@ -66,7 +73,7 @@ struct RoomMeetingRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(localized("Meeting options"))
+        .accessibilityLabel(localized("Meeting options for \(title)"))
       }
     }
   }

@@ -15,6 +15,7 @@ import os
 public final class ClientProxy: Sendable {
   let client: Client
   let focusKeys = FocusKeys()
+  let meetingCards = MeetingCards()
   private let sync: SyncServiceHolder
   public let syncStates: AsyncStream<SyncState>
   /// Keeps the SDK's delegate registration alive for as long as this proxy lives.

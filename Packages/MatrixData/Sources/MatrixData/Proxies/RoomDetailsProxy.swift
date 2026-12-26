@@ -136,7 +136,10 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
         canPin: powerLevels?.canOwnUserPinUnpin() ?? true,
         historyVisibility: Self.historyVisibility(info.historyVisibility),
         canChangeHistoryVisibility: !info.isDirect && !info.isSpace
-          && (powerLevels?.canOwnUserSendState(stateEvent: .roomHistoryVisibility) ?? false)
+          && (powerLevels?.canOwnUserSendState(stateEvent: .roomHistoryVisibility) ?? false),
+        canManageMeetings: !info.isSpace
+          && (powerLevels?.canOwnUserSendState(
+            stateEvent: stateEventTypeFromString(s: MeetingCard.contentKey)) ?? false)
       )
     } catch {
       throw .requestFailed
