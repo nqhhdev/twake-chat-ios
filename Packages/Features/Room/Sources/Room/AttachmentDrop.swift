@@ -62,20 +62,26 @@ enum AttachmentDrop {
     _ providers: [NSItemProvider], in account: URL,
     then deliver: @escaping @MainActor ([AttachmentLoader.Loaded]) -> Void
   ) {
-    let pictures = providers.compactMap { provider in
-      fileType(of: provider).flatMap { $0.conforms(to: .image) ? (provider, $0) : nil }
-    }
+    let pictures = pictures(in: providers)
     guard !pictures.isEmpty else { return }
     let gathering = DropGathering(count: pictures.count, deliver: deliver)
     for (index, (provider, type)) in pictures.enumerated() {
       _ = provider.loadDataRepresentation(for: type) { @Sendable data, _ in
         Task { @MainActor in
-          let loaded = data.flatMap(UIImage.init(data:))
-            .flatMap { AttachmentLoader.load(image: $0, in: account) }
-          gathering.receive(loaded, at: index)
+          gathering.receive(picture(from: data, in: account), at: index)
         }
       }
     }
+  }
+
+  static func pictures(in providers: [NSItemProvider]) -> [(NSItemProvider, UTType)] {
+    providers.compactMap { provider in
+      fileType(of: provider).flatMap { $0.conforms(to: .image) ? (provider, $0) : nil }
+    }
+  }
+
+  static func picture(from data: Data?, in account: URL) -> AttachmentLoader.Loaded? {
+    data.flatMap(UIImage.init(data:)).flatMap { AttachmentLoader.load(image: $0, in: account) }
   }
 
   static func stage(_ url: URL, named name: String, in account: URL)

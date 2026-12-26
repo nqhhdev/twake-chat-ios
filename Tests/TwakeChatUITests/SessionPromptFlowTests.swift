@@ -25,7 +25,7 @@ final class SessionPromptFlowTests: XCTestCase {
     signIn(app)
     dismissSavePassword(app)
 
-    let compose = app.buttons["New chat"].firstMatch
+    let compose = app.buttons[A11yIdentifiers.chatList.newChat]
     XCTAssertTrue(compose.waitForExistence(timeout: Self.timeout))
     compose.tap()
     let cancel = app.buttons["Cancel"].firstMatch
