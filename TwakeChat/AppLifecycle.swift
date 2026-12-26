@@ -96,7 +96,8 @@ final class AppLifecycle {
   }
 
   private func enterBackground() {
-    Task { try? await UNUserNotificationCenter.current().setBadgeCount(badgeTotal(unreadCount())) }
+    let total = badgeTotal(unreadCount())
+    Task { try? await UNUserNotificationCenter.current().setBadgeCount(total) }
     guard let sync, pausing == nil else { return }
     endBackgroundTask()
     endAssertion = assertions.begin("Sync") { [weak self] in

@@ -495,6 +495,8 @@ public final class ChatListViewModel {
     }
   }
 
+  @ObservationIgnored public var onRooms: (@MainActor ([RoomSummary], [RoomSummary]) -> Void)?
+
   /// Loads a room's picture as data, for the avatar.
   public var mediaPreviews: (any MediaPreviewRepository)? {
     didSet {
@@ -564,6 +566,7 @@ public final class ChatListViewModel {
     checkCallAvailability()
     for await list in rooms where thisStart == startCount {
       state = list.isEmpty ? .empty : .loaded(list)
+      onRooms?(allJoinedRooms, unloadedFavourites)
       if list.contains(where: \.hasActiveCall) { checkCallAvailability() }
       await dropGoneReports()
       await reportGoneRooms(list)

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fails when TwakeChat, NSE or share extension has no PrivacyInfo.xcprivacy, or when its own sources or a local
+# Fails when TwakeChat, NSE, share or widget extension has no PrivacyInfo.xcprivacy, or when its own sources or a local
 # package it links use a required-reason API whose category the manifest does not declare with a reason (#317).
 # UserDefaults(suiteName:) is App Group access and needs reason 1C8F.1. Comments and string literals are ignored.
 # Usage: scripts/check-privacy-manifest.sh [ROOT]
@@ -10,7 +10,7 @@ else
   cd "$(dirname "$0")/.."
 fi
 
-targets="TwakeChat TwakeChatNSE TwakeChatShare"
+targets="TwakeChat TwakeChatNSE TwakeChatShare TwakeChatWidgets"
 project=TwakeChat.xcodeproj/project.pbxproj
 
 apis="
@@ -212,4 +212,4 @@ done
 if [ "$violations" -ne 0 ]; then
   exit 1
 fi
-echo "PrivacyInfo check passed: 3 manifest(s), no undeclared required-reason API."
+echo "PrivacyInfo check passed: 4 manifest(s), no undeclared required-reason API."

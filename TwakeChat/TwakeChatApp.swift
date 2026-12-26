@@ -17,9 +17,13 @@ struct TwakeChatApp: App {
     else {
       preconditionFailure("The app's entitlements give it no App Group or Keychain access group.")
     }
+    let appLock = AppLock(shared: .inAppGroup())
+    let widgets = Widgets.inAppGroup(registry: registry)
+    appLock.onEnabledChange = { widgets?.privacyChanged() }
     let composition = AppComposition(
-      registry: registry, accessGroup: accessGroup, appLock: AppLock(shared: .inAppGroup()),
-      badges: AccountBadges.inAppGroup(), calls: AccountCallAvailability.inAppGroup())
+      registry: registry, accessGroup: accessGroup, appLock: appLock,
+      badges: AccountBadges.inAppGroup(), calls: AccountCallAvailability.inAppGroup(),
+      widgets: widgets)
     #if DEBUG
       E2EHarness.resetIfAsked(
         storeDirectory: registry.storeDirectory(for: .legacy),
@@ -38,6 +42,7 @@ struct TwakeChatApp: App {
         callSystem: AppComposition.callSystem,
         leftovers: LeftoverStoreSweep(registry: registry, sessionStore: composition.sessionStore),
         meetingReminders: MeetingReminders(accounts: { registry.load() }),
+        widgets: widgets,
         makeRoot: composition.root(for:onSessionChange:)))
   }
 
@@ -46,6 +51,7 @@ struct TwakeChatApp: App {
       AccountsView(accounts: accounts)
         .onChange(of: scenePhase) { _, phase in
           accounts.root.lifecycle.phaseChanged(to: phase)
+          if phase == .background { accounts.widgets?.enteredBackground() }
           if phase != .inactive {
             Task { await accounts.refreshMeetingReminders() }
           }
@@ -59,6 +65,8 @@ struct TwakeChatApp: App {
         .onOpenURL { url in
           if url == SharedInbox.openURL {
             Task { await accounts.openShare() }
+          } else if let link = WidgetLink(url: url) {
+            Task { await accounts.open(link) }
           } else {
             accounts.root.links.handle(url)
           }

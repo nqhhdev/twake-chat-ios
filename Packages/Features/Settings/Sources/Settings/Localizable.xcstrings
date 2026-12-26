@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Message previews in widgets": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Aperçus des messages dans les widgets"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xem trước tin nhắn trong tiện ích"}}
+      }
+    },
+    "Widgets can show the last message of your chats on the Home Screen. With App Lock on, they show only the number of unread messages.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Les widgets peuvent afficher le dernier message de vos discussions sur l’écran d’accueil. Lorsque le verrouillage de l’app est activé, ils n’affichent que le nombre de messages non lus."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tiện ích có thể hiển thị tin nhắn cuối của các cuộc trò chuyện trên Màn hình chính. Khi Khoá ứng dụng bật, tiện ích chỉ hiển thị số tin nhắn chưa đọc."}}
+      }
+    },
     "%lld minutes before": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "%lld minutes avant"}},

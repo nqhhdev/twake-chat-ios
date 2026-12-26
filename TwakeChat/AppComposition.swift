@@ -13,6 +13,7 @@ struct AppComposition: Sendable {
   let appLock: AppLock
   let badges: AccountBadges?
   let calls: AccountCallAvailability?
+  var widgets: Widgets?
 
   @MainActor static let audioSession = AudioSessionCoordinator(session: SystemAudioSession())
   @MainActor static let network = NetworkPathWatcher()
@@ -62,7 +63,8 @@ struct AppComposition: Sendable {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: registry.storeDirectory(for: slot), sessionStore: sessionStore(slot),
       signsOutWithoutStore: true,
-      onSessionChange: { change in
+      onSessionChange: { [widgets] change in
+        widgets?.sessionChanged(change, in: slot)
         if case .signedOut(let userId) = change {
           TwakeDriveProxy.forget(userId: userId, in: driveSecrets)
           signOuts.continuation.yield()
@@ -176,6 +178,10 @@ struct AppComposition: Sendable {
       activitySharing: ActivitySharingProxy(authentication: repository), client: repository,
       messageIndex: messageIndex)
     root.meetingReminderRepository = MeetingReminderProxy(authentication: repository)
+    if let widgets {
+      root.widgetSettings = widgets
+      root.onRooms = { widgets.roomsChanged($0, favourites: $1, slot: slot, media: $2) }
+    }
     root.scrollMemory = .stored(in: ScrollPlaceStore.inAppGroup(), for: slot)
     root.lifecycle.badgeTotal = { [registry, badges] count in
       guard let badges else { return count }

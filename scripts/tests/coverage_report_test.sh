@@ -16,7 +16,7 @@ expect() {
 }
 
 root="$work/root"
-for dir in TwakeChat TwakeChatNSE TwakeChatShare Packages/Domain/Sources/Domain Packages/MatrixData/Sources/MatrixData \
+for dir in TwakeChat TwakeChatNSE TwakeChatShare TwakeChatWidgets Packages/Domain/Sources/Domain Packages/MatrixData/Sources/MatrixData \
   Packages/Features/Room/Sources/Room Packages/Features/Room/Sources/RoomTestSupport Packages/Features/Sources/Features; do
   mkdir -p "$root/$dir"
 done
