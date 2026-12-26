@@ -47,6 +47,20 @@ struct ScrollPlaceStoreTests {
     store.forget(other)
   }
 
+  @Test func forgettingAllDropsEveryAccountAndNothingElse() throws {
+    let store = try makeStore()
+    let other = AccountSlot(id: "b")
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defaults.set("kept", forKey: "other")
+    store.record(ScrollPlace(roomId: "!a", eventId: "$1"), for: slot)
+    store.record(ScrollPlace(roomId: "!b", eventId: nil), for: other)
+    store.forgetAll()
+    #expect(store.places(for: slot).isEmpty)
+    #expect(store.places(for: other).isEmpty)
+    #expect(defaults.string(forKey: "other") == "kept")
+    defaults.removeObject(forKey: "other")
+  }
+
   @Test func unreadableDataIsEmpty() throws {
     let store = try makeStore()
     let defaults = try #require(UserDefaults(suiteName: suiteName))
