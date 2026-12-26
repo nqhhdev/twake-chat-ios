@@ -146,7 +146,20 @@ struct TimelineRefillTests {
     TimelineItem(id: id, kind: .dayDivider(Date(timeIntervalSince1970: 1_700_000_000)))
   }
 
-  @Test(arguments: TopOfList.allCases)
+  private func waitUntilStill(_ layout: () -> [CGFloat]?) async {
+    var last: [CGFloat] = []
+    var since = ContinuousClock.now
+    await waitUntil(within: .seconds(20)) {
+      let current = layout() ?? []
+      if current.count != last.count || zip(current, last).contains(where: { abs($0 - $1) > 0.5 }) {
+        last = current
+        since = .now
+      }
+      return !current.isEmpty && ContinuousClock.now - since >= .milliseconds(500)
+    }
+  }
+
+  @Test(.serialized, arguments: TopOfList.allCases)
   func anOlderPageDoesNotMoveTheMessagesOnTheScreen(top: TopOfList) async throws {
     let visibleRows = VisibleRows()
     visibleRows.tracksFrames = true
@@ -165,15 +178,19 @@ struct TimelineRefillTests {
     scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
 
     let read = top == .dayDivider ? "1" : "2"
-    let firstHeight = try #require(visibleRows.frames["1"]).height
+    func layout(below firstTop: CGFloat, _ readTop: CGFloat) -> [CGFloat]? {
+      guard let first = visibleRows.frames["1"], let row = visibleRows.frames[read],
+        first.minY > firstTop, row.minY > readTop
+      else { return nil }
+      return [first.minY, first.height, row.minY, scroll.contentOffset.y]
+    }
+    await waitUntilStill { layout(below: -.infinity, -.infinity) }
+    let first = try #require(visibleRows.frames["1"])
     let readTop = try #require(visibleRows.frames[read]).minY
     func onScreen() -> CGFloat {
       (visibleRows.frames[read]?.minY ?? .infinity) - scroll.contentOffset.y - inset
     }
     let before = onScreen()
-    func lost() -> CGFloat { firstHeight - (visibleRows.frames["1"]?.height ?? 0) }
-    func losesItsName() -> Bool { lost() > 1 }
-    func allowed() -> CGFloat { losesItsName() ? lost() / 2 + 0.5 : 2 }
     let older = (1...20).map { index in
       TimelineItem(
         id: "o\(index)",
@@ -186,12 +203,15 @@ struct TimelineRefillTests {
 
     repository.publish(olderDivider + older + messages(30))
 
-    await waitUntil(within: .seconds(20)) {
-      (visibleRows.frames[read]?.minY ?? readTop) > readTop + 100
-        && abs(onScreen() - before) <= allowed()
-    }
-    #expect(losesItsName() == (top.olderSender == "@bob:example.org"), "\(lost())")
-    #expect(abs(onScreen() - before) <= allowed(), "\(before) \(onScreen()) \(lost())")
+    await waitUntilStill { layout(below: first.minY + 100, readTop + 100) }
+    let height = try #require(visibleRows.frames["1"]).height
+    let lost = first.height - height
+    let losesItsName = lost > 1
+    #expect(
+      losesItsName == (top.olderSender == "@bob:example.org"), "\(first.height) \(height)")
+    #expect(
+      abs(onScreen() - before) <= (losesItsName ? lost / 2 + 0.5 : 2),
+      "\(before) \(onScreen()) \(first.height) \(height)")
     await close(repository, task)
   }
 
