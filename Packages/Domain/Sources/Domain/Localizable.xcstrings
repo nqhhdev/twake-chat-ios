@@ -53,6 +53,22 @@
         }
       }
     },
+    "Chat in Twake Chat: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discussion dans Twake Chat : %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trò chuyện trong Twake Chat: %@"
+          }
+        }
+      }
+    },
     "Spoiler" : {
       "localizations" : {
         "fr" : {

@@ -63,6 +63,10 @@ public final class RoomMeetingsViewModel {
     followNewestUnresolved()
   }
 
+  func calendarDraft(for meeting: RoomMeeting) -> CalendarEventDraft? {
+    meeting.card.map { CalendarEventDraft(meeting: $0, roomId: roomId) }
+  }
+
   public func refresh(_ meeting: RoomMeeting) async {
     guard let eventId = meeting.eventId, kept.remove(eventId) != nil else { return }
     switch await repository.rereadMeetingCard(eventId: eventId, roomId: roomId) {

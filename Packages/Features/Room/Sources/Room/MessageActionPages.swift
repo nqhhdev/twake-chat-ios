@@ -16,6 +16,7 @@ struct MessageActionContext: Equatable, Sendable {
   var canForward = false
   var canPin = false
   var canAssociateMeeting = false
+  var hasMeeting = false
   var canOpenThreads = false
   var canSave = false
   var isSaved = false
@@ -42,6 +43,7 @@ enum MessageActionKind: String, CaseIterable, Sendable {
   case pin
   case unpin
   case associateMeeting
+  case addToCalendar
   case translate
   case showOriginal
   case edit
@@ -105,6 +107,7 @@ enum MessageActionPages {
       sent && context.canSave ? (context.isSaved ? .unsave : .save) : nil,
       sent && context.canPin ? (context.isPinned ? .unpin : .pin) : nil,
       sent && context.canAssociateMeeting ? .associateMeeting : nil,
+      context.hasMeeting ? .addToCalendar : nil,
       translation,
       sent && context.isOwn && context.isEditable && context.canCompose ? .edit : nil,
       context.canAddCaption ? .addCaption : nil,
