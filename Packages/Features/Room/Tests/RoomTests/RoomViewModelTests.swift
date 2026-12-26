@@ -606,7 +606,8 @@ struct RoomViewModelTests {
   /// loaded.
   @Test func aPageInFlightIsNotCountedAsAPage() async {
     let repository = FakeTimelineRepository()
-    repository.loadOlderDelay = .milliseconds(200)
+    let (held, release) = AsyncStream<Void>.makeStream()
+    repository.beforeOlderAnswers = { for await _ in held {} }
     let viewModel = viewModel(repository)
     viewModel.historyLoading = HistoryLoading(maxAutomaticPages: 2, pause: .milliseconds(1))
 
@@ -615,6 +616,7 @@ struct RoomViewModelTests {
     let loop = Task { await viewModel.loadOlderWhileVisible() }
     try? await Task.sleep(for: .milliseconds(100))
     #expect(!viewModel.isHistoryPaused)
+    release.finish()
     _ = await slow.value
     await loop.value
 
@@ -689,6 +691,7 @@ struct RoomViewModelTests {
   @Test func jumpingToAnOlderMessageLoadsPagesUntilItShows() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
+    viewModel.rowsClock = TestClock()
     let task = Task { await viewModel.start() }
     while !repository.calls.contains(.open) { await Task.yield() }
     let newer = TimelineItem(id: "row2", kind: .message(message("$2")))

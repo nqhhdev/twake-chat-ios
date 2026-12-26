@@ -174,10 +174,10 @@ struct PictureRetryTests {
       ) { _ in loaded += 1 })
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
-    await waitUntil(within: .seconds(30)) { box.retry.hasFailed }
+    await waitUntil { box.retry.hasFailed }
 
     #expect(box.retry.tap() == .retry)
-    await waitUntil(within: .seconds(30)) { loaded == 1 }
+    await waitUntil { loaded == 1 }
     #expect(media.calls == 2)
     #expect(box.retry.phase == .loaded)
   }

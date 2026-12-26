@@ -307,6 +307,29 @@ struct RoomUnreadTests {
     await close(repository, task)
   }
 
+  @Test func aGifRuleThatAnswersLateDoesNotAskForASecondPage() async {
+    let repository = unread()
+    let (gate, answer) = AsyncStream<Void>.makeStream()
+    repository.beforeGifRule = { for await _ in gate { return } }
+    let viewModel = viewModel(repository)
+    let clock = TestClock()
+    viewModel.rowsClock = clock
+    let task = await open(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { clock.sleeperCount == 1 }
+    let generation = viewModel.rowsGeneration
+    #expect(viewModel.gifsOff)
+
+    answer.yield()
+    await waitUntil { !viewModel.gifsOff }
+
+    #expect(viewModel.rowsGeneration == generation)
+    repository.publish([item("$1"), item("$2"), item("$9")])
+    await waitUntil { viewModel.restoreTarget != nil }
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
+    await close(repository, task)
+  }
+
   @Test(arguments: [true, false])
   func theRememberedPlaceSurvivesMessagesThatComeAfterTheLimit(holdsItAtOnce: Bool) async {
     let repository = unread()

@@ -1,7 +1,15 @@
 import Domain
 import Foundation
 
+typealias MediaPreparation =
+  @Sendable (
+    URL, OutgoingAttachment.Kind, String?, Int?, MediaQuality, URL,
+    @escaping @Sendable (Double) -> Void
+  ) async throws -> MediaPreparer.Prepared
+
 extension RoomViewModel {
+  static let cancelledPreparationGrace: Duration = .seconds(5)
+
   public func cancelCompression() {
     guard let shownCompression else { return }
     preparations[shownCompression]?.cancel()
@@ -15,10 +23,26 @@ extension RoomViewModel {
     let report: @Sendable (Double) -> Void = { [weak self] fraction in
       Task { @MainActor in self?.compression(id, didReach: fraction) }
     }
+    let (outcomes, outcome) = AsyncStream<Result<MediaPreparer.Prepared, any Error>>.makeStream()
+    let prepare = prepareMedia
+    let clock = cancelClock
+    let grace = Self.cancelledPreparationGrace
     let task = Task {
-      try await MediaPreparer.prepare(
-        item.fileURL, kind: item.kind, mimeType: item.mimeType, size: item.size,
-        quality: quality, in: directory, progress: report)
+      await withTaskCancellationHandler {
+        do {
+          let ready = try await prepare(
+            item.fileURL, item.kind, item.mimeType, item.size, quality, directory, report)
+          if Task.isCancelled { Self.discardCopy(ready) }
+          outcome.yield(.success(ready))
+        } catch {
+          outcome.yield(.failure(error))
+        }
+      } onCancel: {
+        Task.detached {
+          try? await clock.sleep(for: grace)
+          outcome.yield(.failure(CancellationError()))
+        }
+      }
     }
     preparations[id] = task
     defer {
@@ -26,18 +50,26 @@ extension RoomViewModel {
       compressions[id] = nil
       showCompression()
     }
-    let ready = try await withTaskCancellationHandler {
-      try await task.value
+    let first = Task { () -> Result<MediaPreparer.Prepared, any Error>? in
+      for await ended in outcomes { return ended }
+      return nil
+    }
+    let result = await withTaskCancellationHandler {
+      await first.value
     } onCancel: {
       task.cancel()
     }
     if task.isCancelled {
-      if ready.isCopy {
-        try? FileManager.default.removeItem(at: ready.fileURL.deletingLastPathComponent())
-      }
+      if case .success(let ready) = result { Self.discardCopy(ready) }
       throw CancellationError()
     }
-    return ready
+    guard let result else { throw CancellationError() }
+    return try result.get()
+  }
+
+  private nonisolated static func discardCopy(_ prepared: MediaPreparer.Prepared) {
+    guard prepared.isCopy else { return }
+    try? FileManager.default.removeItem(at: prepared.fileURL.deletingLastPathComponent())
   }
 
   private func compression(_ id: UUID, didReach fraction: Double) {
