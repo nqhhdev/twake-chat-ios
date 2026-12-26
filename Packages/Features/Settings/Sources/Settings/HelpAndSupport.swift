@@ -69,7 +69,8 @@ struct HelpSection: View {
             isReporting = true
           } label: {
             SettingsRow(
-              title: localized("Report a problem"), icon: "exclamationmark.bubble", detail: nil)
+              title: localized("Report a problem"), icon: "exclamationmark.bubble", detail: nil,
+              lineLimit: nil)
           }
           .accessibilityIdentifier("settings.reportProblem")
           .sheet(isPresented: $isReporting) { ReportProblemScreen(viewModel: report) }

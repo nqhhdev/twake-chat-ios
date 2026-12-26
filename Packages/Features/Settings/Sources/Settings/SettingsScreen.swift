@@ -209,6 +209,7 @@ struct SettingsRow: View {
   let title: String
   let icon: String
   let detail: String?
+  var lineLimit: Int? = 1
 
   var body: some View {
     HStack(spacing: 12) {
@@ -216,7 +217,8 @@ struct SettingsRow: View {
         .font(.system(size: 18))
         .foregroundStyle(SysColors.primary)
         .frame(width: 28)
-      Text(title).textStyle(TextStyles.bodyLarge).foregroundStyle(SysColors.onSurface).lineLimit(1)
+      Text(title).textStyle(TextStyles.bodyLarge).foregroundStyle(SysColors.onSurface)
+        .lineLimit(lineLimit)
       Spacer()
       if let detail {
         // A red badge, as iOS Settings marks a page that needs attention; the words are for VoiceOver.

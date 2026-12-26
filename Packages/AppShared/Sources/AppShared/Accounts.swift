@@ -232,6 +232,18 @@ public struct AccountBadges: Sendable {
     if !slots.contains(slot) { slots.append(slot) }
     return slots.reduce(0) { $0 + count(for: $1) }
   }
+
+  public func total(for list: AccountList) -> Int {
+    list.accounts.reduce(0) { $0 + count(for: $1.slot) }
+  }
+
+  public func totalIfGone(_ slot: AccountSlot, userId: String?, in list: AccountList?) -> Int? {
+    guard let list, userId != nil || list.accounts.isEmpty else { return nil }
+    let record = list.account(slot: slot)
+    guard list.accounts.isEmpty || record?.userId != userId else { return nil }
+    if record == nil { forget(slot) }
+    return total(for: list)
+  }
 }
 
 public enum AccountLabel {

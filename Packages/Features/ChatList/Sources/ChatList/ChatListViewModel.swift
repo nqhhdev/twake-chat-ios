@@ -366,6 +366,13 @@ public final class ChatListViewModel {
   /// Every loaded room the user is in, whatever the search text and filter: what the app icon badge counts.
   public var allJoinedRooms: [RoomSummary] { sections.allJoinedRooms }
 
+  public var knownUnread: Int? {
+    switch state {
+    case .loading, .failed: nil
+    case .loaded, .empty: RoomSummary.appBadge(for: allJoinedRooms)
+    }
+  }
+
   /// The room a message result belongs to.
   public func room(of result: RoomSearchResult) -> RoomSummary? {
     guard let roomId = result.roomId else { return nil }
