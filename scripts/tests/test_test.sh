@@ -175,6 +175,20 @@ expect perf "records nothing" test ! -e "$work/perf/docs/performance-baselines.m
 run_case perf-staging 'none' E2E_HOMESERVER=https://example.org
 expect perf-staging "seeds only the local stack" grep -qx 'e2e.sh up 1' "$work/perf-staging/calls"
 
+run_case perf-newer 'none' SIMULATOR_NAME='iPhone 18 Pro'
+expect perf-newer "SIMULATOR_NAME may name a simulator newer than iOS 26" \
+  grep -q 'id=4097F41F-6FCC-4BA6-AE65-917BE1660B8B ' "$work/perf-newer/calls"
+
+cat > "$work/simctl-old.txt" <<'EOF'
+== Devices ==
+-- iOS 18.6 --
+    iPhone 16 (1C9D1C0E-2B1E-4F57-9D0A-3D5A2C7E9B11) (Shutdown)
+EOF
+run_case perf-older 'none' SIMCTL_LIST="$work/simctl-old.txt" SIMULATOR_NAME='iPhone 16'
+expect perf-older "a simulator older than iOS 26 exits non-zero" test "$status" -ne 0
+expect perf-older "and names the accepted runtimes" \
+  grep -q "no available iOS 26 or newer simulator named 'iPhone 16'" "$work/perf-older/out"
+
 args=(perf unit)
 run_case perf-unit 'none'
 expect perf-unit "runs no stack and skips the UI tests" test "$calls" = "$perf -skip-testing:TwakeChatUITests"
@@ -184,6 +198,9 @@ run_case perf-record 'none'
 expect perf-record "exits 0" test "$status" -eq 0
 expect perf-record "writes the device and the averages" bash -c \
   "grep -q 'iPhone 17, iOS 26.0' '$work/perf-record/docs/performance-baselines.md' && grep -q '| 2 | s |  | 50.0% | 2 |' '$work/perf-record/docs/performance-baselines.md'"
+
+expect perf-record "says which runs compare" \
+  grep -q 'same Mac, simulator and iOS version' "$work/perf-record/docs/performance-baselines.md"
 
 run_case perf-record-fails 'xcodebuild*'
 expect perf-record-fails "exits non-zero" test "$status" -ne 0
