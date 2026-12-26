@@ -61,6 +61,8 @@ def main(record, summary_path, metrics_path, commit):
     print()
     print(f"Simulator: {'; '.join(devices)}. Debug build. Commit `{commit}`.")
     print()
+    print("Compare these numbers only with runs on the same Mac, simulator and iOS version.")
+    print()
     print("Budgets: [Test](../.okf/workflows/test.md), from #96, and #365.")
     print()
     print("| Test | Metric | Average | Unit | Budget | Relative std. dev. | Iterations |")

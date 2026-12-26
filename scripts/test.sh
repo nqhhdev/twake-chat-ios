@@ -7,24 +7,29 @@
 # Usage: scripts/test.sh
 #        SIMULATOR_NAME='iPhone 17 Pro' scripts/test.sh    any installed iOS 26.x simulator; default iPhone 17
 #        scripts/test.sh perf           the Performance test plan only, with the local e2e stack (needs Docker)
+#                                       SIMULATOR_NAME may name a simulator on iOS 26 or newer for perf
 #        scripts/test.sh perf unit      its unit measures only, without the stack
 #        scripts/test.sh perf record    the whole plan, then writes docs/performance-baselines.md
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+runtimes='^-- iOS 26[.]' wanted="iOS 26"
+if [ "${1:-}" = perf ] && [ -n "${SIMULATOR_NAME:-}" ]; then
+  runtimes='^-- iOS (2[6-9]|[3-9][0-9])[.]' wanted="iOS 26 or newer"
+fi
 SIMULATOR_NAME="${SIMULATOR_NAME:-iPhone 17}"
 
 find_simulator() {
-# The id of the first available simulator with that name under an iOS 26.x runtime.
-simulator_id="$(xcrun simctl list devices available | awk -v name="$SIMULATOR_NAME" '
-  /^-- / { ios26 = ($0 ~ /^-- iOS 26\./); next }
-  ios26 && index($0, "    " name " (") == 1 {
+# The id of the first available simulator with that name under an accepted runtime.
+simulator_id="$(xcrun simctl list devices available | awk -v name="$SIMULATOR_NAME" -v runtimes="$runtimes" '
+  /^-- / { accepted = ($0 ~ runtimes); next }
+  accepted && index($0, "    " name " (") == 1 {
     if (match($0, /\([0-9A-F-]{36}\)/)) { print substr($0, RSTART + 1, RLENGTH - 2); exit }
   }')"
 if [ -z "$simulator_id" ]; then
-  echo "error: no available iOS 26 simulator named '$SIMULATOR_NAME'." >&2
-  echo "Set SIMULATOR_NAME to one listed under '-- iOS 26.x --' by: xcrun simctl list devices available" >&2
+  echo "error: no available $wanted simulator named '$SIMULATOR_NAME'." >&2
+  echo "Set SIMULATOR_NAME to one listed under an $wanted runtime by: xcrun simctl list devices available" >&2
   exit 1
 fi
 }
@@ -48,7 +53,7 @@ run_performance() { # "" | unit | record
     E2E_PERF_SEED=1 scripts/e2e.sh up
     export TEST_RUNNER_E2E_HISTORY_ROOM="E2E Large History" TEST_RUNNER_E2E_MEDIA_ROOM="E2E Media"
   fi
-  echo "==> xcodebuild test, test plan Performance, $SIMULATOR_NAME (iOS 26, $simulator_id)"
+  echo "==> xcodebuild test, test plan Performance, $SIMULATOR_NAME ($wanted, $simulator_id)"
   xcodebuild test \
     -project TwakeChat.xcodeproj \
     -scheme TwakeChat \

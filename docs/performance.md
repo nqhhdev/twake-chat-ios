@@ -12,8 +12,8 @@ measure classes and skips them; `ci.yml` never runs `Performance.xctestplan`.
 | `scripts/test.sh perf unit` | The unit measures only, no Docker |
 
 The first two need Docker. They remove the stack's volumes at the end, as `scripts/e2e.sh all` does. Seeding sends
-2,000 messages and 60 pictures, so `up` takes a few minutes. `SIMULATOR_NAME` picks an iOS 26 simulator, default
-`iPhone 17`. `perf` seeds and tests only the local stack: it ignores `E2E_HOMESERVER`. `perf record` stops when the
+2,000 messages and 60 pictures, so `up` takes a few minutes. `SIMULATOR_NAME` picks a simulator on iOS 26 or newer, default
+`iPhone 17` on iOS 26 (the normal `scripts/test.sh` stays on iOS 26). `perf` seeds and tests only the local stack: it ignores `E2E_HOMESERVER`. `perf record` stops when the
 tree has uncommitted changes, and writes nothing when a test was skipped or has no measurement. Compare numbers only between runs on the same Mac, simulator and iOS version.
 
 There are no baselines until someone runs `perf record`; commit the file it writes. A later run does not fail on a
