@@ -117,51 +117,35 @@ struct MessageTextCacheTests {
         .absoluteString == "https://twake.app")
   }
 
-  private final class Gate: Sendable {
-    let started = DispatchSemaphore(value: 0)
-    let release = DispatchSemaphore(value: 0)
-  }
-
-  private func gated(_ parses: Counter, _ gate: Gate) -> MessageTextCache {
+  private func gated(_ parses: Counter, _ gate: ThreadHold) -> MessageTextCache {
     MessageTextCache(
       parse: {
         parses.record($0)
-        if $0 == "first" {
-          gate.started.signal()
-          _ = gate.release.wait(timeout: .now() + 240)
-        }
+        if $0 == "first" { gate.hold() }
         return MessageTextCache.parsed($0)
-      }, notifications: NotificationCenter())
-  }
-
-  private func hasStarted(_ gate: Gate) -> Bool {
-    gate.started.wait(timeout: .now()) == .success
-  }
-
-  private func started(_ gate: Gate) async {
-    await waitUntil { hasStarted(gate) }
+      }, notifications: NotificationCenter(), parsingExecutor: gate)
   }
 
   @Test func aTextParsedAcrossAnEmptyingIsNotKept() async {
-    let gate = Gate()
+    let gate = ThreadHold()
     let cache = gated(Counter(), gate)
     let load = Task { await cache.loadText(for: "first") }
-    await started(gate)
+    await waitUntil { gate.isHolding }
     cache.removeAll()
-    gate.release.signal()
+    gate.release()
     #expect(await load.value != nil)
     #expect(cache.cachedText(for: "first") == nil)
   }
 
   @Test func twoLoadsOfOneTextParseItOnce() async {
     let parses = Counter()
-    let gate = Gate()
+    let gate = ThreadHold()
     let cache = gated(parses, gate)
     let one = Task { await cache.loadText(for: "first") }
-    await started(gate)
+    await waitUntil { gate.isHolding }
     let two = Task { await cache.loadText(for: "first") }
     await waitUntil { cache.waiters(for: "first") == 2 }
-    gate.release.signal()
+    gate.release()
     let texts = await (one.value, two.value)
     #expect(texts.0 != nil && texts.0 == texts.1)
     #expect(parses.all == ["first"])
@@ -169,15 +153,15 @@ struct MessageTextCacheTests {
 
   @Test func aLoadNobodyWaitsForIsNotParsed() async {
     let parses = Counter()
-    let gate = Gate()
+    let gate = ThreadHold()
     let cache = gated(parses, gate)
     let first = Task { await cache.loadText(for: "first") }
-    await started(gate)
+    await waitUntil { gate.isHolding }
     let gone = Task { await cache.loadText(for: "gone") }
     await waitUntil { cache.waiters(for: "gone") == 1 }
     gone.cancel()
     await waitUntil { cache.waiters(for: "gone") == 0 }
-    gate.release.signal()
+    gate.release()
     _ = await first.value
     #expect(await gone.value == nil)
     _ = await cache.loadText(for: "after")
