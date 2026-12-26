@@ -46,24 +46,16 @@ struct RoomListOutputTests {
     #expect(await collected(typing) == [[room: ["Alice"]], [:]])
   }
 
-  @Test func anEmptyRoomListIsNotPublishedBeforeTheFirstSync() async {
+  @Test func noRoomListIsPublishedBeforeTheFirstEntries() async {
     let (rooms, roomsContinuation) = AsyncStream<[RoomSummary]>.makeStream()
     let (_, typingContinuation) = AsyncStream<[String: [String]]>.makeStream()
     var output = RoomListOutput(rooms: roomsContinuation, typing: typingContinuation)
 
-    let cached = [
-      RoomSummary(
-        id: room, name: "Team", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil)
-    ]
-
-    output.publish(rooms: cached)
-    output.receivedEntries()
     output.publish(rooms: [])
-    output.publish(rooms: cached)
-    output.synced()
+    output.receivedEntries()
     output.publish(rooms: [])
     output.finish()
 
-    #expect(await collected(rooms) == [cached, []])
+    #expect(await collected(rooms) == [[]])
   }
 }

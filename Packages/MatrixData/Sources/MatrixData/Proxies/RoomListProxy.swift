@@ -94,8 +94,6 @@ public actor RoomListProxy: RoomListRepository {
           typing.follow(summaries, shown: shown)
           output.publish(typing: typing.takeRows())
           continue
-        case .synced:
-          output.synced()
         case .spaces:
           spaceTree = SpaceGraph.descendants(
             await spaceService.spaceFilters().map {
@@ -114,16 +112,10 @@ public actor RoomListProxy: RoomListRepository {
     let controller = result.controller()
     _ = controller.setFilter(kind: .nonLeft)
     let entries = result.entriesStream()
-    let loading = try? roomList.loadingState(listener: SyncedListener(updatesContinuation))
-    switch loading?.state {
-    case .loaded?, nil: updatesContinuation.yield(.synced)
-    default: break
-    }
     // The client keeps the SDK list, controller and handle and releases them when sync stops, on logout before the
     // client signs out: freed after the client, they abort the process.
     // `result` is kept too, as Element X keeps it: it owns the entries task and the list it borrows.
-    var objects = SyncBoundObjects(entries: entries, objects: [roomList, controller, result])
-    objects.onCancel = { loading?.stateStream.cancel() }
+    let objects = SyncBoundObjects(entries: entries, objects: [roomList, controller, result])
     let kept = await client.keepWhileSyncing(objects)
     guard kept else {
       await objects.cancelEntries()
@@ -413,7 +405,6 @@ enum RoomListEvent {
   case publishTyping
   case shown(Set<String>)
   case spaces
-  case synced
 }
 
 extension OrderedFeed where Payload == [String] {
@@ -457,7 +448,6 @@ struct RoomListOutput {
   let typing: AsyncStream<[String: [String]]>.Continuation
   private var publishedTyping: [String: [String]] = [:]
   private var hasEntries = false
-  private var isSynced = false
 
   init(
     rooms: AsyncStream<[RoomSummary]>.Continuation,
@@ -471,12 +461,8 @@ struct RoomListOutput {
     hasEntries = true
   }
 
-  mutating func synced() {
-    isSynced = true
-  }
-
   func publish(rooms list: [RoomSummary]) {
-    guard hasEntries, isSynced || !list.isEmpty else { return }
+    guard hasEntries else { return }
     rooms.yield(list)
   }
 
@@ -569,18 +555,6 @@ private final class SpaceFiltersListener: SpaceServiceSpaceFiltersListener {
 
   func onUpdate(filterUpdates: [SpaceFilterUpdate]) {
     updates.yield(.spaces)
-  }
-}
-
-private final class SyncedListener: RoomListLoadingStateListener {
-  private let updates: AsyncStream<RoomListEvent>.Continuation
-
-  init(_ updates: AsyncStream<RoomListEvent>.Continuation) {
-    self.updates = updates
-  }
-
-  func onUpdate(state: RoomListLoadingState) {
-    if case .loaded = state { updates.yield(.synced) }
   }
 }
 
