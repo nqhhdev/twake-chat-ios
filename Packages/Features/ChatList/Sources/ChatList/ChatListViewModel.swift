@@ -241,6 +241,7 @@ public final class ChatListViewModel {
   @ObservationIgnored private(set) var folderPaging: Task<Void, Never>?
 
   private static let olderRoomsDebounce = Duration.milliseconds(300)
+  private static let goneRoomWait = Duration.seconds(2)
 
   private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -264,11 +265,9 @@ public final class ChatListViewModel {
     return await repository.rooms(matching: .named(term))
   }
 
-  public var followsOlderUnread: Bool {
-    mayHaveOlderRooms && (filter == .unread || loadedRooms.contains(where: \.isSpace))
-  }
+  public var followsOlderUnread: Bool { mayHaveOlderRooms }
 
-  public var followsOlderFavourites: Bool { mayHaveOlderRooms && filter == .favourites }
+  public var followsOlderFavourites: Bool { mayHaveOlderRooms }
 
   public func followOlderUnread() async {
     guard followsOlderUnread else {
@@ -619,7 +618,7 @@ public final class ChatListViewModel {
     var older: [RoomSummary] = []
     var extra = searchTerm.isEmpty ? [] : searchedRooms
     if filter == .unread { extra += unloadedUnread }
-    if filter == .favourites { extra += unloadedFavourites }
+    extra += unloadedFavourites
     if !extra.isEmpty {
       var seen = Set(rooms.map(\.id))
       older = extra.filter { seen.insert($0.id).inserted }
@@ -635,6 +634,10 @@ public final class ChatListViewModel {
     built.roomsById = roomIndex.roomsById
     for room in older where !room.isInvite { built.roomsById[room.id] = room }
     built.spaceUnreadById = roomIndex.spaceUnreadById
+    built.inbox = roomIndex.inbox
+    built.mentioned = roomIndex.mentioned
+    built.hasActivity = !roomIndex.inbox.isEmpty
+    built.mentionTotal = roomIndex.mentionTotal
     let identity = built.identity
     if identity != sectionIdentity {
       sectionIdentity = identity
@@ -781,8 +784,9 @@ public final class ChatListViewModel {
     stateListeners[id] = continuation
     defer { stateListeners[id] = nil }
     if let found = await knownSummary(roomId) { return found }
-    if await repository.stay(roomId: roomId) == .gone { return nil }
-    let found = try? await withTimeout(limit, clock: clock) { [weak self] () -> RoomSummary? in
+    let isGone = await repository.stay(roomId: roomId) == .gone
+    let wait = isGone ? min(limit, Self.goneRoomWait) : limit
+    let found = try? await withTimeout(wait, clock: clock) { [weak self] () -> RoomSummary? in
       for await _ in changes {
         if let found = await self?.knownSummary(roomId) { return found }
       }

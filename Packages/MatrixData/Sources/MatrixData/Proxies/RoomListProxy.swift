@@ -252,7 +252,7 @@ public actor RoomListProxy: RoomListRepository {
   public func rooms(matching scope: RoomListScope) async -> AsyncStream<[RoomSummary]> {
     let (rooms, roomsContinuation) = AsyncStream<[RoomSummary]>.makeStream(
       bufferingPolicy: .bufferingNewest(1))
-    guard let client = subscription?.client,
+    guard let client = await clientProxy(),
       let list = try? await client.startSync().allRooms()
     else {
       roomsContinuation.finish()
@@ -263,8 +263,9 @@ public actor RoomListProxy: RoomListRepository {
       pageSize: Self.pageSize, listener: EntriesListener(updatesContinuation))
     let controller = result.controller()
     _ = controller.setFilter(kind: Self.filter(scope))
-    let objects = SyncBoundObjects(
+    var objects = SyncBoundObjects(
       entries: result.entriesStream(), objects: [list, controller, result])
+    objects.onCancel = { updatesContinuation.finish() }
     guard await client.keepWhileSyncing(objects) else {
       await objects.cancelEntries()
       roomsContinuation.finish()

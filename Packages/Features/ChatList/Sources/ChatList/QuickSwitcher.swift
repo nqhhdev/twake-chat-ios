@@ -22,12 +22,12 @@ public final class QuickSwitcherViewModel: Identifiable {
   public var query = "" {
     didSet {
       guard query != oldValue else { return }
-      highlighted = 0
+      highlightedID = nil
       found = []
       if term.count >= PublicRoomsViewModel.minimumSearchLength { publicRooms?.query = term }
     }
   }
-  public private(set) var highlighted = 0
+  private var highlightedID: String?
   private var found: [RoomSummary] = []
 
   public let list: ChatListViewModel
@@ -42,19 +42,24 @@ public final class QuickSwitcherViewModel: Identifiable {
 
   private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-  private var candidates: [RoomSummary] {
+  private var older: [RoomSummary] {
     var seen = Set(list.allJoinedRooms.map(\.id))
-    return list.allJoinedRooms + found.filter { seen.insert($0.id).inserted }
+    return found.filter { seen.insert($0.id).inserted }
   }
 
-  public var chats: [RoomSummary] { Self.rank(candidates, query: query) }
+  public var chats: [RoomSummary] {
+    let ranked = Self.rank(list.allJoinedRooms, query: query) + Self.rank(older, query: query)
+    return Array(ranked.prefix(Self.shownChats))
+  }
 
   public func searchOlderRooms(clock: some Clock<Duration> = ContinuousClock()) async {
     let searched = query
     guard let older = await list.olderRooms(named: searched, clock: clock) else { return }
     for await rooms in older {
       guard !Task.isCancelled, searched == query else { return }
+      let shown = current?.id
       found = rooms
+      highlightedID = shown
     }
   }
 
@@ -62,16 +67,20 @@ public final class QuickSwitcherViewModel: Identifiable {
     guard term.count >= PublicRoomsViewModel.minimumSearchLength,
       let listed = publicRooms?.rooms
     else { return [] }
-    let joined = Set(candidates.map(\.id))
+    let joined = Set((list.allJoinedRooms + older).map(\.id))
     return listed.filter { !joined.contains($0.id) }
   }
 
   public var options: [Option] { chats.map(Option.chat) + groups.map(Option.group) }
 
+  public var highlighted: Int {
+    options.firstIndex { $0.id == highlightedID } ?? 0
+  }
+
   public var current: Option? {
     let options = options
     guard !options.isEmpty else { return nil }
-    return options[min(highlighted, options.count - 1)]
+    return options[highlighted]
   }
 
   public var errorMessage: String? { publicRooms?.errorMessage }
@@ -85,10 +94,10 @@ public final class QuickSwitcherViewModel: Identifiable {
   }
 
   public func move(by step: Int) {
+    let options = options
     let count = options.count
     guard count > 0 else { return }
-    let from = min(highlighted, count - 1)
-    highlighted = ((from + step) % count + count) % count
+    highlightedID = options[((highlighted + step) % count + count) % count].id
   }
 
   public func openCurrent() async {
