@@ -144,7 +144,7 @@ struct TimelineRefillTests {
       for place in [Place.atOffsetZero, .cutOffAtTheTop] {
         ScrollProbe.variant = variant
         let visibleRows = VisibleRows()
-        let (viewModel, repository, task) = await openNearTheTop(
+        let (_, repository, task) = await openNearTheTop(
           inNavigation: true, visibleRows: visibleRows)
         try await Task.sleep(for: .milliseconds(500))
         let scroll = try #require(
