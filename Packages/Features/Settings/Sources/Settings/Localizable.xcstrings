@@ -1,6 +1,30 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Record logs": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Enregistrer les journaux"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ghi nhật ký"}}
+      }
+    },
+    "Turn this on, repeat the problem, then report it. The files stay on this device and can hold names and ids. Recording ends after 24 hours, and the files are deleted the next time the app or a notification runs.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Activez, reproduisez le problème, puis signalez-le. Les fichiers restent sur cet appareil et peuvent contenir des noms et des identifiants. L’enregistrement s’arrête après 24 heures et les fichiers sont supprimés à la prochaine exécution de l’app ou d’une notification."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bật lên, lặp lại sự cố rồi báo cáo. Các tệp nằm trên thiết bị này và có thể chứa tên và mã định danh. Việc ghi kết thúc sau 24 giờ và các tệp bị xoá vào lần chạy tiếp theo của ứng dụng hoặc thông báo."}}
+      }
+    },
+    "Close Twake Chat and open it again to start recording.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Fermez Twake Chat puis rouvrez-le pour commencer l’enregistrement."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đóng Twake Chat rồi mở lại để bắt đầu ghi."}}
+      }
+    },
+    "No logs yet. Turn on recording, repeat the problem, then report it.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Aucun journal pour l’instant. Activez l’enregistrement, reproduisez le problème, puis signalez-le."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chưa có nhật ký. Hãy bật ghi, lặp lại sự cố rồi báo cáo."}}
+      }
+    },
     "Report a problem": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Signaler un problème"}},

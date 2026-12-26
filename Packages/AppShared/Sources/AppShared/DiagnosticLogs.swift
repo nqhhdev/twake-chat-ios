@@ -30,13 +30,6 @@ public struct DiagnosticLogs: Sendable {
     self.directory = directory
   }
 
-  public static func inAppGroup(_ group: AppGroupContainer = AppGroupContainer()) -> DiagnosticLogs?
-  {
-    group.containerURL().map {
-      DiagnosticLogs(directory: $0.appending(path: "Logs", directoryHint: .isDirectory))
-    }
-  }
-
   public func prepare() -> Bool {
     let manager = FileManager.default
     do {

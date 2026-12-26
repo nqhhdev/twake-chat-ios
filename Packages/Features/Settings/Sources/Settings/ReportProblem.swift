@@ -22,6 +22,7 @@ public final class ReportProblemViewModel: Identifiable {
   public private(set) var files: [ProblemLogFile] = []
   public private(set) var isPreparing = false
   public private(set) var errorMessage: String?
+  public private(set) var recording = LogRecordingState()
 
   @ObservationIgnored private let reporter: any ProblemReporting
 
@@ -30,6 +31,12 @@ public final class ReportProblemViewModel: Identifiable {
   }
 
   public func load() async {
+    recording = await reporter.recordingState()
+    files = await reporter.logFiles()
+  }
+
+  public func setRecording(_ isOn: Bool) async {
+    recording = await reporter.setRecording(isOn)
     files = await reporter.logFiles()
   }
 
@@ -39,7 +46,8 @@ public final class ReportProblemViewModel: Identifiable {
     defer { isPreparing = false }
     errorMessage = nil
     do {
-      let url = try await reporter.makeReport(description: text, includeLogs: includesLogs)
+      let url = try await reporter.makeReport(
+        description: text, includeLogs: includesLogs && !files.isEmpty)
       archive = ProblemReportArchive(url: url)
     } catch {
       errorMessage = localized("Could not prepare the report.")
@@ -70,19 +78,34 @@ public struct ReportProblemScreen: View {
             .accessibilityIdentifier("reportProblem.description")
         }
         Section {
-          Toggle(localized("Include logs"), isOn: $viewModel.includesLogs)
-            .accessibilityIdentifier("reportProblem.includeLogs")
-          if viewModel.includesLogs {
-            ForEach(viewModel.files) { file in
-              LabeledContent(file.name, value: Int64(file.size).formatted(.byteCount(style: .file)))
+          if !viewModel.files.isEmpty {
+            Toggle(localized("Include logs"), isOn: $viewModel.includesLogs)
+              .accessibilityIdentifier("reportProblem.includeLogs")
+            if viewModel.includesLogs {
+              ForEach(viewModel.files) { file in
+                LabeledContent(
+                  file.name, value: Int64(file.size).formatted(.byteCount(style: .file))
+                )
                 .accessibilityElement(children: .combine)
+              }
             }
+          } else if !viewModel.recording.isOn {
+            Text(localized("No logs yet. Turn on recording, repeat the problem, then report it."))
+            Button(localized("Record logs")) {
+              Task { await viewModel.setRecording(true) }
+            }
+            .accessibilityIdentifier("reportProblem.recordLogs")
+          }
+          if viewModel.recording.needsRelaunch {
+            Text(localized("Close Twake Chat and open it again to start recording."))
           }
         } footer: {
-          Text(
-            localized(
-              "Logs can hold the ids of your rooms and users, server addresses and times of activity. Names, message text and keys are filtered out before sharing."
-            ))
+          if !viewModel.files.isEmpty {
+            Text(
+              localized(
+                "Logs can hold the ids of your rooms and users, server addresses and times of activity. Names, message text and keys are filtered out before sharing."
+              ))
+          }
         }
         Section {
           Button {

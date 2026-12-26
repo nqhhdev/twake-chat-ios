@@ -6,7 +6,7 @@
 #   - initPlatform is called in MatrixPlatform.swift only; the app keeps the full tokio runtime and the
 #     notification extension asks for the lightweight one through NotificationProcess.prepare();
 #   - the logs carry no message content: no trace log packs, never debug or trace, Release at warn with no stdout or system output,
-#     files only in the App Group log folder (#368), no Sentry, and setUp() logs nothing of its own (ADR 0009);
+#     files only while the user records logs (#368), no Sentry, and setUp() logs nothing of its own (ADR 0009);
 #   - the public API of MatrixPlatform names no SDK type (ADR 0006);
 #   - the Data Layer page and the troubleshooting page name the call.
 #
@@ -64,11 +64,11 @@ if printf '%s' "$code" | grep -q 'traceLogPacks: \[\]'; then pass "no trace log 
 else fail "traceLogPacks is not the empty list"; fi
 if printf '%s' "$code" | grep -qE '\.(debug|trace)\b'; then fail "a debug or trace log level is used"
 else pass "the log level is never debug or trace"; fi
-if printf '%s' "$code" | grep -q 'writeToFiles: fileConfiguration()' \
-  && printf '%s' "$code" | grep -q 'DiagnosticLogs.inAppGroup()' \
+if printf '%s' "$code" | grep -q 'writeToFiles: files,' \
+  && printf '%s' "$code" | grep -q 'guard recording.isOn(now: now)' \
   && printf '%s' "$code" | grep -q 'sentryConfig: nil'; then
-  pass "log files go to the App Group log folder only, and no Sentry"
-else fail "writeToFiles is not the App Group log folder, or sentryConfig is not nil"; fi
+  pass "log files are written only while the user records, and no Sentry"
+else fail "writeToFiles does not follow the user's recording switch, or sentryConfig is not nil"; fi
 
 release="$(awk '/^[[:space:]]*#if DEBUG/ { d = 1; next } d && /^[[:space:]]*#else/ { r = 1; next }
   r && /^[[:space:]]*#endif/ { exit } r { print }' "$PLATFORM")"
@@ -90,6 +90,7 @@ expected="$(printf '%s\n' \
   'public static func prepare()' \
   'public enum MatrixPlatform' \
   'public static func setUp()' \
+  'public static var hasLogFileWriter: Bool' \
   'public static func restartLogFiles()')"
 if [ "$public_lines" = "$expected" ]; then
   pass "the public platform API names no SDK type"

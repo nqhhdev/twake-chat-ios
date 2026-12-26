@@ -11,9 +11,25 @@ struct ReportProblemViewModelTests {
     private(set) var discards = 0
     var fails = false
 
+    private var isRecording = false
+    private var hasLogs = true
+
     func fail() { fails = true }
 
-    func logFiles() -> [ProblemLogFile] { [ProblemLogFile(name: "app.log", size: 4)] }
+    func removeLogs() { hasLogs = false }
+
+    func recordingState() -> LogRecordingState {
+      LogRecordingState(isOn: isRecording, needsRelaunch: isRecording)
+    }
+
+    func setRecording(_ isOn: Bool) -> LogRecordingState {
+      isRecording = isOn
+      return recordingState()
+    }
+
+    func logFiles() -> [ProblemLogFile] {
+      hasLogs ? [ProblemLogFile(name: "app.log", size: 4)] : []
+    }
 
     func makeReport(description: String, includeLogs: Bool) throws -> URL {
       if fails { throw CocoaError(.fileWriteOutOfSpace) }
@@ -39,6 +55,21 @@ struct ReportProblemViewModelTests {
     await model.discard()
     #expect(model.archive == nil)
     #expect(await reporter.discards == 1)
+  }
+
+  @Test func aReportWithoutLogsIsBuiltAndRecordingCanBeTurnedOn() async {
+    let reporter = Reporter()
+    await reporter.removeLogs()
+    let model = ReportProblemViewModel(reporter: reporter)
+    await model.load()
+    #expect(model.files.isEmpty)
+    #expect(!model.recording.isOn)
+
+    await model.share()
+    #expect(await reporter.made == [" false"])
+
+    await model.setRecording(true)
+    #expect(model.recording == LogRecordingState(isOn: true, needsRelaunch: true))
   }
 
   @Test func aReportThatCannotBeBuiltSaysSo() async {

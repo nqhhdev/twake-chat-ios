@@ -29,6 +29,7 @@ public final class HelpViewModel {
     let current = await capabilities.current()
     helpURL = current.build.supportURL
     supportContact = openDirectChat == nil ? nil : current.supportContact
+    await report?.load()
   }
 
   public func chatWithSupport() async {
@@ -75,6 +76,35 @@ struct HelpSection: View {
         }
         if let message = viewModel.errorMessage {
           Text(message).foregroundStyle(SysColors.error)
+        }
+      }
+    }
+    if let report = viewModel.report {
+      RecordLogsSection(viewModel: report)
+    }
+  }
+}
+
+private struct RecordLogsSection: View {
+  let viewModel: ReportProblemViewModel
+
+  var body: some View {
+    Section {
+      Toggle(
+        localized("Record logs"),
+        isOn: Binding(
+          get: { viewModel.recording.isOn },
+          set: { isOn in Task { await viewModel.setRecording(isOn) } })
+      )
+      .accessibilityIdentifier("settings.recordLogs")
+    } footer: {
+      VStack(alignment: .leading) {
+        Text(
+          localized(
+            "Turn this on, repeat the problem, then report it. The files stay on this device and can hold names and ids. Recording ends after 24 hours, and the files are deleted the next time the app or a notification runs."
+          ))
+        if viewModel.recording.needsRelaunch {
+          Text(localized("Close Twake Chat and open it again to start recording."))
         }
       }
     }

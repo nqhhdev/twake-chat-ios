@@ -44,7 +44,7 @@ struct TwakeChatApp: App {
         leftovers: LeftoverStoreSweep(registry: registry, sessionStore: composition.sessionStore),
         meetingReminders: MeetingReminders(accounts: { registry.load() }),
         widgets: widgets,
-        logs: .inAppGroup(),
+        recording: .inAppGroup(),
         makeRoot: composition.root(for:onSessionChange:)))
   }
 
@@ -54,6 +54,7 @@ struct TwakeChatApp: App {
         .onChange(of: scenePhase) { _, phase in
           accounts.root.lifecycle.phaseChanged(to: phase)
           if phase == .background { accounts.widgets?.enteredBackground() }
+          if phase == .active { ProblemReportService.enteredForeground() }
           if phase != .inactive {
             Task { await accounts.refreshMeetingReminders() }
           }

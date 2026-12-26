@@ -101,7 +101,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private let messageTexts: MessageTextCache
   @ObservationIgnored private let background: any BackgroundAssertions
   @ObservationIgnored private let images: DecodedImageCache
-  @ObservationIgnored private let logs: DiagnosticLogs?
+  @ObservationIgnored private let recording: LogRecording?
   @ObservationIgnored private let restartLogs: @MainActor () -> Void
 
   init(
@@ -119,7 +119,7 @@ final class AccountsCoordinator {
     messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
     background: any BackgroundAssertions = SystemBackgroundAssertions(),
     leftovers: LeftoverStoreSweep? = nil, meetingReminders: MeetingReminders? = nil,
-    widgets: Widgets? = nil, logs: DiagnosticLogs? = nil,
+    widgets: Widgets? = nil, recording: LogRecording? = nil,
     restartLogs: @escaping @MainActor () -> Void = { MatrixPlatform.restartLogFiles() },
     openOutside: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0) },
     stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = {
@@ -127,7 +127,7 @@ final class AccountsCoordinator {
     },
     makeRoot: @escaping MakeRoot
   ) {
-    self.logs = logs
+    self.recording = recording
     self.restartLogs = restartLogs
     self.removeWebData = removeWebData
     self.meetingReminders = meetingReminders
@@ -573,7 +573,7 @@ final class AccountsCoordinator {
       reloadList()
       if list.accounts.isEmpty {
         stopRemoteNotifications(root.push)
-        eraseLogs()
+        recording?.stop()
       }
       if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {
@@ -601,8 +601,9 @@ final class AccountsCoordinator {
   }
 
   private func eraseLogs() {
-    guard let logs else { return }
-    logs.removeAll()
+    guard let recording else { return }
+    guard recording.isOn() else { return recording.stop() }
+    recording.logs.removeAll()
     restartLogs()
   }
 

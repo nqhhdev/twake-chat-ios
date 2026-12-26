@@ -1,31 +1,59 @@
 import AppShared
 import Domain
 import Foundation
+import MatrixData
 import UIKit
 
 struct ProblemReportService: ProblemReporting {
-  let logs: DiagnosticLogs
+  let recording: LogRecording
+  var logs: DiagnosticLogs { recording.logs }
   var bundle: ProblemReportBundle { ProblemReportBundle(logs: logs) }
 
   static func inAppGroup() -> ProblemReportService? {
-    DiagnosticLogs.inAppGroup().map(ProblemReportService.init(logs:))
+    LogRecording.inAppGroup().map(ProblemReportService.init(recording:))
   }
 
-  static func cleanUpAtLaunch(logs: DiagnosticLogs? = .inAppGroup()) {
-    guard let logs else { return }
+  static func cleanUpAtLaunch(recording: LogRecording? = .inAppGroup()) {
+    guard let recording else { return }
     Task.detached(priority: .utility) {
-      ProblemReportBundle(logs: logs).discard()
-      logs.sweep()
+      ProblemReportBundle(logs: recording.logs).discard()
+      recording.expire()
+      recording.logs.sweep()
     }
   }
 
+  static func enteredForeground(recording: LogRecording? = .inAppGroup()) {
+    guard let recording else { return }
+    Task.detached(priority: .utility) {
+      recording.expire()
+    }
+  }
+
+  @concurrent func recordingState() async -> LogRecordingState {
+    recording.expire()
+    let isOn = recording.isOn()
+    return LogRecordingState(isOn: isOn, needsRelaunch: isOn && !MatrixPlatform.hasLogFileWriter)
+  }
+
+  @concurrent func setRecording(_ isOn: Bool) async -> LogRecordingState {
+    if isOn {
+      recording.start()
+      MatrixPlatform.restartLogFiles()
+    } else {
+      recording.stop()
+    }
+    return await recordingState()
+  }
+
   @concurrent func logFiles() async -> [ProblemLogFile] {
+    recording.expire()
     logs.sweep()
     return logs.files().map { ProblemLogFile(name: $0.name, size: $0.size) }
   }
 
   @concurrent func makeReport(description: String, includeLogs: Bool) async throws -> URL {
-    try bundle.make(
+    recording.expire()
+    return try bundle.make(
       description: description, versions: Self.versions(), includeLogs: includeLogs)
   }
 
