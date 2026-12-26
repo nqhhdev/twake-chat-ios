@@ -86,10 +86,9 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     guard !info.isDirect, !info.isSpace,
       let base = await capabilities?.current().publicPagesURL
     else { return nil }
-    let encryption = try? await room.latestEncryptionState()
     let isOffered = PublicPage.isOffered(
       isDirect: info.isDirect, isSpace: info.isSpace,
-      isKnownUnencrypted: encryption == .notEncrypted,
+      isUnencrypted: await isUnencrypted(room),
       joinRule: Self.joinRule(info.joinRule),
       historyVisibility: Self.historyVisibility(info.historyVisibility))
     let link = PublicPage.link(
@@ -97,7 +96,16 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
       serverName: ServerCapabilitiesParser.serverName(ofUserId: room.ownUserId()))
     return PublicPage(
       isEnabled: await isPublicPageEnabled(roomId: info.id, client: client),
-      canChange: canChange, link: isOffered ? link : nil)
+      canChange: canChange, link: isOffered == true ? link : nil,
+      isKnownNotPublic: isOffered == false)
+  }
+
+  private func isUnencrypted(_ room: Room) async -> Bool? {
+    switch try? await room.latestEncryptionState() {
+    case .notEncrypted: true
+    case .encrypted: false
+    default: nil
+    }
   }
 
   private func isPublicPageEnabled(roomId: String, client: ClientProxy) async -> Bool? {

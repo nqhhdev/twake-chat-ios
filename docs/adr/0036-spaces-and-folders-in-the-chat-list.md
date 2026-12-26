@@ -62,7 +62,9 @@ status: draft
   - "Channel" means what the web means here: any such room, not only a Broadcast (`app.twake.chat.page`).
 - The switch shows to an owner (as the web's `isRoomOwner`) who may send that state event, and turning it on asks to
   confirm, naming what the page shows. Others see Copy Public Link only while the page is on.
-- Only a missing event (404) means off. After another failed read the last known value stays; without one nothing shows.
+- Only a missing event (404 `M_NOT_FOUND`) means off. After another failed read the last known value stays; without one
+  nothing shows. When the encryption state cannot be read, there is no link, no turning on and no word about the
+  channel; turning off stays possible.
 - A page left on in a room that no longer qualifies keeps the switch, to turn it off only, without the link.
 - `TWAKE_PUBLIC_PAGES_URL` (the web's `PUBLIC_PAGES_URL`) is empty in every build. The feature also needs
   `app.twake.chat.side_service` in the well-known. Without both, nothing shows and nothing is requested. Only `https`.

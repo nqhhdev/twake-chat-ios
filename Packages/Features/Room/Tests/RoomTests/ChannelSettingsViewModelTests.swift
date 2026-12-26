@@ -63,7 +63,8 @@ struct ChannelSettingsViewModelTests {
       isOwner: canChange, gifsEnabled: true,
       publicPage: PublicPage(
         isEnabled: isEnabled, canChange: canChange,
-        link: qualifies ? URL(string: "https://pages.example.org/b/news") : nil))
+        link: qualifies ? URL(string: "https://pages.example.org/b/news") : nil,
+        isKnownNotPublic: !qualifies))
   }
 
   @Test func thePublicPageTurnsOnAndOff() async {

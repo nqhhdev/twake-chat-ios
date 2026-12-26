@@ -53,17 +53,20 @@ struct ChannelSettingsSection: View {
         .disabled(viewModel.isChangingChannel)
       }
     } footer: {
-      Text(publicPageFooter(page))
+      if let text = publicPageFooter(page) {
+        Text(text)
+      }
     }
   }
 
-  private func publicPageFooter(_ page: PublicPage) -> String {
+  private func publicPageFooter(_ page: PublicPage) -> String? {
     guard page.isEnabled == true else { return localized("This channel has no public web page.") }
-    return page.link == nil
-      ? localized("The page is not shown while this channel is not public.")
-      : localized(
-        "Anyone on the web can read the messages of this channel, and search engines can index them."
-      )
+    if page.isKnownNotPublic {
+      return localized("The page is not shown while this channel is not public.")
+    }
+    guard page.link != nil else { return nil }
+    return localized(
+      "Anyone on the web can read the messages of this channel, and search engines can index them.")
   }
 
   private func publicPageBinding(_ page: PublicPage) -> Binding<Bool> {

@@ -6,8 +6,10 @@ public struct PublicPage: Sendable, Equatable {
   public var isEnabled: Bool?
   public let canChange: Bool
   public let link: URL?
+  public let isKnownNotPublic: Bool
 
-  public init(isEnabled: Bool?, canChange: Bool, link: URL?) {
+  public init(isEnabled: Bool?, canChange: Bool, link: URL?, isKnownNotPublic: Bool = false) {
+    self.isKnownNotPublic = isKnownNotPublic
     self.isEnabled = isEnabled
     self.canChange = canChange
     self.link = link
@@ -27,17 +29,19 @@ public struct PublicPage: Sendable, Equatable {
   }
 
   public static func isEnabled(status: Int?, content: [String: Any]?) -> Bool? {
-    if status == 404 { return false }
+    if status == 404, content?["errcode"] as? String == "M_NOT_FOUND" { return false }
     guard status == 200, let content else { return nil }
     return ChannelSettings.isEnabled(content) == true
   }
 
   public static func isOffered(
-    isDirect: Bool, isSpace: Bool, isKnownUnencrypted: Bool, joinRule: RoomDetails.JoinRule?,
+    isDirect: Bool, isSpace: Bool, isUnencrypted: Bool?, joinRule: RoomDetails.JoinRule?,
     historyVisibility: RoomDetails.HistoryVisibility?
-  ) -> Bool {
-    !isDirect && !isSpace && isKnownUnencrypted && joinRule == .public
-      && historyVisibility == .worldReadable
+  ) -> Bool? {
+    guard !isDirect, !isSpace, joinRule == .public, historyVisibility == .worldReadable else {
+      return false
+    }
+    return isUnencrypted
   }
 
   public static func link(base: URL, alias: String?, roomId: String, serverName: String?) -> URL? {

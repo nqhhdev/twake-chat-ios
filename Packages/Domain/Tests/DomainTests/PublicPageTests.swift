@@ -45,26 +45,32 @@ struct PublicPageTests {
 
   @Test func onlyAnOpenUnencryptedChannelIsOffered() {
     func offered(
-      isDirect: Bool = false, isSpace: Bool = false, isKnownUnencrypted: Bool = true,
+      isDirect: Bool = false, isSpace: Bool = false, isUnencrypted: Bool? = true,
       joinRule: RoomDetails.JoinRule? = .public,
       history: RoomDetails.HistoryVisibility? = .worldReadable
-    ) -> Bool {
+    ) -> Bool? {
       PublicPage.isOffered(
-        isDirect: isDirect, isSpace: isSpace, isKnownUnencrypted: isKnownUnencrypted,
+        isDirect: isDirect, isSpace: isSpace, isUnencrypted: isUnencrypted,
         joinRule: joinRule, historyVisibility: history)
     }
-    #expect(offered())
-    #expect(!offered(isDirect: true))
-    #expect(!offered(isSpace: true))
-    #expect(!offered(isKnownUnencrypted: false))
-    #expect(!offered(joinRule: .invite))
-    #expect(!offered(joinRule: nil))
-    #expect(!offered(history: .shared))
-    #expect(!offered(history: nil))
+    #expect(offered() == true)
+    #expect(offered(isDirect: true) == false)
+    #expect(offered(isSpace: true) == false)
+    #expect(offered(isUnencrypted: false) == false)
+    #expect(offered(isUnencrypted: nil) == nil)
+    #expect(offered(isUnencrypted: nil, joinRule: .invite) == false)
+    #expect(offered(joinRule: .invite) == false)
+    #expect(offered(joinRule: nil) == false)
+    #expect(offered(history: .shared) == false)
+    #expect(offered(history: nil) == false)
   }
 
   @Test func onlyAMissingEventMeansOff() {
     #expect(PublicPage.isEnabled(status: 404, content: ["errcode": "M_NOT_FOUND"]) == false)
+    #expect(PublicPage.isEnabled(status: 404, content: ["errcode": "M_UNRECOGNIZED"]) == nil)
+    #expect(PublicPage.isEnabled(status: 404, content: ["errcode": "M_UNKNOWN"]) == nil)
+    #expect(PublicPage.isEnabled(status: 404, content: [:]) == nil)
+    #expect(PublicPage.isEnabled(status: 404, content: nil) == nil)
     #expect(PublicPage.isEnabled(status: 200, content: ["enabled": true]) == true)
     #expect(PublicPage.isEnabled(status: 200, content: [:]) == false)
     #expect(PublicPage.isEnabled(status: nil, content: nil) == nil)
@@ -77,5 +83,13 @@ struct PublicPageTests {
     #expect(PublicPage.canChange(canInvite: true, powerLevel: 100, maySend: true))
     #expect(!PublicPage.canChange(canInvite: true, powerLevel: 50, maySend: true))
     #expect(!PublicPage.canChange(canInvite: true, powerLevel: 100, maySend: false))
+  }
+
+  @Test func withoutALinkThePageCanOnlyBeTurnedOff() {
+    let on = PublicPage(isEnabled: true, canChange: true, link: nil)
+    #expect(on.showsSwitch)
+    #expect(on.sharedLink == nil)
+    #expect(!on.isKnownNotPublic)
+    #expect(!PublicPage(isEnabled: false, canChange: true, link: nil).isShown)
   }
 }
