@@ -11,6 +11,7 @@ public protocol RoomMeetingsRepository: Sendable {
   func knownMeetingStates(roomId: String) async -> [RoomMeetingState]
   func knownMeetingCard(eventId: String, roomId: String) async -> MeetingCard?
   func currentMeetingCard(eventId: String, roomId: String) async -> MeetingCard?
+  func rereadMeetingCard(eventId: String, roomId: String) async -> MeetingRead
   func meetingCard(eventId: String, roomId: String) async -> AsyncStream<MeetingCard?>
   func canManageMeetings(roomId: String) async -> Bool
   func associateMeeting(eventId: String, roomId: String) async throws(RoomMeetingsError)

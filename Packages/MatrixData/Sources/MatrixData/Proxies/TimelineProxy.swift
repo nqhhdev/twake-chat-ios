@@ -134,6 +134,7 @@ public actor TimelineProxy: TimelineRepository {
         if let items = update.items { itemsContinuation.yield(items) }
         if !update.changed.isEmpty {
           pinned.note(update.changed)
+          await client.meetingCards.note(update.changed, roomId: roomId)
           await recorder?.record(roomId: roomId, items: update.changed)
         }
       }

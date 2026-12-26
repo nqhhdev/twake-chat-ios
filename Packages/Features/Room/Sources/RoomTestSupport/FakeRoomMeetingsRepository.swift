@@ -11,6 +11,7 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
   private var _removed: [String] = []
   private var _writeError: RoomMeetingsError?
   private var _requests: [String] = []
+  private var _server: [String: MeetingRead] = [:]
 
   public init() {}
 
@@ -30,6 +31,11 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
   }
 
   public var requests: [String] { lock.withLock { _requests } }
+  public var server: [String: MeetingRead] {
+    get { lock.withLock { _server } }
+    set { lock.withLock { _server = newValue } }
+  }
+
   public var associated: [String] { lock.withLock { _associated } }
   public var removed: [String] { lock.withLock { _removed } }
   public var followed: Set<String> { lock.withLock { Set(_followers.keys) } }
@@ -67,6 +73,19 @@ public final class FakeRoomMeetingsRepository: RoomMeetingsRepository, @unchecke
     lock.withLock {
       _requests.append(eventId)
       return _cards[eventId]
+    }
+  }
+
+  public func rereadMeetingCard(eventId: String, roomId: String) async -> MeetingRead {
+    lock.withLock {
+      _requests.append("reread \(eventId)")
+      let read = _server[eventId] ?? .failed
+      switch read {
+      case .card(let card): _cards[eventId] = card
+      case .unavailable: _cards[eventId] = nil
+      case .failed: break
+      }
+      return read
     }
   }
 

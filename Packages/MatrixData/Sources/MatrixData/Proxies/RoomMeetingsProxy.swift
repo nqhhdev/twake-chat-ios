@@ -92,6 +92,19 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
     }
   }
 
+  func rereadMeetingCard(eventId: String, roomId: String) async -> MeetingRead {
+    guard let (client, room) = await room(roomId) else { return .failed }
+    return await client.meetingCards.reread(eventId: eventId, roomId: roomId) {
+      guard let timeline = try? await Self.timeline(on: eventId, in: room),
+        let item = try? await timeline.getEventTimelineItemByEventId(eventId: eventId),
+        case .msgLike(let content) = item.content
+      else { return .failed }
+      if case .unableToDecrypt = content.kind { return .failed }
+      let card = await Self.card(eventId, in: timeline)
+      return card.map(MeetingRead.card) ?? .unavailable
+    }
+  }
+
   func associateMeeting(eventId: String, roomId: String) async throws(RoomMeetingsError) {
     guard await canManageMeetings(roomId: roomId) else { throw .notAllowed }
     guard let (client, room) = await room(roomId),

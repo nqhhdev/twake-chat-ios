@@ -53,6 +53,10 @@ struct RoomMeetingRow: View {
   private var title: String { meeting.card?.title ?? localized("Details unavailable") }
 
   var body: some View {
+    row.task { await viewModel.refresh(meeting) }
+  }
+
+  private var row: some View {
     HStack(alignment: .top) {
       if let card = meeting.card {
         MeetingCardView(meeting: card)

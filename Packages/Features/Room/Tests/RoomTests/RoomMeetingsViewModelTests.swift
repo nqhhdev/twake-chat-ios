@@ -40,6 +40,26 @@ struct RoomMeetingsViewModelTests {
     #expect(viewModel.meetings.first?.card == card)
   }
 
+  @Test func aKeptCardShowsAtOnceAndTheNextOpeningDropsADeletedOne() async {
+    repository.states = [RoomMeetingState(stateKey: "k", content: .pointer(eventId: "$a"))]
+    repository.publish(card, for: "$a")
+
+    let first = RoomMeetingsViewModel(repository: repository, roomId: "!r")
+    await first.load()
+    #expect(first.meetings.first?.card == card)
+    await first.refresh(first.meetings[0])
+    #expect(first.meetings.first?.card == card)
+
+    repository.server = ["$a": .unavailable]
+    let second = RoomMeetingsViewModel(repository: repository, roomId: "!r")
+    await second.load()
+    #expect(second.meetings.first?.card == card)
+    await second.refresh(second.meetings[0])
+    await second.refresh(second.meetings[0])
+    #expect(second.meetings.first?.card == nil)
+    #expect(repository.requests.filter { $0 == "reread $a" }.count == 2)
+  }
+
   @Test func removesAMeetingAndKeepsItWhenTheServerRefuses() async {
     repository.states = [RoomMeetingState(stateKey: "k", content: .meeting(card))]
     repository.canManage = true

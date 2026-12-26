@@ -1,3 +1,9 @@
+public enum MeetingRead: Sendable, Equatable {
+  case card(MeetingCard)
+  case unavailable
+  case failed
+}
+
 public actor MeetingCards {
   public static let resolveLimit = 4
 
@@ -56,6 +62,38 @@ public actor MeetingCards {
     pending[key] = nil
     if let card { cards[key] = card }
     return card
+  }
+
+  public func reread(
+    eventId: String, roomId: String, load: @escaping @Sendable () async -> MeetingRead
+  ) async -> MeetingRead {
+    let task = Task {
+      await acquire()
+      let read = await load()
+      release()
+      return read
+    }
+    let read = await task.value
+    let key = Key(roomId: roomId, eventId: eventId)
+    switch read {
+    case .card(let card): cards[key] = card
+    case .unavailable: cards[key] = nil
+    case .failed: break
+    }
+    return read
+  }
+
+  public func note(_ items: [TimelineItem], roomId: String) {
+    for item in items {
+      guard case .message(let message) = item.kind, let eventId = message.eventId else { continue }
+      let key = Key(roomId: roomId, eventId: eventId)
+      guard cards[key] != nil else { continue }
+      if message.body == .redacted {
+        cards[key] = nil
+      } else if message.isEdited {
+        cards[key] = message.meeting
+      }
+    }
   }
 
   private func acquire() async {

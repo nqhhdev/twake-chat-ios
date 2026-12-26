@@ -182,6 +182,42 @@ struct RoomMeetingTests {
     #expect(await cards.card(eventId: "$0", roomId: "!r") == card)
   }
 
+  @Test func aRedactionOrEditSeenInTheChatReplacesTheKeptCard() async {
+    let cards = MeetingCards()
+    await cards.keep(Self.card(uid: "u1"), eventId: "$a", roomId: "!r")
+
+    await cards.note([Self.item(body: .text("x"), isEdited: false, card: nil)], roomId: "!r")
+    #expect(await cards.card(eventId: "$a", roomId: "!r") != nil)
+
+    let edited = Self.card(uid: "u2")
+    await cards.note([Self.item(body: .text("x"), isEdited: true, card: edited)], roomId: "!r")
+    #expect(await cards.card(eventId: "$a", roomId: "!r") == edited)
+
+    await cards.note([Self.item(body: .redacted, isEdited: false, card: nil)], roomId: "!r")
+    #expect(await cards.card(eventId: "$a", roomId: "!r") == nil)
+  }
+
+  @Test func aFailedRereadKeepsTheCard() async {
+    let cards = MeetingCards()
+    let card = Self.card(uid: "u1")
+    await cards.keep(card, eventId: "$a", roomId: "!r")
+
+    _ = await cards.reread(eventId: "$a", roomId: "!r") { .failed }
+    #expect(await cards.card(eventId: "$a", roomId: "!r") == card)
+
+    _ = await cards.reread(eventId: "$a", roomId: "!r") { .unavailable }
+    #expect(await cards.card(eventId: "$a", roomId: "!r") == nil)
+  }
+
+  private static func item(
+    body: TimelineMessage.Body, isEdited: Bool, card: MeetingCard?
+  ) -> TimelineItem {
+    let message = TimelineMessage(
+      eventId: "$a", senderId: "@a:x", senderName: "A", isOwn: false, date: now, body: body,
+      isEdited: isEdited, meeting: card)
+    return TimelineItem(id: "1", kind: .message(message))
+  }
+
   private static func card(uid: String) -> MeetingCard {
     MeetingCard(title: "x", schedule: .timed(start: now, end: now), uid: uid)
   }
@@ -211,6 +247,7 @@ private struct Stub: RoomMeetingsRepository {
   func knownMeetingStates(roomId: String) async -> [RoomMeetingState] { states ?? [] }
   func knownMeetingCard(eventId: String, roomId: String) async -> MeetingCard? { card }
   func currentMeetingCard(eventId: String, roomId: String) async -> MeetingCard? { card }
+  func rereadMeetingCard(eventId: String, roomId: String) async -> MeetingRead { .failed }
   func meetingCard(eventId: String, roomId: String) async -> AsyncStream<MeetingCard?> {
     AsyncStream { $0.finish() }
   }

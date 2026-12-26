@@ -17,6 +17,7 @@ public final class RoomMeetingsViewModel {
   @ObservationIgnored private let followers = Followers()
   @ObservationIgnored private var isLoaded = false
   @ObservationIgnored private var isLoading = false
+  @ObservationIgnored private var kept: Set<String> = []
 
   init(repository: any RoomMeetingsRepository, roomId: String) {
     self.repository = repository
@@ -49,11 +50,28 @@ public final class RoomMeetingsViewModel {
       loadFailed = true
       return
     }
+    for case .pointer(let eventId) in read.map(\.content) {
+      guard let card = await repository.knownMeetingCard(eventId: eventId, roomId: roomId)
+      else { continue }
+      cards[eventId] = card
+      kept.insert(eventId)
+    }
     loadFailed = false
     isLoaded = true
     states = read
     await resolvePointers()
     followNewestUnresolved()
+  }
+
+  public func refresh(_ meeting: RoomMeeting) async {
+    guard let eventId = meeting.eventId, kept.remove(eventId) != nil else { return }
+    switch await repository.rereadMeetingCard(eventId: eventId, roomId: roomId) {
+    case .card(let card): cards[eventId] = card
+    case .unavailable:
+      cards[eventId] = nil
+      followNewestUnresolved()
+    case .failed: break
+    }
   }
 
   public func remove(_ meeting: RoomMeeting) async {
@@ -89,7 +107,7 @@ public final class RoomMeetingsViewModel {
 
   private func resolvePointers() async {
     await withTaskGroup(of: (String, MeetingCard?).self) { group in
-      for eventId in pointers {
+      for eventId in pointers where cards[eventId] == nil {
         group.addTask { [repository, roomId] in
           (eventId, await repository.currentMeetingCard(eventId: eventId, roomId: roomId))
         }
