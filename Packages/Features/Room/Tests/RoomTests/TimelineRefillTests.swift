@@ -98,7 +98,7 @@ struct TimelineRefillTests {
   }
 
   @Test func openingALongRoomNearItsTopAsksForNoPageBeforeATouch() async throws {
-    let (viewModel, repository, task) = await open(messages(30))
+    let (_, repository, task) = await open(messages(30))
 
     try bringNearTheTop()
     for _ in 0..<50 { await Task.yield() }
