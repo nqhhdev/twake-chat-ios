@@ -60,12 +60,6 @@ extension RoomViewModel {
     }
   }
 
-  func paginationAnchor(topRowId: String?) -> String? {
-    let rows = rows
-    let top = rows.firstIndex { $0.id == topRowId } ?? rows.startIndex
-    return rows[top...].first(where: \.isMessage)?.id
-  }
-
   private func waitForRunningPage() async {
     while isLoadingOlder, !Task.isCancelled {
       try? await Task.sleep(for: historyLoading.pause)

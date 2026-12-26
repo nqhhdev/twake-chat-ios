@@ -30,7 +30,6 @@ struct TimelineScroll: View {
   /// The newest row when the user scrolled up; what arrives after it is counted on the scroll-down button.
   @State private var lastSeenRowId: String?
   @State private var shownLastRowId: String?
-  @State private var pageAnchorId: String?
   @State private var visibleRows: VisibleRows
   @State private var isDividerAbove = false
   @State private var didInteract = false
@@ -77,7 +76,6 @@ struct TimelineScroll: View {
       viewModel.offersEarlierMessages && (viewModel.isHistoryPaused || !needsOlder)
     return ZStack {
       Button(localized("Load earlier messages")) {
-        anchorPagination(topRowId: nil)
         Task { await viewModel.resumeHistory() }
       }
       .buttonStyle(.bordered)
@@ -170,7 +168,6 @@ struct TimelineScroll: View {
       } else if phase == .idle, didInteract {
         didInteract = false
         if isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
-        if isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
       }
     }
     .onChange(of: viewModel.unreadTarget, initial: true) { old, target in
@@ -206,10 +203,12 @@ struct TimelineScroll: View {
       viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
       isNearBottom = geometry.isNearBottom
       isShort = geometry.isShort
-      let nearTop = geometry.isNearTop && !geometry.isShort
-      if nearTop, !isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
-      if !geometry.isNearTop { pageAnchorId = nil }
-      isNearTop = nearTop
+      isNearTop = geometry.isNearTop && !geometry.isShort
+    }
+    .onScrollGeometryChange(for: CGRect.self) { geometry in
+      geometry.visibleRect
+    } action: { _, visible in
+      visibleRows.viewport = visible
     }
     .task(id: topRequest) {
       if topRequest != nil { await viewModel.loadOlderAtTop() }
@@ -217,14 +216,11 @@ struct TimelineScroll: View {
     .task(id: newerRequest) {
       if newerRequest != nil { await viewModel.loadNewerAtBottom() }
     }
-    .onChange(of: viewModel.isLoadingOlder) { _, isLoading in
-      if isLoading, isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
-    }
     .task(id: needsOlder) {
       if needsOlder { await viewModel.loadOlderWhileVisible() }
     }
     .onChange(of: viewModel.rows.map(\.id)) { old, new in
-      restorePaginationAnchor(from: old, to: new)
+      keepReadingPlace(from: old, to: new)
       updateDividerPosition()
     }
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
@@ -336,8 +332,10 @@ struct TimelineScroll: View {
 
   private func rememberPlace() {
     viewModel.rememberScroll(
-      isAtBottom: isAtBottom, topRowId: position.viewID(type: String.self))
+      isAtBottom: isAtBottom, topRowId: visibleRows.onScreen(messageRowIds).first)
   }
+
+  private var messageRowIds: [String] { viewModel.rows.filter(\.isMessage).map(\.id) }
 
   private func updateDividerPosition() {
     let rows = viewModel.rows
@@ -361,17 +359,15 @@ struct TimelineScroll: View {
     showsNothing && phase == .idle
   }
 
-  private func anchorPagination(topRowId: String?) {
-    pageAnchorId = viewModel.paginationAnchor(topRowId: topRowId)
-  }
-
-  private func restorePaginationAnchor(from old: [String], to new: [String]) {
-    guard let id = pageAnchorId, let oldIndex = old.firstIndex(of: id),
-      let newIndex = new.firstIndex(of: id), newIndex > oldIndex
+  private func keepReadingPlace(from old: [String], to new: [String]) {
+    guard !followsBottom,
+      let place = visibleRows.readingPlace(messages: messageRowIds, old: old, new: new)
     else { return }
     var transaction = Transaction()
     transaction.disablesAnimations = true
-    withTransaction(transaction) { position.scrollTo(id: id, anchor: RoomMetrics.topAnchor) }
+    withTransaction(transaction) {
+      position.scrollTo(id: place.rowId, anchor: UnitPoint(x: 0, y: place.anchorY))
+    }
   }
 
   /// A new bubble grows from its sender's side and rises a little; other rows fade in.
@@ -396,15 +392,11 @@ private struct TracksFrame: ViewModifier {
   let visibleRows: VisibleRows
 
   func body(content: Content) -> some View {
-    if visibleRows.tracksFrames {
-      let space = space
-      content.onGeometryChange(for: CGRect.self) { proxy in
-        proxy.frame(in: .named(space))
-      } action: { frame in
-        visibleRows.frames[rowId] = frame
-      }
-    } else {
-      content
+    let space = space
+    content.onGeometryChange(for: CGRect.self) { proxy in
+      proxy.frame(in: .named(space))
+    } action: { frame in
+      visibleRows.frames[rowId] = frame
     }
   }
 }

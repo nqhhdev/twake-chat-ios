@@ -158,7 +158,6 @@ struct TimelineRefillTests {
   @Test(.serialized, arguments: TopOfList.allCases)
   func anOlderPageMovesTheReadMessageByNoMoreThanARowNameOrADivider(top: TopOfList) async throws {
     let visibleRows = VisibleRows()
-    visibleRows.tracksFrames = true
     let (_, repository, task) = await openNearTheTop(
       inNavigation: true, topRows: top == .dayDivider ? [dayDivider("day")] : [],
       visibleRows: visibleRows)
@@ -205,7 +204,6 @@ struct TimelineRefillTests {
 
   @Test func onePressAtTheTopLoadsOnePageAndTheReadMessageStaysOnTheScreen() async throws {
     let visibleRows = VisibleRows()
-    visibleRows.tracksFrames = true
     let (viewModel, repository, task) = await openNearTheTop(
       inNavigation: true, visibleRows: visibleRows)
     let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
@@ -249,6 +247,72 @@ struct TimelineRefillTests {
     #expect(
       onScreen() >= 0 && onScreen() < scroll.bounds.height - inset,
       "moved \(before) \(onScreen())")
+    await close(repository, task)
+  }
+
+  @Test func anOlderPageKeepsAMessageRestingBelowTheTopWhereItWas() async throws {
+    let visibleRows = VisibleRows()
+    let (_, repository, task) = await openNearTheTop(
+      inNavigation: true, visibleRows: visibleRows)
+    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
+    let inset = scroll.adjustedContentInset.top
+    let row = try #require(visibleRows.frames["8"])
+    scroll.setContentOffset(CGPoint(x: 0, y: row.minY - inset - 250), animated: false)
+    func layout() -> [CGFloat]? {
+      guard let row = visibleRows.frames["8"] else { return nil }
+      return [row.minY, scroll.contentOffset.y]
+    }
+    await waitUntilStill { layout() }
+    func onScreen() -> CGFloat {
+      (visibleRows.frames["8"]?.minY ?? .infinity) - scroll.contentOffset.y - inset
+    }
+    let before = onScreen()
+    let top = try #require(visibleRows.frames["8"]).minY
+    let older = (1...20).map { index in
+      TimelineItem(
+        id: "o\(index)",
+        kind: .message(
+          TimelineMessage(
+            eventId: "$o\(index)", senderId: "@alice:example.org", senderName: "Alice",
+            isOwn: false, date: Date(timeIntervalSince1970: 1_700_000_000), body: .text("older"))))
+    }
+
+    repository.publish(older + messages(30))
+
+    await waitUntilStill {
+      guard let row = visibleRows.frames["8"], row.minY > top + 100 else { return nil }
+      return layout()
+    }
+    #expect(abs(onScreen() - before) <= 8, "\(before) \(onScreen())")
+    await close(repository, task)
+  }
+
+  @Test func aChatLeftKeepsTheMessageReallyAtTheTop() async throws {
+    let visibleRows = VisibleRows()
+    let memory = TimelineScrollMemory()
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomViewModel(
+      roomId: "!room:example.org", roomName: "Team", repository: repository,
+      media: FakeMediaRepository(), scrollMemory: memory)
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    repository.publish([start] + messages(30))
+    await waitUntil { viewModel.state == .loaded([start] + messages(30)) }
+    show(viewModel, inNavigation: true, visibleRows: visibleRows)
+    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
+    await waitUntil { visibleRows.ids.contains("30") && visibleRows.frames["12"] != nil }
+    let row = try #require(visibleRows.frames["12"])
+    scroll.setContentOffset(
+      CGPoint(x: 0, y: row.minY - scroll.adjustedContentInset.top), animated: false)
+    await waitUntil {
+      visibleRows.ids.contains("12") && abs(visibleRows.viewport.minY - row.minY) < 1
+    }
+    let stack = try #require(window.rootViewController as? UINavigationController)
+
+    stack.pushViewController(UIViewController(), animated: false)
+
+    await waitUntil { memory.position(ofRoom: "!room:example.org") != nil }
+    #expect(memory.position(ofRoom: "!room:example.org") == .message(eventId: "$12"))
     await close(repository, task)
   }
 
