@@ -20,9 +20,13 @@ struct TimelineRefillTests {
         eventId: "$1", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
         date: Date(timeIntervalSince1970: 1_700_000_000), body: .redacted)))
 
-  private func show(_ viewModel: RoomViewModel, inNavigation: Bool = false) {
+  private func show(
+    _ viewModel: RoomViewModel, inNavigation: Bool = false,
+    visibleRows: VisibleRows = VisibleRows()
+  ) {
     let screen = UIHostingController(
-      rootView: TimelineScroll(viewModel: viewModel, bubbleWidth: 300, columnWidth: 361))
+      rootView: TimelineScroll(
+        viewModel: viewModel, bubbleWidth: 300, columnWidth: 361, visibleRows: visibleRows))
     window.rootViewController =
       inNavigation ? UINavigationController(rootViewController: screen) : screen
     window.isHidden = false
@@ -82,7 +86,8 @@ struct TimelineRefillTests {
   }
 
   private func openNearTheTop(
-    unreadInstead: Bool = false, inNavigation: Bool = false
+    unreadInstead: Bool = false, inNavigation: Bool = false,
+    visibleRows: VisibleRows = VisibleRows()
   ) async -> (RoomViewModel, FakeTimelineRepository, Task<Void, Never>) {
     let repository = FakeTimelineRepository()
     let memory = TimelineScrollMemory()
@@ -101,7 +106,7 @@ struct TimelineRefillTests {
     await waitUntil { repository.calls.contains(.open) }
     repository.publish(list)
     await waitUntil { viewModel.restoreTarget != nil }
-    show(viewModel, inNavigation: inNavigation)
+    show(viewModel, inNavigation: inNavigation, visibleRows: visibleRows)
     await waitUntil { viewModel.restoreTarget == nil && !viewModel.isFollowingLive }
     return (viewModel, repository, task)
   }
@@ -118,6 +123,53 @@ struct TimelineRefillTests {
 
     await waitUntil { pages(repository) >= 3 }
     #expect(pages(repository) >= 3)
+    await close(repository, task)
+  }
+
+  enum Place: CaseIterable {
+    case atTheTop, belowTheButton, cutOffAtTheTop
+  }
+
+  private static func scrollView(in view: UIView) -> UIScrollView? {
+    if let scroll = view as? UIScrollView { return scroll }
+    return view.subviews.lazy.compactMap { Self.scrollView(in: $0) }.first
+  }
+
+  @Test(arguments: Place.allCases)
+  func anOlderPageDoesNotMoveTheMessagesOnTheScreen(place: Place) async throws {
+    let visibleRows = VisibleRows()
+    let (viewModel, repository, task) = await openNearTheTop(
+      inNavigation: true, visibleRows: visibleRows)
+    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
+    let inset = scroll.adjustedContentInset.top
+    if place != .atTheTop {
+      let rowTop = try #require(visibleRows.frames["1"]).minY
+      let offset = place == .belowTheButton ? -inset : rowTop - inset + 20
+      scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+      await waitUntil { abs(visibleRows.viewport.minY - (offset + inset)) < 1 }
+    }
+    func onScreen() -> CGFloat {
+      (visibleRows.frames["2"]?.minY ?? .infinity) - visibleRows.viewport.minY
+    }
+    let before = onScreen()
+    let rowTop = try #require(visibleRows.frames["2"]).minY
+    let older = (1...20).map { index in
+      TimelineItem(
+        id: "o\(index)",
+        kind: .message(
+          TimelineMessage(
+            eventId: "$o\(index)", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+            date: Date(timeIntervalSince1970: 1_700_000_000), body: .text("older"))))
+    }
+
+    repository.publish(older + messages(30))
+
+    await waitUntil(within: .seconds(20)) {
+      (visibleRows.frames["2"]?.minY ?? rowTop) > rowTop + 100 && abs(onScreen() - before) < 1
+    }
+    #expect(
+      abs(onScreen() - before) < 1,
+      "\(before) \(onScreen()) \(visibleRows.viewport) \(inset) \(viewModel.rows.count)")
     await close(repository, task)
   }
 

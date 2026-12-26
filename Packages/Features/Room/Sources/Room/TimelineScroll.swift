@@ -28,14 +28,22 @@ struct TimelineScroll: View {
   @State private var pulls = 0
   /// The newest row when the user scrolled up; what arrives after it is counted on the scroll-down button.
   @State private var lastSeenRowId: String?
-  /// The row at the top of the viewport when a page was asked for, so a prepend keeps it there.
-  @State private var pageAnchor: (rowId: String, point: UnitPoint)?
   @State private var shownLastRowId: String?
-  @State private var visibleRows = VisibleRows()
+  @State private var visibleRows: VisibleRows
   @State private var isDividerAbove = false
   @State private var didInteract = false
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  init(
+    viewModel: RoomViewModel, bubbleWidth: CGFloat, columnWidth: CGFloat,
+    visibleRows: VisibleRows = VisibleRows()
+  ) {
+    self.viewModel = viewModel
+    self.bubbleWidth = bubbleWidth
+    self.columnWidth = columnWidth
+    _visibleRows = State(initialValue: visibleRows)
+  }
 
   private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
 
@@ -73,7 +81,6 @@ struct TimelineScroll: View {
 
   var body: some View {
     let rows = viewModel.rows
-    let afterDivider = Set(zip(rows, rows.dropFirst()).filter { $0.0.isDayDivider }.map(\.1.id))
     let newCount = max(
       ChatRow.incomingCount(after: lastSeenRowId, in: rows), viewModel.unreachedCount)
     let animatesAppend =
@@ -97,10 +104,7 @@ struct TimelineScroll: View {
           ChatRowView(row: row, bubbleWidth: bubbleWidth, viewModel: viewModel)
             .frame(width: columnWidth, alignment: .leading)
             .modifier(
-              TracksFrame(
-                rowId: row.id, isTracked: afterDivider.contains(row.id),
-                space: Self.contentSpace,
-                visibleRows: visibleRows)
+              TracksFrame(rowId: row.id, space: Self.contentSpace, visibleRows: visibleRows)
             )
             .transition(animatesAppend ? Self.insertion(for: row) : .identity)
         }
@@ -154,7 +158,6 @@ struct TimelineScroll: View {
       } else if phase == .idle, didInteract {
         didInteract = false
         if isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
-        if isNearTop { anchorPagination() }
       }
     }
     .onChange(of: viewModel.unreadTarget, initial: true) { old, target in
@@ -191,14 +194,17 @@ struct TimelineScroll: View {
       isNearBottom = geometry.isNearBottom
       isShort = geometry.isShort
       let nearTop = geometry.isNearTop && !geometry.isShort
-      if nearTop, !isNearTop { anchorPagination() }
-      if !geometry.isNearTop { pageAnchor = nil }
+      if !geometry.isNearTop { visibleRows.pageAnchor = nil }
+      visibleRows.isNearTop = nearTop
+      if nearTop, !isNearTop { viewModel.holdReadingPlace() }
       isNearTop = nearTop
     }
     .onScrollGeometryChange(for: CGRect.self) { geometry in
       CGRect(
         x: 0, y: geometry.contentOffset.y + geometry.contentInsets.top,
-        width: geometry.visibleRect.width, height: geometry.visibleRect.height)
+        width: geometry.containerSize.width,
+        height: geometry.containerSize.height - geometry.contentInsets.top
+          - geometry.contentInsets.bottom)
     } action: { _, viewport in
       visibleRows.viewport = viewport
     }
@@ -208,9 +214,7 @@ struct TimelineScroll: View {
     .task(id: newerRequest) {
       if newerRequest != nil { await viewModel.loadNewerAtBottom() }
     }
-    .onChange(of: viewModel.isLoadingOlder) { _, isLoading in
-      if isLoading, isNearTop { anchorPagination() }
-    }
+    .onAppear { viewModel.visibleRows = visibleRows }
     .task(id: needsOlder) {
       if needsOlder { await viewModel.loadOlderWhileVisible() }
     }
@@ -319,19 +323,6 @@ struct TimelineScroll: View {
     }
   }
 
-  private func anchorPagination() {
-    guard
-      let anchor = viewModel.paginationAnchor(topRowId: position.viewID(type: String.self))
-    else { return }
-    var point = RoomMetrics.topAnchor
-    if anchor.replacesDivider, let frame = visibleRows.frames[anchor.rowId] {
-      point = PaginationAnchor.point(
-        offset: frame.minY - visibleRows.viewport.minY, rowHeight: frame.height,
-        viewportHeight: visibleRows.viewport.height)
-    }
-    pageAnchor = (anchor.rowId, point)
-  }
-
   private func rememberPlace() {
     viewModel.rememberScroll(
       isAtBottom: isAtBottom, topRowId: position.viewID(type: String.self))
@@ -355,9 +346,9 @@ struct TimelineScroll: View {
     contentHeight > 0 && (visible.minY >= contentHeight || visible.maxY <= 0)
   }
 
-  /// After older rows are prepended, put the message the user was looking at back at the top, without animation.
+  /// After older rows are prepended, put the message the user was looking at back where it was, without animation.
   private func restorePaginationAnchor(from old: [String], to new: [String]) {
-    guard let anchor = pageAnchor, let oldIndex = old.firstIndex(of: anchor.rowId),
+    guard let anchor = visibleRows.pageAnchor, let oldIndex = old.firstIndex(of: anchor.rowId),
       let newIndex = new.firstIndex(of: anchor.rowId), newIndex > oldIndex
     else { return }
     var transaction = Transaction()
@@ -383,15 +374,13 @@ struct TimelineScroll: View {
 
 private struct TracksFrame: ViewModifier {
   let rowId: String
-  let isTracked: Bool
   let space: String
   let visibleRows: VisibleRows
 
   func body(content: Content) -> some View {
-    let isTracked = isTracked
     let space = space
-    content.onGeometryChange(for: CGRect?.self) { proxy in
-      isTracked ? proxy.frame(in: .named(space)) : nil
+    content.onGeometryChange(for: CGRect.self) { proxy in
+      proxy.frame(in: .named(space))
     } action: { frame in
       visibleRows.frames[rowId] = frame
     }

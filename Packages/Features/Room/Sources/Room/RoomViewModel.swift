@@ -105,6 +105,7 @@ public final class RoomViewModel {
   public internal(set) var reachedStart = false
   /// How far the timeline loads older pages by itself.
   public var historyLoading = HistoryLoading()
+  @ObservationIgnored weak var visibleRows: VisibleRows?
   /// Loading by itself stopped (`HistoryLoading`): the top of the timeline offers "Load earlier messages".
   public internal(set) var isHistoryPaused = false
   /// A list of this timeline held the start of the room; a later list without it means the SDK reset the timeline.
@@ -606,6 +607,7 @@ public final class RoomViewModel {
   }
 
   func show(_ list: [TimelineItem]) {
+    holdReadingPlace()
     updateUnread(in: list)
     state = .loaded(list)
     if !list.isEmpty { isTimelineShown = true }

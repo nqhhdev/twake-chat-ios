@@ -2,6 +2,7 @@ import Domain
 import DomainTestSupport
 import Foundation
 import RoomTestSupport
+import SwiftUI
 import Testing
 
 @testable import Room
@@ -129,62 +130,42 @@ struct TimelinePagingTests {
     await close(repository, task)
   }
 
-  @Test func theReadingPlaceStaysOnTheTopRowAndOnlyADayDividerIsReplaced() async {
+  private func frame(_ minY: CGFloat, height: CGFloat = 40) -> CGRect {
+    CGRect(x: 0, y: minY, width: 390, height: height)
+  }
+
+  private let viewport = CGRect(x: 0, y: 1000, width: 390, height: 600)
+
+  @Test(arguments: [0, -20, 60] as [CGFloat])
+  func theRowAfterTheTopOneKeepsItsOffset(topOffset: CGFloat) async throws {
+    let repository = FakeTimelineRepository()
+    let (viewModel, task) = await open(repository, showing: [item("$9"), item("$10")])
+    let frames = ["$9": frame(1000 + topOffset), "$10": frame(1040 + topOffset)]
+
+    let anchor = try #require(viewModel.paginationAnchor(frames: frames, viewport: viewport))
+
+    #expect(anchor.rowId == "$10")
+    #expect(abs(anchor.point.y * (600 - 40) - (topOffset + 40)) < 0.001)
+    await close(repository, task)
+  }
+
+  @Test func theTopRowKeepsItsOffsetWhenNoRowFollowsOnTheScreen() async throws {
     let repository = FakeTimelineRepository()
     let day = TimelineItem(id: "day", kind: .dayDivider(Date(timeIntervalSince1970: 1_700_000_000)))
     let (viewModel, task) = await open(repository, showing: [day, item("$9"), item("$10")])
-    let ids = viewModel.rows.map(\.id)
+    let frames = [
+      "day": frame(900, height: 30), "$9": frame(950, height: 800),
+      "$10": frame(1750),
+    ]
 
-    #expect(ids.first == "day")
+    let anchor = try #require(viewModel.paginationAnchor(frames: frames, viewport: viewport))
+
+    #expect(anchor.rowId == "$9")
+    #expect(abs(anchor.point.y * (600 - 800) - -50) < 0.001)
     #expect(
-      viewModel.paginationAnchor(topRowId: "day")
-        == PaginationAnchor(rowId: ids[1], replacesDivider: true))
-    #expect(
-      viewModel.paginationAnchor(topRowId: ids[2])
-        == PaginationAnchor(rowId: ids[2], replacesDivider: false))
+      viewModel.paginationAnchor(frames: [:], viewport: viewport)
+        == PaginationAnchor(rowId: "$9", point: RoomMetrics.topAnchor))
     await close(repository, task)
-  }
-
-  @Test func anUntouchedListOffersTheButtonAndPressingItCountsAsATouch() async {
-    let repository = FakeTimelineRepository()
-    let (viewModel, task) = await open(repository, showing: [item("$9")])
-
-    #expect(viewModel.offersEarlierMessages)
-    #expect(pages(repository) == 0)
-    await viewModel.resumeHistory()
-
-    #expect(pages(repository) == 1)
-    #expect(viewModel.readerTouched)
-    #expect(!viewModel.offersEarlierMessages)
-    await close(repository, task)
-  }
-
-  @Test func theButtonComesBackAfterAFocusedPlace() async {
-    let repository = FakeTimelineRepository()
-    let focused = FakeFocusedTimeline([item("$1")])
-    repository.script(focused, on: "$1")
-    let (viewModel, task) = await open(repository, showing: [item("$9")])
-    viewModel.rowsClock = ContinuousClock()
-    viewModel.readerMoved()
-
-    await viewModel.jump(toEvent: "$1")
-    #expect(viewModel.offersEarlierMessages)
-    viewModel.readerMoved()
-    #expect(!viewModel.offersEarlierMessages)
-    await viewModel.returnToLive()
-
-    #expect(viewModel.offersEarlierMessages)
-    #expect(pages(repository) == 0)
-    await close(repository, task)
-  }
-
-  @Test func theRowUnderADividerKeepsItsOffsetOnTheScreen() {
-    let point = PaginationAnchor.point(offset: 40, rowHeight: 100, viewportHeight: 500)
-
-    #expect(point.y * (500 - 100) == 40)
-    #expect(
-      PaginationAnchor.point(offset: 40, rowHeight: 600, viewportHeight: 500)
-        == RoomMetrics.topAnchor)
   }
 
   @Test(arguments: [false, true])

@@ -5,6 +5,12 @@ final class VisibleRows {
   var ids: Set<String> = []
   var frames: [String: CGRect] = [:]
   var viewport = CGRect.zero
+  var isNearTop = false
+  var pageAnchor: PaginationAnchor?
+
+  var shownFrames: [String: CGRect] {
+    ids.isEmpty ? frames : frames.filter { ids.contains($0.key) }
+  }
 }
 
 struct UnreadDivider: View {
