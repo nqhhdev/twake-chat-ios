@@ -14,6 +14,7 @@ final class AccountsCoordinator {
     case full
     case cacheNotCleared
     case callInProgress
+    case meetingCallInProgress
     case signInAgain([String])
     case serverNotInformed
 
@@ -21,7 +22,7 @@ final class AccountsCoordinator {
       switch self {
       case .alreadyAdded, .full: String(localized: "Account not added")
       case .cacheNotCleared: String(localized: "Cache not cleared")
-      case .callInProgress: String(localized: "Call not started")
+      case .callInProgress, .meetingCallInProgress: String(localized: "Call not started")
       case .signInAgain: String(localized: "You were signed out")
       case .serverNotInformed: String(localized: "Signed out")
       }
@@ -35,6 +36,8 @@ final class AccountsCoordinator {
       case .cacheNotCleared:
         String(localized: "The cache could not be cleared completely. Please try again.")
       case .callInProgress: String(localized: "Hang up the current call, then call back.")
+      case .meetingCallInProgress:
+        String(localized: "Hang up the current call, then join the meeting.")
       case .signInAgain(let userIds):
         String(
           localized:
@@ -78,6 +81,9 @@ final class AccountsCoordinator {
   @ObservationIgnored private let notifications: any MissedCallNotifications
   @ObservationIgnored private(set) var missedCallPost: Task<Void, Never>?
   @ObservationIgnored private(set) var callBackAfterUnlock: Task<Void, Never>?
+  @ObservationIgnored private(set) var meetingJoinAfterUnlock: Task<Void, Never>?
+  @ObservationIgnored private let meetingReminders: MeetingReminders?
+  @ObservationIgnored private let openOutside: @MainActor (URL) -> Void
   @ObservationIgnored private var installChain: Task<Void, Never>?
   @ObservationIgnored private var offscreenDeclines: [AccountSlot: Task<Void, Never>] = [:]
   @ObservationIgnored private(set) var ringCheck: Task<Void, Never>?
@@ -109,13 +115,16 @@ final class AccountsCoordinator {
     removeWebData: @escaping @MainActor (UUID) async -> Void = { await MeetWebData.remove($0) },
     messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
     background: any BackgroundAssertions = SystemBackgroundAssertions(),
-    leftovers: LeftoverStoreSweep? = nil,
+    leftovers: LeftoverStoreSweep? = nil, meetingReminders: MeetingReminders? = nil,
+    openOutside: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0) },
     stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = {
       $0.stopRemoteNotifications()
     },
     makeRoot: @escaping MakeRoot
   ) {
     self.removeWebData = removeWebData
+    self.meetingReminders = meetingReminders
+    self.openOutside = openOutside
     self.stopRemoteNotifications = stopRemoteNotifications
     self.messageTexts = messageTexts
     self.background = background
@@ -133,6 +142,7 @@ final class AccountsCoordinator {
     let claimingRoot: MakeRoot = { slot, onChange in
       leftovers?.claim(slot)
       let root = makeRoot(slot, onChange)
+      root.meetingReminders = meetingReminders
       root.onServerNotInformed = { relay.target?.serverNotInformed() }
       return root
     }
@@ -256,6 +266,10 @@ final class AccountsCoordinator {
       await answer(ring)
       return
     }
+    if case .join(let link) = action.kind {
+      await joinMeeting(action, link: link)
+      return
+    }
     if action.kind == .callBack {
       await callBack(action)
       return
@@ -272,6 +286,37 @@ final class AccountsCoordinator {
       guard unlocked else { return }
       self?.callBackAfterUnlock = Task { await self?.startCallBack(action) }
     }
+  }
+
+  private func joinMeeting(_ action: NotificationAction, link: URL) async {
+    guard let lock = root.appLock, lock.isLocked else {
+      return await startMeeting(action, link: link)
+    }
+    lock.afterUnlock { [weak self] unlocked in
+      guard unlocked else { return }
+      self?.meetingJoinAfterUnlock = Task { await self?.startMeeting(action, link: link) }
+    }
+  }
+
+  private func startMeeting(_ action: NotificationAction, link: URL) async {
+    guard let userId = action.userId, list.account(userId: userId) != nil else { return }
+    if let call = callCenter.call, userId != activeUserId || call.url != link {
+      callCenter.minimize()
+      notice = .meetingCallInProgress
+      return
+    }
+    if userId != activeUserId {
+      await switchTo(userId: userId)
+      guard userId == activeUserId else { return }
+    }
+    root.push.pendingRoomId = action.roomId
+    await root.joinMeeting(
+      roomId: action.roomId, link: link, title: action.title, in: callCenter,
+      openOutside: openOutside)
+  }
+
+  func refreshMeetingReminders() async {
+    await meetingReminders?.refresh()
   }
 
   private func startCallBack(_ action: NotificationAction) async {
@@ -507,6 +552,7 @@ final class AccountsCoordinator {
       if list.account(userId: userId) == nil {
         PlayedVoiceDefaults.forget(userId: userId)
         await NotificationCleanup.apply(.account(userId), to: notifications)
+        await meetingReminders?.forget(userId: userId)
         let identifier = MeetWebData.identifier(userId: userId)
         Task { await removeWebData(identifier) }
       }
@@ -518,6 +564,9 @@ final class AccountsCoordinator {
       if !userIds.contains(userId) { notice = .signInAgain(userIds + [userId]) }
     case .storeCleared(let failed):
       if failed { notice = .cacheNotCleared }
+      if let userId = list.account(slot: slot)?.userId {
+        await meetingReminders?.forget(userId: userId)
+      }
       if slot == rootSlot { await rebuild(slot) }
     }
   }

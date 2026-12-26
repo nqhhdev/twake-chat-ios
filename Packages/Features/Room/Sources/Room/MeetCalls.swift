@@ -59,7 +59,7 @@ public final class MeetCallViewModel {
     }
   }
 
-  func join(_ link: URL, openOutside: @MainActor (URL) -> Void) async {
+  public func join(_ link: URL, openOutside: @MainActor (URL) -> Void) async {
     guard let center, let baseURL, MeetLink.slug(of: link, base: baseURL) != nil else {
       openOutside(link)
       return
