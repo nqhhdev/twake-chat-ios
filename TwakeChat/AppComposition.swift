@@ -210,6 +210,14 @@ struct RecordedRoomCalls: RoomCallRepository {
     await availability() == .available
   }
 
+  func runningCallIsVoice(roomId: String) async -> Bool? {
+    await base.runningCallIsVoice(roomId: roomId)
+  }
+
+  func runningCallWindow(roomId: String) async -> RunningCallWindow? {
+    await base.runningCallWindow(roomId: roomId)
+  }
+
   func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
     await base.participants(roomId: roomId, userIds: userIds)
   }

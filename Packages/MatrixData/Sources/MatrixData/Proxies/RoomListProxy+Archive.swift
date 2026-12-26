@@ -7,10 +7,11 @@ import MatrixRustSDK
 /// sign-in does not show.
 extension RoomListProxy: ArchivedRoomsRepository {
   public func archivedRooms() async throws(Domain.RoomListError) -> [RoomSummary] {
-    guard let client = await clientProxy()?.client else { throw .notSignedIn }
+    guard let proxy = await clientProxy() else { throw .notSignedIn }
+    let client = proxy.client
     var rooms: [RoomSummary] = []
     for room in client.rooms() where room.membership() == .left {
-      rooms.append(await RoomSummaryMapper.summary(for: room))
+      rooms.append(await RoomSummaryMapper.summary(for: room, drafts: proxy.drafts))
     }
     // Chats left on another device, from the archive the web client keeps in the account data; a chat the user is in
     // again (rejoined elsewhere) is left out.

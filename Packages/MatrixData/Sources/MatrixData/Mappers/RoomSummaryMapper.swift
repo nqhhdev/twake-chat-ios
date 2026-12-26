@@ -6,10 +6,19 @@ import MatrixRustSDK
 /// (ADR 0009).
 enum RoomSummaryMapper {
   /// Reads the room's id, display name, latest event and unread counts.
-  static func summary(for room: Room) async -> RoomSummary {
+  static func summary(for room: Room, drafts: DraftCache) async -> RoomSummary {
     let base = summary(
       id: room.id(), displayName: room.displayName(), latestEvent: await room.latestEvent())
     guard let info = try? await room.roomInfo() else { return base }
+    let isInvite = room.membership() == .invited
+    let draft: String? =
+      if isInvite || info.isSpace {
+        nil
+      } else {
+        await drafts.draft(in: base.id) {
+          try await room.loadComposerDraft(threadRoot: nil)?.plainText
+        }
+      }
     return RoomSummary(
       id: base.id, name: base.name, lastMessageText: base.lastMessageText,
       lastMessageSender: base.lastMessageSender, lastActivity: base.lastActivity,
@@ -17,12 +26,11 @@ enum RoomSummaryMapper {
       lastMessageSendState: base.lastMessageSendState,
       unreadCount: Int(clamping: info.numUnreadMessages), isMarkedUnread: info.isMarkedUnread,
       mentionCount: Int(clamping: info.numUnreadMentions), avatar: avatar(of: info),
-      isInvite: room.membership() == .invited, isFavourite: info.isFavourite,
+      isInvite: isInvite, isFavourite: info.isFavourite,
       isDirect: info.isDirect, isMuted: info.cachedUserDefinedNotificationMode == .mute,
       isArchived: room.membership() == .left, isSpace: info.isSpace,
       isLowPriority: info.isLowPriority,
-      draft: (try? await room.loadComposerDraft(threadRoot: nil))?.plainText
-        .trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
+      draft: draft?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
       isBroadcast: !info.isDirect && !info.isSpace
         && (info.powerLevels?.values().eventsDefault ?? 0) >= 50,
       isEncrypted: info.encryptionState == .encrypted,

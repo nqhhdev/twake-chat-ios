@@ -73,14 +73,16 @@ public final class QuickSwitcherViewModel: Identifiable {
 
   public var options: [Option] { chats.map(Option.chat) + groups.map(Option.group) }
 
-  public var highlighted: Int {
+  public var highlighted: Int { position(in: options) }
+
+  private func position(in options: [Option]) -> Int {
     options.firstIndex { $0.id == highlightedID } ?? 0
   }
 
   public var current: Option? {
     let options = options
     guard !options.isEmpty else { return nil }
-    return options[highlighted]
+    return options[position(in: options)]
   }
 
   public var errorMessage: String? { publicRooms?.errorMessage }
@@ -97,7 +99,7 @@ public final class QuickSwitcherViewModel: Identifiable {
     let options = options
     let count = options.count
     guard count > 0 else { return }
-    highlightedID = options[((highlighted + step) % count + count) % count].id
+    highlightedID = options[((position(in: options) + step) % count + count) % count].id
   }
 
   public func openCurrent() async {
@@ -157,17 +159,20 @@ public struct QuickSwitcherScreen: View {
       ScrollViewReader { proxy in
         List {
           let chats = viewModel.chats
+          let currentID = viewModel.current?.id
           if !chats.isEmpty {
             Section(localized("Your conversations")) {
               ForEach(chats) { room in
-                row(.chat(room)) { ChatListRow(room: room, viewModel: viewModel.list) }
+                row(.chat(room), currentID: currentID) {
+                  ChatListRow(room: room, viewModel: viewModel.list)
+                }
               }
             }
           }
           let groups = viewModel.groups
           if !groups.isEmpty {
             Section(localized("Groups you can join")) {
-              ForEach(groups) { room in row(.group(room)) { groupRow(room) } }
+              ForEach(groups) { room in row(.group(room), currentID: currentID) { groupRow(room) } }
             }
           }
           if let message = viewModel.errorMessage {
@@ -231,7 +236,9 @@ public struct QuickSwitcherScreen: View {
     .background(SysColors.background)
   }
 
-  private func row(_ option: QuickSwitcherViewModel.Option, content: () -> some View) -> some View {
+  private func row(
+    _ option: QuickSwitcherViewModel.Option, currentID: String?, content: () -> some View
+  ) -> some View {
     Button {
       Task { await viewModel.open(option) }
     } label: {
@@ -240,7 +247,7 @@ public struct QuickSwitcherScreen: View {
     .buttonStyle(.plain)
     .id(option.id)
     .listRowBackground(
-      Rectangle().fill(SysColors.primary.opacity(viewModel.current?.id == option.id ? 0.12 : 0)))
+      Rectangle().fill(SysColors.primary.opacity(currentID == option.id ? 0.12 : 0)))
   }
 
   private func groupRow(_ room: PublicRoom) -> some View {

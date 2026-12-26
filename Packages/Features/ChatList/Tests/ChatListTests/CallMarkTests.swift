@@ -24,6 +24,26 @@ struct CallMarkTests {
       AsyncStream { $0.finish() }
     }
 
+    func availability() async -> CallAvailability {
+      await isAvailable() ? .available : .unknown
+    }
+
+    func passiveAvailability() async -> CallAvailability { await availability() }
+
+    func decline(roomId: String, notificationEventId: String) async {}
+
+    func runningCallIsVoice(roomId: String) async -> Bool? { nil }
+
+    func runningCallWindow(roomId: String) async -> RunningCallWindow? { nil }
+
+    func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
+      userIds.map { CallParticipant(id: $0) }
+    }
+
+    func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
+      IncomingRingWatch(signals: AsyncStream { $0.finish() }) {}
+    }
+
     func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
       async throws(RoomCallError)
       -> any CallWidgetSession

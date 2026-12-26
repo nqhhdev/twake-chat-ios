@@ -181,6 +181,9 @@ public final class ChatListViewModel {
   var sections = ChatListSections()
   @ObservationIgnored private var roomIndex = ChatListSections.RoomIndex()
   @ObservationIgnored private var sectionIdentity: [String] = []
+  @ObservationIgnored private var typingRange = TypingRange()
+  @ObservationIgnored private var followedTyping: Set<String> = []
+  @ObservationIgnored private var typingReport: Task<Void, Never>?
   private(set) var sectionBuilds = 0
   public private(set) var sectionsVersion = 0
   var presenceDots: [String: Presence.Dot] = [:]
@@ -265,12 +268,10 @@ public final class ChatListViewModel {
     return await repository.rooms(matching: .named(term))
   }
 
-  public var followsOlderUnread: Bool { mayHaveOlderRooms }
-
-  public var followsOlderFavourites: Bool { mayHaveOlderRooms }
+  public var followsOlderRooms: Bool { mayHaveOlderRooms }
 
   public func followOlderUnread() async {
-    guard followsOlderUnread else {
+    guard followsOlderRooms else {
       unloadedUnread = []
       return
     }
@@ -281,7 +282,7 @@ public final class ChatListViewModel {
   }
 
   public func followOlderFavourites() async {
-    guard followsOlderFavourites else {
+    guard followsOlderRooms else {
       unloadedFavourites = []
       return
     }
@@ -565,6 +566,38 @@ public final class ChatListViewModel {
     if thisStart == startCount { await repository.stop() }
   }
 
+  func rowAppeared(_ roomId: String) {
+    typingRange.appeared(roomId)
+    reportTypingRooms()
+  }
+
+  func rowDisappeared(_ roomId: String) {
+    typingRange.disappeared(roomId)
+    reportTypingRooms()
+  }
+
+  func showsOpenRoom(_ roomId: String?) {
+    typingRange.openRoomId = roomId
+    reportTypingRooms()
+  }
+
+  private func reportTypingRooms() {
+    guard typingReport == nil else { return }
+    typingReport = Task { [weak self] in await self?.sendTypingRooms() }
+  }
+
+  private func sendTypingRooms() async {
+    defer { typingReport = nil }
+    while true {
+      let order = (sections.favouriteRooms + sections.otherRooms + sections.lowPriorityRooms)
+        .map(\.id)
+      let wanted = typingRange.rooms(in: order)
+      guard wanted != followedTyping else { return }
+      followedTyping = wanted
+      await repository.followTyping(in: wanted)
+    }
+  }
+
   private func checkCallAvailability() {
     guard let calls, !callsAvailable, !isCheckingCalls else { return }
     isCheckingCalls = true
@@ -644,6 +677,7 @@ public final class ChatListViewModel {
       sectionsVersion += 1
     }
     sections = built
+    reportTypingRooms()
   }
 
   /// Puts a room in low priority, or takes it out.

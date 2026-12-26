@@ -35,6 +35,14 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     _ = lock.withLock { _typing }?.yield(names)
   }
 
+  private var _followedTyping: [Set<String>] = []
+
+  public var followedTyping: [Set<String>] { lock.withLock { _followedTyping } }
+
+  public func followTyping(in roomIds: Set<String>) async {
+    lock.withLock { _followedTyping.append(roomIds) }
+  }
+
   public func typing() async -> AsyncStream<[String: [String]]> {
     lock.withLock { _typingStream } ?? AsyncStream { $0.finish() }
   }
