@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import Testing
 
@@ -49,7 +50,7 @@ struct RecordedRoomCallsTests {
     #expect(await calls.runningCallIsVoice(roomId: "!r") == isVoice)
   }
 
-  @Test func aCallStartingInAnOpenChatIsLiveUntilItExpires() async throws {
+  @Test func aCallStartingInAnOpenChatIsLiveUntilItExpires() async {
     let rang = Date()
     let base = RunningCalls(
       window: RunningCallWindow(startedAt: rang, expiresAt: rang.addingTimeInterval(3_600)))
@@ -61,23 +62,15 @@ struct RecordedRoomCallsTests {
     base.feed.yield(.idle)
     base.feed.yield(RoomCallState(isActive: true, participants: ["@alice:x"]))
 
-    try await wait { viewModel.isLive(ringSentAt: rang) }
+    await waitUntil { viewModel.isLive(ringSentAt: rang) }
 
     await base.set(
       RunningCallWindow(startedAt: rang, expiresAt: Date(timeIntervalSinceNow: 1)))
     base.feed.yield(RoomCallState(isActive: true, participants: ["@alice:x", "@bob:x"]))
 
-    try await wait { !viewModel.isLive }
+    await waitUntil { !viewModel.isLive }
 
     #expect(viewModel.state.isActive)
     #expect(!viewModel.isLive(ringSentAt: rang))
-  }
-
-  private func wait(until condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(60)
-    while !condition() {
-      try #require(ContinuousClock.now < deadline)
-      try await Task.sleep(for: .milliseconds(10))
-    }
   }
 }
