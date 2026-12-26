@@ -16,6 +16,7 @@ public struct MeetingCard: Sendable, Equatable {
     case allDay(firstDay: Date, lastDay: Date)
   }
 
+  public let uid: String?
   public let title: String
   public let schedule: Schedule
   public let joinLink: URL?
@@ -24,13 +25,28 @@ public struct MeetingCard: Sendable, Equatable {
 
   public init(
     title: String, schedule: Schedule, joinLink: URL? = nil, calendarLink: URL? = nil,
-    attendees: [Attendee] = []
+    attendees: [Attendee] = [], uid: String? = nil
   ) {
+    self.uid = uid
     self.title = title
     self.schedule = schedule
     self.joinLink = joinLink
     self.calendarLink = calendarLink
     self.attendees = attendees
+  }
+
+  public func isOver(at now: Date) -> Bool {
+    switch schedule {
+    case .timed(_, let end): end <= now
+    case .allDay(_, let lastDay): lastDay.addingTimeInterval(Self.day) <= now
+    }
+  }
+
+  public var start: Date {
+    switch schedule {
+    case .timed(let start, _): start
+    case .allDay(let firstDay, _): firstDay
+    }
   }
 
   public var participantsText: String? {
@@ -88,6 +104,7 @@ public struct MeetingCard: Sendable, Equatable {
   }
 
   private static let halfDay: TimeInterval = 12 * 60 * 60
+  private static let day: TimeInterval = 24 * 60 * 60
 
   static func calendar(_ timeZone: TimeZone) -> Calendar {
     var calendar = Calendar(identifier: .gregorian)

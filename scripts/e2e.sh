@@ -11,8 +11,10 @@
 #   scripts/e2e.sh cold-start  run ColdStartFlowTests and push its notification with `simctl push` while the app is
 #                           killed (issue #84); needs `up` first
 #
-# Environment: WEB_E2E (path of twake-space-chat/e2e), SIMULATOR_NAME, E2E_HOMESERVER (skip `up`, use this server),
-# E2E_PERF_SEED=1 (`up` also seeds the large rooms of the performance tests).
+# Environment: WEB_E2E (path of twake-space-chat/e2e), SIMULATOR_NAME, SIMULATOR_UDID (`test`: this simulator, when
+# a name exists in several runtimes), E2E_HOMESERVER (skip `up`, use this server), E2E_PERF_SEED=1 (`up` also seeds
+# the large rooms of the performance tests), E2E_SYNAPSE=native (`up` and `down` run the bundled config with the
+# Synapse of $E2E_SYNAPSE_PYTHON, default python3, without Docker; e2e/requirements-synapse.txt).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -25,6 +27,14 @@ if [ -z "${WEB_E2E:-}" ]; then
     WEB_E2E="$ROOT/e2e"
   fi
 fi
+SYNAPSE="${E2E_SYNAPSE:-docker}"
+case "$SYNAPSE" in
+  docker) ;;
+  native) WEB_E2E="$ROOT/e2e" ;;
+  *) printf '[e2e] error: E2E_SYNAPSE is docker or native\n' >&2; exit 1 ;;
+esac
+SYNAPSE_PYTHON="${E2E_SYNAPSE_PYTHON:-python3}"
+NATIVE_DATA="$ROOT/build/synapse"
 COMPOSE=(docker compose -p twake-ios-e2e -f "$WEB_E2E/docker/docker-compose.yaml")
 SYNAPSE_IMAGE=ghcr.io/element-hq/synapse:v1.162.0
 HS="${E2E_HOMESERVER:-http://localhost:8008}"
@@ -61,7 +71,45 @@ check_server() {
   fi
 }
 
+native_up() {
+  "$SYNAPSE_PYTHON" -c 'import synapse' 2>/dev/null ||
+    die "no Synapse in $SYNAPSE_PYTHON (pip install -r e2e/requirements-synapse.txt)"
+  native_down
+  ! curl -fsS -o /dev/null "$HS/_matrix/client/versions" 2>/dev/null || die "another server already answers at $HS"
+  rm -rf "$NATIVE_DATA"
+  mkdir -p "$NATIVE_DATA"
+  # The config of the container, with its folder and its listen address moved to this host.
+  sed -e "s#/data/#$NATIVE_DATA/#g" -e 's#"0\.0\.0\.0"#"127.0.0.1"#' "$WEB_E2E/docker/homeserver.yaml" \
+    >"$NATIVE_DATA/homeserver.yaml"
+  cp "$WEB_E2E/docker/log.config" "$NATIVE_DATA/localhost.log.config"
+  cp "$WEB_E2E/docker/localhost.signing.key" "$NATIVE_DATA/"
+  nohup "$SYNAPSE_PYTHON" -m synapse.app.homeserver --config-path "$NATIVE_DATA/homeserver.yaml" \
+    >"$NATIVE_DATA/synapse.log" 2>&1 &
+  local pid=$!
+  echo "$pid" >"$NATIVE_DATA/synapse.pid"
+  for _ in $(seq 1 60); do
+    curl -fsS -o /dev/null "$HS/_matrix/client/versions" 2>/dev/null && return 0
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 2
+  done
+  tail -30 "$NATIVE_DATA/synapse.log" >&2
+  die "Synapse did not start"
+}
+
+native_down() {
+  [ -f "$NATIVE_DATA/synapse.pid" ] || return 0
+  kill "$(cat "$NATIVE_DATA/synapse.pid")" 2>/dev/null || true
+  rm -f "$NATIVE_DATA/synapse.pid"
+}
+
 up() {
+  if [ "$SYNAPSE" = native ]; then
+    log "starting Synapse (native, config of $WEB_E2E)"
+    native_up
+    check_server
+    seed
+    return
+  fi
   python3 - <<'PY' || die "Docker did not become ready in 120s (Colima hang)"
 import subprocess, sys
 try:
@@ -122,10 +170,18 @@ open(path, "w").write("".join(out))
 PY
 }
 
+register_new_user() { # register_new_matrix_user arguments
+  if [ "$SYNAPSE" = native ]; then
+    "$(dirname "$(command -v "$SYNAPSE_PYTHON")")/register_new_matrix_user" "$@" \
+      -c "$NATIVE_DATA/homeserver.yaml" http://localhost:8008
+  else
+    "${COMPOSE[@]}" exec -T synapse register_new_matrix_user "$@" -c /data/homeserver.yaml http://localhost:8008
+  fi
+}
+
 register_admin() {
   for _ in $(seq 1 15); do
-    "${COMPOSE[@]}" exec -T synapse register_new_matrix_user -u e2eadmin -p e2eadmin-password --admin \
-      -c /data/homeserver.yaml http://localhost:8008 >/dev/null 2>&1 || true
+    register_new_user -u e2eadmin -p e2eadmin-password --admin >/dev/null 2>&1 || true
     [ -n "$(login_token e2eadmin e2eadmin-password 2>/dev/null)" ] && return 0
     sleep 2
   done
@@ -163,8 +219,27 @@ seed() {
         "{\"msgtype\":\"m.text\",\"body\":\"History $i\"}" >/dev/null
     done
   fi
-  log "seeded: E2E Chat, E2E History (300 messages)"
+  log "seeded: E2E Chat, E2E History (300 messages), E2E Layout"
+  seed_layout "$alice" "$bob"
   if [ -n "${E2E_PERF_SEED:-}" ]; then seed_performance "$alice" "$bob"; fi
+}
+
+seed_layout() { # alice token, bob token -> the room RoomLayoutStabilityFlowTests opens
+  local alice=$1 bob=$2 room quote i
+  room=$(seed_room "$alice" "E2E Layout")
+  api "$alice" POST "/rooms/$room/invite" '{"user_id":"@ios-bob:localhost"}' >/dev/null || true
+  api "$bob" POST "/join/$room" '{}' >/dev/null
+  if api "$alice" GET "/rooms/$room/messages?dir=b&limit=5" | grep -q 'et la chute de mes tokens'; then return; fi
+  quote=$(api "$bob" PUT "/rooms/$room/send/m.room.message/layout-quote" \
+    '{"msgtype":"m.text","body":"I'\''ll let you guess which one I prefer"}' | sed -n 's/.*"event_id":"\([^"]*\)".*/\1/p')
+  for i in $(seq 1 40); do
+    api "$bob" PUT "/rooms/$room/send/m.room.message/layout-$i" \
+      "{\"msgtype\":\"m.text\",\"body\":\"Layout filler $i, long enough to wrap onto a second line of its bubble\"}" >/dev/null
+  done
+  api "$alice" PUT "/rooms/$room/send/m.room.message/layout-reply" \
+    "{\"msgtype\":\"m.text\",\"body\":\"Layout filler reply\",\"m.relates_to\":{\"m.in_reply_to\":{\"event_id\":\"$quote\"}}}" >/dev/null
+  api "$bob" PUT "/rooms/$room/send/m.room.message/layout-last" \
+    '{"msgtype":"m.text","body":"et la chute de mes tokens"}' >/dev/null
 }
 
 seed_performance() { # alice token, bob token
@@ -253,8 +328,12 @@ simulator_udid() { # name -> udid on stdout, or 1 if missing
 
 run_tests() { # homeserver user password
   local udid
-  pick_simulator || die "no iPhone simulator available"
-  udid=$(simulator_udid "$SIMULATOR_NAME") || die "no simulator named '$SIMULATOR_NAME'"
+  if [ -n "${SIMULATOR_UDID:-}" ]; then
+    udid=$SIMULATOR_UDID
+  else
+    pick_simulator || die "no iPhone simulator available"
+    udid=$(simulator_udid "$SIMULATOR_NAME") || die "no simulator named '$SIMULATOR_NAME'"
+  fi
   rm -rf "$RESULTS.xcresult" "$RESULTS.log"
   mkdir -p "$(dirname "$RESULTS")"
   log "testing on $SIMULATOR_NAME ($udid)"
@@ -273,6 +352,10 @@ run_tests() { # homeserver user password
 
 down() {
   log "stopping the stack"
+  if [ "$SYNAPSE" = native ]; then
+    native_down
+    return
+  fi
   "${COMPOSE[@]}" down -v
 }
 
@@ -340,5 +423,5 @@ case "${1:-all}" in
     HS="$MATRIX_HOMESERVER" check_server
     run_tests "$MATRIX_HOMESERVER" "$MATRIX_USER" "$MATRIX_PASSWORD"
     ;;
-  *) sed -n '2,13p' "$0"; exit 2 ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac

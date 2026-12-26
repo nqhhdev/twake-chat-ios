@@ -7,15 +7,20 @@ extension MeetingCard {
   static let attendeeLimit = 100
   private static let scalarsPerCharacter = 4
   private static let linkLimit = 2048
+  private static let uidLimit = 255
   private static let eventLimit = 131_072
 
   public static func read(originalJSON: String?, latestEditJSON: String? = nil) -> MeetingCard? {
+    meeting(originalJSON: originalJSON, latestEditJSON: latestEditJSON).flatMap(card)
+  }
+
+  static func meeting(originalJSON: String?, latestEditJSON: String?) -> [String: Any]? {
     let edited = content(of: latestEditJSON)?["m.new_content"] as? [String: Any]
     guard let content = edited ?? content(of: originalJSON),
       content["msgtype"] as? String == "m.text",
       let meeting = content[contentKey] as? [String: Any]
     else { return nil }
-    return card(meeting)
+    return meeting
   }
 
   private static func content(of json: String?) -> [String: Any]? {
@@ -25,7 +30,7 @@ extension MeetingCard {
     return event["content"] as? [String: Any]
   }
 
-  private static func card(_ meeting: [String: Any]) -> MeetingCard? {
+  static func card(_ meeting: [String: Any]) -> MeetingCard? {
     guard isAbsent(meeting["recurrence"]), let title = text(meeting["title"]), !title.isEmpty,
       let schedule = schedule(meeting)
     else { return nil }
@@ -36,7 +41,12 @@ extension MeetingCard {
     }
     return MeetingCard(
       title: title, schedule: schedule, joinLink: link(meeting["video_conference_url"]),
-      calendarLink: calendarLink, attendees: attendees)
+      calendarLink: calendarLink, attendees: attendees, uid: uid(meeting["uid"]))
+  }
+
+  private static func uid(_ value: Any?) -> String? {
+    guard let uid = value as? String, !uid.isEmpty, uid.utf8.count <= uidLimit else { return nil }
+    return uid
   }
 
   private static func isAbsent(_ value: Any?) -> Bool {

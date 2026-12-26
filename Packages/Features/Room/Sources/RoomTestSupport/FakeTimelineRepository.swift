@@ -5,6 +5,7 @@ import os
 /// A hand-written `TimelineRepository` for tests (ADR 0010): records each call and answers with the scripted result.
 /// `publish(_:)` sends a new list to the stream `open()` returned.
 public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendable {
+  public var roomMeetings: (any RoomMeetingsRepository)?
   public enum Call: Equatable, Sendable {
     case open, loadOlder
     case send(String)

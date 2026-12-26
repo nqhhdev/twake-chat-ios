@@ -292,7 +292,7 @@ public struct RoomScreen: View {
           isArchived: viewModel.isArchived, newestRingAt: viewModel.newestRingAt)
       }
     )
-    .modifier(MeetCallPresentation(calls: calls))
+    .modifier(MeetCallPresentation(calls: details == nil ? calls : nil))
     .navigationTitle(viewModel.threadRootId == nil ? viewModel.roomName : localized("Thread"))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
@@ -389,7 +389,11 @@ public struct RoomScreen: View {
     .navigationDestination(item: $viewModel.openedThread) { thread in
       RoomScreen(viewModel: thread, meetCalls: meetCalls, callCenter: callCenter)
     }
-    .navigationDestination(item: $details) { details in RoomDetailsScreen(viewModel: details) }
+    .navigationDestination(item: $details) { details in
+      RoomDetailsScreen(viewModel: details)
+        .environment(calls)
+        .modifier(MeetCallPresentation(calls: calls))
+    }
     .onChange(of: callCenter.pendingJoinRoomId) { _, pending in
       if pending == viewModel.roomId { details = nil }
     }

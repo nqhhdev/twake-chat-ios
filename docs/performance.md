@@ -12,11 +12,12 @@ measure classes and skips them; `ci.yml` never runs `Performance.xctestplan`.
 | `scripts/test.sh perf unit` | The unit measures only, no Docker |
 
 The first two need Docker. They remove the stack's volumes at the end, as `scripts/e2e.sh all` does. Seeding sends
-2,000 messages and 60 pictures, so `up` takes a few minutes. `SIMULATOR_NAME` picks an iOS 26 simulator, default
-`iPhone 17`. `perf` seeds and tests only the local stack: it ignores `E2E_HOMESERVER`. `perf record` stops when the
+2,000 messages and 60 pictures, so `up` takes a few minutes. `SIMULATOR_NAME` picks a simulator on iOS 26 or newer, default
+`iPhone 17` on iOS 26 (the normal `scripts/test.sh` stays on iOS 26). `perf` seeds and tests only the local stack: it ignores `E2E_HOMESERVER`. `perf record` stops when the
 tree has uncommitted changes, and writes nothing when a test was skipped or has no measurement. Compare numbers only between runs on the same Mac, simulator and iOS version.
 
-There are no baselines until someone runs `perf record`; commit the file it writes. A later run does not fail on a
+The committed [baselines](performance-baselines.md) were recorded on the simulator named `PR Evidence iPhone`
+(an iPhone 18 Pro) on iOS 27.2. They compare only with runs on the same simulator and iOS version. A later run does not fail on a
 slower number by itself: compare its table with the committed one, or set baselines in Xcode's test report.
 
 ## Budgets
@@ -58,6 +59,6 @@ A new cache that can grow follows the warning and has a test that posts it and f
 
 | Level | A subscriber |
 |---|---|
-| Warning | Drops everything it can read or compute again: decoded pictures, thumbnails, emote pictures no view shows, message text, link previews, room state, mutual rooms, presence |
+| Warning | Drops everything it can read or compute again: decoded pictures, thumbnails, emote pictures no view shows, message text, link previews, room state, meeting cards (`MeetingCards`), mutual rooms, presence |
 | Critical | Also releases the chat that is off screen (compact layout), which closes its timeline |
 | Never | A session or key, a message not yet sent, a draft, a reply or edit in progress, a running send, upload or call, a voice note, the send queue, what is on screen |
