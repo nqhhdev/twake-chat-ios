@@ -72,6 +72,31 @@ extension RoomViewModel {
     }
   }
 
+  public func loadOlderWhileVisible() async {
+    var pages = 0
+    var failures = 0
+    while !reachedStart, !Task.isCancelled {
+      guard pages < historyLoading.maxAutomaticPages, failures < historyLoading.maxFailures else {
+        isHistoryPaused = true
+        return
+      }
+      if isLoadingOlder {
+        // A page is on its way (the one asked when the chat opened, or a jump): wait for it. Counting it as a page
+        // paused a slow room after a few seconds with nothing loaded.
+        try? await Task.sleep(for: historyLoading.pause)
+        continue
+      }
+      if await loadOlder() {
+        pages += 1
+        failures = 0
+      } else {
+        failures += 1
+      }
+      try? await Task.sleep(
+        for: failures == 0 ? historyLoading.pause : historyLoading.pauseAfterFailure)
+    }
+  }
+
   /// What the timeline shows in place of messages while it has none, so the screen is never blank.
   public enum Placeholder: Equatable, Sendable {
     /// Older pages are loading.
