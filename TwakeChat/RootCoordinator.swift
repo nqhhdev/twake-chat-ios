@@ -246,7 +246,8 @@ final class RootCoordinator {
       roomId: summary.id, roomName: summary.name, roomAvatar: summary.avatar,
       repository: makeTimeline(summary.id, nil), media: media,
       details: roomDetails,
-      onLeft: { [shareSuggestions] in
+      onLeft: { [shareSuggestions, push] in
+        push.roomLeft?(summary.id)
         shareSuggestions.forget(summary.id)
         onLeft()
       },
@@ -266,6 +267,47 @@ final class RootCoordinator {
   }
 
   @ObservationIgnored var scrollMemory = TimelineScrollMemory()
+  @ObservationIgnored var meetingReminders: MeetingReminders?
+  @ObservationIgnored var meetingReminderRepository: (any MeetingReminderRepository)?
+  @ObservationIgnored private var startWaiters: [CheckedContinuation<Void, Never>] = []
+
+  func followMeetingReminders(userId: String) async {
+    guard let meetingReminders, let meetingReminderRepository else { return }
+    push.roomLeft = { [weak meetingReminders] roomId in
+      Task { await meetingReminders?.forget(roomId: roomId, userId: userId) }
+    }
+    var source = MeetingReminderSource(userId: userId, repository: meetingReminderRepository)
+    if let accountSettings {
+      source.isDoNotDisturbOn = { await accountSettings.doNotDisturbAnswer() }
+    }
+    if let capabilities, let notificationSchedule {
+      source.schedule = MeetingReminderSource.quietHours(
+        userId: userId, capabilities: capabilities, repository: notificationSchedule)
+    }
+    await meetingReminders.follow(source)
+  }
+
+  func joinMeeting(
+    roomId: String, link: URL, title: String, in callCenter: CallCenter,
+    openOutside: @escaping @MainActor (URL) -> Void
+  ) async {
+    await start()
+    if state == .restoring {
+      await withCheckedContinuation { startWaiters.append($0) }
+    }
+    guard let meetCalls else { return openOutside(link) }
+    let calls = MeetCallViewModel(
+      roomId: roomId, repository: meetCalls, system: callCenter.callSystem, center: callCenter,
+      title: { title })
+    await calls.load()
+    await calls.join(link, openOutside: openOutside)
+  }
+
+  private func resumeStartWaiters() {
+    let waiters = startWaiters
+    startWaiters = []
+    for waiter in waiters { waiter.resume() }
+  }
 
   private func doNotDisturb() -> ChatListViewModel.DoNotDisturb? {
     guard let accountSettings else { return nil }
@@ -437,6 +479,7 @@ final class RootCoordinator {
     }
     viewModel.mediaPreviews = mediaPreviews
     viewModel.activitySharing = activitySharing
+    viewModel.meetingReminders = meetingReminders
     viewModel.isInCall = { [weak lifecycle] in lifecycle?.isSyncNeeded() ?? false }
     viewModel.personalQR.openLink = { [weak self] url in _ = self?.links.handle(url) }
     if let capabilities, let notificationSchedule {
@@ -492,6 +535,7 @@ final class RootCoordinator {
     guard !started else { return }
     started = true
     state = .restoring
+    defer { resumeStartWaiters() }
     logOutErrorMessage = nil
     let session: UserSession?
     do {

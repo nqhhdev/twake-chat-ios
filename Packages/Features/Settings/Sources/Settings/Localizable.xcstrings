@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld minutes before": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "%lld minutes avant"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Trước %lld phút"}}
+      }
+    },
+    "Meeting reminders": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rappels de réunion"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhắc lịch họp"}}
+      }
+    },
+    "Reminds you before meetings you are invited to, in chats opened on this device.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous rappelle les réunions auxquelles vous êtes invité, dans les discussions ouvertes sur cet appareil."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhắc bạn trước các cuộc họp bạn được mời, trong những cuộc trò chuyện đã mở trên thiết bị này."}}
+      }
+    },
     "Media quality": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Qualité des médias"}},

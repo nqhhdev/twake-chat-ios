@@ -7,6 +7,7 @@ public final class LeftoverStoreSweep {
   private let registry: AccountRegistry
   private let sessionStore: @Sendable (AccountSlot) -> KeychainSessionStore
   private let removeStore: @Sendable (URL) throws -> Void
+  private let removalExecutor: (any TaskExecutor)?
   private var claimed: Set<AccountSlot> = []
 
   public convenience init(
@@ -21,11 +22,13 @@ public final class LeftoverStoreSweep {
   init(
     registry: AccountRegistry,
     sessionStore: @escaping @Sendable (AccountSlot) -> KeychainSessionStore,
+    removalExecutor: (any TaskExecutor)? = nil,
     removeStore: @escaping @Sendable (URL) throws -> Void
   ) {
     self.registry = registry
     self.sessionStore = sessionStore
     self.removeStore = removeStore
+    self.removalExecutor = removalExecutor
   }
 
   public func claim(_ slot: AccountSlot) {
@@ -46,8 +49,12 @@ public final class LeftoverStoreSweep {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: store, sessionStore: sessionStore(slot), outgoingDirectory: outgoing,
       removeStore: removeStore, restoreClient: nil)
+    let executor = removalExecutor
     let removal = Task {
-      if await repository.removeStoreIfSignedOut() { OutgoingFiles.discard(outgoing) }
+      let isRemoved = await withTaskExecutorPreference(executor) {
+        await repository.removeStoreIfSignedOut()
+      }
+      if isRemoved { OutgoingFiles.discard(outgoing) }
     }
     RetiringClients.add(removal, at: store)
     await removal.value

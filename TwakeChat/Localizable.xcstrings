@@ -1,6 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Meeting reminder": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Rappel de réunion"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhắc lịch họp"}}
+      }
+    },
+    "Meeting in %lld min: %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Réunion dans %1$lld min : %2$@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Họp sau %1$lld phút: %2$@"}}
+      }
+    },
+    "Hang up the current call, then join the meeting.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Raccrochez l’appel en cours, puis rejoignez la réunion."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Hãy kết thúc cuộc gọi hiện tại rồi tham gia cuộc họp."}}
+      }
+    },
     "%@ is already signed in on this device.": {
       "localizations": {
         "fr": {

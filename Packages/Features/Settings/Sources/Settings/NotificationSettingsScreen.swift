@@ -30,6 +30,9 @@ struct NotificationSettingsScreen: View {
       if let schedule = viewModel.notificationSchedule, schedule.isAvailable {
         NotificationScheduleSection(viewModel: schedule)
       }
+      if let lead = viewModel.meetingReminderLead {
+        meetingReminderPicker(lead)
+      }
       if let message = viewModel.errorMessage {
         Section { Text(message).foregroundStyle(SysColors.error) }
       }
@@ -37,6 +40,26 @@ struct NotificationSettingsScreen: View {
     .twakeTitle(localized("Notifications"))
     .task(id: ScheduleWatch(userId: viewModel.userId, isActive: scenePhase == .active)) {
       await viewModel.notificationSchedule?.run(isActive: scenePhase == .active)
+    }
+  }
+
+  private func meetingReminderPicker(_ lead: MeetingReminderLead) -> some View {
+    Section {
+      Picker(
+        selection: Binding(
+          get: { lead },
+          set: { choice in Task { await viewModel.setMeetingReminderLead(choice) } })
+      ) {
+        ForEach(MeetingReminderLead.allCases, id: \.self) { choice in
+          Text(SettingsViewModel.title(of: choice)).tag(choice)
+        }
+      } label: {
+        Text(localized("Meeting reminders"))
+      }
+    } footer: {
+      Text(
+        localized(
+          "Reminds you before meetings you are invited to, in chats opened on this device."))
     }
   }
 

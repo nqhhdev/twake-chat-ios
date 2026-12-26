@@ -1,3 +1,4 @@
+import Domain
 import Foundation
 import MatrixRustSDK
 
@@ -21,7 +22,14 @@ struct AccountDataSnapshot: Sendable {
 protocol AccountDataAccess: Sendable {
   func storedAccountData(eventType: String) async -> String?
   func serverAccountData(eventType: String) async -> AccountDataRead
+  func readStoredAccountData(eventType: String) async throws -> String?
   func setAccountData(eventType: String, content: String) async throws
+}
+
+extension AccountDataAccess {
+  func readStoredAccountData(eventType: String) async throws -> String? {
+    await storedAccountData(eventType: eventType)
+  }
 }
 
 struct SDKAccountDataAccess: AccountDataAccess {
@@ -30,6 +38,11 @@ struct SDKAccountDataAccess: AccountDataAccess {
   func storedAccountData(eventType: String) async -> String? {
     guard let client = await client() else { return nil }
     return try? await client.accountData(eventType: eventType)
+  }
+
+  func readStoredAccountData(eventType: String) async throws -> String? {
+    guard let client = await client() else { throw NotificationScheduleError.requestFailed }
+    return try await client.accountData(eventType: eventType)
   }
 
   func serverAccountData(eventType: String) async -> AccountDataRead {

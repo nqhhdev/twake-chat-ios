@@ -152,7 +152,8 @@ struct ChatShell: View {
         if !pushed { room?.leaveChat() }
       }
       .onDisappear { room?.leaveChat() }
-      .onChange(of: chatList.leftRoomIds) { _, left in
+      .onChange(of: chatList.leftRoomIds) { old, left in
+        for roomId in left.subtracting(old) { push.roomLeft?(roomId) }
         if let room, left.contains(room.roomId) { room.leaveChat() }
       }
       .onChange(of: scenePhase) { _, phase in
