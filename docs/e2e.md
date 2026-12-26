@@ -80,6 +80,7 @@ password login answered `403 M_FORBIDDEN`, so this path is not usable yet.
 | Spaces | `SpacesFoldersFlowTests.testCreateASpaceAndASubSpace` | More → New Space → the space opens; Add → New Sub-space → it is listed in the space |
 | Folders | `SpacesFoldersFlowTests.testCreateUseAndDeleteAFolder` | + chip → name, pick "E2E Chat" → the chip filters to it → delete from the chip menu |
 | Pagination | `PaginationFlowTests` | idle on "E2E History" stays at the bottom; one scroll up keeps the message on screen (#80) |
+| Drag on a message | `DragOnMessageFlowTests` | a fast drag that starts on a message of "E2E History" scrolls the timeline |
 | Profile | `ProfileFlowTests` | Settings shows "Alice E2E" |
 | Restore | `RestorePlaceFlowTests` | scroll up in "E2E History", terminate, launch: the same chat (#357). The message position is an expected failure until #357 is fixed |
 | Unread | `UnreadFlowTests` | 30 unread in a new room: the divider and the first unread message are on screen near the top (#360) |
