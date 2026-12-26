@@ -269,7 +269,7 @@ struct AttachmentButton: View {
     }
     .accessibilityLabel(localized("Attach"))
     .accessibilityIdentifier(A11yIdentifiers.room.attach)
-    .onAppear { pasteboard.refresh() }
+    .onAppear { pasteboard.follow() }
     .photosPicker(
       isPresented: $isGalleryShown, selection: $pickedPhotos, maxSelectionCount: 10,
       matching: .any(of: [.images, .videos]), preferredItemEncoding: .current

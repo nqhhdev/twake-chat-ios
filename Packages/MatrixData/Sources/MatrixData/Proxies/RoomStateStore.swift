@@ -3,6 +3,7 @@ import Foundation
 
 struct RoomStateEvents: @unchecked Sendable {
   let events: [[String: Any]]
+  var order = 0
 
   static let empty = RoomStateEvents(events: [])
 }
@@ -69,6 +70,9 @@ actor RoomStateStore {
   private var cache: [Key: Entry] = [:]
   private var generation: [Key: Int] = [:]
   private var inflight: [Key: Task<RoomStateEvents?, Never>] = [:]
+  private var loads = 0
+  var waitingMarks: [String: [String: String]] = [:]
+  var refreshingMeetings: Set<String> = []
   private let memoryWarnings: MemoryWarnings
 
   init(
@@ -99,6 +103,10 @@ actor RoomStateStore {
     cache[Key(accountId: accountId, roomId: roomId)]?.events
   }
 
+  func isReading(accountId: String, roomId: String) -> Bool {
+    inflight[Key(accountId: accountId, roomId: roomId)] != nil
+  }
+
   func read(accountId: String, roomId: String, request: URLRequest) async -> RoomStateEvents? {
     let key = Key(accountId: accountId, roomId: roomId)
     let first = await fetch(key, request: request)
@@ -120,7 +128,13 @@ actor RoomStateStore {
       let session = session
       var sent = request
       sent.cachePolicy = .reloadIgnoringLocalCacheData
-      task = Task { await Self.load(session: session, request: sent) }
+      loads += 1
+      let order = loads
+      task = Task {
+        var loaded = await Self.load(session: session, request: sent)
+        loaded?.order = order
+        return loaded
+      }
       inflight[key] = task
     }
     let loaded = await task.value

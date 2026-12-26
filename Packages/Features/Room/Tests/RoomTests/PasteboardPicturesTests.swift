@@ -16,7 +16,12 @@ struct PasteboardPicturesTests {
     let notifications = NotificationCenter()
     let contents = Contents()
     let pictures = PasteboardPictures(notifications: notifications) { contents.hasImages }
-    pictures.refresh()
+    contents.hasImages = true
+    notifications.post(name: name, object: nil)
+    #expect(!pictures.hasPictures)
+    contents.hasImages = false
+    pictures.follow()
+    pictures.follow()
     #expect(!pictures.hasPictures)
     contents.hasImages = true
     notifications.post(name: name, object: nil)

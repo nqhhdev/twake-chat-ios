@@ -110,25 +110,28 @@ public actor TimelineProxy: TimelineRepository {
       let marks = EventMarks()
       let gifRules = GifRuleEvents()
       let pinChanges = GifRuleEvents(matching: GifRuleEvents.isPins)
-      let meetingChanges = GifRuleEvents(matching: GifRuleEvents.isMeeting)
+      var meetings = MeetingStateMarks()
       for await batch in diffs {
         guard !Task.isCancelled else { continue }
         var changes: [ListDiff<Domain.TimelineItem?>] = []
+        var marksBatch: [ListDiff<MeetingStateMark?>] = []
         for diff in batch {
+          let listed = ListDiff(diff)
+          marksBatch.append(await listed.map(MeetingStateMarks.mark))
           changes.append(
-            await ListDiff(diff).map { item in
+            await listed.map { item in
               sendHandles.note(item)
               gifRules.note(item)
               pinChanges.note(item)
-              meetingChanges.note(item)
               return TimelineItemMapper.item(item, ownUserId: ownUserId, marks: marks)
             })
         }
         if gifRules.takeNew(), let ownUserId {
           await GifRuleFeed.shared.changed(accountId: ownUserId, roomId: roomId)
         }
-        if meetingChanges.takeNew() {
-          Task { await Self.refreshMeetings(client: client, roomId: roomId) }
+        let changedMeetings = meetings.apply(marksBatch)
+        if !changedMeetings.isEmpty {
+          Task { await Self.refreshMeetings(changedMeetings, client: client, roomId: roomId) }
         }
         let update = list.apply(changes)
         if pinChanges.takeNew() {

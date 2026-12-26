@@ -42,6 +42,18 @@ struct RoomMeetingTests {
     return RoomMeeting(stateKey: key, card: card)
   }
 
+  @Test func anOutdatedReadNeverReplacesANewerOne() async {
+    let cards = MeetingCards()
+    let newer = [RoomMeetingState(stateKey: "one", content: .pointer(eventId: "$new"))]
+    await cards.keep(newer, roomId: "!r:example.org", order: 2)
+    await cards.keep(
+      [RoomMeetingState(stateKey: "one", content: .pointer(eventId: "$old"))],
+      roomId: "!r:example.org", order: 1)
+    #expect(await cards.states(roomId: "!r:example.org") == newer)
+    await cards.keep([], roomId: "!r:example.org", order: 3)
+    #expect(await cards.states(roomId: "!r:example.org").isEmpty)
+  }
+
   @Test func readsPointersAndMeetingsInEitherShape() {
     let states = Self.read([
       Self.state(["event_id": "$a"], key: "a"),
