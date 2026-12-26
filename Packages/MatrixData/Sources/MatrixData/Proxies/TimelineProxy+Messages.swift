@@ -148,19 +148,26 @@ extension TimelineProxy {
   }
 
   public func saveDraft(_ text: String) async {
-    guard let room = opened?.room else { return }
+    guard let opened else { return }
+    let room = opened.room
     let isEmpty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     if let threadRoot {
       threadDrafts.record(
         ThreadDraft(roomId: roomId, threadRoot: threadRoot), isSaved: !isEmpty)
     }
-    if isEmpty {
-      try? await room.clearComposerDraft(threadRoot: threadRoot)
-    } else {
-      try? await room.saveComposerDraft(
-        draft: ComposerDraft(
-          plainText: text, htmlText: nil, draftType: .newMessage, attachments: []),
-        threadRoot: threadRoot)
+    let drafts = threadRoot == nil ? opened.client.drafts : nil
+    drafts?.store(isEmpty ? nil : text, in: roomId)
+    do {
+      if isEmpty {
+        try await room.clearComposerDraft(threadRoot: threadRoot)
+      } else {
+        try await room.saveComposerDraft(
+          draft: ComposerDraft(
+            plainText: text, htmlText: nil, draftType: .newMessage, attachments: []),
+          threadRoot: threadRoot)
+      }
+    } catch {
+      drafts?.forget(roomId)
     }
   }
 

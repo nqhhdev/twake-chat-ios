@@ -17,6 +17,7 @@ public actor RoomListProxy: RoomListRepository {
   private let leaving: RoomLeaving
   let index: MessageIndex?
   private var subscription: Subscription?
+  private var typingRoomIds: Set<String> = []
   private var pages: (any RoomListPaging)?
 
   /// - Parameter authentication: Gives the signed-in client; the room list starts only after login or restore.
@@ -50,7 +51,10 @@ public actor RoomListProxy: RoomListRepository {
     let applying = Task { [client, service, index] in
       var summaries: [RoomSummary] = []
       var askedPreviews: Set<String> = []
-      var typing = RoomListTyping(client: client, events: updatesContinuation)
+      var typing = RoomListTyping(
+        subscribe: RoomListTyping.subscription(client: client, events: updatesContinuation),
+        requestPublish: { updatesContinuation.yield(.publishTyping) })
+      var shown: Set<String> = []
       var output = RoomListOutput(rooms: roomsContinuation, typing: typingContinuation)
       let spaceService = await client.client.spaceService()
       let spaceHandle = await spaceService.subscribeToSpaceFilters(
@@ -62,13 +66,12 @@ public actor RoomListProxy: RoomListRepository {
         switch event {
         case .entries(let batch):
           let listed = summaries.map(\.id)
-          for update in batch {
-            await ListDiff(update)
-              .map(atMost: Self.mappingWidth) { await RoomSummaryMapper.summary(for: $0) }
-              .apply(to: &summaries)
-          }
-          typing.follow(summaries)
-          output.publish(typing: typing.rows)
+          await ListDiff<Room>.apply(
+            batch.map { ListDiff<Room>($0) }, to: &summaries, atMost: Self.mappingWidth
+          ) { await RoomSummaryMapper.summary(for: $0, drafts: client.drafts) }
+          guard !Task.isCancelled else { continue }
+          typing.follow(summaries, shown: shown)
+          output.publish(typing: typing.takeRows())
           await index?.purgeLeft(among: Array(Set(listed).subtracting(summaries.map(\.id))))
           // The list syncs one event per room. When that event is nothing a row can show (a reaction, an edit, a
           // room event), the row stayed blank until the chat was opened. A room subscription syncs more of its
@@ -80,8 +83,15 @@ public actor RoomListProxy: RoomListRepository {
             try? await service.resetAndAddRoomSubscriptions(roomIds: Array(askedPreviews))
           }
         case .typing(let roomId, let names):
-          typing.rows.apply(names, in: roomId)
-          output.publish(typing: typing.rows)
+          typing.receive(names, in: roomId)
+          continue
+        case .publishTyping:
+          output.publish(typing: typing.takeRows())
+          continue
+        case .shown(let roomIds):
+          shown = roomIds
+          typing.follow(summaries, shown: shown)
+          output.publish(typing: typing.takeRows())
           continue
         case .spaces:
           spaceTree = SpaceGraph.descendants(
@@ -115,6 +125,7 @@ public actor RoomListProxy: RoomListRepository {
     subscription = Subscription(
       client: client, kept: objects.id, updates: updatesContinuation, applying: applying,
       typing: typingRooms)
+    updatesContinuation.yield(.shown(typingRoomIds))
     follow(pages: controller)
     roomsContinuation.onTermination = { _ in updatesContinuation.finish() }
     return rooms
@@ -241,6 +252,11 @@ public actor RoomListProxy: RoomListRepository {
     subscription?.typing ?? AsyncStream { $0.finish() }
   }
 
+  public func followTyping(in roomIds: Set<String>) async {
+    typingRoomIds = roomIds
+    subscription?.updates.yield(.shown(roomIds))
+  }
+
   func follow(pages controller: (any RoomListPaging)?) {
     pages = controller
   }
@@ -277,7 +293,9 @@ public actor RoomListProxy: RoomListRepository {
         guard !Task.isCancelled, case .entries(let batch) = event else { continue }
         for update in batch {
           await ListDiff(update)
-            .map(atMost: Self.mappingWidth) { await RoomSummaryMapper.summary(for: $0) }
+            .map(atMost: Self.mappingWidth) {
+              await RoomSummaryMapper.summary(for: $0, drafts: client.drafts)
+            }
             .apply(to: &summaries)
         }
         roomsContinuation.yield(summaries)
@@ -314,10 +332,11 @@ public actor RoomListProxy: RoomListRepository {
   }
 
   public func summary(roomId: String) async -> RoomSummary? {
-    guard let room = try? await clientProxy()?.client.getRoom(roomId: roomId),
+    guard let client = await clientProxy(),
+      let room = try? client.client.getRoom(roomId: roomId),
       room.membership() == .joined || room.membership() == .invited
     else { return nil }
-    return await RoomSummaryMapper.summary(for: room)
+    return await RoomSummaryMapper.summary(for: room, drafts: client.drafts)
   }
 
   public func stay(roomId: String) async -> RoomStay? {
@@ -382,6 +401,8 @@ extension RoomListDynamicEntriesController: RoomListPaging {}
 enum RoomListEvent {
   case entries([RoomListEntriesUpdate])
   case typing(roomId: String, names: [String])
+  case publishTyping
+  case shown(Set<String>)
   case spaces
 }
 
@@ -451,44 +472,65 @@ struct RoomListOutput {
   }
 }
 
-/// Who types in each joined room of the list, for its row (Flutter `chat_list_item_title.dart`, web `RoomList.tsx`).
-/// The room list's sliding sync carries typing for every room in the list. One subscription per joined room; a room
-/// that leaves the list is dropped. Names are the members' display names, or their ids.
 struct RoomListTyping {
-  let client: ClientProxy
-  let events: AsyncStream<RoomListEvent>.Continuation
-  private var followed: [String: (handle: TaskHandle, feed: OrderedFeed<[String]>)] = [:]
-  /// The people typing in each room, other than the user.
-  var rows = TypingRows()
+  typealias Subscribe = (String) -> (() -> Void)?
 
-  init(client: ClientProxy, events: AsyncStream<RoomListEvent>.Continuation) {
-    self.client = client
-    self.events = events
+  private let requestPublish: () -> Void
+  private let subscribe: Subscribe
+  private var followed: [String: () -> Void] = [:]
+  private var rows = TypingRows()
+  private var isPublishQueued = false
+
+  init(subscribe: @escaping Subscribe, requestPublish: @escaping () -> Void) {
+    self.requestPublish = requestPublish
+    self.subscribe = subscribe
   }
 
-  /// Subscribes to typing in the joined rooms of `rooms` not followed yet, and stops following the others.
-  mutating func follow(_ rooms: [RoomSummary]) {
+  static func subscription(
+    client: ClientProxy, events: AsyncStream<RoomListEvent>.Continuation
+  ) -> Subscribe {
+    { id in
+      guard let room = try? client.client.getRoom(roomId: id) else { return nil }
+      let feed = OrderedFeed.typing(
+        roomId: id, excluding: try? client.userId, names: MemberNames(room: room, keeping: client),
+        events: events)
+      let handle = room.subscribeToTypingNotifications(listener: TypingListener { feed.send($0) })
+      return {
+        handle.cancel()
+        feed.stop()
+      }
+    }
+  }
+
+  mutating func follow(_ rooms: [RoomSummary], shown: Set<String>) {
     let wanted = Set(
-      rooms.filter { !$0.isSpace && !$0.isInvite && !$0.isArchived }.map(\.id))
+      rooms.lazy
+        .filter { shown.contains($0.id) && !$0.isSpace && !$0.isInvite && !$0.isArchived }
+        .map(\.id))
     for id in followed.keys where !wanted.contains(id) {
       unfollow(id)
     }
-    let ownUserId = try? client.userId
     for id in wanted where followed[id] == nil {
-      guard let room = try? client.client.getRoom(roomId: id) else { continue }
-      let feed = OrderedFeed.typing(
-        roomId: id, excluding: ownUserId, names: MemberNames(room: room, keeping: client),
-        events: events)
-      let handle = room.subscribeToTypingNotifications(listener: TypingListener { feed.send($0) })
-      followed[id] = (handle, feed)
+      guard let cancel = subscribe(id) else { continue }
+      followed[id] = cancel
       rows.start(id)
     }
   }
 
+  mutating func receive(_ names: [String], in roomId: String) {
+    rows.apply(names, in: roomId)
+    guard !isPublishQueued else { return }
+    isPublishQueued = true
+    requestPublish()
+  }
+
+  mutating func takeRows() -> TypingRows {
+    isPublishQueued = false
+    return rows
+  }
+
   private mutating func unfollow(_ id: String) {
-    let room = followed.removeValue(forKey: id)
-    room?.handle.cancel()
-    room?.feed.stop()
+    followed.removeValue(forKey: id)?()
     rows.drop(id)
   }
 
