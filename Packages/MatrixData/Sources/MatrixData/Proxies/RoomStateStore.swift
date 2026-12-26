@@ -154,6 +154,21 @@ actor ImagePackCache {
   private var inflight: [String: Task<[ImagePackContent], Never>] = [:]
   private var foreign: [String: Foreign] = [:]
   private var foreignInflight: [String: Task<[ImagePackContent], Never>] = [:]
+  private let memoryWarnings: MemoryWarnings
+
+  init(notifications: NotificationCenter = .default) {
+    memoryWarnings = MemoryWarnings(notifications)
+    memoryWarnings.follow { [weak self] in
+      guard let self else { return }
+      Task { await self.trimMemory() }
+    }
+  }
+
+  func trimMemory() {
+    foreign = [:]
+  }
+
+  var cachedForeignCount: Int { foreign.count }
 
   func roomPacks(
     accountId: String, roomId: String,

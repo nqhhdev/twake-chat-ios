@@ -313,9 +313,10 @@ public final class RoomCallViewModel {
   static let shownFaces = 3
 
   public var isLive: Bool {
-    RoomCallState.isLive(
-      hasRoomCall: state.isActive && !isExpired, isOwnCall: activeCall != nil)
+    RoomCallState.isLive(hasRoomCall: hasRunningCall, isOwnCall: activeCall != nil)
   }
+
+  private var hasRunningCall: Bool { state.isActive && !isExpired }
 
   func isLive(ringSentAt: Date, newestRingAt: Date? = nil) -> Bool {
     guard isLive, newestRingAt.map({ ringSentAt >= $0 }) ?? true else { return false }
@@ -369,12 +370,12 @@ public final class RoomCallViewModel {
   public var outputRoute: CallOutputRoute { center.outputRoute }
 
   public var actionTitle: String {
-    state.isActive ? localized("Join call") : localized("Video call")
+    isLive ? localized("Join call") : localized("Video call")
   }
 
   func headerButtons(isDirect: Bool) -> [CallHeaderButton] {
     guard isAvailable else { return [] }
-    if state.isActive { return [.join] }
+    if isLive { return [.join] }
     return isDirect ? [.voice, .video] : [.video]
   }
 
@@ -525,7 +526,7 @@ public final class RoomCallViewModel {
   private func attemptOpen(_ request: CallRequest, answer: UUID?) async {
     var request = request
     let joining = request.joining
-    let intent: CallIntent = joining || state.isActive ? .join : .start
+    let intent: CallIntent = joining || hasRunningCall ? .join : .start
     let joinsRunningCall = !joining && intent == .join
     errorMessage = nil
     let latestAnswer = system?.latestAnswer

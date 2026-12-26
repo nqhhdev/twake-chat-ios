@@ -145,4 +145,31 @@ struct LocationShareModelTests {
     #expect(LocationShareModel.openingCenter(secondsFromGMT: 7 * 3600).longitude == 105)
     #expect(LocationShareModel.openingCenter(secondsFromGMT: 0).longitude == 0)
   }
+
+  @Test func aPositionDatedFarInTheFutureIsNotShared() {
+    let locator = FakeLocator(.granted(isApproximate: false))
+    let model = model(locator)
+    locator.onEvent?(
+      .fix(DeviceFix(point: point, accuracy: 12, date: clock.now.addingTimeInterval(120))))
+    #expect(model.fix == nil)
+    locator.onEvent?(
+      .fix(DeviceFix(point: point, accuracy: 12, date: clock.now.addingTimeInterval(2))))
+    #expect(model.fix != nil)
+  }
+
+  @Test func aReadyPositionIsAnnouncedOncePerWait() {
+    let locator = FakeLocator(.granted(isApproximate: false))
+    var heard: [String] = []
+    let model = LocationShareModel(
+      locator: locator, now: { [clock] in clock.now }, announce: { heard.append($0) })
+    model.start()
+    locator.onEvent?(.fix(fix()))
+    locator.onEvent?(.fix(fix()))
+    #expect(heard == ["Your position is ready."])
+
+    clock.now.addTimeInterval(120)
+    #expect(model.shareOwnPosition() == nil)
+    locator.onEvent?(.fix(fix()))
+    #expect(heard.count == 2)
+  }
 }

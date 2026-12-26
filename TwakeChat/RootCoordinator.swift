@@ -194,6 +194,7 @@ final class RootCoordinator {
       presence: presenceLookup(),
       folders: folders,
       calls: roomCalls,
+      onRoomGone: { [shareSuggestions] in shareSuggestions.forget($0) },
       logOut: { [weak signedIn, push, shareSuggestions] in
         guard let signedIn else { return false }
         await push.stop()

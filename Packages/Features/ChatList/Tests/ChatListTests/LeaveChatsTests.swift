@@ -84,4 +84,32 @@ struct LeaveChatsTests {
     #expect(viewModel.leaveRequest == nil)
     #expect(!viewModel.isCheckingLeave)
   }
+
+  @Test func aLeftChatIsReportedGone() async {
+    var gone: [String] = []
+    let viewModel = ChatListViewModel(
+      repository: FakeRoomListRepository(), onRoomGone: { gone.append($0) }, logOut: { true })
+
+    await viewModel.leave(team)
+
+    #expect(gone == [team.id])
+  }
+
+  @Test func aChatTheServerRemovedIsReportedGoneOnceTheListDropsIt() async {
+    let repository = FakeRoomListRepository()
+    var gone: [String] = []
+    let viewModel = ChatListViewModel(
+      repository: repository, onRoomGone: { gone.append($0) }, logOut: { true })
+    let task = Task { await viewModel.start() }
+    defer { task.cancel() }
+    await waitUntil { repository.isStarted }
+    repository.send([team, notes])
+    await waitUntil { viewModel.loadedRooms.count == 2 }
+
+    repository.stays = [team.id: .gone, notes.id: .joined]
+    repository.send([])
+
+    await waitUntil { !gone.isEmpty }
+    #expect(gone == [team.id])
+  }
 }
