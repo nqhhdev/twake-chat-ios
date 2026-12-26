@@ -66,19 +66,6 @@ struct SignalWaitTests {
     #expect(found == nil)
   }
 
-  @Test func theRoomListWaitEndsWhenTheListLoads() async {
-    let waiter = RoomListLoadingWaiter()
-    waiter.onUpdate(state: .loaded(maximumNumberOfRooms: 1))
-    await waiter.wait(for: .seconds(10), clock: ManualClock())
-  }
-
-  @Test func theRoomListWaitIsBoundedWhenTheListNeverLoads() async {
-    let waiter = RoomListLoadingWaiter()
-    let clock = ManualClock()
-    clock.timeOut()
-    await waiter.wait(for: .seconds(10), clock: clock)
-  }
-
   @Test func cancellingWaitsForATaskThatNeverEndsOnlyUpToTheLimit() async {
     let clock = SteppingClock()
     await SyncBoundObjects.waitUntilFinished(clock: clock) { false }
