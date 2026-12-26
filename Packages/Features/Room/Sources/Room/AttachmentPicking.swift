@@ -253,10 +253,9 @@ struct AttachmentButton: View {
       }
       if UIPasteboard.general.hasImages {
         Button(localized("Paste Picture"), systemImage: "doc.on.clipboard") {
-          sendPreview(
-            UIPasteboard.general.images?.compactMap {
-              AttachmentLoader.load(image: $0, in: viewModel.outgoingDirectory)
-            } ?? [])
+          AttachmentDrop.paste(
+            UIPasteboard.general.itemProviders, in: viewModel.outgoingDirectory
+          ) { sendPreview($0) }
         }
         .accessibilityIdentifier(A11yIdentifiers.room.pastePicture)
       }
