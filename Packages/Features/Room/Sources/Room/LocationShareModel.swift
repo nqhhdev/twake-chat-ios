@@ -1,6 +1,7 @@
 import Domain
 import Foundation
 import Observation
+import SwiftUI
 
 @MainActor
 @Observable
@@ -15,12 +16,18 @@ final class LocationShareModel {
   var pin: GeoPoint?
 
   private var isAway = false
+  private var hasAnnounced = false
+  private let announce: (String) -> Void
   private let locator: any DeviceLocating
   private let now: () -> Date
 
-  init(locator: any DeviceLocating, now: @escaping () -> Date = Date.init) {
+  init(
+    locator: any DeviceLocating, now: @escaping () -> Date = Date.init,
+    announce: @escaping (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+  ) {
     self.locator = locator
     self.now = now
+    self.announce = announce
   }
 
   static func openingCenter(secondsFromGMT: Int) -> GeoPoint {
@@ -58,6 +65,7 @@ final class LocationShareModel {
   func comeBack() {
     guard isAway else { return }
     isAway = false
+    hasAnnounced = false
     access = locator.access
     refresh()
   }
@@ -84,7 +92,10 @@ final class LocationShareModel {
 
   func shareOwnPosition() -> LocationShare? {
     dropStaleFix()
-    guard let fix else { return nil }
+    guard let fix else {
+      hasAnnounced = false
+      return nil
+    }
     return share(LocationShare(point: fix.point, accuracy: fix.accuracy, kind: .ownPosition))
   }
 
@@ -104,7 +115,7 @@ final class LocationShareModel {
   }
 
   private func isStale(_ fix: DeviceFix) -> Bool {
-    now().timeIntervalSince(fix.date) >= Self.fixLifetime
+    abs(now().timeIntervalSince(fix.date)) >= Self.fixLifetime
   }
 
   private func receive(_ event: DeviceLocationEvent) {
@@ -121,6 +132,10 @@ final class LocationShareModel {
       } else {
         fix = new
         hasFailed = false
+        if !hasAnnounced {
+          hasAnnounced = true
+          announce(localized("Your position is ready."))
+        }
       }
     case .failed:
       hasFailed = fix == nil

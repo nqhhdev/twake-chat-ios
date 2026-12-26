@@ -114,6 +114,14 @@ struct ShareSuggestionsTests {
     #expect(recorder.donated.isEmpty)
   }
 
+  @Test func aPictureLoadedAcrossSigningOutIsNotKept() async {
+    let suggestions = ShareSuggestions(system: Recorder().system)
+    let media = CountingMedia(onLoad: { await suggestions.forgetAll() })
+    await suggestions.suggest(
+      roomId: "!a:x", name: "Team", avatar: MediaReference(source: "mxc://x/a"), media: media)
+    #expect(suggestions.cachedAvatarCount == 0)
+  }
+
   @Test func aMemoryWarningDropsTheKeptPictures() async {
     let center = NotificationCenter()
     let suggestions = ShareSuggestions(system: Recorder().system, notifications: center)

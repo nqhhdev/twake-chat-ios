@@ -154,9 +154,12 @@ struct CallRowTests {
     let (viewModel, task) = await watching(calls, states: [Self.live])
     defer { task.cancel() }
 
-    await waitUntil { viewModel.state.isActive && !viewModel.isLive }
+    await waitUntil { viewModel.state.isActive && !viewModel.isLive && viewModel.isAvailable }
 
     #expect(!viewModel.canJoinFromTimeline)
+    #expect(viewModel.headerButtons(isDirect: true) == [.voice, .video])
+    #expect(viewModel.headerButtons(isDirect: false) == [.video])
+    #expect(viewModel.actionTitle == "Video call")
   }
 
   @Test func joinShowsForARunningCall() async {

@@ -9319,6 +9319,13 @@
         "vi": { "stringUnit": { "state": "translated", "value": "Mở Cài đặt" } }
       }
     },
+    "Your position is ready.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Your position is ready." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Votre position est prête." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đã có vị trí của bạn." } }
+      }
+    },
     "Your position could not be found.": {
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Your position could not be found." } },

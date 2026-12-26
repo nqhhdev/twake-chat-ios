@@ -46,6 +46,7 @@ public struct VoiceWaveformDisplay: Equatable, Sendable {
 
 public final class VoiceWaveformCache: @unchecked Sendable {
   public static let shared = VoiceWaveformCache()
+  public static let limit = 500
 
   private let lock = NSLock()
   private var values: [String: [Double]] = [:]
@@ -59,6 +60,18 @@ public final class VoiceWaveformCache: @unchecked Sendable {
     return resamples
   }
 
+  public var count: Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return values.count
+  }
+
+  public func removeAll() {
+    lock.lock()
+    defer { lock.unlock() }
+    values = [:]
+  }
+
   public func heights(seed: String, waveform: [Float], count: Int = 28) -> [Double] {
     let key = Self.cacheKey(seed: seed, waveform: waveform, count: count)
     lock.lock()
@@ -69,6 +82,7 @@ public final class VoiceWaveformCache: @unchecked Sendable {
       resamples += 1
       return TimelineMessage.Voice(duration: nil, waveform: waveform).bars(barCount)
     }
+    if values.count >= Self.limit { values = [:] }
     values[key] = made
     return made
   }
