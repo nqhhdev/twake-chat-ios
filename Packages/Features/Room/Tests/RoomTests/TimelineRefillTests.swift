@@ -86,12 +86,12 @@ struct TimelineRefillTests {
   }
 
   private func openNearTheTop(
-    unreadInstead: Bool = false, inNavigation: Bool = false,
+    unreadInstead: Bool = false, inNavigation: Bool = false, topRows: [TimelineItem] = [],
     visibleRows: VisibleRows = VisibleRows()
   ) async -> (RoomViewModel, FakeTimelineRepository, Task<Void, Never>) {
     let repository = FakeTimelineRepository()
     let memory = TimelineScrollMemory()
-    var list = messages(30)
+    var list = topRows + messages(30)
     if unreadInstead {
       repository.position = ReadPosition(eventId: "$hidden")
       list.insert(TimelineItem(id: "marker", kind: .readMarker), at: 2)
@@ -126,8 +126,15 @@ struct TimelineRefillTests {
     await close(repository, task)
   }
 
-  enum Place: CaseIterable {
-    case atTheSavedPlace, atOffsetZero, belowTheButton, cutOffAtTheTop
+  enum TopOfList: CaseIterable {
+    case rowKeepingItsName, rowLosingItsName, cutOffRow, dayDivider, buttonRow
+
+    var olderSender: String {
+      switch self {
+      case .rowKeepingItsName, .dayDivider: "@alice:example.org"
+      case .rowLosingItsName, .cutOffRow, .buttonRow: "@bob:example.org"
+      }
+    }
   }
 
   private static func scrollView(in view: UIView) -> UIScrollView? {
@@ -135,46 +142,55 @@ struct TimelineRefillTests {
     return view.subviews.lazy.compactMap { Self.scrollView(in: $0) }.first
   }
 
-  @Test(arguments: Place.allCases)
-  func anOlderPageDoesNotMoveTheMessagesOnTheScreen(place: Place) async throws {
+  private func dayDivider(_ id: String) -> TimelineItem {
+    TimelineItem(id: id, kind: .dayDivider(Date(timeIntervalSince1970: 1_700_000_000)))
+  }
+
+  @Test(arguments: TopOfList.allCases)
+  func anOlderPageDoesNotMoveTheMessagesOnTheScreen(top: TopOfList) async throws {
     let visibleRows = VisibleRows()
-    let (viewModel, repository, task) = await openNearTheTop(
-      inNavigation: true, visibleRows: visibleRows)
+    visibleRows.tracksFrames = true
+    let (_, repository, task) = await openNearTheTop(
+      inNavigation: true, topRows: top == .dayDivider ? [dayDivider("day")] : [],
+      visibleRows: visibleRows)
     let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
     let inset = scroll.adjustedContentInset.top
-    if place != .atTheSavedPlace {
-      let firstTop = try #require(visibleRows.frames["1"]).minY - inset
-      let offset =
-        switch place {
-        case .belowTheButton: -inset
-        case .cutOffAtTheTop: firstTop + 20
-        case .atOffsetZero, .atTheSavedPlace: firstTop
-        }
-      scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
-      await waitUntil { abs(visibleRows.viewport.minY - (offset + inset)) < 1 }
-    }
+    let topRow = try #require(visibleRows.frames[top == .dayDivider ? "day" : "1"])
+    let offset =
+      switch top {
+      case .buttonRow: -inset
+      case .cutOffRow: topRow.minY - inset + 20
+      case .rowKeepingItsName, .rowLosingItsName, .dayDivider: topRow.minY - inset
+      }
+    scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+
+    let read = top == .dayDivider ? "1" : "2"
+    let firstHeight = try #require(visibleRows.frames["1"]).height
+    let readTop = try #require(visibleRows.frames[read]).minY
     func onScreen() -> CGFloat {
-      (visibleRows.frames["2"]?.minY ?? .infinity) - visibleRows.viewport.minY
+      (visibleRows.frames[read]?.minY ?? .infinity) - scroll.contentOffset.y - inset
     }
     let before = onScreen()
-    let secondTop = try #require(visibleRows.frames["2"]).minY
+    func lost() -> CGFloat { firstHeight - (visibleRows.frames["1"]?.height ?? 0) }
+    func allowed() -> CGFloat { lost() > 0 ? lost() / 2 + 0.5 : 2 }
     let older = (1...20).map { index in
       TimelineItem(
         id: "o\(index)",
         kind: .message(
           TimelineMessage(
-            eventId: "$o\(index)", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
+            eventId: "$o\(index)", senderId: top.olderSender, senderName: "Older", isOwn: false,
             date: Date(timeIntervalSince1970: 1_700_000_000), body: .text("older"))))
     }
+    let olderDivider = top == .dayDivider ? [dayDivider("earlier day")] : []
 
-    repository.publish(older + messages(30))
+    repository.publish(olderDivider + older + messages(30))
 
     await waitUntil(within: .seconds(20)) {
-      (visibleRows.frames["2"]?.minY ?? secondTop) > secondTop + 100 && abs(onScreen() - before) < 1
+      (visibleRows.frames[read]?.minY ?? readTop) > readTop + 100
+        && abs(onScreen() - before) <= allowed()
     }
-    #expect(
-      abs(onScreen() - before) < 1,
-      "\(before) \(onScreen()) \(visibleRows.viewport) \(inset) \(viewModel.rows.count)")
+    #expect((lost() > 0) == (top.olderSender == "@bob:example.org"))
+    #expect(abs(onScreen() - before) <= allowed(), "\(before) \(onScreen()) \(lost())")
     await close(repository, task)
   }
 

@@ -196,15 +196,6 @@ struct TimelineScroll: View {
       let nearTop = geometry.isNearTop && !geometry.isShort
       isNearTop = nearTop
     }
-    .onScrollGeometryChange(for: CGRect.self) { geometry in
-      CGRect(
-        x: 0, y: geometry.contentOffset.y + geometry.contentInsets.top,
-        width: geometry.containerSize.width,
-        height: geometry.containerSize.height - geometry.contentInsets.top
-          - geometry.contentInsets.bottom)
-    } action: { _, viewport in
-      visibleRows.viewport = viewport
-    }
     .task(id: topRequest) {
       if topRequest != nil { await viewModel.loadOlderAtTop() }
     }
@@ -363,11 +354,15 @@ private struct TracksFrame: ViewModifier {
   let visibleRows: VisibleRows
 
   func body(content: Content) -> some View {
-    let space = space
-    content.onGeometryChange(for: CGRect.self) { proxy in
-      proxy.frame(in: .named(space))
-    } action: { frame in
-      visibleRows.frames[rowId] = frame
+    if visibleRows.tracksFrames {
+      let space = space
+      content.onGeometryChange(for: CGRect.self) { proxy in
+        proxy.frame(in: .named(space))
+      } action: { frame in
+        visibleRows.frames[rowId] = frame
+      }
+    } else {
+      content
     }
   }
 }
