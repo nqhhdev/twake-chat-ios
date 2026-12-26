@@ -1,4 +1,4 @@
-import CoreGraphics
+import SwiftUI
 import Testing
 
 @testable import Room
@@ -19,6 +19,14 @@ struct ReadingPlaceTests {
 
   private func place(_ rows: VisibleRows, new: [String]? = nil) -> ReadingPlace? {
     rows.readingPlace(messages: new ?? self.new, old: old, new: new ?? self.new)
+  }
+
+  @Test func theViewportLeavesOutWhatTheBarsCover() {
+    let viewport = VisibleRows.viewport(
+      visible: CGRect(x: 0, y: 727, width: 393, height: 800),
+      insets: EdgeInsets(top: 116, leading: 0, bottom: 60, trailing: 0))
+
+    #expect(viewport == CGRect(x: 0, y: 843, width: 393, height: 624))
   }
 
   @Test func theTopmostMessageKeepsItsDistanceFromTheTop() {

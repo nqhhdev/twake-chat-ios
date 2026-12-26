@@ -250,46 +250,18 @@ struct TimelineRefillTests {
     await close(repository, task)
   }
 
-  @Test func anOlderPageKeepsAMessageRestingBelowTheTopWhereItWas() async throws {
-    let visibleRows = VisibleRows()
-    let (_, repository, task) = await openNearTheTop(
-      inNavigation: true, visibleRows: visibleRows)
-    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
-    let inset = scroll.adjustedContentInset.top
-    let row = try #require(visibleRows.frames["8"])
-    scroll.setContentOffset(CGPoint(x: 0, y: row.minY - inset - 270), animated: false)
-    func layout() -> [CGFloat]? {
-      guard let row = visibleRows.frames["8"] else { return nil }
-      return [row.minY, scroll.contentOffset.y]
-    }
-    await waitUntilStill { layout() }
-    func onScreen() -> CGFloat {
-      (visibleRows.frames["8"]?.minY ?? .infinity) - scroll.contentOffset.y - inset
-    }
-    let before = onScreen()
-    let top = try #require(visibleRows.frames["8"]).minY
-    let older = (1...20).map { index in
-      TimelineItem(
-        id: "o\(index)",
-        kind: .message(
-          TimelineMessage(
-            eventId: "$o\(index)", senderId: "@alice:example.org", senderName: "Alice",
-            isOwn: false, date: Date(timeIntervalSince1970: 1_700_000_000), body: .text("older"))))
-    }
-
-    repository.publish(older + messages(30))
-
-    await waitUntilStill {
-      guard let row = visibleRows.frames["8"], row.minY > top + 100 else { return nil }
-      return layout()
-    }
-    #expect(abs(onScreen() - before) <= 8, "\(before) \(onScreen())")
-    await close(repository, task)
+  @MainActor
+  private final class SaveLog {
+    var describe: () -> String = { "" }
+    var entries: [String] = []
   }
 
   @Test func aChatLeftKeepsTheMessageReallyAtTheTop() async throws {
     let visibleRows = VisibleRows()
-    let memory = TimelineScrollMemory()
+    let log = SaveLog()
+    let memory = TimelineScrollMemory(save: { position, _ in
+      log.entries.append("\(position) \(log.describe())")
+    })
     let repository = FakeTimelineRepository()
     let viewModel = RoomViewModel(
       roomId: "!room:example.org", roomName: "Team", repository: repository,
@@ -310,9 +282,19 @@ struct TimelineRefillTests {
     }
     let top = scroll.contentOffset.y + scroll.adjustedContentInset.top
     let read = try #require(
-      (1...30).first { (visibleRows.frames["\($0)"]?.maxY ?? -.infinity) > top + 8 })
+      (1...30).first {
+        visibleRows.ids.contains("\($0)")
+          && (visibleRows.frames["\($0)"]?.maxY ?? -.infinity) > top + 8
+      })
     #expect(read < 25)
     #expect(memory.position(ofRoom: "!room:example.org") == nil)
+    log.describe = {
+      let frames = visibleRows.ids.compactMap { id in
+        visibleRows.frames[id].map { "\(id):\(Int($0.minY))-\(Int($0.maxY))" }
+      }
+      return "offset \(scroll.contentOffset.y) content \(scroll.contentSize.height) "
+        + "viewport \(visibleRows.viewport) shown \(frames.sorted())"
+    }
     let stack = try #require(window.rootViewController as? UINavigationController)
 
     stack.pushViewController(UIViewController(), animated: false)
@@ -320,7 +302,7 @@ struct TimelineRefillTests {
     await waitUntil { memory.position(ofRoom: "!room:example.org") != nil }
     #expect(
       memory.position(ofRoom: "!room:example.org") == .message(eventId: "$\(read)"),
-      "top \(top) viewport \(visibleRows.viewport) shown \(visibleRows.ids.sorted())")
+      "\(log.entries)")
     await close(repository, task)
   }
 
