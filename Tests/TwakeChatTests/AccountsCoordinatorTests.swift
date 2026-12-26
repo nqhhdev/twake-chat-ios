@@ -123,14 +123,18 @@ struct AccountsCoordinatorTests {
     CallKitReporter(provider: FakeCallProvider(), clock: TestClock())
   }
 
-  private func twoAccounts(_ roots: Roots, center: CallCenter = CallCenter()) async throws
-    -> (AccountsCoordinator, AccountSlot)
-  {
-    let accounts = coordinator(roots, callCenter: center)
+  private func twoAccounts(
+    _ roots: Roots, center: CallCenter = CallCenter(), badges shown: ShownBadges = ShownBadges()
+  ) async throws -> (AccountsCoordinator, AccountSlot) {
+    let accounts = coordinator(roots, callCenter: center, shownBadges: shown)
     accounts.startAddingAccount()
     let slot = try #require(accounts.addingSlot)
     await accounts.sessionChanged(.signedIn(userId: "@bob:b"), in: slot)
     return (accounts, slot)
+  }
+
+  private final class ShownBadges {
+    var counts: [Int] = []
   }
 
   private final class Removed {
@@ -146,7 +150,8 @@ struct AccountsCoordinatorTests {
     calls: AccountCallAvailability? = nil, scrollPlaces: ScrollPlaceStore? = nil,
     callAvailability: (any CallAvailabilitySource)? = nil,
     callDeclining: (any CallDeclining)? = nil, leftovers: LeftoverStoreSweep? = nil,
-    stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = { _ in }
+    stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = { _ in },
+    shownBadges: ShownBadges = ShownBadges()
   ) -> AccountsCoordinator {
     let temporaryFiles = TemporaryFiles(root: root.appending(path: "Temporary"))
     return AccountsCoordinator(
@@ -159,7 +164,8 @@ struct AccountsCoordinatorTests {
       removeWebData: { removed.identifiers.append($0) },
       messageTexts: messageTexts ?? MessageTextCache(), images: images ?? DecodedImageCache(),
       background: background, leftovers: leftovers,
-      stopRemoteNotifications: stopRemoteNotifications, makeRoot: roots.make)
+      stopRemoteNotifications: stopRemoteNotifications,
+      setBadge: { shownBadges.counts.append($0) }, makeRoot: roots.make)
   }
 
   private func leftoverStore(_ slot: AccountSlot) throws -> (LeftoverStoreSweep, URL) {
@@ -814,6 +820,27 @@ struct AccountsCoordinatorTests {
     badges.record(4, for: slot)
     await accounts.sessionChanged(.signedOut(userId: "@bob:b"), in: slot)
     #expect(badges.count(for: slot) == 0)
+  }
+
+  @Test func signingOutTakesTheAccountsCountOffTheIconBadge() async throws {
+    defer { cleanUp() }
+    let shown = ShownBadges()
+    let (accounts, slot) = try await twoAccounts(Roots(inbox: inbox), badges: shown)
+    badges.record(2, for: .legacy)
+    badges.record(4, for: slot)
+    await accounts.sessionChanged(.signedOut(userId: "@bob:b"), in: slot)
+    await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
+    #expect(shown.counts == [2, 0])
+  }
+
+  @Test func startingWithNoAccountClearsAnOldIconBadge() async throws {
+    defer { cleanUp() }
+    let shown = ShownBadges()
+    badges.record(22, for: .legacy)
+    let accounts = coordinator(Roots(inbox: inbox), legacyUserId: nil, shownBadges: shown)
+    await accounts.badgeClear?.value
+    #expect(shown.counts == [0])
+    #expect(badges.recorded(for: .legacy) == nil)
   }
 
   @Test func signingOutRemovesOnlyThatAccountsScrollPlaces() async throws {

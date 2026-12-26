@@ -12,6 +12,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
   private var deliver: ((UNNotificationContent) -> Void)?
   private var pending: UNMutableNotificationContent?
   private var work: Task<Void, Never>?
+  private var recipient: (slot: AccountSlot, userId: String?)?
   private var isSilent = false
 
   override func didReceive(
@@ -25,7 +26,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     let started = ContinuousClock.now
     let userInfo = request.content.userInfo
     let registry = AccountRegistry.inAppGroup()
-    let accounts = registry?.load() ?? AccountList()
+    let stored = registry?.load()
+    let accounts = stored ?? AccountList()
     guard
       let slot = accounts.slot(
         forPush: PushPayload.clientIdentifier(in: userInfo), hash: PusherProxy.clientIdentifier)
@@ -33,9 +35,13 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       contentHandler(UNMutableNotificationContent())
       return
     }
+    let account = Self.account(accounts, slot: slot)
+    if let gone = Self.goneContent(slot: slot, userId: account.userId, in: stored) {
+      contentHandler(gone)
+      return
+    }
     let badge = Self.badge(PushPayload.unreadCount(in: userInfo), slot: slot, accounts: accounts)
     if let badge { content.badge = NSNumber(value: badge) }
-    let account = Self.account(accounts, slot: slot)
     if let userId = account.userId { content.userInfo[PushPayload.userIdKey] = userId }
     let focus = FocusFilterStore.inAppGroup().data()
     let silent = FocusFilter.silences(
@@ -44,6 +50,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       isSilent = silent
       deliver = contentHandler
       pending = content
+      recipient = (slot, account.userId)
     }
     guard let roomId = PushPayload.roomId(in: userInfo),
       let eventId = PushPayload.eventId(in: userInfo),
@@ -172,7 +179,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
   }
 
   private func finish() {
-    let (deliver, content) = lock.withLock {
+    let (deliver, content, recipient) = lock.withLock {
       if isSilent, let pending {
         pending.interruptionLevel = .passive
         pending.sound = nil
@@ -181,10 +188,25 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         self.deliver = nil
         self.pending = nil
       }
-      return (self.deliver, self.pending)
+      return (self.deliver, self.pending, self.recipient)
     }
     ProcessMemory.logPeak()
-    if let deliver, let content { deliver(content) }
+    guard let deliver, let content else { return }
+    let gone = recipient.flatMap {
+      Self.goneContent(
+        slot: $0.slot, userId: $0.userId, in: AccountRegistry.inAppGroup()?.load())
+    }
+    deliver(gone ?? content)
+  }
+
+  private static func goneContent(
+    slot: AccountSlot, userId: String?, in list: AccountList?
+  ) -> UNNotificationContent? {
+    guard let badge = AccountBadges.inAppGroup()?.totalIfGone(slot, userId: userId, in: list)
+    else { return nil }
+    let empty = UNMutableNotificationContent()
+    empty.badge = NSNumber(value: badge)
+    return empty
   }
 
   private static func account(_ accounts: AccountList, slot: AccountSlot) -> (

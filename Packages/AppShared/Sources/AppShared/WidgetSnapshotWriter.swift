@@ -67,7 +67,12 @@ public actor WidgetSnapshotWriter {
 
   public func remove(_ slot: AccountSlot) {
     var known = knownEntries()
-    known[slot.id] = nil
+    if environment.accounts()?.account(slot: slot) == nil {
+      known[slot.id] = nil
+    } else {
+      known[slot.id]?.rooms = []
+      known[slot.id]?.favourites = []
+    }
     entries = known
     pending[slot.id] = nil
     removals[slot.id, default: 0] += 1
@@ -190,19 +195,20 @@ public actor WidgetSnapshotWriter {
     }
     scrubs.unapplied = []
     entries = known
-    guard !listed.isEmpty else {
-      if store.delete() { reload(atOnce: atOnce) }
-      return
-    }
-    let accounts = listed.map { record in
+    let accounts = listed.compactMap { record -> WidgetSnapshot.Account? in
       let count = environment.count(record.slot)
       if var entry = known[record.slot.id], entry.userId == nil || entry.userId == record.userId {
         entry.userId = record.userId
         entry.unreadTotal = count ?? entry.unreadTotal
         return entry
       }
-      return WidgetSnapshot.Account(
-        slot: record.slot.id, userId: record.userId, unreadTotal: count ?? 0)
+      return count.map {
+        WidgetSnapshot.Account(slot: record.slot.id, userId: record.userId, unreadTotal: $0)
+      }
+    }
+    guard !accounts.isEmpty else {
+      if store.delete() { reload(atOnce: atOnce) }
+      return
     }
     let snapshot = WidgetSnapshot(accounts: accounts).applying(
       appLockIsOn: environment.appLockIsOn(), showsPreviews: environment.showsPreviews())

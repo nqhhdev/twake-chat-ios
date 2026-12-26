@@ -41,8 +41,9 @@ struct UnreadView: View {
           }
         } else {
           ViewThatFits(in: .vertical) {
-            list(Array(content.unread.prefix(limit)))
-            list(Array(content.unread.prefix(1)))
+            ForEach(WidgetContent.listLengths(upTo: limit), id: \.self) {
+              list(Array(content.unread.prefix($0)))
+            }
           }
         }
         Spacer(minLength: 0)

@@ -213,9 +213,7 @@ final class RootCoordinator {
       onIndexedRooms?(rooms, favourites, !viewModel.followsOlderRooms, media)
     }
     chatList = (signedIn, viewModel)
-    lifecycle.unreadCount = { [weak viewModel] in
-      viewModel.map { RoomSummary.appBadge(for: $0.allJoinedRooms) } ?? 0
-    }
+    lifecycle.unreadCount = { [weak viewModel] in viewModel?.knownUnread }
     return viewModel
   }
 
