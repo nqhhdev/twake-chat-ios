@@ -236,6 +236,7 @@ extension RoomViewModel {
     timelineEpoch += 1
     isLoadingOlder = false
     isLoadingNewer = false
+    readerTouched = false
     highlightedEventId = nil
     scrollTarget = nil
     endSelecting()

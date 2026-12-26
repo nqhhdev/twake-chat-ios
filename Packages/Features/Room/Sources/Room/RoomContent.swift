@@ -38,6 +38,7 @@ public final class RoomContentViewModel {
   /// Newest first.
   public private(set) var entries: [RoomContentEntry] = []
   public private(set) var reachedStart = false
+  public private(set) var isPaused = false
   public private(set) var failed = false
   public private(set) var errorMessage: String?
   public private(set) var hidesUncheckedGifs = false
@@ -117,12 +118,27 @@ public final class RoomContentViewModel {
   }
 
   public func loadOlderWhileVisible() async {
-    while !reachedStart, !failed, !Task.isCancelled {
+    var shown = entries.count
+    var unshown = 0
+    while !reachedStart, !failed, !isPaused, !Task.isCancelled {
       if isOpen, !isLoadingOlder {
-        guard await loadOlder() else { return }
+        guard await loadOlder() else {
+          isPaused = true
+          return
+        }
+        unshown += 1
       }
       try? await Task.sleep(for: pagePause)
+      if entries.count != shown {
+        shown = entries.count
+        unshown = 0
+      }
+      if unshown >= HistoryLoading.maxUnshownPages { isPaused = true }
     }
+  }
+
+  public func resumeLoadingOlder() {
+    isPaused = false
   }
 
   /// Loads one older page; `false` only when the page failed. Before the timeline is open, it does nothing.
@@ -307,12 +323,19 @@ struct RoomContentScreen: View {
   /// Keeps loading older pages while it is on screen.
   @ViewBuilder private var loadingMore: some View {
     if !viewModel.reachedStart {
-      ProgressView()
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .task(id: scenePhase == .background) {
-          if scenePhase != .background { await viewModel.loadOlderWhileVisible() }
-        }
+      if viewModel.isPaused {
+        Button(localized("Load more")) { viewModel.resumeLoadingOlder() }
+          .buttonStyle(.bordered)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 16)
+      } else {
+        ProgressView()
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 16)
+          .task(id: scenePhase == .background) {
+            if scenePhase != .background { await viewModel.loadOlderWhileVisible() }
+          }
+      }
     }
   }
 

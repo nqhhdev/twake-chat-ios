@@ -3,6 +3,8 @@ import SwiftUI
 
 final class VisibleRows {
   var ids: Set<String> = []
+  var frames: [String: CGRect] = [:]
+  var viewport = CGRect.zero
 }
 
 struct UnreadDivider: View {

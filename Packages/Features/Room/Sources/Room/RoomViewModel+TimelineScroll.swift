@@ -59,34 +59,16 @@ extension RoomViewModel {
     }
   }
 
-  func paginationAnchor(atOrAfterRow topRowId: String?) -> String? {
+  func paginationAnchor(topRowId: String?) -> PaginationAnchor? {
     let rows = rows
-    let start = rows.firstIndex { $0.id == topRowId } ?? rows.startIndex
-    return rows[start...].first(where: \.isMessage)?.id ?? topRowId
+    let top = rows.firstIndex { $0.id == topRowId } ?? rows.startIndex
+    guard let row = rows[top...].first(where: { !$0.isDayDivider }) else { return nil }
+    return PaginationAnchor(rowId: row.id, replacesDivider: row.id != rows[top].id)
   }
 
-  public func loadOlderWhileVisible() async {
-    var pages = 0
-    var failures = 0
-    while !reachedStart, !Task.isCancelled {
-      guard pages < historyLoading.maxAutomaticPages, failures < historyLoading.maxFailures else {
-        isHistoryPaused = true
-        return
-      }
-      if isLoadingOlder {
-        // A page is on its way (the one asked when the chat opened, or a jump): wait for it. Counting it as a page
-        // paused a slow room after a few seconds with nothing loaded.
-        try? await Task.sleep(for: historyLoading.pause)
-        continue
-      }
-      if await loadOlder() {
-        pages += 1
-        failures = 0
-      } else {
-        failures += 1
-      }
-      try? await Task.sleep(
-        for: failures == 0 ? historyLoading.pause : historyLoading.pauseAfterFailure)
+  private func waitForRunningPage() async {
+    while isLoadingOlder, !Task.isCancelled {
+      try? await Task.sleep(for: historyLoading.pause)
     }
   }
 
@@ -171,6 +153,12 @@ extension RoomViewModel {
     var pages = 0
     while rowId(containingEvent: eventId) == nil {
       guard !reachedStart, pages < limit else { break }
+      if isLoadingOlder {
+        await waitForRunningPage()
+        guard jump == jumpSequence else { return }
+        guard !isLoadingOlder else { break }
+        continue
+      }
       let generation = rowsGeneration
       let loaded = await loadOlder()
       guard jump == jumpSequence else { return }
@@ -206,6 +194,11 @@ extension RoomViewModel {
     let day = calendar.startOfDay(for: date)
     var pages = 0
     while !reachedStart, pages < maxPages, oldestMessageDate.map({ $0 >= day }) ?? true {
+      if isLoadingOlder {
+        await waitForRunningPage()
+        guard !isLoadingOlder else { break }
+        continue
+      }
       let generation = rowsGeneration
       guard await loadOlder() else { break }
       pages += 1
@@ -301,7 +294,22 @@ extension RoomViewModel {
   }
 }
 
+struct PaginationAnchor: Equatable {
+  let rowId: String
+  let replacesDivider: Bool
+
+  static func point(offset: CGFloat, rowHeight: CGFloat, viewportHeight: CGFloat) -> UnitPoint {
+    let room = viewportHeight - rowHeight
+    guard room > 1 else { return RoomMetrics.topAnchor }
+    return UnitPoint(x: 0, y: offset / room)
+  }
+}
+
 extension ChatRow {
+  var isDayDivider: Bool {
+    if case .other(let item) = self, case .dayDivider = item.kind { true } else { false }
+  }
+
   var isMessage: Bool {
     switch self {
     case .message, .album: true

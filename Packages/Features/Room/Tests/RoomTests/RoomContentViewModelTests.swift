@@ -196,4 +196,45 @@ struct RoomContentViewModelTests {
     repository.finish()
     await task.value
   }
+
+  @Test func pagesThatShowNothingStopAtALimitAndTheButtonGoesOn() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomContentViewModel(
+      kind: .files, repository: repository, media: FakeMediaRepository())
+    viewModel.pagePause = .zero
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    repository.publish([])
+    await waitUntil {
+      await viewModel.loadOlderWhileVisible()
+      return viewModel.isPaused
+    }
+    let pages = repository.calls.filter { $0 == .loadOlder }.count
+    #expect(pages == HistoryLoading.maxUnshownPages)
+
+    await viewModel.loadOlderWhileVisible()
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == pages)
+    viewModel.resumeLoadingOlder()
+    await viewModel.loadOlderWhileVisible()
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 2 * pages)
+    repository.finish()
+    await task.value
+  }
+
+  @Test func aFailedPageShowsTheButton() async {
+    let repository = FakeTimelineRepository()
+    repository.failsOlder = true
+    let viewModel = RoomContentViewModel(
+      kind: .files, repository: repository, media: FakeMediaRepository())
+    viewModel.pagePause = .zero
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    await waitUntil {
+      await viewModel.loadOlderWhileVisible()
+      return viewModel.isPaused
+    }
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
+    repository.finish()
+    await task.value
+  }
 }

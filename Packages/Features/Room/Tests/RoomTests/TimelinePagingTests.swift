@@ -129,13 +129,54 @@ struct TimelinePagingTests {
     await close(repository, task)
   }
 
-  @Test func theReadingPlaceIsKeptOnAMessageNotOnTheDayDivider() async {
+  @Test func theReadingPlaceStaysOnTheTopRowAndOnlyADayDividerIsReplaced() async {
+    let repository = FakeTimelineRepository()
+    let day = TimelineItem(id: "day", kind: .dayDivider(Date(timeIntervalSince1970: 1_700_000_000)))
+    let (viewModel, task) = await open(repository, showing: [day, item("$9"), item("$10")])
+    let ids = viewModel.rows.map(\.id)
+
+    #expect(ids.first == "day")
+    #expect(
+      viewModel.paginationAnchor(topRowId: "day")
+        == PaginationAnchor(rowId: ids[1], replacesDivider: true))
+    #expect(
+      viewModel.paginationAnchor(topRowId: ids[2])
+        == PaginationAnchor(rowId: ids[2], replacesDivider: false))
+    await close(repository, task)
+  }
+
+  @Test func theRowUnderADividerKeepsItsOffsetOnTheScreen() {
+    let point = PaginationAnchor.point(offset: 40, rowHeight: 100, viewportHeight: 500)
+
+    #expect(point.y * (500 - 100) == 40)
+    #expect(
+      PaginationAnchor.point(offset: 40, rowHeight: 600, viewportHeight: 500)
+        == RoomMetrics.topAnchor)
+  }
+
+  @Test(arguments: [false, true])
+  func aJumpWaitsForTheRunningPageInsteadOfCountingIt(toDay: Bool) async {
     let repository = FakeTimelineRepository()
     let (viewModel, task) = await open(repository, showing: [item("$9")])
-    let divider = viewModel.rows.first?.id
+    let (held, release) = AsyncStream<Void>.makeStream()
+    repository.beforeOlderAnswers = { for await _ in held {} }
+    let running = Task { await viewModel.loadOlder() }
+    await waitUntil { pages(repository) == 1 }
 
-    #expect(viewModel.paginationAnchor(atOrAfterRow: divider) == viewModel.rows.last?.id)
-    #expect(viewModel.paginationAnchor(atOrAfterRow: nil) == viewModel.rows.last?.id)
+    let jump = Task {
+      if toDay {
+        await viewModel.jump(toDate: .distantPast, maxPages: 1)
+      } else {
+        await viewModel.jump(toEvent: "$missing", maxPages: 1)
+      }
+    }
+    for _ in 0..<50 { await Task.yield() }
+    #expect(viewModel.toast == nil)
+    release.finish()
+    _ = await running.value
+    await jump.value
+
+    #expect(pages(repository) == 2)
     await close(repository, task)
   }
 }

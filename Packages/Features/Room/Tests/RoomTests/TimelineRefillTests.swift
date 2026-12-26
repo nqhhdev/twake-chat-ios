@@ -5,6 +5,7 @@ import RoomTestSupport
 import SwiftUI
 import Testing
 import UIKit
+import os
 
 @testable import Room
 
@@ -67,24 +68,100 @@ struct TimelineRefillTests {
     await close(repository, task)
   }
 
-  @Test func aReaderWhoStaysAtTheTopGetsPageAfterPage() async throws {
-    let messages = (1...30).map { index in
+  private func messages(_ count: Int) -> [TimelineItem] {
+    (1...count).map { index in
       TimelineItem(
         id: "\(index)",
         kind: .message(
           TimelineMessage(
             eventId: "$\(index)", senderId: "@bob:example.org", senderName: "Bob", isOwn: false,
-            date: Date(timeIntervalSince1970: 1_700_000_000), body: .redacted)))
+            date: Date(timeIntervalSince1970: 1_700_000_000), body: .text("hello"))))
     }
-    let (viewModel, repository, task) = await open(messages)
-    viewModel.historyLoading = HistoryLoading(pause: .zero, maxEmptyPagesAtTop: 3)
-    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
+  }
 
+  private func bringNearTheTop() throws {
+    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
     window.frame.size.height = scroll.contentSize.height - 200
     window.layoutIfNeeded()
+  }
+
+  @Test func aReaderWhoStaysAtTheTopGetsPageAfterPage() async throws {
+    let (viewModel, repository, task) = await open(messages(30))
+    viewModel.historyLoading = HistoryLoading(pause: .zero, maxEmptyPagesAtTop: 3)
+    viewModel.readerMoved()
+
+    try bringNearTheTop()
 
     await waitUntil { pages(repository) >= 3 }
     #expect(pages(repository) >= 3)
+    await close(repository, task)
+  }
+
+  @Test func openingALongRoomNearItsTopAsksForNoPageBeforeATouch() async throws {
+    let (viewModel, repository, task) = await open(messages(30))
+
+    try bringNearTheTop()
+    for _ in 0..<50 { await Task.yield() }
+
+    #expect(pages(repository) == 0)
+    await close(repository, task)
+  }
+
+  @Test(arguments: [false, true])
+  func openingOnASavedOrUnreadPlaceAsksForNoPage(isUnread: Bool) async {
+    let repository = FakeTimelineRepository()
+    let memory = TimelineScrollMemory()
+    var list = messages(30)
+    if isUnread {
+      repository.position = ReadPosition(eventId: "$hidden")
+      list.insert(TimelineItem(id: "marker", kind: .readMarker), at: 2)
+    } else {
+      memory.remember(.message(eventId: "$1"), ofRoom: "!room:example.org")
+    }
+    let viewModel = RoomViewModel(
+      roomId: "!room:example.org", roomName: "Team", repository: repository,
+      media: FakeMediaRepository(), scrollMemory: memory)
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    repository.publish(list)
+    await waitUntil { viewModel.restoreTarget != nil }
+    show(viewModel)
+    await waitUntil { viewModel.restoreTarget == nil }
+    for _ in 0..<50 { await Task.yield() }
+
+    #expect(pages(repository) == 0)
+    await close(repository, task)
+  }
+
+  @Test(arguments: [false, true])
+  func pagingStopsInTheBackgroundAndUnderAnotherScreen(isCovered: Bool) async throws {
+    let (viewModel, repository, task) = await open(messages(30))
+    let (held, release) = AsyncStream<Void>.makeStream()
+    let cancelled = OSAllocatedUnfairLock(initialState: false)
+    repository.beforeOlderAnswers = {
+      for await _ in held {}
+      if Task.isCancelled { cancelled.withLock { $0 = true } }
+    }
+    let screen = try #require(window.rootViewController)
+    let stack = UINavigationController()
+    window.rootViewController = stack
+    stack.setViewControllers([screen], animated: false)
+    window.layoutIfNeeded()
+    viewModel.readerMoved()
+    try bringNearTheTop()
+    await waitUntil { pages(repository) == 1 }
+
+    if isCovered {
+      stack.pushViewController(UIViewController(), animated: false)
+    } else {
+      viewModel.isSceneActive = false
+    }
+    window.layoutIfNeeded()
+
+    await waitUntil { cancelled.withLock { $0 } }
+    await waitUntil { !viewModel.isLoadingOlder }
+    #expect(pages(repository) == 1)
+    release.finish()
     await close(repository, task)
   }
 

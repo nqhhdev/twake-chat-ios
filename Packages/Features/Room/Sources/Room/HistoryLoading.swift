@@ -1,6 +1,8 @@
 import Foundation
 
 public struct HistoryLoading: Sendable, Equatable {
+  public static let maxUnshownPages = 20
+
   /// Pages loaded in a row to fill a short timeline before it pauses and offers "Load earlier messages".
   public var maxAutomaticPages: Int
   /// Failed pages in a row before it pauses.
@@ -12,7 +14,7 @@ public struct HistoryLoading: Sendable, Equatable {
 
   public init(
     maxAutomaticPages: Int = 3, maxFailures: Int = 3, pause: Duration = .milliseconds(250),
-    pauseAfterFailure: Duration = .seconds(3), maxEmptyPagesAtTop: Int = 20
+    pauseAfterFailure: Duration = .seconds(3), maxEmptyPagesAtTop: Int = maxUnshownPages
   ) {
     self.maxAutomaticPages = maxAutomaticPages
     self.maxFailures = maxFailures

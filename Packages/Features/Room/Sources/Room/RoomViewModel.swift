@@ -101,6 +101,7 @@ public final class RoomViewModel {
   @ObservationIgnored var didLoadMembers = false
   public internal(set) var composerMode: ComposerMode = .new
   public internal(set) var isLoadingOlder = false
+  var readerTouched = false
   public internal(set) var reachedStart = false
   /// How far the timeline loads older pages by itself.
   public var historyLoading = HistoryLoading()

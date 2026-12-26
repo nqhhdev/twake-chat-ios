@@ -30,6 +30,7 @@ public final class RoomSearchViewModel {
   public private(set) var errorMessage: String?
   /// On the device: every message back to the start of the chat was searched.
   public private(set) var reachedStart = false
+  public private(set) var isPaused = false
 
   @ObservationIgnored private let roomId: String
   @ObservationIgnored private let server: (any RoomSearchRepository)?
@@ -112,22 +113,36 @@ public final class RoomSearchViewModel {
 
   public func loadOlderWhileVisible() async {
     guard mode == .onDevice, let textTimeline else { return }
-    while hasMore, errorMessage == nil, !Task.isCancelled {
+    var shown = results.count
+    var unshown = 0
+    while hasMore, errorMessage == nil, !isPaused, !Task.isCancelled {
       if isOpen, !isLoadingOlder {
         isLoadingOlder = true
         defer { isLoadingOlder = false }
         do {
           if try await textTimeline.loadOlder() { reachedStart = true }
         } catch {
+          isPaused = true
           return
         }
+        unshown += 1
       }
       try? await Task.sleep(for: pagePause)
+      if results.count != shown {
+        shown = results.count
+        unshown = 0
+      }
+      if unshown >= HistoryLoading.maxUnshownPages { isPaused = true }
     }
+  }
+
+  public func resumeLoadingOlder() {
+    isPaused = false
   }
 
   private func queryChanged() {
     searchTask?.cancel()
+    isPaused = false
     switch mode {
     case .onDevice:
       filterOnDevice()
@@ -261,17 +276,8 @@ struct RoomSearchScreen: View {
           if result.id == viewModel.results.last?.id { Task { await viewModel.loadMore() } }
         }
       }
-      if viewModel.mode == .onDevice, viewModel.hasMore {
-        HStack(spacing: 8) {
-          ProgressView()
-          Text(localized("Searching older messages…")).font(.footnote).foregroundStyle(
-            SysColors.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-        .listRowBackground(Color.clear)
-        .task(id: scenePhase == .background ? nil : viewModel.query) {
-          if scenePhase != .background { await viewModel.loadOlderWhileVisible() }
-        }
+      if viewModel.mode == .onDevice, viewModel.hasMore, viewModel.errorMessage == nil {
+        olderMessages
       }
       if let message = viewModel.errorMessage {
         Text(message).foregroundStyle(SysColors.error)
@@ -286,6 +292,25 @@ struct RoomSearchScreen: View {
     .navigationTitle(localized("Search"))
     .navigationBarTitleDisplayMode(.inline)
     .task { await viewModel.start() }
+  }
+
+  @ViewBuilder private var olderMessages: some View {
+    if viewModel.isPaused {
+      Button(localized("Search older messages")) { viewModel.resumeLoadingOlder() }
+        .frame(maxWidth: .infinity)
+        .listRowBackground(Color.clear)
+    } else {
+      HStack(spacing: 8) {
+        ProgressView()
+        Text(localized("Searching older messages…")).font(.footnote).foregroundStyle(
+          SysColors.textSecondary)
+      }
+      .frame(maxWidth: .infinity)
+      .listRowBackground(Color.clear)
+      .task(id: scenePhase == .background ? nil : viewModel.query) {
+        if scenePhase != .background { await viewModel.loadOlderWhileVisible() }
+      }
+    }
   }
 
   @ViewBuilder private var emptyState: some View {
