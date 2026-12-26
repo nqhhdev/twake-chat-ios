@@ -118,6 +118,7 @@ struct MessageActionPagesTests {
     received.isTranslated = true
     received.isTranscribed = true
     received.canAssociateMeeting = true
+    received.hasMeeting = true
     var translatable = receivedText()
     translatable.canDelete = true
     var seen: Set<MessageActionKind> = []
