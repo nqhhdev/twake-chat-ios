@@ -15,7 +15,6 @@ private struct TimelineScrollGeometry: Equatable {
 /// bottom; scrolled up, a button brings the user back down, as in Telegram and iMessage.
 struct TimelineScroll: View {
   private static let contentSpace = "timeline"
-  private static let restBeforeReturn = Duration.milliseconds(500)
 
   let viewModel: RoomViewModel
   let bubbleWidth: CGFloat
@@ -33,8 +32,6 @@ struct TimelineScroll: View {
   @State private var visibleRows: VisibleRows
   @State private var isDividerAbove = false
   @State private var didInteract = false
-  @State private var scrollPhase = ScrollPhase.idle
-  @State private var isShowingNothing = false
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -56,10 +53,6 @@ struct TimelineScroll: View {
 
   private var newerRequest: Int? {
     viewModel.isFocused && isNearBottom && viewModel.isSceneActive ? pulls : nil
-  }
-
-  private var awaitsReturnToNewest: Bool {
-    Self.awaitsReturnToNewest(showsNothing: isShowingNothing, phase: scrollPhase)
   }
 
   private var needsOlder: Bool {
@@ -160,7 +153,6 @@ struct TimelineScroll: View {
       updateDividerPosition()
     }
     .onScrollPhaseChange { _, phase in
-      scrollPhase = phase
       if phase == .interacting {
         didInteract = true
         viewModel.readerMoved()
@@ -226,18 +218,7 @@ struct TimelineScroll: View {
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
     // the scroll offset outside the new content, which shows as an empty screen until the user drags. Come back to
     // the newest message when nothing of the content is in view.
-    .onScrollGeometryChange(for: Bool.self) { geometry in
-      TimelineScroll.showsNothing(
-        visible: geometry.visibleRect, contentHeight: geometry.contentSize.height)
-    } action: { _, showsNothing in
-      isShowingNothing = showsNothing
-    }
-    .task(id: awaitsReturnToNewest) {
-      guard awaitsReturnToNewest else { return }
-      try? await Task.sleep(for: Self.restBeforeReturn)
-      guard !Task.isCancelled else { return }
-      position.scrollTo(edge: .bottom)
-    }
+    .modifier(ReturnsToNewestWhenEmpty(position: $position))
     // Sending brings the reader back to the newest message, as the Flutter chat does: the message they just wrote
     // shows even when they were reading older ones.
     .onChange(of: viewModel.sendCount) {
@@ -383,6 +364,35 @@ struct TimelineScroll: View {
       insertion: .scale(scale: 0.85, anchor: isOwn ? .bottomTrailing : .bottomLeading)
         .combined(with: .offset(y: 12)).combined(with: .opacity),
       removal: .opacity.combined(with: .scale(scale: 0.9)))
+  }
+}
+
+private struct ReturnsToNewestWhenEmpty: ViewModifier {
+  private static let restBeforeReturn = Duration.milliseconds(500)
+
+  @Binding var position: ScrollPosition
+  @State private var phase = ScrollPhase.idle
+  @State private var isShowingNothing = false
+
+  private var awaitsReturn: Bool {
+    TimelineScroll.awaitsReturnToNewest(showsNothing: isShowingNothing, phase: phase)
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .onScrollPhaseChange { _, phase in self.phase = phase }
+      .onScrollGeometryChange(for: Bool.self) { geometry in
+        TimelineScroll.showsNothing(
+          visible: geometry.visibleRect, contentHeight: geometry.contentSize.height)
+      } action: { _, showsNothing in
+        isShowingNothing = showsNothing
+      }
+      .task(id: awaitsReturn) {
+        guard awaitsReturn else { return }
+        try? await Task.sleep(for: Self.restBeforeReturn)
+        guard !Task.isCancelled else { return }
+        position.scrollTo(edge: .bottom)
+      }
   }
 }
 
