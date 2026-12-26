@@ -12,12 +12,17 @@ public struct UnreadState: Equatable, Sendable {
   var savedOffset: Double = 0
 }
 
+enum DividerSeek {
+  case off, armed, seeking
+}
+
 extension RoomViewModel {
   static let unreadDividerId = "new-messages-divider"
   static let maxPagesToFirstUnread = 3
   static let shownUnreadLimit = 99
 
   func prepareUnread() async {
+    dividerSeek = .off
     guard capturesReadPosition else { return }
     let position = await repository.readPosition()
     capturesReadPosition = false
@@ -39,7 +44,10 @@ extension RoomViewModel {
       isTimelineShown = false
       state = .loading
     }
-    if !isRestoring { holdForUnread() }
+    if !isRestoring {
+      holdForUnread()
+      if isHoldingForUnread { dividerSeek = .armed }
+    }
   }
 
   private func holdForUnread() {
@@ -93,6 +101,9 @@ extension RoomViewModel {
     guard isHoldingForUnread else { return }
     let held = heldItems
     stopUnreadHold()
+    if dividerSeek == .armed {
+      dividerSeek = held.map { reachesPlace($0) } == true ? .off : .seeking
+    }
     if let held { show(held) }
     if unread.savedEventId == nil || held?.isEmpty == false { didRestoreScroll = true }
   }
@@ -104,6 +115,33 @@ extension RoomViewModel {
     unreadDeadline = nil
     unreadPaging?.cancel()
     unreadPaging = nil
+    dividerSeekDeadline?.cancel()
+    dividerSeekDeadline = nil
+  }
+
+  func seekDivider(in list: [TimelineItem]) {
+    guard dividerSeek == .seeking, !list.isEmpty else { return }
+    if rows.contains(where: { $0.id == Self.unreadDividerId }) {
+      unreadTarget = Self.unreadDividerId
+      endDividerSeek()
+    } else if reachesPlace(list) {
+      endDividerSeek()
+    } else if dividerSeekDeadline == nil {
+      dividerSeekDeadline = Task { [weak self] in
+        guard let self else { return }
+        await waitForSeekLimit(dividerSeekLimit)
+        guard !Task.isCancelled else { return }
+        endDividerSeek()
+      }
+    }
+  }
+
+  func endDividerSeek() {
+    let wasSeeking = dividerSeek == .seeking
+    dividerSeek = .off
+    dividerSeekDeadline?.cancel()
+    dividerSeekDeadline = nil
+    if wasSeeking { scheduleMarkRead() }
   }
 
   private func pageToUnread() async {
@@ -239,6 +277,7 @@ extension RoomViewModel {
 
   func readerMoved() {
     unreadVisit += 1
+    endDividerSeek()
     if !readerTouched { readerTouched = true }
   }
 
@@ -246,6 +285,7 @@ extension RoomViewModel {
     guard !isFindingUnread else { return }
     isFindingUnread = true
     defer { isFindingUnread = false }
+    endDividerSeek()
     if await showUnreadPlace() { return }
     let visit = unreadVisit
     var pages = 0

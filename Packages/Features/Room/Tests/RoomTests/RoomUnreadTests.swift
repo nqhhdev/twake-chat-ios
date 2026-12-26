@@ -45,6 +45,7 @@ struct RoomUnreadTests {
       roomId: "!room:example.org", roomName: "Team", repository: repository,
       media: FakeMediaRepository(), threadRootId: threadRootId, scrollMemory: memory)
     viewModel.unreadHoldLimit = .seconds(600)
+    viewModel.waitForSeekLimit = { _ in try? await Task.sleep(for: .seconds(600)) }
     viewModel.rowsClock = TestClock()
     return viewModel
   }
@@ -69,6 +70,14 @@ struct RoomUnreadTests {
     let task = Task { await viewModel.start() }
     await waitUntil { repository.calls.contains(.open) }
     return task
+  }
+
+  private func openWithHold(
+    _ viewModel: RoomViewModel, _ repository: FakeTimelineRepository
+  ) async -> (Task<Void, Never>, AsyncStream<Void>.Continuation) {
+    let (gate, expire) = AsyncStream<Void>.makeStream()
+    viewModel.waitForUnreadLimit = { _ in for await _ in gate { return } }
+    return (await open(viewModel, repository), expire)
   }
 
   private func ids(_ viewModel: RoomViewModel) -> [String] {
@@ -123,6 +132,7 @@ struct RoomUnreadTests {
     await waitUntil { viewModel.restoreTarget != nil }
 
     #expect(viewModel.restoreTarget == divider)
+    #expect(viewModel.unreadTarget == nil)
     #expect(ids(viewModel) == ["$1", divider, "$2", "$3"])
     await close(repository, task)
   }
@@ -165,22 +175,138 @@ struct RoomUnreadTests {
     await close(repository, task)
   }
 
-  @Test func aLateMarkerAddsTheDividerWithoutMovingTheReader() async {
+  @Test func aMarkerThatComesAfterTheHoldIsScrolledToOnce() async {
     let repository = unread()
     let viewModel = viewModel(repository)
-    let (gate, expire) = AsyncStream<Void>.makeStream()
-    viewModel.waitForUnreadLimit = { _ in for await _ in gate { return } }
-    let task = await open(viewModel, repository)
+    viewModel.waitForMarkRead = { _ in }
+    let (task, expire) = await openWithHold(viewModel, repository)
     repository.publish([])
     await waitUntil { viewModel.heldItems != nil }
     expire.yield()
     await waitUntil { viewModel.state == .loaded([]) }
 
-    repository.publish([item("$1"), item("$2")])
-    await waitUntil { viewModel.unread.count == 1 }
+    repository.publish([item("$9")])
+    await waitUntil { ids(viewModel) == ["$9"] }
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!repository.calls.contains(.markAsRead))
 
-    #expect(ids(viewModel) == ["$1", divider, "$2"])
+    repository.publish([item("$1"), item("$2"), item("$9")])
+    await waitUntil { viewModel.unreadTarget != nil }
+
+    #expect(viewModel.unreadTarget == divider)
     #expect(viewModel.restoreTarget == nil)
+    await waitUntil { repository.calls.contains(.markAsRead) }
+
+    viewModel.unreadTarget = nil
+    repository.publish([item("$1"), item("$2"), item("$9"), item("$10")])
+    await waitUntil { ids(viewModel).contains("$10") }
+    #expect(viewModel.unreadTarget == nil)
+    await close(repository, task)
+  }
+
+  @Test func aMarkerThatComesAfterTheLimitOnlyShowsThePill() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.waitForMarkRead = { _ in }
+    let (gate, giveUp) = AsyncStream<Void>.makeStream()
+    viewModel.waitForSeekLimit = { limit in
+      #expect(limit == .seconds(5))
+      for await _ in gate { return }
+    }
+    let (task, expire) = await openWithHold(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    expire.yield()
+    await waitUntil { viewModel.dividerSeekDeadline != nil }
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!repository.calls.contains(.markAsRead))
+
+    giveUp.yield()
+    await waitUntil { repository.calls.contains(.markAsRead) }
+    repository.publish([item("$1"), item("$2"), item("$9")])
+    await waitUntil { ids(viewModel).contains(divider) }
+
+    #expect(viewModel.unreadTarget == nil)
+    #expect(viewModel.showsUnreadPill(isDividerAbove: true))
+    await close(repository, task)
+  }
+
+  enum Interruption: CaseIterable {
+    case touch, send, sendWhileHeld, jump
+  }
+
+  @Test(arguments: Interruption.allCases)
+  func aReaderWhoActedIsNotMovedByALateMarker(_ interruption: Interruption) async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.waitForMarkRead = { _ in }
+    let (task, expire) = await openWithHold(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    if interruption == .sendWhileHeld { viewModel.sendCount += 1 }
+    expire.yield()
+    await waitUntil { viewModel.state != .loading }
+
+    switch interruption {
+    case .touch: viewModel.readerMoved()
+    case .send: viewModel.sendCount += 1
+    case .sendWhileHeld: break
+    case .jump: await viewModel.jump(toEvent: "$9")
+    }
+    await waitUntil { repository.calls.contains(.markAsRead) }
+    repository.publish([item("$1"), item("$2"), item("$9")])
+    await waitUntil { ids(viewModel).contains(divider) }
+
+    #expect(viewModel.unreadTarget == nil)
+    await close(repository, task)
+  }
+
+  @Test func aLatePageWithNothingNewReleasesTheReceipt() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.waitForMarkRead = { _ in }
+    let (task, expire) = await openWithHold(viewModel, repository)
+    repository.publish([item("$9", own: true)])
+    await waitUntil { viewModel.heldItems != nil }
+    expire.yield()
+    await waitUntil { viewModel.dividerSeekDeadline != nil }
+
+    repository.publish([item("$1"), item("$9", own: true)])
+    await waitUntil { repository.calls.contains(.markAsRead) }
+
+    #expect(viewModel.unreadTarget == nil)
+    await close(repository, task)
+  }
+
+  @Test func leavingWhileTheMarkerIsStillSoughtSendsNoReceipt() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    let (task, expire) = await openWithHold(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    expire.yield()
+    await waitUntil { viewModel.dividerSeekDeadline != nil }
+
+    await close(repository, task)
+
+    #expect(!repository.calls.contains(.markAsRead))
+  }
+
+  @Test func aRememberedPlaceThatComesLateIsNotReplacedByTheDivider() async {
+    let repository = unread()
+    let memory = TimelineScrollMemory()
+    memory.remember(.message(eventId: "$0"), ofRoom: "!room:example.org")
+    let viewModel = viewModel(repository, memory: memory)
+    let (task, expire) = await openWithHold(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    expire.yield()
+    await waitUntil { viewModel.state != .loading }
+
+    repository.publish([item("$0"), item("$1"), item("$2"), item("$9")])
+    await waitUntil { ids(viewModel).contains(divider) }
+
+    #expect(viewModel.unreadTarget == nil)
     await close(repository, task)
   }
 

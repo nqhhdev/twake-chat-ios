@@ -146,6 +146,7 @@ extension RoomViewModel {
     }
     didRestoreScroll = true
     releaseUnreadHold()
+    endDividerSeek()
     jumpSequence += 1
     isOpeningPlace = false
     let jump = jumpSequence
