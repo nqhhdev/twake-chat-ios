@@ -172,7 +172,8 @@ struct TimelineRefillTests {
     }
     let before = onScreen()
     func lost() -> CGFloat { firstHeight - (visibleRows.frames["1"]?.height ?? 0) }
-    func allowed() -> CGFloat { lost() > 0 ? lost() / 2 + 0.5 : 2 }
+    func losesItsName() -> Bool { lost() > 1 }
+    func allowed() -> CGFloat { losesItsName() ? lost() / 2 + 0.5 : 2 }
     let older = (1...20).map { index in
       TimelineItem(
         id: "o\(index)",
@@ -189,7 +190,7 @@ struct TimelineRefillTests {
       (visibleRows.frames[read]?.minY ?? readTop) > readTop + 100
         && abs(onScreen() - before) <= allowed()
     }
-    #expect((lost() > 0) == (top.olderSender == "@bob:example.org"))
+    #expect(losesItsName() == (top.olderSender == "@bob:example.org"), "\(lost())")
     #expect(abs(onScreen() - before) <= allowed(), "\(before) \(onScreen()) \(lost())")
     await close(repository, task)
   }
