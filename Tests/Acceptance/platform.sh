@@ -5,8 +5,8 @@
 #   - MatrixPlatform.setUp() is the first statement of TwakeChatApp.init, before any client is built (ADR 0004);
 #   - initPlatform is called in MatrixPlatform.swift only; the app keeps the full tokio runtime and the
 #     notification extension asks for the lightweight one through NotificationProcess.prepare();
-#   - the logs carry no message content: no trace log packs, never debug or trace, Release at warn and written nowhere,
-#     no files, no Sentry, and setUp() logs nothing of its own (ADR 0009);
+#   - the logs carry no message content: no trace log packs, never debug or trace, Release at warn with no stdout or system output,
+#     files only in the App Group log folder (#368), no Sentry, and setUp() logs nothing of its own (ADR 0009);
 #   - the public API of MatrixPlatform names no SDK type (ADR 0006);
 #   - the Data Layer page and the troubleshooting page name the call.
 #
@@ -64,14 +64,16 @@ if printf '%s' "$code" | grep -q 'traceLogPacks: \[\]'; then pass "no trace log 
 else fail "traceLogPacks is not the empty list"; fi
 if printf '%s' "$code" | grep -qE '\.(debug|trace)\b'; then fail "a debug or trace log level is used"
 else pass "the log level is never debug or trace"; fi
-if printf '%s' "$code" | grep -q 'writeToFiles: nil' && printf '%s' "$code" | grep -q 'sentryConfig: nil'; then
-  pass "no log files and no Sentry"
-else fail "writeToFiles or sentryConfig is not nil"; fi
+if printf '%s' "$code" | grep -q 'writeToFiles: fileConfiguration()' \
+  && printf '%s' "$code" | grep -q 'DiagnosticLogs.inAppGroup()' \
+  && printf '%s' "$code" | grep -q 'sentryConfig: nil'; then
+  pass "log files go to the App Group log folder only, and no Sentry"
+else fail "writeToFiles is not the App Group log folder, or sentryConfig is not nil"; fi
 
 release="$(awk '/^[[:space:]]*#if DEBUG/ { d = 1; next } d && /^[[:space:]]*#else/ { r = 1; next }
   r && /^[[:space:]]*#endif/ { exit } r { print }' "$PLATFORM")"
 if printf '%s' "$release" | grep -q 'LogLevel.warn' && printf '%s' "$release" | grep -q 'writeToStdoutOrSystem = false'; then
-  pass "Release logs at warn and writes nowhere"
+  pass "Release logs at warn with no stdout or system output"
 else fail "the Release branch is not warn with no stdout or system output: $release"; fi
 debug="$(awk '/^[[:space:]]*#if DEBUG/ { d = 1; next } d && /^[[:space:]]*#else/ { exit } d { print }' "$PLATFORM")"
 if printf '%s' "$debug" | grep -q 'LogLevel.info'; then pass "Debug logs at info"
@@ -87,10 +89,11 @@ expected="$(printf '%s\n' \
   'public static let isNotificationExtension = true' \
   'public static func prepare()' \
   'public enum MatrixPlatform' \
-  'public static func setUp()')"
+  'public static func setUp()' \
+  'public static func restartLogFiles()')"
 if [ "$public_lines" = "$expected" ]; then
-  pass "the public platform API is setUp() and NotificationProcess.prepare(), with no SDK type"
-else fail "the public platform API is not setUp() and NotificationProcess.prepare():"; printf '%s\n' "$public_lines"; fi
+  pass "the public platform API names no SDK type"
+else fail "the public platform API is not the expected one:"; printf '%s\n' "$public_lines"; fi
 
 # ---------------------------------------------------------------- knowledge base
 if grep -q 'MatrixPlatform.setUp()' .okf/architecture/components/data.md; then pass "the Data Layer page names MatrixPlatform.setUp()"
