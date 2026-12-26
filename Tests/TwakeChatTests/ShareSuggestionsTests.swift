@@ -3,6 +3,7 @@ import Domain
 import Foundation
 import Intents
 import Testing
+import os
 
 @testable import TwakeChat
 
@@ -13,9 +14,11 @@ struct ShareSuggestionsTests {
     var donated: [INInteraction] = []
     var forgotten: [String] = []
     var forgotAll = 0
+    var picture: @Sendable (Data) -> sending INImage? = { INImage(imageData: $0) }
 
     var system: ShareSuggestions.System {
       ShareSuggestions.System(
+        picture: picture,
         donate: { self.donated.append($0) },
         forget: { self.forgotten.append($0) },
         forgetAll: { self.forgotAll += 1 })
@@ -26,15 +29,18 @@ struct ShareSuggestionsTests {
     nonisolated let outgoingDirectory = OutgoingFiles.directory(for: "counting")
     var thumbnails = 0
     let fails: Bool
+    let onLoad: @Sendable () async -> Void
 
-    init(fails: Bool = false) {
+    init(fails: Bool = false, onLoad: @escaping @Sendable () async -> Void = {}) {
       self.fails = fails
+      self.onLoad = onLoad
     }
 
     func thumbnail(_ media: MediaReference, width: Int, height: Int) async throws(MediaError)
       -> Data
     {
       thumbnails += 1
+      await onLoad()
       if fails { throw .downloadFailed }
       return Data([1, 2, 3])
     }
@@ -80,6 +86,32 @@ struct ShareSuggestionsTests {
     #expect(await media.thumbnails == 1)
     let intent = try #require(recorder.donated.last?.intent as? INSendMessageIntent)
     #expect(intent.image(forParameterNamed: \.speakableGroupName) != nil)
+  }
+
+  @Test func theChatPictureIsMadeOffTheMainThread() async {
+    let madeOnMain = OSAllocatedUnfairLock(initialState: [Bool]())
+    let recorder = Recorder()
+    recorder.picture = { _ in
+      let onMain = Thread.isMainThread
+      madeOnMain.withLock { $0.append(onMain) }
+      return nil
+    }
+    let suggestions = ShareSuggestions(system: recorder.system)
+    await suggestions.suggest(
+      roomId: "!a:x", name: "Team", avatar: MediaReference(source: "mxc://x/a"),
+      media: CountingMedia())
+    #expect(madeOnMain.withLock { $0 } == [false])
+    #expect(recorder.donated.count == 1)
+  }
+
+  @Test func aChatForgottenWhileItsPictureLoadsIsNotDonated() async {
+    let recorder = Recorder()
+    let suggestions = ShareSuggestions(system: recorder.system)
+    let media = CountingMedia(fails: true, onLoad: { await suggestions.forgetAll() })
+    await suggestions.suggest(
+      roomId: "!a:x", name: "Team", avatar: MediaReference(source: "mxc://x/a"), media: media)
+    #expect(recorder.forgotAll == 1)
+    #expect(recorder.donated.isEmpty)
   }
 
   @Test func aMemoryWarningDropsTheKeptPictures() async {

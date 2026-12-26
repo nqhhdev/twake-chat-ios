@@ -174,6 +174,8 @@ jobs:
 
       - name: Simulator tests (TwakeChat test plan)
         timeout-minutes: 30
+        env:
+          SAMPLE_INTERVAL: "10"
         run: |
           mkdir -p build
           scripts/stop-hung-tests.sh 1500 build/hang build/test-output.log &
