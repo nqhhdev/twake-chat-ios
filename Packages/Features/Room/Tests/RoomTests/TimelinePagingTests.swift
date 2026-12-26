@@ -129,25 +129,6 @@ struct TimelinePagingTests {
     await close(repository, task)
   }
 
-  @Test func onlyOlderItemsKeepThePlaceFromTheBottom() async {
-    let repository = FakeTimelineRepository()
-    let (viewModel, task) = await open(repository, showing: [item("$9")])
-    #expect(!viewModel.prependsOlder)
-
-    repository.publish([item("$8"), item("$9")])
-    await waitUntil { viewModel.rows.count == 2 }
-    #expect(viewModel.prependsOlder)
-
-    repository.publish([item("$8"), item("$9"), item("$10")])
-    await waitUntil { viewModel.rows.count == 3 }
-    #expect(!viewModel.prependsOlder)
-
-    repository.publish([item("$7"), item("$8"), item("$9"), item("$10"), item("$11")])
-    await waitUntil { viewModel.rows.count == 5 }
-    #expect(!viewModel.prependsOlder)
-    await close(repository, task)
-  }
-
   @Test(arguments: [false, true])
   func aJumpWaitsForTheRunningPageInsteadOfCountingIt(toDay: Bool) async {
     let repository = FakeTimelineRepository()

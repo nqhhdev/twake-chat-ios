@@ -211,7 +211,6 @@ extension RoomViewModel {
     forgetGonePictures(in: list)
     forgetRedactedEntries(in: list)
     forgetOutdatedTranslations(in: list)
-    noteOlder(in: list)
     state = .loaded(list)
   }
 

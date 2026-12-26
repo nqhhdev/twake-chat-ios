@@ -13,10 +13,6 @@ private struct TimelineScrollGeometry: Equatable {
 
 /// The scrolling timeline. New messages spring in from the bottom and the view follows them while the user is at the
 /// bottom; scrolled up, a button brings the user back down, as in Telegram and iMessage.
-enum ScrollProbe {
-  nonisolated(unsafe) static var variant = ""
-}
-
 struct TimelineScroll: View {
   private static let contentSpace = "timeline"
 
@@ -65,16 +61,6 @@ struct TimelineScroll: View {
     case .loading: true
     case .paused: false
     case nil: isShort && !viewModel.reachedStart
-    }
-  }
-
-  private var probeAnchor: UnitPoint {
-    switch ScrollProbe.variant {
-    case "center": .center
-    case "bottom": .bottom
-    case "centerNearTop": isNearTop ? .center : RoomMetrics.topAnchor
-    case "bottomNearTop": isNearTop ? .bottom : RoomMetrics.topAnchor
-    default: RoomMetrics.topAnchor
     }
   }
 
@@ -133,10 +119,7 @@ struct TimelineScroll: View {
       .frame(width: columnWidth + 2 * RoomMetrics.gutter, alignment: .leading)
       .coordinateSpace(.named(Self.contentSpace))
     }
-    .scrollPosition(
-      $position,
-      anchor: probeAnchor
-    )
+    .scrollPosition($position, anchor: RoomMetrics.topAnchor)
     .onChange(of: rows.last?.id, initial: true) { _, lastId in shownLastRowId = lastId }
     .onChange(of: viewModel.scrollTarget, initial: true) { old, target in
       guard let target else { return }
@@ -194,10 +177,7 @@ struct TimelineScroll: View {
     .defaultScrollAnchor(RoomMetrics.bottomAnchor)
     // Pinning size changes to the bottom while scrolled up would drag the reader with new
     // messages or with a prepend; only the bottom of a chat they are already following stays put.
-    .defaultScrollAnchor(
-      followsBottom ? RoomMetrics.bottomAnchor : nil,
-      for: .sizeChanges
-    )
+    .defaultScrollAnchor(followsBottom ? RoomMetrics.bottomAnchor : nil, for: .sizeChanges)
     .scrollDismissesKeyboard(.interactively)
     .onScrollGeometryChange(for: TimelineScrollGeometry.self) { geometry in
       // The visible rect accounts for the insets (the composer, the safe area), unlike the bare content offset.

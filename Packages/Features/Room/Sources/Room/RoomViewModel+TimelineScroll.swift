@@ -59,18 +59,6 @@ extension RoomViewModel {
     }
   }
 
-  func noteOlder(in list: [TimelineItem]) {
-    guard case .loaded(let shown) = state,
-      let newest = shown.last(where: { $0.isMessage }),
-      let before = shown.lastIndex(where: { $0.id == newest.id }),
-      let after = list.lastIndex(where: { $0.id == newest.id })
-    else {
-      prependsOlder = false
-      return
-    }
-    prependsOlder = after > before && !list[(after + 1)...].contains(where: { $0.isMessage })
-  }
-
   private func waitForRunningPage() async {
     while isLoadingOlder, !Task.isCancelled {
       try? await Task.sleep(for: historyLoading.pause)
@@ -325,12 +313,6 @@ extension RoomViewModel {
       }
     }
     return nil
-  }
-}
-
-extension TimelineItem {
-  fileprivate var isMessage: Bool {
-    if case .message = kind { true } else { false }
   }
 }
 
