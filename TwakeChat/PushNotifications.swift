@@ -278,6 +278,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
       CallRing.init(payload:))
     let isReminder = MeetingReminderNotification.isReminder(
       category: notification.request.content.categoryIdentifier)
+    let isSilent = notification.request.content.interruptionLevel == .passive
     let completion = MainThreadCompletion(completionHandler)
     Task { @MainActor in
       NotificationCenter.default.post(name: .encryptionKeysImported, object: nil)
@@ -286,7 +287,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return
       }
       let shows = isReminder || Self.push?.showsBanner(forRoom: roomId) ?? true
-      completion.call(shows ? [.banner, .list, .sound, .badge] : [])
+      completion.call(
+        shows ? (isSilent ? [.list, .badge] : [.banner, .list, .sound, .badge]) : [])
     }
   }
 

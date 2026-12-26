@@ -14,6 +14,7 @@ struct AppComposition: Sendable {
   let badges: AccountBadges?
   let calls: AccountCallAvailability?
   var widgets: Widgets?
+  var chatIndex: ChatIndex?
 
   @MainActor static let audioSession = AudioSessionCoordinator(session: SystemAudioSession())
   @MainActor static let network = NetworkPathWatcher()
@@ -181,6 +182,14 @@ struct AppComposition: Sendable {
     if let widgets {
       root.widgetSettings = widgets
       root.onRooms = { widgets.roomsChanged($0, favourites: $1, slot: slot, media: $2) }
+    }
+    if let chatIndex {
+      root.onIndexedRooms = { rooms, favourites, isComplete, media in
+        chatIndex.roomsChanged(
+          rooms, favourites: favourites, isComplete: isComplete, slot: slot, media: media,
+          isGone: { await roomList.stay(roomId: $0) == .gone })
+      }
+      root.onRoomGone = { chatIndex.roomGone($0, slot: slot) }
     }
     root.scrollMemory = .stored(in: ScrollPlaceStore.inAppGroup(), for: slot)
     root.lifecycle.badgeTotal = { [registry, badges] count in

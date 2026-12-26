@@ -1,0 +1,68 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Open ${room} in ${applicationName}" : {
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Open ${room} in ${applicationName}",
+              "Open a chat in ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ouvrir ${room} dans ${applicationName}",
+              "Ouvrir une discussion dans ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Mở ${room} trong ${applicationName}",
+              "Mở cuộc trò chuyện trong ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Send a message to ${room} with ${applicationName}" : {
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Send a message to ${room} with ${applicationName}",
+              "Send a message with ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Envoyer un message à ${room} avec ${applicationName}",
+              "Envoyer un message avec ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Gửi tin nhắn cho ${room} bằng ${applicationName}",
+              "Gửi tin nhắn bằng ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

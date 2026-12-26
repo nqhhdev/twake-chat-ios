@@ -194,7 +194,10 @@ final class RootCoordinator {
       presence: presenceLookup(),
       folders: folders,
       calls: roomCalls,
-      onRoomGone: { [shareSuggestions] in shareSuggestions.forget($0) },
+      onRoomGone: { [weak self, shareSuggestions] in
+        shareSuggestions.forget($0)
+        self?.onRoomGone?($0)
+      },
       logOut: { [weak signedIn, push, shareSuggestions] in
         guard let signedIn else { return false }
         await push.stop()
@@ -204,9 +207,10 @@ final class RootCoordinator {
       })
     viewModel.mediaPreviews = mediaPreviews
     viewModel.dataSaver = dataSaver
-    viewModel.onRooms = { [weak self] rooms, favourites in
-      guard let self else { return }
+    viewModel.onRooms = { [weak self, weak viewModel] rooms, favourites in
+      guard let self, let viewModel else { return }
       onRooms?(rooms, favourites, media)
+      onIndexedRooms?(rooms, favourites, !viewModel.followsOlderRooms, media)
     }
     chatList = (signedIn, viewModel)
     lifecycle.unreadCount = { [weak viewModel] in
@@ -273,6 +277,9 @@ final class RootCoordinator {
   @ObservationIgnored var scrollMemory = TimelineScrollMemory()
   @ObservationIgnored var onRooms:
     (@MainActor ([RoomSummary], [RoomSummary], any MediaRepository) -> Void)?
+  @ObservationIgnored var onIndexedRooms:
+    (@MainActor ([RoomSummary], [RoomSummary], Bool, any MediaRepository) -> Void)?
+  @ObservationIgnored var onRoomGone: (@MainActor (String) -> Void)?
   @ObservationIgnored var widgetSettings: (any WidgetSettings)?
   @ObservationIgnored var meetingReminders: MeetingReminders?
   @ObservationIgnored var meetingReminderRepository: (any MeetingReminderRepository)?

@@ -100,6 +100,9 @@ jobs:
       - name: ADR status check tests
         run: scripts/tests/check_adr_status_test.sh
 
+      - name: App Intents check tests (#284)
+        run: scripts/tests/check_app_intents_test.sh
+
       - name: Platform setup acceptance (ADR 0004, ADR 0009)
         run: Tests/Acceptance/platform.sh
 
@@ -136,6 +139,9 @@ jobs:
             -clonedSourcePackagesDirPath build/SourcePackages \
             -destination "$SIMULATOR_DESTINATION" \
             | xcbeautify --renderer github-actions
+
+      - name: App Intents metadata is in the app (#284)
+        run: scripts/check-app-intents.sh build/DerivedData/Build/Products/Debug-iphonesimulator/TwakeChat.app
 
       - name: Save DerivedData
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

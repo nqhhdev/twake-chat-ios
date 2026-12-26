@@ -1,4 +1,5 @@
 import AppShared
+import CoreSpotlight
 import Foundation
 import MatrixData
 import Room
@@ -20,11 +21,15 @@ struct TwakeChatApp: App {
     }
     let appLock = AppLock(shared: .inAppGroup())
     let widgets = Widgets.inAppGroup(registry: registry)
-    appLock.onEnabledChange = { widgets?.privacyChanged() }
+    let chatIndex = ChatIndex.inAppGroup(registry: registry)
+    appLock.onEnabledChange = {
+      widgets?.privacyChanged()
+      chatIndex?.privacyChanged()
+    }
     let composition = AppComposition(
       registry: registry, accessGroup: accessGroup, appLock: appLock,
       badges: AccountBadges.inAppGroup(), calls: AccountCallAvailability.inAppGroup(),
-      widgets: widgets)
+      widgets: widgets, chatIndex: chatIndex)
     #if DEBUG
       E2EHarness.resetIfAsked(
         storeDirectory: registry.storeDirectory(for: .legacy),
@@ -43,7 +48,7 @@ struct TwakeChatApp: App {
         callSystem: AppComposition.callSystem,
         leftovers: LeftoverStoreSweep(registry: registry, sessionStore: composition.sessionStore),
         meetingReminders: MeetingReminders(accounts: { registry.load() }),
-        widgets: widgets,
+        widgets: widgets, chatIndex: chatIndex,
         recording: .inAppGroup(),
         makeRoot: composition.root(for:onSessionChange:)))
   }
@@ -53,7 +58,10 @@ struct TwakeChatApp: App {
       AccountsView(accounts: accounts)
         .onChange(of: scenePhase) { _, phase in
           accounts.root.lifecycle.phaseChanged(to: phase)
-          if phase == .background { accounts.widgets?.enteredBackground() }
+          if phase == .background {
+            accounts.widgets?.enteredBackground()
+            accounts.chatIndex?.enteredBackground()
+          }
           if phase == .active { ProblemReportService.checkRecording() }
           if phase != .inactive {
             Task { await accounts.refreshMeetingReminders() }
@@ -72,6 +80,11 @@ struct TwakeChatApp: App {
             Task { await accounts.open(link) }
           } else {
             accounts.root.links.handle(url)
+          }
+        }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+          if let link = SpotlightRoomIndex.link(activity) {
+            Task { await accounts.open(link) }
           }
         }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
