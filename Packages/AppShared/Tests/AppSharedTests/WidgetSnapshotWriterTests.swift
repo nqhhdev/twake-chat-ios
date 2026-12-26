@@ -371,5 +371,9 @@ struct WidgetSnapshotWriterTests {
     badges.record(22, for: .legacy)
     #expect(badges.totalIfGone(.legacy, userId: nil, in: AccountList()) == 0)
     #expect(badges.totalIfGone(.legacy, userId: nil, in: nil) == nil)
+    badges.record(22, for: .legacy)
+    let readLate = AccountList(accounts: [AccountRecord(userId: "@alice:b", slot: .legacy)])
+    #expect(badges.totalIfGone(.legacy, userId: nil, in: readLate) == nil)
+    #expect(badges.recorded(for: .legacy) == 22)
   }
 }

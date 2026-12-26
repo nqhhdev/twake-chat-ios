@@ -70,6 +70,25 @@ private final class ScriptedDecliner: CallDeclining, @unchecked Sendable {
   }
 }
 
+private struct FiveUnread: RoomListRepository {
+  func start() async throws(RoomListError) -> AsyncStream<[RoomSummary]> {
+    AsyncStream {
+      $0.yield([
+        RoomSummary(
+          id: "!a:b", name: "Team", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil,
+          unreadCount: 5)
+      ])
+    }
+  }
+  func accept(roomId: String) async throws(RoomListError) {}
+  func decline(roomId: String) async throws(RoomListError) {}
+  func setUnread(_ unread: Bool, roomId: String) async throws(RoomListError) {}
+  func setFavourite(_ favourite: Bool, roomId: String) async throws(RoomListError) {}
+  func leave(roomId: String) async throws(RoomListError) {}
+  func setMuted(_ muted: Bool, roomId: String) async throws(RoomListError) {}
+  func stop() async {}
+}
+
 @MainActor
 struct AccountsCoordinatorTests {
   @MainActor
@@ -80,6 +99,7 @@ struct AccountsCoordinatorTests {
     let inbox: SharedInbox
     var roomCalls: (any RoomCallRepository)?
     var sync: (any SyncLifecycle)?
+    var roomList: (any RoomListRepository)?
 
     init(inbox: SharedInbox) {
       self.inbox = inbox
@@ -90,7 +110,7 @@ struct AccountsCoordinatorTests {
     {
       let repository = FakeAuthenticationRepository()
       let root = RootCoordinator(
-        repository: repository, sync: sync, roomCalls: roomCalls,
+        repository: repository, roomList: roomList, sync: sync, roomCalls: roomCalls,
         signInConfiguration: SignInConfiguration(
           registrationURL: nil, workplaceHomeserver: nil, defaultHomeserver: nil,
           privacyURL: URL(string: "https://twake.app/policy")!),
@@ -831,6 +851,40 @@ struct AccountsCoordinatorTests {
     await accounts.sessionChanged(.signedOut(userId: "@bob:b"), in: slot)
     await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
     #expect(shown.counts == [2, 0])
+  }
+
+  @Test func aSignedOutAccountIsNotCountedAgainInTheBackground() async throws {
+    defer { cleanUp() }
+    let roots = Roots(inbox: inbox)
+    roots.roomList = FiveUnread()
+    let shown = ShownBadges()
+    let accounts = coordinator(roots, shownBadges: shown)
+    let made = try #require(roots.made.first)
+    made.repository.restoreResult = .success(
+      UserSession(
+        userId: "@alice:a", deviceId: "DEVICE",
+        homeserverURL: try #require(URL(string: "https://a")), accessToken: "token",
+        refreshToken: nil))
+    await made.root.start()
+    guard case .signedIn(let signedIn) = made.root.authentication?.screen else {
+      Issue.record("expected the signed-in state")
+      return
+    }
+    let chatList = try #require(made.root.chatList(for: signedIn))
+    let listing = Task { await chatList.start() }
+    defer { listing.cancel() }
+    await waitUntil { made.root.lifecycle.unreadCount() == 5 }
+    #expect(made.root.lifecycle.unreadCount() == 5)
+    made.root.lifecycle.badgeTotal = { [badges] count in
+      badges.record(count, for: .legacy)
+      return badges.total(for: AccountList(), including: .legacy)
+    }
+
+    await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
+    made.root.lifecycle.phaseChanged(to: .background)
+
+    #expect(badges.recorded(for: .legacy) == nil)
+    #expect(shown.counts.last == 0)
   }
 
   @Test func startingWithNoAccountClearsAnOldIconBadge() async throws {

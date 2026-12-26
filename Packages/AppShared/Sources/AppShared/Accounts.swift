@@ -238,7 +238,7 @@ public struct AccountBadges: Sendable {
   }
 
   public func totalIfGone(_ slot: AccountSlot, userId: String?, in list: AccountList?) -> Int? {
-    guard let list else { return nil }
+    guard let list, userId != nil || list.accounts.isEmpty else { return nil }
     let record = list.account(slot: slot)
     guard list.accounts.isEmpty || record?.userId != userId else { return nil }
     if record == nil { forget(slot) }

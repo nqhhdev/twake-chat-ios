@@ -238,6 +238,7 @@ final class RootCoordinator {
   }
 
   func forgetActivity() {
+    lifecycle.unreadCount = { nil }
     stopPersonCalls()
     chatList?.viewModel.forgetActivity()
   }
