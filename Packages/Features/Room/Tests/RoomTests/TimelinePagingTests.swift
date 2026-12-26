@@ -44,7 +44,7 @@ struct TimelinePagingTests {
     repository.calls.filter { $0 == .loadOlder }.count
   }
 
-  @Test func aReaderAtTheTopGetsPageAfterPageUntilTheStart() async {
+  @Test func aPageThatBroughtRowsEndsThePagingUntilAskedAgain() async {
     let repository = FakeTimelineRepository()
     let (viewModel, task) = await open(repository, showing: [item("$9")])
     viewModel.rowsClock = ContinuousClock()
@@ -59,10 +59,12 @@ struct TimelinePagingTests {
       repository.publish(page < older.count ? shown : [marker] + shown)
     }
 
-    await viewModel.loadOlderAtTop()
+    for page in 1...older.count {
+      await viewModel.loadOlderAtTop()
+      #expect(pages(repository) == page)
+    }
 
     #expect(viewModel.reachedStart)
-    #expect(pages(repository) == older.count)
     await close(repository, task)
   }
 
@@ -129,7 +131,7 @@ struct TimelinePagingTests {
     await close(repository, task)
   }
 
-  @Test func anUntouchedListOffersTheButtonAndPressingItCountsAsATouch() async {
+  @Test func anUntouchedListOffersTheButtonAndPressingItLoadsOnePage() async {
     let repository = FakeTimelineRepository()
     let (viewModel, task) = await open(repository, showing: [item("$9")])
 
@@ -138,8 +140,8 @@ struct TimelinePagingTests {
     await viewModel.resumeHistory()
 
     #expect(pages(repository) == 1)
-    #expect(viewModel.readerTouched)
-    #expect(!viewModel.offersEarlierMessages)
+    #expect(!viewModel.readerTouched)
+    #expect(viewModel.offersEarlierMessages)
     await close(repository, task)
   }
 

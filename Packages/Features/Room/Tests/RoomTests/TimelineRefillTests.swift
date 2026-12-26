@@ -112,15 +112,10 @@ struct TimelineRefillTests {
     return (viewModel, repository, task)
   }
 
-  @Test(arguments: [false, true])
-  func aReaderWhoStaysAtTheTopGetsPageAfterPage(pressesTheButton: Bool) async {
+  @Test func aReaderWhoStaysAtTheTopGetsPagesThatShowNothingUpToTheLimit() async {
     let (viewModel, repository, task) = await openNearTheTop()
 
-    if pressesTheButton {
-      await viewModel.resumeHistory()
-    } else {
-      viewModel.readerMoved()
-    }
+    viewModel.readerMoved()
 
     await waitUntil { pages(repository) >= 3 }
     #expect(pages(repository) >= 3)

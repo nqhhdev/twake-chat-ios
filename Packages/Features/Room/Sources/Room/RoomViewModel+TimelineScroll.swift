@@ -42,7 +42,8 @@ extension RoomViewModel {
         if rowsGeneration == generation, !reachedStart {
           await waitForRows(after: generation, upTo: historyLoading.pause * 4)
         }
-        emptyPages = rows.count == count && rows.first?.id == first ? emptyPages + 1 : 0
+        guard rows.count == count, rows.first?.id == first else { return }
+        emptyPages += 1
       }
       try? await Task.sleep(for: historyLoading.pause)
     }
@@ -111,7 +112,6 @@ extension RoomViewModel {
 
   public func resumeHistory() async {
     isHistoryPaused = false
-    readerTouched = true
     await loadOlder()
   }
 
