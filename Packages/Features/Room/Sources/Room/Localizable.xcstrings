@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Add to Calendar": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Ajouter au calendrier"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thêm vào Lịch"}}
+      }
+    },
     "Load more": {
       "localizations": {
         "fr": {

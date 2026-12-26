@@ -8,6 +8,10 @@ extension RoomViewModel {
     return meetingLinks.allowsAssociating(card, eventId: eventId)
   }
 
+  func addToCalendar(_ message: TimelineMessage) {
+    calendarDraft = message.meeting.map { CalendarEventDraft(meeting: $0, roomId: roomId) }
+  }
+
   func loadMeetingLinks(for message: TimelineMessage) async {
     guard message.meeting != nil, let meetings = repository.roomMeetings else { return }
     meetingLinks = await meetings.knownMeetingLinks(roomId: roomId)

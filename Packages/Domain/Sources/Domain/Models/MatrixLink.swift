@@ -51,6 +51,11 @@ public enum MatrixLink: Sendable, Equatable {
     return URL(string: "https://matrix.to/#/" + path + query)
   }
 
+  public static func appRoom(id: String) -> URL? {
+    let via = server(of: id).map { "?via=" + encode($0) } ?? ""
+    return URL(string: "https://links.twake.app/chat/" + encode(id) + via)
+  }
+
   /// The server name of a Matrix id (`@user:server`), or `nil` when it has none.
   public static func server(of id: String) -> String? {
     guard let colon = id.firstIndex(of: ":") else { return nil }

@@ -19,17 +19,19 @@ public struct MeetingCard: Sendable, Equatable {
   public let uid: String?
   public let title: String
   public let schedule: Schedule
+  public let timeZone: TimeZone?
   public let joinLink: URL?
   public let calendarLink: URL?
   public let attendees: [Attendee]
 
   public init(
     title: String, schedule: Schedule, joinLink: URL? = nil, calendarLink: URL? = nil,
-    attendees: [Attendee] = [], uid: String? = nil
+    attendees: [Attendee] = [], uid: String? = nil, timeZone: TimeZone? = nil
   ) {
     self.uid = uid
     self.title = title
     self.schedule = schedule
+    self.timeZone = timeZone
     self.joinLink = joinLink
     self.calendarLink = calendarLink
     self.attendees = attendees

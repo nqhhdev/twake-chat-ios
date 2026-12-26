@@ -41,7 +41,12 @@ extension MeetingCard {
     }
     return MeetingCard(
       title: title, schedule: schedule, joinLink: link(meeting["video_conference_url"]),
-      calendarLink: calendarLink, attendees: attendees, uid: uid(meeting["uid"]))
+      calendarLink: calendarLink, attendees: attendees, uid: uid(meeting["uid"]),
+      timeZone: timeZone(meeting))
+  }
+
+  private static func timeZone(_ meeting: [String: Any]) -> TimeZone? {
+    (meeting["time_zone"] as? String).flatMap(TimeZone.init(identifier:))
   }
 
   private static func uid(_ value: Any?) -> String? {
@@ -94,7 +99,7 @@ extension MeetingCard {
   }
 
   private static func schedule(_ meeting: [String: Any]) -> Schedule? {
-    let zone = (meeting["time_zone"] as? String).flatMap(TimeZone.init(identifier:))
+    let zone = timeZone(meeting)
     let allDay: Bool
     if let value = meeting["all_day"], !(value is NSNull) {
       guard let number = value as? NSNumber, isBoolean(number) else { return nil }
