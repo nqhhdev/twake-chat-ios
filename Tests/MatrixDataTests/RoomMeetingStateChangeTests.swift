@@ -6,7 +6,7 @@ import Testing
 
 @Suite(.serialized)
 struct RoomMeetingStateChangeTests {
-  final class Stub: URLProtocol, @unchecked Sendable {
+  final class Stub: URLProtocol {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var bodies: [String] = []
     nonisolated(unsafe) private static var holdsFirst = false
@@ -25,7 +25,9 @@ struct RoomMeetingStateChangeTests {
     }
 
     static func releaseHeld() {
-      let waiting = lock.withLock { held }
+      lock.lock()
+      let waiting = held
+      lock.unlock()
       waiting?.0.answer(waiting?.1 ?? "")
     }
 
