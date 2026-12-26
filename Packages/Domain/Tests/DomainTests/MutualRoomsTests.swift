@@ -65,6 +65,18 @@ struct MutualRoomsTests {
     #expect(work.counts == (1, 0))
   }
 
+  @Test func aMemoryTrimDropsTheCache() async {
+    let work = Work()
+    let lookup = MutualRoomsLookup()
+    for _ in 0..<2 {
+      _ = await lookup.rooms(
+        with: "@bob:example.org", joined: ["!a:example.org"], supported: true,
+        request: { work.request([]) }, scan: { work.scan([]) })
+      await lookup.trimMemory()
+    }
+    #expect(work.counts == (2, 0))
+  }
+
   @Test func aMembershipChangeDropsTheCache() async {
     let work = Work()
     let lookup = MutualRoomsLookup()

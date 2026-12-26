@@ -46,3 +46,18 @@ fails for such a class, but `ci.yml` does not run that script: run it by hand.
 
 Instruments shows these intervals under the subsystem `app.twake.ios.chat`, category `Performance`:
 `TimelineApply`, `RowsBuild`, `ImageDecode`.
+
+## Memory pressure
+
+iOS asks for memory in two ways. The memory warning (`UIApplication.didReceiveMemoryWarningNotification`, followed
+through `MemoryWarnings` in code that does not import UIKit) drives the caches. `MemoryPressure.levels()` tells a
+warning from a critical level; a Debug build logs the level and the available memory before the trim and one second
+later (subsystem `org.linagora.twake.chat`, category `Memory`).
+
+A new cache that can grow follows the warning and has a test that posts it and finds the cache empty.
+
+| Level | A subscriber |
+|---|---|
+| Warning | Drops everything it can read or compute again: decoded pictures, thumbnails, emote pictures no view shows, message text, link previews, room state, mutual rooms, presence |
+| Critical | Also releases the chat that is off screen (compact layout), which closes its timeline |
+| Never | A session or key, a message not yet sent, a draft, a reply or edit in progress, a running send, upload or call, a voice note, the send queue, what is on screen |
