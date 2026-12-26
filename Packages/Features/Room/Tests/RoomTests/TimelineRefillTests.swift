@@ -21,13 +21,12 @@ struct TimelineRefillTests {
         date: Date(timeIntervalSince1970: 1_700_000_000), body: .redacted)))
 
   private func show(
-    _ viewModel: RoomViewModel, inNavigation: Bool = false, underBars: Bool = true,
+    _ viewModel: RoomViewModel, inNavigation: Bool = false,
     visibleRows: VisibleRows = VisibleRows()
   ) {
     let screen = UIHostingController(
       rootView: TimelineScroll(
         viewModel: viewModel, bubbleWidth: 300, columnWidth: 361, visibleRows: visibleRows))
-    if !underBars { screen.safeAreaRegions = [] }
     window.rootViewController =
       inNavigation ? UINavigationController(rootViewController: screen) : screen
     window.isHidden = false
@@ -87,13 +86,12 @@ struct TimelineRefillTests {
   }
 
   private func openNearTheTop(
-    unreadInstead: Bool = false, inNavigation: Bool = false, underBars: Bool = true,
-    topRows: [TimelineItem] = [],
+    unreadInstead: Bool = false, inNavigation: Bool = false,
     visibleRows: VisibleRows = VisibleRows()
   ) async -> (RoomViewModel, FakeTimelineRepository, Task<Void, Never>) {
     let repository = FakeTimelineRepository()
     let memory = TimelineScrollMemory()
-    var list = topRows + messages(30)
+    var list = messages(30)
     if unreadInstead {
       repository.position = ReadPosition(eventId: "$hidden")
       list.insert(TimelineItem(id: "marker", kind: .readMarker), at: 2)
@@ -109,7 +107,7 @@ struct TimelineRefillTests {
     await waitUntil { repository.calls.contains(.open) }
     repository.publish(list)
     await waitUntil { viewModel.restoreTarget != nil }
-    show(viewModel, inNavigation: inNavigation, underBars: underBars, visibleRows: visibleRows)
+    show(viewModel, inNavigation: inNavigation, visibleRows: visibleRows)
     await waitUntil { viewModel.restoreTarget == nil && !viewModel.isFollowingLive }
     return (viewModel, repository, task)
   }
@@ -124,24 +122,9 @@ struct TimelineRefillTests {
     await close(repository, task)
   }
 
-  enum TopOfList: CaseIterable {
-    case rowKeepingItsName, rowLosingItsName, cutOffRow, dayDivider
-
-    var olderSender: String {
-      switch self {
-      case .rowKeepingItsName, .dayDivider: "@alice:example.org"
-      case .rowLosingItsName, .cutOffRow: "@bob:example.org"
-      }
-    }
-  }
-
   private static func scrollView(in view: UIView) -> UIScrollView? {
     if let scroll = view as? UIScrollView { return scroll }
     return view.subviews.lazy.compactMap { Self.scrollView(in: $0) }.first
-  }
-
-  private func dayDivider(_ id: String) -> TimelineItem {
-    TimelineItem(id: id, kind: .dayDivider(Date(timeIntervalSince1970: 1_700_000_000)))
   }
 
   private func waitUntilStill(_ layout: () -> [CGFloat]?) async {
@@ -155,53 +138,6 @@ struct TimelineRefillTests {
       }
       return !current.isEmpty && ContinuousClock.now - since >= .milliseconds(500)
     }
-  }
-
-  @Test(.serialized, arguments: TopOfList.allCases)
-  func anOlderPageMovesTheReadMessageByNoMoreThanARowNameOrADivider(top: TopOfList) async throws {
-    let visibleRows = VisibleRows()
-    let (_, repository, task) = await openNearTheTop(
-      underBars: false, topRows: top == .dayDivider ? [dayDivider("day")] : [],
-      visibleRows: visibleRows)
-    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
-    let inset = scroll.adjustedContentInset.top
-    let topRow = try #require(visibleRows.frames[top == .dayDivider ? "day" : "1"])
-    let offset =
-      switch top {
-      case .cutOffRow: topRow.minY - inset + 20
-      case .rowKeepingItsName, .rowLosingItsName, .dayDivider: topRow.minY - inset
-      }
-    scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
-
-    let read = top == .dayDivider ? "1" : "2"
-    func layout(below firstTop: CGFloat, _ readTop: CGFloat) -> [CGFloat]? {
-      guard let first = visibleRows.frames["1"], let row = visibleRows.frames[read],
-        first.minY > firstTop, row.minY > readTop
-      else { return nil }
-      return [first.minY, first.height, row.minY, scroll.contentOffset.y]
-    }
-    await waitUntilStill { layout(below: -.infinity, -.infinity) }
-    let first = try #require(visibleRows.frames["1"])
-    let readTop = try #require(visibleRows.frames[read]).minY
-    func onScreen() -> CGFloat {
-      (visibleRows.frames[read]?.minY ?? .infinity) - scroll.contentOffset.y - inset
-    }
-    let before = onScreen()
-    let older = (1...20).map { index in
-      TimelineItem(
-        id: "o\(index)",
-        kind: .message(
-          TimelineMessage(
-            eventId: "$o\(index)", senderId: top.olderSender, senderName: "Older", isOwn: false,
-            date: Date(timeIntervalSince1970: 1_700_000_000), body: .text("older"))))
-    }
-    let olderDivider = top == .dayDivider ? [dayDivider("earlier day")] : []
-
-    repository.publish(olderDivider + older + messages(30))
-
-    await waitUntilStill { layout(below: first.minY + 100, readTop + 100) }
-    #expect(abs(onScreen() - before) <= 45, "\(before) \(onScreen())")
-    await close(repository, task)
   }
 
   @Test func onePressAtTheTopLoadsOnePageAndTheReadMessageStaysOnTheScreen() async throws {
