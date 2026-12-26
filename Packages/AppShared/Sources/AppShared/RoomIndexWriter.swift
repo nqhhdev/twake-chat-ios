@@ -69,6 +69,8 @@ public actor RoomIndexWriter {
   private var pause: Task<Void, Never>?
   private var isFlushing = false
   private var indexing: Task<Void, Never>?
+  private var removals = 0
+  private var needsCleanup: Bool
 
   public init<C: Clock>(
     store: RoomIndexStore, index: any RoomSearchIndex, environment: RoomIndexEnvironment, clock: C
@@ -77,6 +79,7 @@ public actor RoomIndexWriter {
     self.index = index
     self.environment = environment
     sleep = { try await clock.sleep(for: $0) }
+    needsCleanup = store.hasRemovalMarker
   }
 
   public func update(_ slot: AccountSlot, _ make: @escaping Builder) {
@@ -91,10 +94,11 @@ public actor RoomIndexWriter {
     builders[slot.id] = nil
     pending.remove(slot.id)
     checked.remove(slot.id)
+    store.markRemoval()
     var snapshot = current()
     snapshot.accounts.removeAll { $0.slot == slot.id }
     save(snapshot)
-    enqueue { try await $0.remove(domains: [slot.id]) }
+    enqueueRemoval { try await $0.remove(domains: [slot.id]) }
     environment.changed()
     await indexing?.value
   }
@@ -105,11 +109,11 @@ public actor RoomIndexWriter {
     var snapshot = current()
     guard let position = snapshot.accounts.firstIndex(where: { $0.slot == slot.id }) else { return }
     let userId = snapshot.accounts[position].userId
+    store.markRemoval()
     snapshot.accounts[position].rooms.removeAll { $0.id == roomId }
     save(snapshot)
-    if let identifier = WidgetLink(userId: userId, roomId: roomId).url?.absoluteString {
-      enqueue { try await $0.remove(identifiers: [identifier]) }
-    }
+    let identifier = WidgetLink(userId: userId, roomId: roomId).url?.absoluteString
+    enqueueRemoval { try await $0.remove(identifiers: identifier.map { [$0] } ?? []) }
     environment.changed()
     await indexing?.value
   }
@@ -123,6 +127,7 @@ public actor RoomIndexWriter {
   }
 
   public func refresh() async {
+    guard !needsCleanup else { return await cleanUp() }
     guard let appLockIsOn = environment.appLockIsOn() else { return }
     guard !appLockIsOn else { return await purge() }
     guard let listed = environment.accounts() else { return }
@@ -131,9 +136,10 @@ public actor RoomIndexWriter {
       listed.account(slot: AccountSlot(id: $0.slot))?.userId != $0.userId
     }.map(\.slot)
     guard !gone.isEmpty else { return }
+    store.markRemoval()
     snapshot.accounts.removeAll { gone.contains($0.slot) }
     save(snapshot)
-    enqueue { try await $0.remove(domains: gone) }
+    enqueueRemoval { try await $0.remove(domains: gone) }
     environment.changed()
     await indexing?.value
   }
@@ -148,10 +154,27 @@ public actor RoomIndexWriter {
 
   private var isLocked: Bool { environment.appLockIsOn() != false }
 
+  private func cleanUp() async {
+    let isUnlocked = environment.appLockIsOn() == false
+    let listed = environment.accounts()
+    var snapshot = current()
+    snapshot.accounts.removeAll {
+      !isUnlocked || listed?.account(slot: AccountSlot(id: $0.slot))?.userId != $0.userId
+    }
+    let rooms = entries(save(snapshot)).values.sorted { $0.identifier < $1.identifier }
+    enqueueRemoval(ofEverything: true) {
+      try await $0.removeAll()
+      if !rooms.isEmpty { try await $0.index(rooms) }
+    }
+    environment.changed()
+    await indexing?.value
+  }
+
   private func purge() async {
+    store.markRemoval()
     stored = RoomIndexSnapshot()
     store.delete()
-    enqueue { try await $0.removeAll() }
+    enqueueRemoval(ofEverything: true) { try await $0.removeAll() }
     environment.changed()
     await indexing?.value
   }
@@ -192,7 +215,7 @@ public actor RoomIndexWriter {
     let update = await builder.make(known)
     var seen = update.excluded
     var rooms = update.rooms.filter { seen.insert($0.id).inserted }
-    if !update.isComplete {
+    if !update.isComplete || (update.rooms.isEmpty && update.excluded.isEmpty) {
       var retained = (account(id, userId: userId)?.rooms ?? []).filter {
         seen.insert($0.id).inserted
       }
@@ -231,11 +254,15 @@ public actor RoomIndexWriter {
     let before = entries(previous)
     let after = entries(snapshot)
     guard before != after else { return }
-    let saved = save(snapshot)
-    let kept = entries(saved)
+    let encoded = snapshot.encoded()
+    let fitting = entries(encoded?.snapshot ?? RoomIndexSnapshot())
+    if before.keys.contains(where: { fitting[$0] == nil }) { store.markRemoval() }
+    let kept = entries(write(encoded))
     let removed = before.keys.filter { kept[$0] == nil }
     let changed = kept.compactMap { before[$0.key] == $0.value ? nil : $0.value }
-    if !removed.isEmpty { enqueue { try await $0.remove(identifiers: removed.sorted()) } }
+    if !removed.isEmpty {
+      enqueueRemoval { try await $0.remove(identifiers: removed.sorted()) }
+    }
     if !changed.isEmpty {
       enqueue { try await $0.index(changed.sorted { $0.identifier < $1.identifier }) }
     }
@@ -258,7 +285,13 @@ public actor RoomIndexWriter {
 
   @discardableResult
   private func save(_ snapshot: RoomIndexSnapshot) -> RoomIndexSnapshot {
-    guard let encoded = snapshot.encoded(), (try? store.save(encoded.data)) != nil else {
+    write(snapshot.encoded())
+  }
+
+  private func write(_ encoded: (snapshot: RoomIndexSnapshot, data: Data)?) -> RoomIndexSnapshot {
+    guard let encoded, (try? store.save(encoded.data)) != nil else {
+      needsCleanup = true
+      store.markRemoval()
       stored = RoomIndexSnapshot()
       store.delete()
       return RoomIndexSnapshot()
@@ -267,17 +300,34 @@ public actor RoomIndexWriter {
     return encoded.snapshot
   }
 
-  private func enqueue(_ work: @escaping @Sendable (any RoomSearchIndex) async throws -> Void) {
+  private func enqueueRemoval(
+    ofEverything: Bool = false,
+    _ work: @escaping @Sendable (any RoomSearchIndex) async throws -> Void
+  ) {
+    removals += 1
+    enqueue(work) { succeeded in
+      self.removals -= 1
+      if succeeded, ofEverything { self.needsCleanup = false }
+      if self.removals == 0, !self.needsCleanup { self.store.clearRemovalMarker() }
+    }
+  }
+
+  private func enqueue(
+    _ work: @escaping @Sendable (any RoomSearchIndex) async throws -> Void,
+    then finish: @escaping (Bool) -> Void = { _ in }
+  ) {
     let previous = indexing
     let index = index
     indexing = Task {
       await previous?.value
-      do { try await work(index) } catch { self.forgetStored() }
+      do {
+        try await work(index)
+        finish(true)
+      } catch {
+        self.needsCleanup = true
+        self.store.markRemoval()
+        finish(false)
+      }
     }
-  }
-
-  private func forgetStored() {
-    stored = RoomIndexSnapshot()
-    store.delete()
   }
 }

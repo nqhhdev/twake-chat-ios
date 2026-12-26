@@ -70,11 +70,12 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       switch await repository.content(roomId: roomId, eventId: eventId) {
       case .show(let found):
         let ring = found.ring.map { $0.with(accountUserId: account.userId) }
-        let ringing =
-          ring?.ringsSystem(
-            callsAvailable: AccountCallAvailability.inAppGroup()?.isAvailable(for: slot)) == true
+        let handling = ring?.notificationHandling(
+          callsAvailable: AccountCallAvailability.inAppGroup()?.isAvailable(for: slot))
+        let ringing = handling?.ringsSystem == true
         let silences = FocusFilter.silences(
-          userId: account.userId, isRing: ringing, stored: focus, accounts: accounts)
+          userId: account.userId, isRing: handling?.passesFocus == true, stored: focus,
+          accounts: accounts)
         lock.withLock { isSilent = silences }
         if let ring, ringing, await Self.reportRing(ring) {
           lock.withLock { pending = UNMutableNotificationContent() }

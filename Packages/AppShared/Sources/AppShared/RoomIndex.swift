@@ -85,6 +85,7 @@ public struct RoomIndexSnapshot: Codable, Sendable, Equatable {
 
 public struct RoomIndexStore: Sendable {
   static let fileName = "room-index.json"
+  static let markerName = "room-index.removal"
 
   public let fileURL: URL
 
@@ -116,6 +117,24 @@ public struct RoomIndexStore: Sendable {
 
   func delete() {
     try? FileManager.default.removeItem(at: fileURL)
+  }
+
+  private var markerURL: URL {
+    fileURL.deletingLastPathComponent().appending(path: Self.markerName)
+  }
+
+  var hasRemovalMarker: Bool {
+    FileManager.default.fileExists(atPath: markerURL.path(percentEncoded: false))
+  }
+
+  func markRemoval() {
+    try? FileManager.default.createDirectory(
+      at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? Data().write(to: markerURL)
+  }
+
+  func clearRemovalMarker() {
+    try? FileManager.default.removeItem(at: markerURL)
   }
 }
 

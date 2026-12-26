@@ -3,24 +3,63 @@ import Testing
 
 @testable import AppShared
 
+private struct IndexFailure: Error {}
+
 private actor FakeIndex: RoomSearchIndex {
   private(set) var indexed: [String: IndexedRoom] = [:]
   private(set) var batches = 0
+
+  private var failingRemovals = false
+  private var isHolding = false
+  private var held: CheckedContinuation<Void, any Error>?
+  private var holdWaiter: CheckedContinuation<Void, Never>?
+
+  func failRemovals(_ fails: Bool = true) {
+    failingRemovals = fails
+  }
+
+  func holdNextRemoval() {
+    isHolding = true
+  }
+
+  func removalIsHeld() async {
+    guard held == nil else { return }
+    await withCheckedContinuation { holdWaiter = $0 }
+  }
+
+  func dropHeldRemoval() {
+    held?.resume(throwing: IndexFailure())
+    held = nil
+  }
+
+  private func removal() async throws {
+    if failingRemovals { throw IndexFailure() }
+    guard isHolding else { return }
+    isHolding = false
+    try await withCheckedThrowingContinuation {
+      held = $0
+      holdWaiter?.resume()
+      holdWaiter = nil
+    }
+  }
 
   func index(_ rooms: [IndexedRoom]) {
     batches += 1
     for room in rooms { indexed[room.identifier] = room }
   }
 
-  func remove(identifiers: [String]) {
+  func remove(identifiers: [String]) async throws {
+    try await removal()
     for identifier in identifiers { indexed[identifier] = nil }
   }
 
-  func remove(domains: [String]) {
+  func remove(domains: [String]) async throws {
+    try await removal()
     indexed = indexed.filter { !domains.contains($0.value.domain) }
   }
 
-  func removeAll() {
+  func removeAll() async throws {
+    try await removal()
     indexed = [:]
   }
 
@@ -75,6 +114,8 @@ struct RoomIndexWriterTests {
         isComplete: isComplete, isGone: { gone.contains($0) })
     }
   }
+
+  private var hasMarker: Bool { store.hasRemovalMarker }
 
   private var storedNames: [String] {
     (store.load()?.accounts.flatMap(\.rooms).map(\.name) ?? []).sorted()
@@ -190,6 +231,94 @@ struct RoomIndexWriterTests {
     settings.appLockIsOn = nil
     await writer.refresh()
 
+    #expect(await index.names == ["Team"])
+  }
+
+  @Test(arguments: [false, true])
+  func aFailedRemovalIsCleanedUpAtTheNextLaunch(leaving: Bool) async {
+    let writer = writer()
+    await show(["Team", "Family"], in: writer)
+    await writer.flush()
+
+    await index.failRemovals()
+    if leaving {
+      await writer.removeRoom("!Family", in: .legacy)
+    } else {
+      await show(["Team"], in: writer)
+      await writer.flush()
+    }
+    #expect(await index.names == ["Family", "Team"])
+    #expect(hasMarker)
+
+    await index.failRemovals(false)
+    await self.writer().refresh()
+
+    #expect(await index.names == ["Team"])
+    #expect(!hasMarker)
+  }
+
+  @Test func aKillBetweenSavingAndRemovingIsCleanedUpAtTheNextLaunch() async {
+    let writer = writer()
+    await show(["Team"], in: writer)
+    await writer.flush()
+
+    await index.holdNextRemoval()
+    let signOut = Task { await writer.remove(.legacy) }
+    await index.removalIsHeld()
+    #expect(storedNames.isEmpty)
+    #expect(await index.names == ["Team"])
+    #expect(hasMarker)
+
+    settings.accounts = AccountList()
+    let relaunched = self.writer()
+    await relaunched.refresh()
+
+    #expect(await index.names.isEmpty)
+    #expect(!hasMarker)
+    await index.dropHeldRemoval()
+    await signOut.value
+  }
+
+  @Test func theMarkerStaysWhenTheCleanUpFailsToo() async {
+    let writer = writer()
+    await show(["Team"], in: writer)
+    await writer.flush()
+    await index.failRemovals()
+    settings.appLockIsOn = true
+    await writer.privacyChanged()
+
+    await self.writer().refresh()
+    #expect(await index.names == ["Team"])
+    #expect(hasMarker)
+
+    await index.failRemovals(false)
+    await self.writer().refresh()
+    #expect(await index.names.isEmpty)
+    #expect(!hasMarker)
+  }
+
+  @Test func aLaterRemovalThatWorksDoesNotForgetAnEarlierFailure() async {
+    let writer = writer()
+    await show(["Team", "Family", "Old"], in: writer)
+    await writer.flush()
+    await index.failRemovals()
+    await writer.removeRoom("!Family", in: .legacy)
+    await index.failRemovals(false)
+    await writer.removeRoom("!Old", in: .legacy)
+
+    #expect(hasMarker)
+  }
+
+  @Test func anEmptyFirstListDropsNothing() async {
+    let writer = writer()
+    await show(["Team"], in: writer)
+    await writer.flush()
+
+    let relaunched = self.writer()
+    await show([], in: relaunched)
+    await relaunched.flush()
+
+    #expect(storedNames == ["Team"])
     #expect(await index.names == ["Team"])
   }
 
