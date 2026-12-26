@@ -14,6 +14,8 @@ private struct TimelineScrollGeometry: Equatable {
 /// The scrolling timeline. New messages spring in from the bottom and the view follows them while the user is at the
 /// bottom; scrolled up, a button brings the user back down, as in Telegram and iMessage.
 struct TimelineScroll: View {
+  private static let contentSpace = "timeline"
+
   let viewModel: RoomViewModel
   let bubbleWidth: CGFloat
   let columnWidth: CGFloat
@@ -21,18 +23,38 @@ struct TimelineScroll: View {
   @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
   @State private var isAtBottom = true
   @State private var isShort = false
+  @State private var isNearTop = false
+  @State private var isNearBottom = false
+  @State private var pulls = 0
   /// The newest row when the user scrolled up; what arrives after it is counted on the scroll-down button.
   @State private var lastSeenRowId: String?
-  /// The row at the top of the viewport when a page was asked for, so a prepend keeps it there.
-  @State private var paginationAnchorId: String?
   @State private var shownLastRowId: String?
-  @State private var visibleRows = VisibleRows()
+  @State private var pageAnchorId: String?
+  @State private var visibleRows: VisibleRows
   @State private var isDividerAbove = false
   @State private var didInteract = false
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  init(
+    viewModel: RoomViewModel, bubbleWidth: CGFloat, columnWidth: CGFloat,
+    visibleRows: VisibleRows = VisibleRows()
+  ) {
+    self.viewModel = viewModel
+    self.bubbleWidth = bubbleWidth
+    self.columnWidth = columnWidth
+    _visibleRows = State(initialValue: visibleRows)
+  }
+
   private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
+
+  private var topRequest: Int? {
+    viewModel.readerTouched && isNearTop && !isShort && viewModel.isSceneActive ? pulls : nil
+  }
+
+  private var newerRequest: Int? {
+    viewModel.isFocused && isNearBottom && viewModel.isSceneActive ? pulls : nil
+  }
 
   private var needsOlder: Bool {
     guard case .loaded = viewModel.state else { return false }
@@ -41,6 +63,24 @@ struct TimelineScroll: View {
     case .paused: false
     case nil: isShort && !viewModel.reachedStart
     }
+  }
+
+  private var earlierMessagesRow: some View {
+    let showsButton =
+      viewModel.offersEarlierMessages && (viewModel.isHistoryPaused || !needsOlder)
+    return ZStack {
+      Button(localized("Load earlier messages")) {
+        anchorPagination(topRowId: nil)
+        Task { await viewModel.resumeHistory() }
+      }
+      .buttonStyle(.bordered)
+      .opacity(showsButton ? 1 : 0)
+      .disabled(!showsButton)
+      .accessibilityHidden(!showsButton)
+      ProgressView()
+        .opacity(viewModel.isLoadingOlder ? 1 : 0)
+    }
+    .padding()
   }
 
   var body: some View {
@@ -58,25 +98,18 @@ struct TimelineScroll: View {
             Task { await viewModel.resumeHistory() }
           }
         } else if !viewModel.reachedStart {
-          if viewModel.isHistoryPaused {
-            // Loading stopped by itself (many pages with nothing to show, or pages failing): the user asks for more.
-            Button(localized("Load earlier messages")) { Task { await viewModel.resumeHistory() } }
-              .buttonStyle(.bordered)
-              .padding()
-          } else {
-            // Visible only while a page the user asked for is in flight; it does not start further pages.
-            ProgressView()
-              .padding()
-              .opacity(viewModel.isLoadingOlder ? 1 : 0)
-          }
+          earlierMessagesRow
         }
-        if viewModel.reachedStart, !rows.contains(where: Self.isMessage) {
+        if viewModel.reachedStart, !rows.contains(where: \.isMessage) {
           EmptyChatCardView(card: viewModel.emptyChatCard)
             .padding(.vertical, 24)
         }
         ForEach(rows) { row in
           ChatRowView(row: row, bubbleWidth: bubbleWidth, viewModel: viewModel)
             .frame(width: columnWidth, alignment: .leading)
+            .modifier(
+              TracksFrame(rowId: row.id, space: Self.contentSpace, visibleRows: visibleRows)
+            )
             .transition(animatesAppend ? Self.insertion(for: row) : .identity)
         }
       }
@@ -88,6 +121,7 @@ struct TimelineScroll: View {
       )
       .scrollTargetLayout()
       .frame(width: columnWidth + 2 * RoomMetrics.gutter, alignment: .leading)
+      .coordinateSpace(.named(Self.contentSpace))
     }
     .scrollPosition($position, anchor: RoomMetrics.topAnchor)
     .onChange(of: rows.last?.id, initial: true) { _, lastId in shownLastRowId = lastId }
@@ -124,9 +158,11 @@ struct TimelineScroll: View {
       if phase == .interacting {
         didInteract = true
         viewModel.readerMoved()
+        if isNearTop || isNearBottom { pulls += 1 }
       } else if phase == .idle, didInteract {
         didInteract = false
         if isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
+        if isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
       }
     }
     .onChange(of: viewModel.unreadTarget, initial: true) { old, target in
@@ -160,19 +196,21 @@ struct TimelineScroll: View {
       lastSeenRowId = geometry.isAtBottom ? nil : viewModel.rows.last?.id
       withAnimation(.easeOut(duration: 0.2)) { isAtBottom = geometry.isAtBottom }
       viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
-      if viewModel.isFocused, geometry.isNearBottom { Task { await viewModel.loadNewer() } }
+      isNearBottom = geometry.isNearBottom
       isShort = geometry.isShort
-      if !geometry.isShort {
-        if geometry.isNearTop {
-          if paginationAnchorId == nil {
-            paginationAnchorId =
-              position.viewID(type: String.self) ?? viewModel.rows.first?.id
-          }
-        } else {
-          paginationAnchorId = nil
-        }
-        Task { await viewModel.topZoneChanged(isNearTop: geometry.isNearTop) }
-      }
+      let nearTop = geometry.isNearTop && !geometry.isShort
+      if nearTop, !isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
+      if !geometry.isNearTop { pageAnchorId = nil }
+      isNearTop = nearTop
+    }
+    .task(id: topRequest) {
+      if topRequest != nil { await viewModel.loadOlderAtTop() }
+    }
+    .task(id: newerRequest) {
+      if newerRequest != nil { await viewModel.loadNewerAtBottom() }
+    }
+    .onChange(of: viewModel.isLoadingOlder) { _, isLoading in
+      if isLoading, isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
     }
     .task(id: needsOlder) {
       if needsOlder { await viewModel.loadOlderWhileVisible() }
@@ -305,21 +343,17 @@ struct TimelineScroll: View {
     contentHeight > 0 && (visible.minY >= contentHeight || visible.maxY <= 0)
   }
 
-  /// After older rows are prepended, put the message the user was looking at back at the top, without animation.
+  private func anchorPagination(topRowId: String?) {
+    pageAnchorId = viewModel.paginationAnchor(topRowId: topRowId)
+  }
+
   private func restorePaginationAnchor(from old: [String], to new: [String]) {
-    guard let id = paginationAnchorId, let oldIndex = old.firstIndex(of: id),
+    guard let id = pageAnchorId, let oldIndex = old.firstIndex(of: id),
       let newIndex = new.firstIndex(of: id), newIndex > oldIndex
     else { return }
     var transaction = Transaction()
     transaction.disablesAnimations = true
     withTransaction(transaction) { position.scrollTo(id: id, anchor: RoomMetrics.topAnchor) }
-  }
-
-  private static func isMessage(_ row: ChatRow) -> Bool {
-    switch row {
-    case .message, .album: true
-    case .other, .notices: false
-    }
   }
 
   /// A new bubble grows from its sender's side and rises a little; other rows fade in.
@@ -335,6 +369,25 @@ struct TimelineScroll: View {
       insertion: .scale(scale: 0.85, anchor: isOwn ? .bottomTrailing : .bottomLeading)
         .combined(with: .offset(y: 12)).combined(with: .opacity),
       removal: .opacity.combined(with: .scale(scale: 0.9)))
+  }
+}
+
+private struct TracksFrame: ViewModifier {
+  let rowId: String
+  let space: String
+  let visibleRows: VisibleRows
+
+  func body(content: Content) -> some View {
+    if visibleRows.tracksFrames {
+      let space = space
+      content.onGeometryChange(for: CGRect.self) { proxy in
+        proxy.frame(in: .named(space))
+      } action: { frame in
+        visibleRows.frames[rowId] = frame
+      }
+    } else {
+      content
+    }
   }
 }
 

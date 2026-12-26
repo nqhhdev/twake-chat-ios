@@ -188,4 +188,50 @@ struct RoomSearchViewModelTests {
     timeline.finish()
     await task.value
   }
+
+  @Test func theOlderMessagesRowOnScreenGetsPageAfterPage() async {
+    let timeline = FakeTimelineRepository()
+    let viewModel = RoomSearchViewModel(
+      roomId: "!r", server: nil, textTimeline: timeline, isEncrypted: { true })
+    viewModel.pagePause = .zero
+    let task = Task { await viewModel.start() }
+    await waitUntil { viewModel.mode == .onDevice && timeline.calls.contains(.open) }
+    viewModel.query = "lunch"
+    timeline.beforeOlderAnswers = { [weak timeline] in
+      guard let timeline else { return }
+      timeline.reachesStart = timeline.calls.filter { $0 == .loadOlder }.count >= 3
+    }
+    let row = Task { await viewModel.loadOlderWhileVisible() }
+    await waitUntil { viewModel.reachedStart }
+    row.cancel()
+    await row.value
+    #expect(viewModel.reachedStart)
+    #expect(timeline.calls.filter { $0 == .loadOlder }.count == 3)
+    timeline.finish()
+    await task.value
+  }
+
+  @Test func aSearchWithoutHitsStopsAtALimitAndTheButtonGoesOn() async {
+    let timeline = FakeTimelineRepository()
+    let viewModel = RoomSearchViewModel(
+      roomId: "!r", server: nil, textTimeline: timeline, isEncrypted: { true })
+    viewModel.pagePause = .zero
+    let task = Task { await viewModel.start() }
+    await waitUntil { viewModel.mode == .onDevice && timeline.calls.contains(.open) }
+    viewModel.query = "lunch"
+    await waitUntil {
+      await viewModel.loadOlderWhileVisible()
+      return viewModel.isPaused
+    }
+    let pages = timeline.calls.filter { $0 == .loadOlder }.count
+    #expect(pages == HistoryLoading.maxUnshownPages)
+
+    viewModel.resumeLoadingOlder()
+    await viewModel.loadOlderWhileVisible()
+    #expect(timeline.calls.filter { $0 == .loadOlder }.count == 2 * pages)
+    viewModel.query = "dinner"
+    #expect(!viewModel.isPaused)
+    timeline.finish()
+    await task.value
+  }
 }

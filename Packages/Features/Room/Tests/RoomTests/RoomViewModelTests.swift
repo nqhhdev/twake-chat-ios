@@ -545,34 +545,6 @@ struct RoomViewModelTests {
     #expect(repository.calls.contains(.ignore(message.senderId)))
   }
 
-  @Test func approachingTheTopLoadsOnePageAndNeedsAScrollAwayForTheNext() async {
-    let repository = FakeTimelineRepository()
-    let viewModel = viewModel(repository)
-    await viewModel.topZoneChanged(isNearTop: true)
-    await viewModel.topZoneChanged(isNearTop: true)
-    #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
-    await viewModel.topZoneChanged(isNearTop: false)
-    await viewModel.topZoneChanged(isNearTop: true)
-    #expect(repository.calls.filter { $0 == .loadOlder }.count == 2)
-  }
-
-  @Test func theTopDoesNotLoadAtTheStartOfTheRoom() async {
-    let repository = FakeTimelineRepository()
-    repository.reachesStart = true
-    let viewModel = viewModel(repository)
-    let task = Task { await viewModel.start() }
-    await waitUntil { repository.calls.contains(.open) }
-    await viewModel.topZoneChanged(isNearTop: true)
-    repository.publish([TimelineItem(id: "start", kind: .timelineStart)])
-    await waitUntil { viewModel.reachedStart }
-    #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
-    await viewModel.topZoneChanged(isNearTop: false)
-    await viewModel.topZoneChanged(isNearTop: true)
-    #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
-    repository.finish()
-    await task.value
-  }
-
   @Test func loadingWhileVisibleKeepsPagingUntilTheStart() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)

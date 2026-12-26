@@ -38,6 +38,7 @@ public final class RoomContentViewModel {
   /// Newest first.
   public private(set) var entries: [RoomContentEntry] = []
   public private(set) var reachedStart = false
+  public private(set) var isPaused = false
   public private(set) var failed = false
   public private(set) var errorMessage: String?
   public private(set) var hidesUncheckedGifs = false
@@ -51,6 +52,8 @@ public final class RoomContentViewModel {
   @ObservationIgnored private var items: [TimelineItem] = []
   @ObservationIgnored private var gifsOff = true
   @ObservationIgnored private var isLoadingOlder = false
+  @ObservationIgnored private var listStart = ListStart()
+  @ObservationIgnored var pagePause: Duration = .milliseconds(250)
 
   public init(
     kind: RoomContentKind, repository: any TimelineRepository, media: any MediaRepository
@@ -86,7 +89,7 @@ public final class RoomContentViewModel {
     for await list in items {
       self.items = list
       show()
-      if list.contains(where: { $0.kind == .timelineStart }) { reachedStart = true }
+      reachedStart = listStart.note(list, reachedStart: reachedStart)
       if !askedForOlderPage, !reachedStart, !list.isEmpty {
         askedForOlderPage = true
         _ = await loadOlder()
@@ -115,8 +118,27 @@ public final class RoomContentViewModel {
   }
 
   public func loadOlderWhileVisible() async {
-    guard !reachedStart, !Task.isCancelled else { return }
-    _ = await loadOlder()
+    var shown = entries.count
+    var unshown = 0
+    while !reachedStart, !failed, !isPaused, !Task.isCancelled {
+      if isOpen, !isLoadingOlder {
+        guard await loadOlder() else {
+          isPaused = true
+          return
+        }
+        unshown += 1
+      }
+      try? await Task.sleep(for: pagePause)
+      if entries.count != shown {
+        shown = entries.count
+        unshown = 0
+      }
+      if unshown >= HistoryLoading.maxUnshownPages { isPaused = true }
+    }
+  }
+
+  public func resumeLoadingOlder() {
+    isPaused = false
   }
 
   /// Loads one older page; `false` only when the page failed. Before the timeline is open, it does nothing.
@@ -255,6 +277,7 @@ struct RoomContentScreen: View {
   @State private var downloading: String?
   @State private var downloadTask: Task<Void, Never>?
   @Environment(\.openURL) private var openURL
+  @Environment(\.scenePhase) private var scenePhase
 
   init(viewModel: RoomContentViewModel) {
     _viewModel = State(initialValue: viewModel)
@@ -300,10 +323,19 @@ struct RoomContentScreen: View {
   /// Keeps loading older pages while it is on screen.
   @ViewBuilder private var loadingMore: some View {
     if !viewModel.reachedStart {
-      ProgressView()
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .task { await viewModel.loadOlderWhileVisible() }
+      if viewModel.isPaused {
+        Button(localized("Load more")) { viewModel.resumeLoadingOlder() }
+          .buttonStyle(.bordered)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 16)
+      } else {
+        ProgressView()
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 16)
+          .task(id: scenePhase == .background) {
+            if scenePhase != .background { await viewModel.loadOlderWhileVisible() }
+          }
+      }
     }
   }
 

@@ -237,6 +237,7 @@ extension RoomViewModel {
 
   func readerMoved() {
     unreadVisit += 1
+    if !readerTouched { readerTouched = true }
   }
 
   func showFirstUnread() async {
