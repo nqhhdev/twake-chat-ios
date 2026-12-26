@@ -474,8 +474,9 @@ struct AccountsCoordinatorTests {
   }
 
   @Test(arguments: ActivityExit.allCases)
-  func everySessionEndEmptiesTheActivity(exit: ActivityExit) async throws {
+  func everySessionEndEmptiesTheActivityAndEndsTheContinuedTask(exit: ActivityExit) async throws {
     defer { cleanUp() }
+    let tasks = FakeContinuedTasks()
     let repository = FakeAuthenticationRepository()
     repository.restoreResult = .success(
       UserSession(
@@ -490,10 +491,11 @@ struct AccountsCoordinatorTests {
       makeRoot: { _, _ in
         RootCoordinator(
           repository: repository, roomList: OneRoomList(), activityReactions: OneReaction(),
+          sync: PendingSendsSync(),
           signInConfiguration: SignInConfiguration(
             registrationURL: nil, workplaceHomeserver: nil, defaultHomeserver: nil,
             privacyURL: URL(string: "https://twake.app/policy")!),
-          webAuthenticator: ClosedWebAuthenticator())
+          webAuthenticator: ClosedWebAuthenticator(), continuedTasks: tasks)
       })
     repository.onSignedOut = {
       await accounts.sessionChanged(.signedOut(userId: "@alice:a"), in: .legacy)
@@ -504,6 +506,10 @@ struct AccountsCoordinatorTests {
       Issue.record("expected the signed-in state")
       return
     }
+    coordinator.lifecycle.continuedSends.isActive = { true }
+    _ = coordinator.lifecycle.continuedSends.begin(
+      bytes: ContinuedSendProgress.minimumBytes, roomId: "!a:x")
+    let task = tasks.launch()
     let chatList = try #require(coordinator.chatList(for: signedIn))
     let running = Task { await chatList.start() }
     defer { running.cancel() }
@@ -525,6 +531,7 @@ struct AccountsCoordinatorTests {
     }
 
     #expect(chatList.reactions.isEmpty)
+    #expect(task.completions == [false])
   }
 
   @Test func switchingAccountForgetsTheMessageTexts() async throws {

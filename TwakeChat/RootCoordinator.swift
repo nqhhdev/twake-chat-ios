@@ -123,7 +123,8 @@ final class RootCoordinator {
     mediaPreviews: (any MediaPreviewRepository)? = nil, dataSaver: DataSaver? = nil,
     activitySharing: (any ActivitySharingRepository)? = nil,
     shares: ShareCenter = ShareCenter(), client: (any Closable)? = nil,
-    messageIndex: (any Closable)? = nil
+    messageIndex: (any Closable)? = nil,
+    continuedTasks: (any ContinuedTaskScheduling)? = nil
   ) {
     self.client = client
     self.messageIndex = messageIndex
@@ -139,7 +140,8 @@ final class RootCoordinator {
     let pushCenter = PushCenter(repository: push, actions: notificationActions)
     self.sessionExpiry = sessionExpiry
     self.push = pushCenter
-    self.lifecycle = AppLifecycle(sync: sync, push: pushCenter, clock: lifecycleClock)
+    self.lifecycle = AppLifecycle(
+      sync: sync, push: pushCenter, clock: lifecycleClock, continuedTasks: continuedTasks)
     self.syncStates = syncStates
     self.verificationRepository = verification
     self.devicesRepository = devices
@@ -194,8 +196,9 @@ final class RootCoordinator {
       presence: presenceLookup(),
       folders: folders,
       calls: roomCalls,
-      logOut: { [weak signedIn, push, shareSuggestions] in
+      logOut: { [weak signedIn, push, shareSuggestions, lifecycle] in
         guard let signedIn else { return false }
+        lifecycle.continuedSends.end()
         await push.stop()
         shareSuggestions.forgetAll()
         await signedIn.logOut()
@@ -261,6 +264,7 @@ final class RootCoordinator {
       drive: driveAccess(), knockRequests: knockRequests, mediaPreviews: mediaPreviews,
       dataSaver: dataSaver)
     shareSuggestions.follow(room)
+    room.continuedSends = lifecycle.continuedSends
     return room
   }
 
@@ -427,8 +431,9 @@ final class RootCoordinator {
       media: media, verification: verificationRepository.map(VerificationViewModel.init),
       devices: devicesRepository.map(DevicesViewModel.init), chatDisplay: chatDisplay,
       appLock: appLock, dataSaver: dataSaver
-    ) { [weak signedIn, push, shareSuggestions] in
+    ) { [weak signedIn, push, shareSuggestions, lifecycle] in
       guard let signedIn else { return false }
+      lifecycle.continuedSends.end()
       await push.stop()
       shareSuggestions.forgetAll()
       await signedIn.logOut()
@@ -535,6 +540,7 @@ final class RootCoordinator {
 
   func accountDeleted() async {
     guard case .restored = state, case .signedIn? = authentication?.screen else { return }
+    lifecycle.continuedSends.end()
     await push.stop()
     shareSuggestions.forgetAll()
     try? await repository.logout()
@@ -545,6 +551,7 @@ final class RootCoordinator {
 
   func sessionExpired() async {
     guard case .restored = state, case .signedIn? = authentication?.screen else { return }
+    lifecycle.continuedSends.end()
     await push.stop()
     shareSuggestions.forgetAll()
     try? await repository.logout()

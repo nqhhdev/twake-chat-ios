@@ -2,7 +2,8 @@
 # Checks the import and package rules the compiler cannot enforce (TWAK-36). Prints one line per violation,
 # "Rule N (ADR 000X): <path>:<line>: <what is wrong>", and exits 1 if there is any.
 #   Rule 1 (ADR 0006): only Packages/MatrixData imports the Matrix SDK or declares its package.
-#   Rule 2 (ADR 0002): no #available / @available(iOS outside Packages/DesignSystem.
+#   Rule 2 (ADR 0002): no #available / @available(iOS outside Packages/DesignSystem and the one app file
+#     TwakeChat/SystemContinuedTasks.swift (ADR 0048).
 #   Rule 3 (ADR 0005): each package depends only on the local packages ADR 0005 allows; no feature on a feature.
 #     The Features index (Packages/Features/Package.swift, TWAK-65) may depend on feature packages only.
 #   Rule 4 (ADR 0005): Domain, AppShared and DesignSystem sources import only the system modules ADR 0005 allows.
@@ -212,7 +213,7 @@ for file in ${swift_files[@]+"${swift_files[@]}"}; do
   # Every @available attribute counts, however many share a line and however swift-format wraps them (it does at
   # 100 columns): the file is read whole, comments are blanked (keeping line numbers), and the line where each
   # attribute starts is reported.
-  if [ "$owner" != DesignSystem ]; then
+  if [ "$owner" != DesignSystem ] && [ "$file" != TwakeChat/SystemContinuedTasks.swift ]; then
     while IFS=: read -r line _; do
       report 2 0002 "$file:$line" "iOS version check outside Packages/DesignSystem"
     done < <( { grep -nE '#(un)?available' "$file" || true

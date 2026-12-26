@@ -35,6 +35,17 @@ struct SendRegisterTests {
     #expect(register.pending == 0)
   }
 
+  @Test func aBlockedSendIsToldOnlyForItsRoom() {
+    add("t1")
+    #expect(!register.hasBlockedSend(in: ["!r"]))
+    fail("t1", recoverably: true)
+    #expect(register.pending == 0)
+    #expect(register.hasBlockedSend(in: ["!r"]))
+    #expect(!register.hasBlockedSend(in: ["!other"]))
+    register.unblockRecoverable()
+    #expect(!register.hasBlockedSend(in: ["!r"]))
+  }
+
   @Test func forgettingTheQueueKeepsTheHolds() {
     _ = register.hold()
     add("t1")

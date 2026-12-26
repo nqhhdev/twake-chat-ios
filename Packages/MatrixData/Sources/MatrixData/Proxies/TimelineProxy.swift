@@ -240,6 +240,12 @@ public actor TimelineProxy: TimelineRepository {
   public func sendAttachment(
     _ attachment: OutgoingAttachment, progress: @escaping UploadProgress
   ) async throws(TimelineError) {
+    try await sendAttachment(attachment, progress: progress, uploaded: nil)
+  }
+
+  public func sendAttachment(
+    _ attachment: OutgoingAttachment, progress: @escaping UploadProgress, uploaded: UploadProgress?
+  ) async throws(TimelineError) {
     try await requireEncryption()
     if let batchId = attachment.batchId {
       switch attachment.kind {
@@ -260,6 +266,7 @@ public actor TimelineProxy: TimelineRepository {
     // The SDK reads the thumbnail file when the attachment is queued, so it can go once `join` returns.
     var thumbnail: AttachmentMetadata.Thumbnail?
     defer { if let thumbnail { try? FileManager.default.removeItem(at: thumbnail.url) } }
+    let watch = await queuedUploadWatch(reporting: uploaded)
     do {
       let handle: SendAttachmentJoinHandle
       switch attachment.kind {
@@ -300,6 +307,7 @@ public actor TimelineProxy: TimelineRepository {
       }
       try await handle.join()
     } catch {
+      watch?.stop()
       throw Self.failure("sendAttachment", error)
     }
   }

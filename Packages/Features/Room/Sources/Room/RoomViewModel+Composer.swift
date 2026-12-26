@@ -53,9 +53,10 @@ extension RoomViewModel {
     let reply = takeReply()
     let item = AttachmentLoader.Loaded(
       kind: kind, fileURL: fileURL, mimeType: mimeType, size: size)
+    let continued = continuedSend(of: item)
     let ready: AttachmentLoader.Loaded
     do {
-      ready = try await prepared(item)
+      ready = try await prepared(item, continued: continued)
     } catch is CancellationError {
       giveBack(reply, caption: caption ?? "")
       return
@@ -66,17 +67,24 @@ extension RoomViewModel {
     }
     let isSent = await upload(
       attachment: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType, size: ready.size,
-      caption: caption, replyTo: Self.eventId(of: reply), batchId: batchId)
+      caption: caption, replyTo: Self.eventId(of: reply), batchId: batchId, continued: continued)
     if !isSent { giveBack(reply, caption: caption ?? "") }
     if ready.fileURL != fileURL { AttachmentLoader.remove(ready) }
   }
 
   func prepared(
-    _ item: AttachmentLoader.Loaded, quality: MediaQuality = .optimised
+    _ item: AttachmentLoader.Loaded, quality: MediaQuality = .optimised,
+    continued: (any ContinuedSend)? = nil
   ) async throws -> AttachmentLoader.Loaded {
     uploadCount += 1
     defer { uploadCount -= 1 }
-    let ready = try await cancellablePreparation(of: item, quality: quality)
+    let ready: MediaPreparer.Prepared
+    do {
+      ready = try await cancellablePreparation(of: item, quality: quality, continued: continued)
+    } catch {
+      continued?.abandon()
+      throw error
+    }
     guard ready.isCopy else { return item }
     return AttachmentLoader.Loaded(
       id: item.id, kind: ready.kind, fileURL: ready.fileURL, mimeType: ready.mimeType,
@@ -100,9 +108,12 @@ extension RoomViewModel {
   func upload(
     attachment kind: OutgoingAttachment.Kind, fileURL: URL, mimeType: String?, size: Int?,
     caption: String? = nil, replyTo: String? = nil, batchId: String? = nil,
-    span: ClosedRange<Double> = 0...1
+    continued: (any ContinuedSend)? = nil, span: ClosedRange<Double> = 0...1
   ) async -> Bool {
-    if await refusesGif(mimeType: mimeType, fileURL: fileURL) { return false }
+    if await refusesGif(mimeType: mimeType, fileURL: fileURL) {
+      continued?.abandon()
+      return false
+    }
     errorMessage = nil
     await SendTurns.pass(roomId)
     uploadCount += 1
@@ -120,16 +131,23 @@ extension RoomViewModel {
       }
     }
     await timelineToOpen()
+    let follow: UploadProgress = { @Sendable [weak self] fraction in
+      Task { @MainActor [weak self] in
+        self?.report(upload, didReach: fraction, to: continued)
+      }
+    }
     do {
       try await repository.sendAttachment(
         OutgoingAttachment(
           kind: kind, fileURL: fileURL, mimeType: mimeType, size: size, caption: caption,
-          replyTo: replyTo, batchId: batchId)
-      ) { [weak self] fraction in
-        Task { @MainActor in self?.report(upload, didReach: fraction) }
-      }
+          replyTo: replyTo, batchId: batchId),
+        progress: follow,
+        uploaded: continued.map { send -> UploadProgress in
+          { @Sendable fraction in Task { @MainActor in send.uploaded(fraction) } }
+        })
       return true
     } catch {
+      continued?.abandon()
       errorMessage = Self.attachmentFailureMessage(error)
       return false
     }
@@ -137,7 +155,10 @@ extension RoomViewModel {
 
   var outgoingDirectory: URL { media.outgoingDirectory }
 
-  private func report(_ upload: UUID, didReach fraction: Double) {
+  private func report(
+    _ upload: UUID, didReach fraction: Double, to continued: (any ContinuedSend)?
+  ) {
+    continued?.uploaded(fraction)
     guard currentUpload == upload else { return }
     let overall = uploadSpan.lowerBound + fraction * (uploadSpan.upperBound - uploadSpan.lowerBound)
     uploadProgress = max(uploadProgress ?? 0, overall)
@@ -179,15 +200,18 @@ extension RoomViewModel {
     let caption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
     let reply = takeReply()
     draft = ""
+    var continued: [UUID: any ContinuedSend] = [:]
+    for item in batch { continued[item.id] = continuedSend(of: item) }
     let limit = await media.maxUploadSize()
     var ready: [AttachmentLoader.Loaded] = []
     var refused: [MediaPreparer.Refusal] = []
     for item in batch {
       do {
-        let one = try await prepared(item, quality: quality)
+        let one = try await prepared(item, quality: quality, continued: continued[item.id])
         if one.fileURL != item.fileURL { AttachmentLoader.remove(item) }
         ready.append(one)
       } catch is CancellationError {
+        for send in continued.values { send.abandon() }
         (batch + ready).forEach(AttachmentLoader.remove)
         giveBack(reply, caption: caption)
         return
@@ -198,7 +222,10 @@ extension RoomViewModel {
     }
     let batch = ready
     let tooLarge = batch.filter { item in limit.map { (item.size ?? 0) > $0 } ?? false }
-    for item in tooLarge { AttachmentLoader.remove(item) }
+    for item in tooLarge {
+      continued[item.id]?.abandon()
+      AttachmentLoader.remove(item)
+    }
     let kept = batch.filter { item in !tooLarge.contains { $0.id == item.id } }
     var limitMessage: String?
     if let limit, !tooLarge.isEmpty {
@@ -218,7 +245,7 @@ extension RoomViewModel {
         caption: Self.caption(
           of: item, descriptions: descriptions, batchCaption: isLast ? caption : ""),
         replyTo: index == 0 ? Self.eventId(of: reply) : nil,
-        batchId: item.isVisual ? batchId : nil, span: span)
+        batchId: item.isVisual ? batchId : nil, continued: continued[item.id], span: span)
       if isSent { sent += 1 }
       AttachmentLoader.remove(item)
     }

@@ -87,10 +87,12 @@ struct BackgroundSendTests {
   private let sync = SendingSync()
   private let clock = TestClock()
   private let assertions = FakeAssertions()
+  private let tasks = FakeContinuedTasks()
 
   private func lifecycle() -> AppLifecycle {
     let lifecycle = AppLifecycle(
-      sync: sync, push: PushCenter(repository: nil), clock: clock, assertions: assertions)
+      sync: sync, push: PushCenter(repository: nil), clock: clock, assertions: assertions,
+      continuedTasks: tasks)
     lifecycle.isInBackground = { false }
     return lifecycle
   }
@@ -113,6 +115,23 @@ struct BackgroundSendTests {
       clock.advance(by: AppLifecycle.sendSettleDelay)
       return await condition()
     }
+  }
+
+  @Test func aContinuedSendKeepsTheQueueAfterTheBackgroundTimeUntilItEnds() async {
+    let lifecycle = lifecycle()
+    lifecycle.continuedSends.isActive = { true }
+    await sync.send(1)
+    _ = lifecycle.continuedSends.begin(bytes: ContinuedSendProgress.minimumBytes, roomId: "!r")
+    let task = tasks.launch()
+    leave(lifecycle)
+    passTheGracePeriod()
+    await waitUntil { await pauses() == 1 }
+    await assertions.expire()
+    #expect(await sync.calls == ["pause"])
+    await sync.send(0)
+    await passTime { await sync.calls.contains("background") }
+    #expect(await sync.calls == ["pause", "background"])
+    #expect(task.completions == [true])
   }
 
   @Test func nothingInFlightPausesAfterTheGracePeriod() async {

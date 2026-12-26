@@ -113,6 +113,22 @@
         }
       }
     },
+    "Cancel does not stop the send": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler n’arrête pas l’envoi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hủy không dừng việc gửi"
+          }
+        }
+      }
+    },
     "Chat with %@?": {
       "localizations": {
         "fr": {
@@ -573,6 +589,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gửi tới"
+          }
+        }
+      }
+    },
+    "Sending attachment": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoi d’une pièce jointe"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang gửi tệp đính kèm"
           }
         }
       }

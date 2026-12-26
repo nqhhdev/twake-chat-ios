@@ -16,6 +16,7 @@ final class AppLifecycle {
   var badgeTotal: (Int) -> Int = { $0 }
   private(set) var pausing: Task<Void, Never>?
   private(set) var pauseWork: Task<Void, Never>?
+  let continuedSends: ContinuedSends
   private var endAssertion: (@MainActor @Sendable () -> Void)?
   private var draining: Task<Void, Never>?
   private var backgroundGeneration = 0
@@ -31,12 +32,28 @@ final class AppLifecycle {
   init(
     sync: (any SyncLifecycle)?, push: PushCenter,
     clock: any Clock<Duration> = ContinuousClock(),
-    assertions: any BackgroundAssertions = SystemBackgroundAssertions()
+    assertions: any BackgroundAssertions = SystemBackgroundAssertions(),
+    continuedTasks: (any ContinuedTaskScheduling)? = nil
   ) {
     self.sync = sync
     self.push = push
     self.clock = clock
     self.assertions = assertions
+    continuedSends = ContinuedSends(sync: sync, tasks: continuedTasks, clock: clock)
+    continuedSends.ended = { [weak self] in
+      Task { await self?.continuedSendEnded() }
+    }
+  }
+
+  private func continuedSendEnded() async {
+    guard endAssertion == nil, isPaused, !isStopped, isInBackground() else { return }
+    let generation = backgroundGeneration
+    await syncing {
+      guard generation == self.backgroundGeneration, self.holds == 0, !self.isSyncNeeded(),
+        !self.continuedSends.isContinuing
+      else { return }
+      await self.sync?.setSendQueueForeground(false)
+    }
   }
 
   func holdSync() async {
@@ -113,6 +130,7 @@ final class AppLifecycle {
     endBackgroundTask()
     isPaused = true
     isStopped = true
+    continuedSends.end()
     await syncing { await self.sync?.pauseSync() }
   }
 
@@ -158,9 +176,9 @@ final class AppLifecycle {
     let end = endAssertion
     endAssertion = nil
     await syncing {
-      guard generation == self.backgroundGeneration, self.holds == 0, !self.isSyncNeeded() else {
-        return
-      }
+      guard generation == self.backgroundGeneration, self.holds == 0, !self.isSyncNeeded(),
+        !self.continuedSends.isContinuing
+      else { return }
       await self.sync?.setSendQueueForeground(false)
     }
     end?()

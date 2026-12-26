@@ -333,6 +333,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   }
 
   public var reportedUploadProgress: [Double] = []
+  public var reportedQueuedUploadProgress: [Double] = []
   public var beforeAttachmentSent: (@Sendable () async -> Void)?
 
   private let held = OSAllocatedUnfairLock(initialState: 0)
@@ -360,6 +361,13 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     reportedUploadProgress.forEach(progress)
     await beforeAttachmentSent?()
     try actionResult.get()
+  }
+
+  public func sendAttachment(
+    _ attachment: OutgoingAttachment, progress: @escaping UploadProgress, uploaded: UploadProgress?
+  ) async throws(TimelineError) {
+    for fraction in reportedQueuedUploadProgress { uploaded?(fraction) }
+    try await sendAttachment(attachment, progress: progress)
   }
 
   public var beforeTyping: (@Sendable () async -> Void)?

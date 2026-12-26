@@ -15,13 +15,20 @@ extension RoomViewModel {
     preparations[shownCompression]?.cancel()
   }
 
+  func continuedSend(of item: AttachmentLoader.Loaded) -> (any ContinuedSend)? {
+    switch item.kind {
+    case .image, .video, .file: continuedSends?.begin(bytes: item.size, roomId: roomId)
+    case .audio, .voice: nil
+    }
+  }
+
   func cancellablePreparation(
-    of item: AttachmentLoader.Loaded, quality: MediaQuality
+    of item: AttachmentLoader.Loaded, quality: MediaQuality, continued: (any ContinuedSend)?
   ) async throws -> MediaPreparer.Prepared {
     let id = UUID()
     let directory = outgoingDirectory
     let report: @Sendable (Double) -> Void = { [weak self] fraction in
-      Task { @MainActor in self?.compression(id, didReach: fraction) }
+      Task { @MainActor in self?.compression(id, didReach: fraction, to: continued) }
     }
     let (outcomes, outcome) = AsyncStream<Result<MediaPreparer.Prepared, any Error>>.makeStream()
     let prepare = prepareMedia
@@ -72,7 +79,10 @@ extension RoomViewModel {
     try? FileManager.default.removeItem(at: prepared.fileURL.deletingLastPathComponent())
   }
 
-  private func compression(_ id: UUID, didReach fraction: Double) {
+  private func compression(
+    _ id: UUID, didReach fraction: Double, to continued: (any ContinuedSend)?
+  ) {
+    continued?.compressed(fraction)
     guard preparations[id] != nil else { return }
     compressions[id] = fraction
     showCompression()
