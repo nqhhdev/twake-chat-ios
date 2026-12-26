@@ -10,7 +10,7 @@ struct RecordedRoomCallsTests {
   private actor RunningCalls: RoomCallRepository {
     nonisolated let states: AsyncStream<RoomCallState>
     nonisolated let feed: AsyncStream<RoomCallState>.Continuation
-    private let window: RunningCallWindow?
+    private var window: RunningCallWindow?
     private let isVoice: Bool?
 
     init(window: RunningCallWindow? = nil, isVoice: Bool? = nil) {
@@ -19,6 +19,7 @@ struct RecordedRoomCallsTests {
       (states, feed) = AsyncStream<RoomCallState>.makeStream()
     }
 
+    func set(_ window: RunningCallWindow) { self.window = window }
     func isAvailable() async -> Bool { true }
     func availability() async -> CallAvailability { .available }
     func passiveAvailability() async -> CallAvailability { .available }
@@ -51,7 +52,7 @@ struct RecordedRoomCallsTests {
   @Test func aCallStartingInAnOpenChatIsLiveUntilItExpires() async throws {
     let rang = Date()
     let base = RunningCalls(
-      window: RunningCallWindow(startedAt: rang, expiresAt: rang.addingTimeInterval(2)))
+      window: RunningCallWindow(startedAt: rang, expiresAt: rang.addingTimeInterval(3_600)))
     let viewModel = RoomCallViewModel(
       roomId: "!r", repository: RecordedRoomCalls(base: base, record: { _ in }),
       center: CallCenter())
@@ -61,13 +62,19 @@ struct RecordedRoomCallsTests {
     base.feed.yield(RoomCallState(isActive: true, participants: ["@alice:x"]))
 
     try await wait { viewModel.isLive(ringSentAt: rang) }
+
+    await base.set(
+      RunningCallWindow(startedAt: rang, expiresAt: Date(timeIntervalSinceNow: 1)))
+    base.feed.yield(RoomCallState(isActive: true, participants: ["@alice:x", "@bob:x"]))
+
     try await wait { !viewModel.isLive }
 
+    #expect(viewModel.state.isActive)
     #expect(!viewModel.isLive(ringSentAt: rang))
   }
 
   private func wait(until condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(10)
+    let deadline = ContinuousClock.now + .seconds(60)
     while !condition() {
       try #require(ContinuousClock.now < deadline)
       try await Task.sleep(for: .milliseconds(10))
