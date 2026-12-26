@@ -112,11 +112,12 @@ final class ShareSuggestions {
   private func avatarData(_ avatar: MediaReference?, media: any MediaRepository) async -> Data? {
     guard let avatar else { return nil }
     if let cached = avatars[avatar] { return cached }
+    let forgetsBefore = forgets
     guard
       let data = try? await media.thumbnail(
         avatar, width: Self.avatarSize, height: Self.avatarSize)
     else { return nil }
-    avatars[avatar] = data
+    if forgets == forgetsBefore { avatars[avatar] = data }
     return data
   }
 }

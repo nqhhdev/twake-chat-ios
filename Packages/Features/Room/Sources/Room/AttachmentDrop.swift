@@ -2,6 +2,7 @@ import DesignSystem
 import Domain
 import Foundation
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 enum AttachmentDrop {
@@ -52,6 +53,27 @@ enum AttachmentDrop {
         @Sendable url, _, _ in
         let loaded = url.flatMap { stage($0, named: name, in: account) }
         Task { @MainActor in gathering.receive(loaded, at: index) }
+      }
+    }
+  }
+
+  @MainActor
+  static func paste(
+    _ providers: [NSItemProvider], in account: URL,
+    then deliver: @escaping @MainActor ([AttachmentLoader.Loaded]) -> Void
+  ) {
+    let pictures = providers.compactMap { provider in
+      fileType(of: provider).flatMap { $0.conforms(to: .image) ? (provider, $0) : nil }
+    }
+    guard !pictures.isEmpty else { return }
+    let gathering = DropGathering(count: pictures.count, deliver: deliver)
+    for (index, (provider, type)) in pictures.enumerated() {
+      _ = provider.loadDataRepresentation(for: type) { @Sendable data, _ in
+        Task { @MainActor in
+          let loaded = data.flatMap(UIImage.init(data:))
+            .flatMap { AttachmentLoader.load(image: $0, in: account) }
+          gathering.receive(loaded, at: index)
+        }
       }
     }
   }

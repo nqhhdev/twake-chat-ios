@@ -64,4 +64,15 @@ struct VoiceWaveformTests {
         != 1
     )
   }
+
+  @Test func theCacheNeverHoldsMoreThanItsLimit() {
+    let cache = VoiceWaveformCache()
+    for index in 0..<(VoiceWaveformCache.limit + 10) {
+      _ = cache.heights(seed: "\(index)", waveform: [])
+      #expect(cache.count <= VoiceWaveformCache.limit)
+    }
+    #expect(cache.count == 10)
+    cache.removeAll()
+    #expect(cache.count == 0)
+  }
 }

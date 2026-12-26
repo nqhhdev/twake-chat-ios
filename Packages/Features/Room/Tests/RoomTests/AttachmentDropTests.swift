@@ -2,6 +2,7 @@ import Domain
 import Foundation
 import RoomTestSupport
 import Testing
+import UIKit
 import UniformTypeIdentifiers
 
 @testable import Room
@@ -82,6 +83,29 @@ struct AttachmentDropTests {
     gathering.receive(first, at: 0)
 
     #expect(delivered == [[first.id, second.id]])
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aPastedPictureOfAnyImageTypeBecomesAnAttachment() async throws {
+    let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { context in
+      context.cgContext.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+    }
+    let data = try #require(image.pngData())
+    let provider = NSItemProvider()
+    provider.registerDataRepresentation(for: .png, visibility: .all) { completion in
+      completion(data, nil)
+      return nil
+    }
+
+    let loaded = await withCheckedContinuation { continuation in
+      let text = NSItemProvider(object: "text" as NSString)
+      AttachmentDrop.paste([text, provider], in: Self.account) {
+        continuation.resume(returning: $0)
+      }
+    }
+    defer { loaded.forEach(AttachmentLoader.remove) }
+
+    #expect(loaded.map(\.mimeType) == ["image/jpeg"])
   }
 
   @Test func filesAreTakenOnlyWhereTheComposerIsShown() {

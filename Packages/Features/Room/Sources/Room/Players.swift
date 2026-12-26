@@ -48,6 +48,7 @@ struct AudioMessageRow: View {
     self.message = message
     self.viewModel = viewModel
     let seed = message.eventId ?? message.transactionId ?? message.senderId
+    _ = VoiceWaveformMemory.shared
     bars = VoiceWaveformCache.shared.heights(seed: seed, waveform: message.voice?.waveform ?? [])
       .map {
         CGFloat($0)

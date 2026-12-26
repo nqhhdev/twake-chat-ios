@@ -88,6 +88,8 @@ public final class ChatListViewModel {
   public private(set) var leftRoomIds: Set<String> = []
   public private(set) var isCheckingLeave = false
   @ObservationIgnored private var leaveCheck = 0
+  @ObservationIgnored private let onRoomGone: @MainActor (String) -> Void
+  @ObservationIgnored private var listedRoomIds: Set<String> = []
   @ObservationIgnored private let logOutAction: @MainActor () async -> Bool
   /// Loads room pictures; `nil` shows initials only.
   @ObservationIgnored public let media: (any MediaRepository)?
@@ -126,8 +128,10 @@ public final class ChatListViewModel {
     folders: (any FoldersRepository)? = nil,
     calls: (any RoomCallRepository)? = nil,
     activityClock: any Clock<Duration> = ContinuousClock(),
+    onRoomGone: @escaping @MainActor (String) -> Void = { _ in },
     logOut: @escaping @MainActor () async -> Bool
   ) {
+    self.onRoomGone = onRoomGone
     self.foldersRepository = folders
     self.calls = calls
     self.presence = presence
@@ -562,8 +566,18 @@ public final class ChatListViewModel {
       state = list.isEmpty ? .empty : .loaded(list)
       if list.contains(where: \.hasActiveCall) { checkCallAvailability() }
       await dropGoneReports()
+      await reportGoneRooms(list)
     }
     if thisStart == startCount { await repository.stop() }
+  }
+
+  private func reportGoneRooms(_ list: [RoomSummary]) async {
+    let listed = Set(list.filter { !$0.isInvite }.map(\.id))
+    let missing = listedRoomIds.subtracting(listed)
+    listedRoomIds = listed
+    for roomId in missing where await repository.stay(roomId: roomId) == .gone {
+      onRoomGone(roomId)
+    }
   }
 
   func rowAppeared(_ roomId: String) {
@@ -774,6 +788,7 @@ public final class ChatListViewModel {
       [self, repository, reports] () async throws(RoomListError) in
       try await repository.leave(roomId: room.id)
       self.leftRoomIds.insert(room.id)
+      self.onRoomGone(room.id)
       await reports?.dropKeptSteps(roomId: room.id)
     }
   }
