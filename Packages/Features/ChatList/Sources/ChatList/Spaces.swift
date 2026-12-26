@@ -18,6 +18,8 @@ public final class SpaceViewModel {
   @ObservationIgnored let picture: @Sendable (MediaReference) async -> Data?
   /// Marks one room read; `nil` hides "Mark All as Read".
   @ObservationIgnored let markRead: (@MainActor (String) async -> Void)?
+  @ObservationIgnored private let sleep: @Sendable (Duration) async -> Void
+  static let permissionPauses: [Duration] = [1, 2, 4, 8, 16].map { .seconds($0) }
   public private(set) var isMarkingRead = false
   /// The user may add rooms to this space.
   public private(set) var canAddChannel = false
@@ -32,13 +34,23 @@ public final class SpaceViewModel {
     space: RoomSummary, repository: any SpacesRepository,
     picture: @escaping @Sendable (MediaReference) async -> Data?,
     onOpen: @escaping @MainActor (RoomSummary) -> Void,
-    markRead: (@MainActor (String) async -> Void)? = nil
+    markRead: (@MainActor (String) async -> Void)? = nil,
+    sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
   ) {
+    self.sleep = sleep
     self.markRead = markRead
     self.space = space
     self.repository = repository
     self.picture = picture
     self.onOpen = onOpen
+  }
+
+  public func recheckAddPermission() async {
+    for pause in Self.permissionPauses where !canAddChannel {
+      await sleep(pause)
+      if Task.isCancelled { return }
+      canAddChannel = await repository.canAddChannel(to: space.id)
+    }
   }
 
   public func load() async {
@@ -324,7 +336,10 @@ struct SpaceScreen: View {
         }
       }
     }
-    .task { await viewModel.load() }
+    .task {
+      await viewModel.load()
+      await viewModel.recheckAddPermission()
+    }
     .refreshable { await viewModel.load() }
     .sheet(item: $newSubspace) { model in NewSpaceScreen(viewModel: model) }
   }

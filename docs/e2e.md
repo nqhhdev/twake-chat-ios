@@ -8,7 +8,9 @@ tags: [testing, e2e, xcuitest]
 
 The `TwakeChatUITests` target drives the Debug app on a simulator against a real homeserver. It runs from its own
 test plan, `E2E.xctestplan`, so `xcodebuild test` with the default plan (`TwakeChat.xctestplan`) does not start it.
-Tracking issue: #83.
+Tracking issue: #83. The plan skips
+`PerformanceBudgetTests`: its measurements take longer than the plan's time allowance and need the large seed, so they
+run from `Performance.xctestplan` only ([performance.md](performance.md)).
 
 ## Run it
 
@@ -39,7 +41,9 @@ Synapse in `e2e/` of this repo starts. Results: `build/e2e.xcresult` (screenshot
 3. Checks `GET /_matrix/client/versions` lists `org.matrix.simplified_msc3575` (sliding sync, ADR 0003); stops if
    not. Probes ToM on `:3001` and only reports it.
 4. Registers the admin `e2eadmin` with `register_new_matrix_user`, then with the admin API the users `ios-alice`
-   (display name "Alice E2E") and `ios-bob`, password `password`.
+   (display name "Alice E2E") and `ios-bob`, password `password`. `ios-alice` gets a cross-signing identity
+   (`e2e/cross_signing.py`, private keys thrown away), so each new sign-in is an unverified device and the app asks
+   it to verify.
 5. Seeds, as ios-bob: room "E2E Chat" with "Hello from Bob", room "E2E History" with 300 messages
    ("History 1"…"History 300"), room "E2E Layout" (a quoted message, a reply to it and long
    messages, for the layout test); both users joined. Rooms are unencrypted.
@@ -54,7 +58,7 @@ password login answered `403 M_FORBIDDEN`, so this path is not usable yet.
 ## Harness
 
 - **Launch environment** (`TwakeChat/E2EHarness.swift`, Debug only): `IS_RUNNING_E2E_TESTS=1`,
-  `E2E_RESET_SESSION=1` deletes the saved session and the SDK store before launch, `E2E_HOMESERVER` fills the
+  `E2E_RESET_SESSION=1` deletes the saved session, the SDK store and the saved scroll places before launch, `E2E_HOMESERVER` fills the
   homeserver field.
 - **Test configuration** (`Tests/TwakeChatUITests/E2EApp.swift`): `E2E_HOMESERVER`, `E2E_USER`, `E2E_PASSWORD`,
   `E2E_PEER`, `E2E_DISPLAY_NAME`, passed as `TEST_RUNNER_E2E_*` by `scripts/e2e.sh` (the prefix is stripped,
@@ -92,7 +96,7 @@ Settings. It taps:
 - SpringBoard alerts: notifications (`Allow`), pasting from the test runner (`Allow Paste`).
 - AutoFill's "Save Password?" sheet after the password form (`Not Now`). `signIn` waits 15 seconds for it: on a slow
   runner it shows well after the chat list and would swallow the next tap.
-- The app's "Unlock your encrypted messages" prompt (`Later`). The account has cross-signing from earlier runs, so
+- The app's "Unlock your encrypted messages" prompt (`Later`). `up` gives the account a cross-signing identity, so
   each new device is unverified; the app asks 3 or 13 seconds after the chat list shows.
 
 An E2EE group-decrypt flow is not in this target: it needs a second crypto-capable client, which this Synapse-only
