@@ -66,8 +66,8 @@ public actor RoomListProxy: RoomListRepository {
         switch event {
         case .entries(let batch):
           let listed = summaries.map(\.id)
-          await ListDiff.apply(
-            batch.map { ListDiff($0) }, to: &summaries, atMost: Self.mappingWidth
+          await ListDiff<Room>.apply(
+            batch.map { ListDiff<Room>($0) }, to: &summaries, atMost: Self.mappingWidth
           ) { await RoomSummaryMapper.summary(for: $0, drafts: client.drafts) }
           guard !Task.isCancelled else { continue }
           typing.follow(summaries, shown: shown)
