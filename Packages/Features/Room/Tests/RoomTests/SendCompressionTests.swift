@@ -22,6 +22,10 @@ private final class HeldPreparations: Sendable {
   func release(_ file: URL) {
     held.withLock { $0.removeValue(forKey: file) }?.resume()
   }
+
+  func releaseAll() {
+    files.forEach(release)
+  }
 }
 
 @MainActor
@@ -48,6 +52,30 @@ struct SendCompressionTests {
     return AttachmentLoader.video(at: file)
   }
 
+  private func heldClip() throws -> AttachmentLoader.Loaded {
+    AttachmentLoader.video(at: try TestMedia.file(Data("movie".utf8), named: "a.mov"))
+  }
+
+  private func holdVideos(of room: RoomViewModel) -> HeldPreparations {
+    let held = HeldPreparations()
+    room.prepareMedia = { file, kind, mimeType, size, quality, directory, progress in
+      guard file.pathExtension == "mov" else {
+        return try await MediaPreparer.prepare(
+          file, kind: kind, mimeType: mimeType, size: size, quality: quality, in: directory,
+          progress: progress)
+      }
+      progress(0.5)
+      await held.hold(file)
+      let folder = directory.appending(path: UUID().uuidString)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let copy = folder.appending(path: "a.mp4")
+      try Data("encoded".utf8).write(to: copy)
+      return MediaPreparer.Prepared(
+        kind: kind, fileURL: copy, mimeType: "video/mp4", size: 7, isCopy: true)
+    }
+    return held
+  }
+
   private func picture() throws -> AttachmentLoader.Loaded {
     let file = try TestMedia.file(TestMedia.png, named: "a.png")
     return AttachmentLoader.Loaded(
@@ -60,9 +88,9 @@ struct SendCompressionTests {
     }
   }
 
-  private func encoding(_ room: RoomViewModel) async throws {
-    await waitUntil { room.compressionProgress != nil }
-    try #require(room.compressionProgress != nil)
+  private func encoding(_ room: RoomViewModel, held: HeldPreparations) async throws {
+    await waitUntil { room.compressionProgress != nil && !held.files.isEmpty }
+    try #require(!held.files.isEmpty)
   }
 
   private func leftovers() -> [String] {
@@ -70,15 +98,57 @@ struct SendCompressionTests {
       atPath: media.outgoingDirectory.path(percentEncoded: false))) ?? []
   }
 
+  @Test func aRealVideoIsEncodedAndSent() async throws {
+    let room = room()
+    let items = [try await clip()]
+    await room.send(batch: items, caption: "Look")
+
+    #expect(sent.map(\.caption) == ["Look"])
+    #expect(room.draft == "")
+    #expect(room.compressionProgress == nil)
+    #expect(repository.heldSends == 0)
+    #expect(!FileManager.default.fileExists(atPath: items[0].fileURL.path))
+    #expect(leftovers().isEmpty)
+  }
+
+  @Test(arguments: [false, true])
+  func aCancelOfARealEncodeStopsTheSendOrComesTooLate(isAfterTheEnd: Bool) async throws {
+    let room = room()
+    room.cancelClock = ContinuousClock()
+    let items = [try await clip()]
+    var isDone = false
+    let sending = Task {
+      await room.send(batch: items, caption: "Look")
+      isDone = true
+    }
+    await waitUntil { isDone || (!isAfterTheEnd && room.compressionProgress != nil) }
+    room.cancelCompression()
+    await sending.value
+
+    if sent.isEmpty {
+      #expect(!isAfterTheEnd)
+      #expect(room.draft == "Look")
+    } else {
+      #expect(sent.map(\.caption) == ["Look"])
+      #expect(room.draft == "")
+    }
+    #expect(room.compressionProgress == nil)
+    #expect(repository.heldSends == 0)
+    #expect(!FileManager.default.fileExists(atPath: items[0].fileURL.path))
+  }
+
   @Test func aSendIsHeldFromItsPreparationUntilItsUploadEnded() async throws {
     let (upload, finishUpload) = AsyncStream<Void>.makeStream()
     repository.beforeAttachmentSent = { for await _ in upload {} }
     let room = room()
-    let items = [try await clip()]
+    let held = holdVideos(of: room)
+    let items = [try heldClip()]
     let sending = Task { await room.send(batch: items, caption: "") }
-    try await encoding(room)
+    try await encoding(room, held: held)
     #expect(repository.heldSends == 1)
+    #expect(sent.isEmpty)
 
+    held.releaseAll()
     await waitUntil { !sent.isEmpty }
     #expect(sent.count == 1)
     #expect(repository.heldSends == 1)
@@ -90,12 +160,14 @@ struct SendCompressionTests {
 
   @Test func cancellingSendsNothingAndGivesTheCaptionAndTheReplyBack() async throws {
     let room = room()
+    let held = holdVideos(of: room)
     room.reply(to: message("$a"))
     let reply = room.composerMode
-    let items = [try picture(), try await clip(), try picture()]
+    let items = [try picture(), try heldClip(), try picture()]
     let sending = Task { await room.send(batch: items, caption: "Look") }
-    try await encoding(room)
+    try await encoding(room, held: held)
     room.cancelCompression()
+    held.releaseAll()
     await sending.value
 
     #expect(sent.isEmpty)
@@ -108,12 +180,14 @@ struct SendCompressionTests {
 
   @Test func theReplyIsTheOneChosenWhenSendWasTapped() async throws {
     let room = room()
+    let held = holdVideos(of: room)
     room.reply(to: message("$a"))
-    let items = [try await clip()]
+    let items = [try heldClip()]
     let sending = Task { await room.send(batch: items, caption: "") }
-    try await encoding(room)
+    try await encoding(room, held: held)
     room.reply(to: message("$b"))
     let later = room.composerMode
+    held.releaseAll()
     await sending.value
 
     #expect(sent.map(\.replyTo) == ["$a"])
@@ -122,11 +196,16 @@ struct SendCompressionTests {
 
   @Test func leavingTheRoomDuringAnEncodeKeepsTheTimelineOpenUntilTheSendEnds() async throws {
     let room = room()
+    let held = holdVideos(of: room)
     let screen = Task { await room.start() }
-    let items = [try await clip()]
+    await waitUntil { repository.calls.contains(.open) }
+    let items = [try heldClip()]
     let sending = Task { await room.send(batch: items, caption: "") }
-    try await encoding(room)
+    try await encoding(room, held: held)
     screen.cancel()
+    await waitUntil { !repository.savedDrafts.isEmpty }
+    #expect(!repository.calls.contains { if case .close = $0 { true } else { false } })
+    held.releaseAll()
     await sending.value
     await screen.value
 
@@ -138,12 +217,14 @@ struct SendCompressionTests {
 
   @Test func cancellingASharedBatchStopsAllOfItAndStillFinishesTheShare() async throws {
     let room = room()
-    let files = [try await clip().fileURL, try picture().fileURL]
+    let held = holdVideos(of: room)
+    let files = [try heldClip().fileURL, try picture().fileURL]
     var isDone = false
     let share = IncomingShare(text: nil, files: files) { isDone = true }
     let sending = Task { await room.apply(share) }
-    try await encoding(room)
+    try await encoding(room, held: held)
     room.cancelCompression()
+    held.releaseAll()
     await sending.value
 
     #expect(sent.isEmpty)
@@ -190,11 +271,13 @@ struct SendCompressionTests {
     let held = HeldPreparations()
     let folder = media.outgoingDirectory.appending(path: UUID().uuidString)
     let copy = folder.appending(path: "a.png")
+    let isWritten = OSAllocatedUnfairLock(initialState: false)
     room.prepareMedia = { file, kind, mimeType, size, _, _, progress in
       progress(0)
       await held.hold(file)
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       try TestMedia.png.write(to: copy)
+      isWritten.withLock { $0 = true }
       return MediaPreparer.Prepared(
         kind: kind, fileURL: copy, mimeType: mimeType, size: size, isCopy: true)
     }
@@ -218,6 +301,7 @@ struct SendCompressionTests {
     #expect(!FileManager.default.fileExists(atPath: item.fileURL.path))
 
     held.release(item.fileURL)
+    await waitUntil { isWritten.withLock { $0 } }
     await waitUntil { !FileManager.default.fileExists(atPath: folder.path) }
     await sending.value
   }
