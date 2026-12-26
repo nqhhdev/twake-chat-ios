@@ -1,6 +1,5 @@
 import Domain
 import DomainTestSupport
-import EventKit
 import Foundation
 import RoomTestSupport
 import SwiftUI
@@ -67,8 +66,8 @@ struct MessageRowActionsTests {
       title: "Weekly sync", schedule: .timed(start: start, end: start.addingTimeInterval(3600)),
       joinLink: URL(string: "https://meet.example.org/abc"), timeZone: zone)
 
-    let event = CalendarEventEditor.event(
-      CalendarEventDraft(meeting: card, roomId: "!r:x"), in: EKEventStore())
+    let event = EventFields()
+    CalendarEventEditor.fill(event, with: CalendarEventDraft(meeting: card, roomId: "!r:x"))
 
     #expect(event.title == "Weekly sync")
     #expect(event.startDate == start)
@@ -214,4 +213,15 @@ struct MessageRowActionsTests {
     room.draft = "restored"
     #expect(room.typedEdits == 1)
   }
+}
+
+private final class EventFields: CalendarEventFields {
+  var title: String!
+  var isAllDay = false
+  var timeZone: TimeZone?
+  var startDate: Date!
+  var endDate: Date!
+  var url: URL?
+  var location: String?
+  var notes: String?
 }
