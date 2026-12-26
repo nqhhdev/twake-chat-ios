@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 struct AttachmentDropTests {
-  private static let account = OutgoingFiles.directory(for: "drop-\(UUID().uuidString)")
+  nonisolated private static let account = OutgoingFiles.directory(for: "drop-\(UUID().uuidString)")
 
   @Test func aPictureFromPhotosIsTakenAsThePictureItHolds() {
     #expect(AttachmentDrop.fileType(offered: [.heic, .jpeg], isNamed: true) == .heic)
@@ -85,27 +85,37 @@ struct AttachmentDropTests {
     #expect(delivered == [[first.id, second.id]])
   }
 
-  @Test(.timeLimit(.minutes(1)))
-  func aPastedPictureOfAnyImageTypeBecomesAnAttachment() async throws {
-    let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { context in
+  @Test nonisolated func aPastedPictureOfAnyImageTypeIsChosenOverText() {
+    let providers = [UTType.png, .heic, .tiff].map { type in
+      let provider = NSItemProvider()
+      provider.registerDataRepresentation(for: type, visibility: .all) { completion in
+        completion(nil, nil)
+        return nil
+      }
+      return provider
+    }
+    let text = NSItemProvider(object: "text" as NSString)
+
+    let chosen = AttachmentDrop.pictures(in: [text] + providers)
+
+    #expect(chosen.map(\.1) == [.png, .heic, .tiff])
+    #expect(chosen.map(\.0) == providers)
+  }
+
+  @Test nonisolated func aPastedPictureBecomesAJpegAttachment() throws {
+    let data = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { context in
       context.cgContext.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
     }
-    let data = try #require(image.pngData())
-    let provider = NSItemProvider()
-    provider.registerDataRepresentation(for: .png, visibility: .all) { completion in
-      completion(data, nil)
-      return nil
-    }
 
-    let loaded = await withCheckedContinuation { continuation in
-      let text = NSItemProvider(object: "text" as NSString)
-      AttachmentDrop.paste([text, provider], in: Self.account) {
-        continuation.resume(returning: $0)
-      }
-    }
-    defer { loaded.forEach(AttachmentLoader.remove) }
+    let loaded = try #require(AttachmentDrop.picture(from: data, in: Self.account))
+    defer { AttachmentLoader.remove(loaded) }
 
-    #expect(loaded.map(\.mimeType) == ["image/jpeg"])
+    #expect(loaded.mimeType == "image/jpeg")
+  }
+
+  @Test nonisolated func pastedBytesThatAreNotAPictureAreSkipped() {
+    #expect(AttachmentDrop.picture(from: Data("x".utf8), in: Self.account) == nil)
+    #expect(AttachmentDrop.picture(from: nil, in: Self.account) == nil)
   }
 
   @Test func filesAreTakenOnlyWhereTheComposerIsShown() {

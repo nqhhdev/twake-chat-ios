@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Until LIMIT seconds pass, records every SAMPLE_INTERVAL seconds the load and the busiest processes in
-# OUT_DIR/load.txt. Once the app that hosts the tests has used under STALL_CPU_PERCENT of one core for a whole
-# interval, it samples it: one sample per interval and one at a time, at low priority, until STALL_SAMPLES samples of
+# OUT_DIR/load.txt. The hosts are the app that hosts the tests and the xctest process of the package tests. Once they
+# have used under STALL_CPU_PERCENT of one core for a whole interval, or TEST_OUTPUT has shown no newly finished test
+# for STALL_SILENCE seconds although they are busy, it samples them: one sample per interval and one at a time, at low priority, until STALL_SAMPLES samples of
 # one stall are written or STALL_TRIES were tried, keeping the newest SAMPLE_KEEP. A host that has used under
 # STARTED_CPU seconds in all has not started its tests (it is still being launched) and is left alone. pgrep, ps and
-# pkill can hang: each is killed and left after COMMAND_LIMIT seconds. TEST_OUTPUT does not decide: the SDK keeps logging while the tests stand
-# still, and the test lines can arrive only after a stall. OUT_DIR/stalls.txt and the job log get the time and the
+# pkill can hang: each is killed and left after COMMAND_LIMIT seconds. Only the finished tests in TEST_OUTPUT count, not
+# its size: the SDK keeps logging while the tests stand still. The test lines can arrive late, which costs a few samples
+# of a host that was not stalled. OUT_DIR/stalls.txt and the job log get the time and the
 # last finished test known by then, and the job log also the main thread of the first sample of a stall that has one (its
 # heaviest path, the 40 innermost lines). A sample still running after SAMPLE_LIMIT seconds is killed and its file says so. If
 # nothing stopped it by LIMIT, samples the running test processes and interrupts the caller's xcodebuild, which then
@@ -26,6 +28,7 @@ per_stall="${STALL_SAMPLES:-3}"
 max_tries="${STALL_TRIES:-6}"
 started_cpu="${STARTED_CPU:-3}"
 command_limit="${COMMAND_LIMIT:-5}"
+silence="${STALL_SILENCE:-30}"
 scratch="${TMPDIR:-/tmp}/stop-hung-tests.$$"
 trap 'rm -f "$scratch" "$scratch.written" "$scratch.taken"' EXIT
 each="${SAMPLE_LIMIT:-90}"
@@ -37,6 +40,8 @@ checked=$SECONDS
 tries=0
 stall=0
 counters=""
+finished=""
+quiet_since=0
 
 stopped() {
   [[ -z "${!-}" ]] || kill -- "-$!" 2>/dev/null
@@ -217,7 +222,9 @@ watch() {
     sleep $((left < interval ? left : interval))
     ((SECONDS < limit)) || break
     record
-    found="$(bounded pgrep -f 'TwakeChat\.app/TwakeChat')"
+    latest="$(last_finished)"
+    [[ "$latest" == "$finished" ]] || { finished="$latest"; quiet_since=$SECONDS; }
+    found="$(bounded pgrep -f 'TwakeChat\.app/TwakeChat|Agents/xctest')"
     (($? != 124)) || continue
     found="$(tr '\n' ' ' <<<"$found")"
     total="$(cpu_time $found)" || continue
@@ -230,7 +237,8 @@ watch() {
     [[ -n "${pids// /}" && "$pids" == "$before_pids" ]] || { tries=0; continue; }
     awk -v used="$used" -v started="$started_cpu" 'BEGIN { exit !(used >= started) }' || continue
     spent="$(awk -v now="$used" -v before="$before" 'BEGIN { printf "%.2f", now - before }')"
-    if ! awk -v spent="$spent" -v since="$since" -v percent="$percent" 'BEGIN { exit !(spent * 100 < since * percent) }'; then
+    if ! awk -v spent="$spent" -v since="$since" -v percent="$percent" 'BEGIN { exit !(spent * 100 < since * percent) }' &&
+      ! { [[ -n "$finished" ]] && ((SECONDS - quiet_since >= silence)); }; then
       tries=0
       continue
     fi
