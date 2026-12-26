@@ -48,15 +48,22 @@ final class PerformanceBudgetTests: XCTestCase {
     ).firstMatch
     var loadingSwipes = 0
     while !first.exists, loadingSwipes < 600 {
-      timeline.swipeDown(velocity: .fast)
+      scroll(timeline, from: 0.25, to: 0.95)
       loadingSwipes += 1
+      if loadingSwipes % 6 == 0 { scroll(timeline, from: 0.9, to: 0.2) }
     }
     XCTAssertTrue(first.exists, "\(oldest) after \(loadingSwipes) swipes")
     let options = Self.options
-    let swipes = max(1, loadingSwipes / (options.iterationCount + 1))
+    let swipes = max(1, loadingSwipes / (2 * (options.iterationCount + 1)))
     measure(metrics: [XCTOSSignpostMetric.scrollDecelerationMetric], options: options) {
-      for _ in 0..<swipes { timeline.swipeUp(velocity: .fast) }
+      for _ in 0..<swipes { scroll(timeline, from: 0.8, to: 0.35) }
     }
+  }
+
+  @MainActor private func scroll(_ view: XCUIElement, from: CGFloat, to: CGFloat) {
+    view.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(
+      forDuration: 0.05,
+      thenDragTo: view.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
   }
 
   @MainActor func testChatListScrollHitches() {
