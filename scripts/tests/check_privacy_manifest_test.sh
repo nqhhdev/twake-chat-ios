@@ -41,12 +41,12 @@ product() {
 
 tree() {
   local dir
-  for dir in TwakeChat TwakeChatNSE TwakeChatShare; do
+  for dir in TwakeChat TwakeChatNSE TwakeChatShare TwakeChatWidgets; do
     put "$1" "$dir/PrivacyInfo.xcprivacy" "$(manifest UserDefaults)"
     put "$1" "$dir/Main.swift" 'let value = 1'
   done
   put "$1" TwakeChat.xcodeproj/project.pbxproj \
-    "$(product TwakeChat Room Shared; product TwakeChatNSE Shared; product TwakeChatShare)"
+    "$(product TwakeChat Room Shared; product TwakeChatNSE Shared; product TwakeChatShare; product TwakeChatWidgets)"
   put "$1" Packages/Features/Room/Package.swift '.product(name: "Deep", package: "Deep")'
   put "$1" Packages/Features/Room/Sources/Room/Room.swift 'let value = 1'
   put "$1" Packages/Shared/Package.swift 'let package = 1'
@@ -110,7 +110,7 @@ run look-alikes
 expect look-alikes "exits 0" test "$status" -eq 0
 
 tree unknown-product
-put unknown-product TwakeChat.xcodeproj/project.pbxproj "$(product TwakeChatNSE; product TwakeChatShare)"
+put unknown-product TwakeChat.xcodeproj/project.pbxproj "$(product TwakeChatNSE; product TwakeChatShare; product TwakeChatWidgets)"
 fails_with unknown-product "no target TwakeChat in"
 
 tree suite-without-1c8f
@@ -123,7 +123,7 @@ fails_with suite-split-lines "TwakeChatShare" "1C8F.1"
 
 tree suite-with-1c8f
 put suite-with-1c8f Packages/Shared/Sources/Shared/Shared.swift 'let d = UserDefaults(suiteName: group)'
-for dir in TwakeChat TwakeChatNSE TwakeChatShare; do
+for dir in TwakeChat TwakeChatNSE TwakeChatShare TwakeChatWidgets; do
   put suite-with-1c8f "$dir/PrivacyInfo.xcprivacy" "$(manifest UserDefaults | sed 's/X\.1/1C8F.1/')"
 done
 run suite-with-1c8f

@@ -72,6 +72,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private let makeRoot: MakeRoot
   @ObservationIgnored private let relay: SessionRelay
   @ObservationIgnored private let badges: AccountBadges?
+  @ObservationIgnored let widgets: Widgets?
   @ObservationIgnored private let calls: AccountCallAvailability?
   @ObservationIgnored private let scrollPlaces: ScrollPlaceStore?
   @ObservationIgnored private let callAvailability: (any CallAvailabilitySource)?
@@ -116,6 +117,7 @@ final class AccountsCoordinator {
     messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
     background: any BackgroundAssertions = SystemBackgroundAssertions(),
     leftovers: LeftoverStoreSweep? = nil, meetingReminders: MeetingReminders? = nil,
+    widgets: Widgets? = nil,
     openOutside: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0) },
     stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = {
       $0.stopRemoteNotifications()
@@ -149,6 +151,7 @@ final class AccountsCoordinator {
     self.makeRoot = claimingRoot
     self.relay = relay
     self.badges = badges
+    self.widgets = widgets
     self.calls = calls
     self.scrollPlaces = scrollPlaces
     self.callAvailability = callAvailability
@@ -189,6 +192,7 @@ final class AccountsCoordinator {
       Task { await self?.decline(ring) }
     }
     root.shareSuggestions.accountUserId = activeUserId
+    widgets?.refresh()
     if storedList != nil { leftoverSweep = Task { await leftovers?.run() } }
     webDataSweep = Task { [weak self] in
       let stored = await storedWebData()
@@ -484,6 +488,20 @@ final class AccountsCoordinator {
     }
   }
 
+  func open(_ link: WidgetLink) async {
+    guard list.account(userId: link.userId) != nil else { return }
+    if link.userId != activeUserId {
+      guard callCenter.call == nil else {
+        callCenter.minimize()
+        notice = .callInProgress
+        return
+      }
+      await switchTo(userId: link.userId)
+      guard link.userId == activeUserId else { return }
+    }
+    root.links.open(roomId: link.roomId)
+  }
+
   func openShare() async {
     if let userId = inbox?.pending()?.accountUserId, userId != activeUserId,
       list.account(userId: userId) != nil
@@ -546,6 +564,7 @@ final class AccountsCoordinator {
       badges?.forget(slot)
       calls?.forget(slot)
       scrollPlaces?.forget(slot)
+      await widgets?.remove(slot)
       reloadList()
       if list.accounts.isEmpty { stopRemoteNotifications(root.push) }
       if slot == rootSlot { callCenter.stopIncomingRings() }
@@ -564,6 +583,7 @@ final class AccountsCoordinator {
       if !userIds.contains(userId) { notice = .signInAgain(userIds + [userId]) }
     case .storeCleared(let failed):
       if failed { notice = .cacheNotCleared }
+      await widgets?.remove(slot)
       if let userId = list.account(slot: slot)?.userId {
         await meetingReminders?.forget(userId: userId)
       }

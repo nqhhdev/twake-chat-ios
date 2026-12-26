@@ -64,6 +64,7 @@ final class AppLock: AppLockSettings {
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let shared: SharedAppLock?
   @ObservationIgnored var onChange: (@MainActor () -> Void)?
+  @ObservationIgnored var onEnabledChange: (@MainActor () -> Void)?
   @ObservationIgnored private(set) lazy var windows = LockWindows(
     lock: self, notifications: notifications)
   @ObservationIgnored private let notifications: NotificationCenter
@@ -205,6 +206,7 @@ final class AppLock: AppLockSettings {
     defaults.set(enabled, forKey: Self.enabledKey)
     shared?.record(enabled)
     onChange?()
+    onEnabledChange?()
   }
 }
 

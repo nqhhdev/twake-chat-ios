@@ -15,7 +15,7 @@ struct RoomMeetingsProxy: RoomMeetingsRepository {
         accountId: Self.account(client), roomId: roomId, request: request)
     else { return nil }
     let states = RoomMeetingState.read(events: state.events)
-    await client.meetingCards.keep(states, roomId: roomId)
+    await client.meetingCards.keep(states, roomId: roomId, order: state.order)
     return states
   }
 

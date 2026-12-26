@@ -4,6 +4,7 @@ import Domain
 import Foundation
 import MatrixData
 @preconcurrency import UserNotifications
+import WidgetKit
 import os
 
 final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
@@ -182,7 +183,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
   private static func badge(_ unreadCount: Int?, slot: AccountSlot, accounts: AccountList) -> Int? {
     guard let unreadCount else { return nil }
     guard let badges = AccountBadges.inAppGroup() else { return unreadCount }
-    badges.record(unreadCount, for: slot)
+    WidgetBadgeReload { WidgetCenter.shared.reloadAllTimelines() }
+      .record(unreadCount, for: slot, in: badges)
     return badges.total(for: accounts, including: slot)
   }
 

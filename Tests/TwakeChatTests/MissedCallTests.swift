@@ -4,6 +4,7 @@ import AuthenticationTestSupport
 import Domain
 import DomainTestSupport
 import Foundation
+import MatrixData
 import RoomTestSupport
 import Testing
 import UserNotifications
@@ -97,7 +98,9 @@ struct MissedCallTests {
     try? FileManager.default.removeItem(at: root)
   }
 
-  private func coordinator(_ check: ScriptedCheck, appLock: AppLock? = nil)
+  private func coordinator(
+    _ check: ScriptedCheck, appLock: AppLock? = nil, widgets: Widgets? = nil
+  )
     -> AccountsCoordinator
   {
     let inbox = SharedInbox(root: root.appending(path: "Inbox", directoryHint: .isDirectory))
@@ -106,6 +109,7 @@ struct MissedCallTests {
       notifications: notifications, callCenter: center, callSystem: reporter, clock: TestClock(),
       temporaryFiles: TemporaryFiles(root: root.appending(path: "Temporary")),
       storedWebData: { [] }, removeWebData: { _ in }, messageTexts: MessageTextCache(),
+      widgets: widgets,
       makeRoot: { _, _ in
         RootCoordinator(
           repository: FakeAuthenticationRepository(), appLock: appLock,
@@ -122,6 +126,45 @@ struct MissedCallTests {
     CallRing(
       roomId: "!room:a", eventId: "$ring", roomName: "Team", isVoice: isVoice,
       expiresAt: Date().addingTimeInterval(endsIn), accountUserId: account)
+  }
+
+  @Test func aWidgetLinkOpensItsRoomOnlyForAnAccountOfThisDevice() async {
+    defer { cleanUp() }
+    let accounts = coordinator(ScriptedCheck())
+
+    await accounts.open(WidgetLink(userId: "@stranger:a", roomId: "!room:a"))
+    #expect(accounts.root.links.opening == nil)
+
+    await accounts.open(WidgetLink(userId: "@alice:a", roomId: "!room:a"))
+    #expect(accounts.root.links.opening?.roomId == "!room:a")
+  }
+
+  @Test(arguments: [
+    SessionChange.signedOut(userId: "@alice:a"), .storeCleared(failed: false),
+  ])
+  func signOutAndClearCacheRemoveTheRoomsFromTheWidget(change: SessionChange) async throws {
+    defer { cleanUp() }
+    let store = WidgetSnapshotStore(containerURL: root)
+    let account = WidgetSnapshot.Account(
+      slot: AccountSlot.legacy.id, userId: "@alice:a", unreadTotal: 3,
+      rooms: [WidgetSnapshot.Room(id: "!room:a", name: "Secret room", unread: 3)])
+    try store.save(try #require(WidgetSnapshot(accounts: [account]).encoded()))
+    let registry = registry
+    let widgets = Widgets(
+      setting: WidgetPreviewSetting(suiteName: "widgets-283-\(UUID().uuidString)"),
+      writer: WidgetSnapshotWriter(
+        store: store,
+        environment: WidgetEnvironment(
+          accounts: { registry.load() }, appLockIsOn: { false }, showsPreviews: { false },
+          count: { _ in nil }, reload: {}),
+        clock: ContinuousClock()),
+      registry: registry, background: SystemBackgroundAssertions())
+    let accounts = coordinator(ScriptedCheck(), widgets: widgets)
+
+    await accounts.sessionChanged(change, in: .legacy)
+
+    let data = store.data() ?? Data()
+    #expect(!String(decoding: data, as: UTF8.self).contains("Secret room"))
   }
 
   @Test func anExpiredRingLeavesOneMissedCall() async throws {

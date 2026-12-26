@@ -61,6 +61,11 @@ final class LinkRouter {
     return true
   }
 
+  func open(roomId: String) {
+    errorMessage = nil
+    opening = Opening(roomId: roomId, eventId: nil)
+  }
+
   func follow(_ idOrAlias: String, eventId: String?, via: [String]) async {
     guard let rooms else { return }
     do {

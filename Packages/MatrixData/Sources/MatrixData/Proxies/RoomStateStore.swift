@@ -3,6 +3,7 @@ import Foundation
 
 struct RoomStateEvents: @unchecked Sendable {
   let events: [[String: Any]]
+  var order = 0
 
   static let empty = RoomStateEvents(events: [])
 }
@@ -69,6 +70,9 @@ actor RoomStateStore {
   private var cache: [Key: Entry] = [:]
   private var generation: [Key: Int] = [:]
   private var inflight: [Key: Task<RoomStateEvents?, Never>] = [:]
+  private var loads = 0
+  var waitingMarks: [String: [String: String]] = [:]
+  var refreshingMeetings: Set<String> = []
   private let memoryWarnings: MemoryWarnings
 
   init(
@@ -99,32 +103,53 @@ actor RoomStateStore {
     cache[Key(accountId: accountId, roomId: roomId)]?.events
   }
 
+  func isReading(accountId: String, roomId: String) -> Bool {
+    inflight[Key(accountId: accountId, roomId: roomId)] != nil
+  }
+
   func read(accountId: String, roomId: String, request: URLRequest) async -> RoomStateEvents? {
     let key = Key(accountId: accountId, roomId: roomId)
+    let first = await fetch(key, request: request)
+    guard first.isOutdated else { return first.events }
+    return await fetch(key, request: request).events
+  }
+
+  private func fetch(_ key: Key, request: URLRequest) async -> (
+    events: RoomStateEvents?, isOutdated: Bool
+  ) {
     if let entry = cache[key], now().timeIntervalSince(entry.at) < ttl {
-      return entry.events
-    }
-    if let task = inflight[key] {
-      return await task.value
+      return (entry.events, false)
     }
     let token = generation[key, default: 0]
-    let session = session
-    var sent = request
-    sent.cachePolicy = .reloadIgnoringLocalCacheData
-    let task = Task { await Self.load(session: session, request: sent) }
-    inflight[key] = task
-    let loaded = await task.value
-    inflight[key] = nil
-    if let loaded, generation[key, default: 0] == token {
-      cache[key] = Entry(events: loaded, at: now())
-      return loaded
+    let task: Task<RoomStateEvents?, Never>
+    if let running = inflight[key] {
+      task = running
+    } else {
+      let session = session
+      var sent = request
+      sent.cachePolicy = .reloadIgnoringLocalCacheData
+      loads += 1
+      let order = loads
+      task = Task {
+        var loaded = await Self.load(session: session, request: sent)
+        loaded?.order = order
+        return loaded
+      }
+      inflight[key] = task
     }
-    return loaded
+    let loaded = await task.value
+    guard generation[key, default: 0] == token else { return (loaded, true) }
+    inflight[key] = nil
+    if let loaded {
+      cache[key] = Entry(events: loaded, at: now())
+    }
+    return (loaded, false)
   }
 
   func invalidate(accountId: String, roomId: String) {
     let key = Key(accountId: accountId, roomId: roomId)
     cache[key] = nil
+    inflight[key] = nil
     generation[key, default: 0] += 1
   }
 
