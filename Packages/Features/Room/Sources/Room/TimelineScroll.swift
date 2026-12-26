@@ -147,18 +147,7 @@ struct TimelineScroll: View {
       let offset = viewModel.restoreOffset
       missedScroll = nil
       viewModel.restoreTarget = nil
-      Task {
-        try? await Task.sleep(for: .milliseconds(100))
-        guard visibleRows.ids.contains(target) else { return }
-        if offset != 0, !didInteract, let frame = visibleRows.frames[target] {
-          scroll(
-            to: target,
-            anchorY: VisibleRows.anchorY(
-              distance: offset, rowHeight: frame.height,
-              viewportHeight: visibleRows.viewport.height))
-        }
-        viewModel.restoreSettled(isAtBottom: isAtBottom)
-      }
+      Task { await settle(on: target, offset: offset) }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
       visibleRows.ids = Set(ids)
@@ -169,9 +158,9 @@ struct TimelineScroll: View {
         didInteract = true
         viewModel.readerMoved()
         if isNearTop || isNearBottom { pulls += 1 }
-      } else if phase == .idle, didInteract {
+      } else if phase == .idle {
+        if didInteract, isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
         didInteract = false
-        if isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
         rememberPlace()
       }
     }
@@ -295,6 +284,7 @@ struct TimelineScroll: View {
     .overlay(alignment: .bottomTrailing) {
       if !isAtBottom, !viewModel.isFocused {
         Button {
+          viewModel.readerChose()
           viewModel.reachedLatest()
           missedScroll = nil
           withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
@@ -329,6 +319,34 @@ struct TimelineScroll: View {
         )
         .padding(16)
         .transition(.scale(scale: 0.6).combined(with: .opacity))
+      }
+    }
+  }
+
+  private func settle(on target: String, offset: Double) async {
+    var restore = RestoreScroll()
+    while !Task.isCancelled {
+      try? await Task.sleep(for: RestoreScroll.interval)
+      let frame = visibleRows.ids.contains(target) ? visibleRows.frames[target] : nil
+      switch restore.next(isShown: frame != nil, isDragging: didInteract) {
+      case .wait:
+        continue
+      case .scrollAgain:
+        scroll(to: target, anchorY: RoomMetrics.topAnchor.y)
+      case .place:
+        if offset != 0, let frame {
+          scroll(
+            to: target,
+            anchorY: VisibleRows.restoreAnchorY(
+              distance: offset, rowHeight: frame.height,
+              viewportHeight: visibleRows.viewport.height))
+        }
+        return viewModel.restoreSettled(isAtBottom: isAtBottom)
+      case .giveUp:
+        if visibleRows.ids.isEmpty { position.scrollTo(edge: .bottom) }
+        return viewModel.restoreMissed()
+      case .abandon:
+        return viewModel.restoreSettled(isAtBottom: isAtBottom)
       }
     }
   }

@@ -38,9 +38,21 @@ extension VisibleRows {
     return ReadingPlace(rowId: id, anchorY: anchorY)
   }
 
+  static func restoreAnchorY(
+    distance: CGFloat, rowHeight: CGFloat, viewportHeight: CGFloat
+  ) -> CGFloat {
+    let room = viewportHeight - rowHeight
+    guard room <= -1 else {
+      return anchorY(distance: distance, rowHeight: rowHeight, viewportHeight: viewportHeight)
+    }
+    return max(distance / room, 0)
+  }
+
   func placeToSave(messages: [String]) -> (rowId: String, offset: Double)? {
     let shown = onScreen(messages)
-    guard let id = shown.first(where: keepsItsDistance) ?? shown.first, let frame = frames[id]
+    let tall = shown.first.flatMap { frames[$0] }.map { $0.height > viewport.height } ?? false
+    let chosen = tall ? shown.first : shown.first(where: keepsItsDistance) ?? shown.first
+    guard let id = chosen, let frame = frames[id]
     else { return nil }
     return (id, Double((frame.minY - viewport.minY).rounded()))
   }

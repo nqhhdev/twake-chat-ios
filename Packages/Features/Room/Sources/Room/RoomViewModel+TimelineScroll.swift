@@ -146,7 +146,7 @@ extension RoomViewModel {
     }
     didRestoreScroll = true
     releaseUnreadHold()
-    endDividerSeek()
+    readerChose()
     jumpSequence += 1
     isOpeningPlace = false
     let jump = jumpSequence
@@ -261,7 +261,9 @@ extension RoomViewModel {
   /// Keeps where the chat is left: on the newest message, or the message at the top of the screen (the first one at
   /// or after `topRowId`, which may be a day divider). Nothing is kept for a thread.
   public func rememberScroll(isAtBottom: Bool, topRowId: String?, offset: Double = 0) {
-    guard let scrollMemory, place == nil, case .loaded = state else { return }
+    guard let scrollMemory, place == nil, case .loaded = state, !isHoldingForUnread,
+      placeSeek != .seeking, !keepsStoredPlace, !isPlacingRestore
+    else { return }
     let position: TimelineScrollMemory.Position =
       if !isAtBottom, let topRowId, let eventId = firstEventId(atOrAfterRow: topRowId) {
         .message(eventId: eventId, offset: offset)
@@ -275,19 +277,27 @@ extension RoomViewModel {
   /// a message opens there instead, and a message no longer loaded leaves the chat on its newest message, as on the
   /// web.
   func restoreScroll(in list: [TimelineItem]) {
-    guard !didRestoreScroll, !list.isEmpty else { return }
+    guard !didRestoreScroll, placeSeek != .seeking, !list.isEmpty else { return }
     didRestoreScroll = true
     guard pendingEventId == nil else { return }
     if let saved = unread.savedEventId, let row = rowId(containingEvent: saved) {
-      restoreOffset = unread.savedOffset
-      restoreTarget = row
+      restore(row, offset: unread.savedOffset)
       holdReadReceiptForNewMessages()
-    } else if unread.position?.isAllRead != true,
+      return
+    }
+    if unread.savedEventId != nil { keepsStoredPlace = true }
+    if unread.position?.isAllRead != true,
       rows.contains(where: { $0.id == Self.unreadDividerId })
     {
-      restoreOffset = 0
-      restoreTarget = Self.unreadDividerId
+      restore(Self.unreadDividerId, offset: 0)
     }
+  }
+
+  func restore(_ rowId: String, offset: Double) {
+    didRestoreScroll = true
+    isPlacingRestore = true
+    restoreOffset = offset
+    restoreTarget = rowId
   }
 
   /// The event id of the first message shown in or after the row `rowId`.
@@ -306,7 +316,7 @@ extension RoomViewModel {
   }
 
   /// The row that shows `eventId`: its own, or the album it belongs to.
-  private func rowId(containingEvent eventId: String) -> String? {
+  func rowId(containingEvent eventId: String) -> String? {
     for row in rows {
       switch row {
       case .message(let model) where model.message.eventId == eventId: return row.id

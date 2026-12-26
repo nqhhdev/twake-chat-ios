@@ -12,17 +12,19 @@ public struct UnreadState: Equatable, Sendable {
   var savedOffset: Double = 0
 }
 
-enum DividerSeek {
+enum PlaceSeek {
   case off, armed, seeking
 }
 
 extension RoomViewModel {
   static let unreadDividerId = "new-messages-divider"
   static let maxPagesToFirstUnread = 3
+  static let maxPagesToSavedPlace = 20
   static let shownUnreadLimit = 99
 
   func prepareUnread() async {
-    dividerSeek = .off
+    if placeSeek == .seeking, unread.savedEventId != nil { keepsStoredPlace = true }
+    placeSeek = .off
     guard capturesReadPosition else { return }
     let position = await repository.readPosition()
     capturesReadPosition = false
@@ -32,6 +34,8 @@ extension RoomViewModel {
       restoreTarget = nil
     }
     sentReceipts = false
+    keepsStoredPlace = false
+    isPlacingRestore = false
     unread = UnreadState(position: position, openedAt: now())
     if case .message(let eventId, let offset) = scrollMemory?.position(ofRoom: roomId) {
       unread.savedEventId = eventId
@@ -44,15 +48,13 @@ extension RoomViewModel {
       isTimelineShown = false
       state = .loading
     }
-    if !isRestoring {
-      holdForUnread()
-      if isHoldingForUnread { dividerSeek = .armed }
-    }
+    if !isRestoring { holdForUnread() }
   }
 
   private func holdForUnread() {
     guard unread.position?.isOffline != true else { return }
     isHoldingForUnread = true
+    placeSeek = .armed
     unreadDeadline = Task { [weak self] in
       guard let self else { return }
       await waitForUnreadLimit(unreadHoldLimit)
@@ -69,20 +71,29 @@ extension RoomViewModel {
     }
     noteStart(in: list)
     holdForSavedPlace(in: list)
-    guard isHoldingForUnread else { return show(list) }
+    guard isHoldingForUnread else {
+      show(list)
+      if placeSeek == .seeking, !list.isEmpty { startPaging() }
+      return
+    }
     heldItems = list
     rowsGeneration += 1
     resumeRowWaiters()
     if reachesPlace(list) {
       releaseUnreadHold()
-    } else if !list.isEmpty, unreadPaging == nil {
-      unreadPaging = Task { [weak self] in await self?.pageToUnread() }
+    } else if !list.isEmpty {
+      startPaging()
     }
   }
 
+  private func startPaging() {
+    guard unreadPaging == nil else { return }
+    unreadPaging = Task { [weak self] in await self?.pageToUnread() }
+  }
+
   private func holdForSavedPlace(in list: [TimelineItem]) {
-    guard unread.savedEventId != nil, !isHoldingForUnread, !didRestoreScroll, pendingEventId == nil,
-      !reachedStart, !reachesPlace(list)
+    guard unread.savedEventId != nil, !isHoldingForUnread, !didRestoreScroll, placeSeek != .seeking,
+      pendingEventId == nil, !reachedStart, !reachesPlace(list)
     else { return }
     holdForUnread()
   }
@@ -100,53 +111,83 @@ extension RoomViewModel {
   func releaseUnreadHold() {
     guard isHoldingForUnread else { return }
     let held = heldItems
-    stopUnreadHold()
-    if dividerSeek == .armed {
-      dividerSeek = held.map { reachesPlace($0) } == true ? .off : .seeking
+    endHold()
+    if placeSeek == .armed {
+      placeSeek = held.map { reachesPlace($0) } == true ? .off : .seeking
     }
+    if placeSeek != .seeking { unreadPaging?.cancel() }
     if let held { show(held) }
-    if unread.savedEventId == nil || held?.isEmpty == false { didRestoreScroll = true }
+    if placeSeek != .seeking, unread.savedEventId == nil || held?.isEmpty == false {
+      didRestoreScroll = true
+    }
   }
 
-  func stopUnreadHold() {
+  private func endHold() {
     isHoldingForUnread = false
     heldItems = nil
     unreadDeadline?.cancel()
     unreadDeadline = nil
-    unreadPaging?.cancel()
-    unreadPaging = nil
-    dividerSeekDeadline?.cancel()
-    dividerSeekDeadline = nil
   }
 
-  func seekDivider(in list: [TimelineItem]) {
-    guard dividerSeek == .seeking, !list.isEmpty else { return }
-    if rows.contains(where: { $0.id == Self.unreadDividerId }) {
-      unreadTarget = Self.unreadDividerId
-      endDividerSeek()
-    } else if reachesPlace(list) {
-      endDividerSeek()
-    } else if dividerSeekDeadline == nil {
-      dividerSeekDeadline = Task { [weak self] in
-        guard let self else { return }
-        await waitForSeekLimit(dividerSeekLimit)
-        guard !Task.isCancelled else { return }
-        endDividerSeek()
+  func stopUnreadHold() {
+    endHold()
+    unreadPaging?.cancel()
+    unreadPaging = nil
+    seekDeadline?.cancel()
+    seekDeadline = nil
+  }
+
+  func seekPlace(in list: [TimelineItem]) {
+    guard placeSeek == .seeking, !list.isEmpty else { return }
+    if let saved = unread.savedEventId {
+      if let row = rowId(containingEvent: saved) {
+        restore(row, offset: unread.savedOffset)
+        holdReadReceiptForNewMessages()
+        endPlaceSeek()
+        return
       }
+    } else if rows.contains(where: { $0.id == Self.unreadDividerId }) {
+      unreadTarget = Self.unreadDividerId
+      endPlaceSeek()
+      return
+    } else if reachesPlace(list) {
+      endPlaceSeek()
+      return
+    }
+    guard seekDeadline == nil else { return }
+    seekDeadline = Task { [weak self] in
+      guard let self else { return }
+      await waitForSeekLimit(seekLimit)
+      guard !Task.isCancelled else { return }
+      endPlaceSeek(keepingStored: true)
     }
   }
 
-  func endDividerSeek() {
-    let wasSeeking = dividerSeek == .seeking
-    dividerSeek = .off
-    dividerSeekDeadline?.cancel()
-    dividerSeekDeadline = nil
-    if wasSeeking { scheduleMarkRead() }
+  func endPlaceSeek(keepingStored: Bool = false) {
+    let wasSeeking = placeSeek == .seeking
+    placeSeek = .off
+    seekDeadline?.cancel()
+    seekDeadline = nil
+    guard wasSeeking else { return }
+    unreadPaging?.cancel()
+    didRestoreScroll = true
+    if keepingStored, unread.savedEventId != nil { keepsStoredPlace = true }
+    scheduleMarkRead()
+  }
+
+  func readerChose() {
+    keepsStoredPlace = false
+    isPlacingRestore = false
+    endPlaceSeek()
   }
 
   private func pageToUnread() async {
+    let limit =
+      unread.savedEventId == nil ? Self.maxPagesToFirstUnread : Self.maxPagesToSavedPlace
     var pages = 0
-    while pages < Self.maxPagesToFirstUnread, isHoldingForUnread, !reachedStart, !Task.isCancelled {
+    while pages < limit, isHoldingForUnread || placeSeek == .seeking, !reachedStart,
+      !Task.isCancelled
+    {
       let generation = rowsGeneration
       if !isLoadingOlder {
         guard await loadOlder() else { break }
@@ -239,7 +280,13 @@ extension RoomViewModel {
     scheduleMarkRead()
   }
 
+  func restoreMissed() {
+    isPlacingRestore = false
+    if unread.savedEventId != nil { keepsStoredPlace = true }
+  }
+
   func restoreSettled(isAtBottom: Bool) {
+    isPlacingRestore = false
     guard isAtBottom, place == nil else { return }
     reachedLatest()
   }
@@ -277,7 +324,7 @@ extension RoomViewModel {
 
   func readerMoved() {
     unreadVisit += 1
-    endDividerSeek()
+    readerChose()
     if !readerTouched { readerTouched = true }
   }
 
@@ -285,7 +332,7 @@ extension RoomViewModel {
     guard !isFindingUnread else { return }
     isFindingUnread = true
     defer { isFindingUnread = false }
-    endDividerSeek()
+    readerChose()
     if await showUnreadPlace() { return }
     let visit = unreadVisit
     var pages = 0

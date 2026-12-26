@@ -70,6 +70,22 @@ struct ReadingPlaceTests {
     #expect(saved?.offset == -100)
   }
 
+  @Test func aRowTallerThanTheScreenIsSavedOverTheRowThatStartsBelowIt() {
+    let rows = rows(top: 600)
+    rows.frames["b"] = CGRect(x: 0, y: 0, width: 400, height: 900)
+    rows.frames["a"] = nil
+    rows.frames["c"] = CGRect(x: 0, y: 900, width: 400, height: 100)
+
+    let saved = rows.placeToSave(messages: old)
+
+    #expect(saved?.rowId == "b")
+    #expect(saved?.offset == -600)
+    #expect(
+      VisibleRows.restoreAnchorY(distance: -600, rowHeight: 900, viewportHeight: 600) == 2)
+    #expect(VisibleRows.restoreAnchorY(distance: 40, rowHeight: 900, viewportHeight: 600) == 0)
+    #expect(VisibleRows.restoreAnchorY(distance: 250, rowHeight: 100, viewportHeight: 600) == 0.5)
+  }
+
   @Test func rowsOffTheScreenAndRowsNoLongerShownAreNotThePlace() {
     let rows = rows(top: 150)
     rows.ids = ["c", "d"]

@@ -269,9 +269,11 @@ public final class RoomViewModel {
   @ObservationIgnored var waitForUnreadLimit: (Duration) async -> Void = { limit in
     try? await Task.sleep(for: limit)
   }
-  @ObservationIgnored var dividerSeek = DividerSeek.off
-  @ObservationIgnored var dividerSeekDeadline: Task<Void, Never>?
-  var dividerSeekLimit: Duration = .seconds(5)
+  @ObservationIgnored var placeSeek = PlaceSeek.off
+  @ObservationIgnored var seekDeadline: Task<Void, Never>?
+  @ObservationIgnored var keepsStoredPlace = false
+  @ObservationIgnored var isPlacingRestore = false
+  var seekLimit: Duration = .seconds(5)
   @ObservationIgnored var waitForSeekLimit: (Duration) async -> Void = { limit in
     try? await Task.sleep(for: limit)
   }
@@ -617,7 +619,7 @@ public final class RoomViewModel {
     state = .loaded(list)
     if !list.isEmpty { isTimelineShown = true }
     restoreScroll(in: list)
-    seekDivider(in: list)
+    seekPlace(in: list)
     scheduleMarkRead()
     takePendingJump(in: list)
     if let share = pendingShare {
@@ -753,7 +755,7 @@ public final class RoomViewModel {
 
   func scheduleMarkRead() {
     guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached,
-      dividerSeek != .seeking
+      placeSeek != .seeking
     else {
       return
     }
@@ -784,7 +786,7 @@ public final class RoomViewModel {
     markReadTask = nil
     await pending?.value
     guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached,
-      dividerSeek != .seeking
+      placeSeek != .seeking
     else {
       return
     }
@@ -794,7 +796,7 @@ public final class RoomViewModel {
 
   /// Counts sent messages, so the send button and haptics react to each send.
   public internal(set) var sendCount = 0 {
-    didSet { endDividerSeek() }
+    didSet { readerChose() }
   }
 
   /// The message the timeline scrolls to (a replied-to message, a pin), then clears.
