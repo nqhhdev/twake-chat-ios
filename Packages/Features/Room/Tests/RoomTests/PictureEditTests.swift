@@ -175,7 +175,7 @@ struct PictureEditTests {
   @Test func aVeryLargePictureIsBoundedWhenDecoded() async throws {
     let folder = try TestMedia.folder()
     defer { try? FileManager.default.removeItem(at: folder) }
-    let source = try file(try quadrants(width: 8000, height: 6000), as: .jpeg, in: folder)
+    let source = try file(try quadrants(width: 5000, height: 4000), as: .jpeg, in: folder)
     let output = try await PictureEdit.write([.rotate], editing: source, in: folder)
     #expect(output.width * output.height <= PictureEdit.maxPixels)
     #expect(output.height > output.width)

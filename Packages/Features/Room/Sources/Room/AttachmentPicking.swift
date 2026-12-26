@@ -661,7 +661,9 @@ struct SendPreviewSheet: View {
     .task { limit = await viewModel.media.maxUploadSize() }
     .task(id: EstimateKey(files: items.map(\.fileURL), quality: quality)) {
       estimates = nil
-      estimates = await Self.estimates(items, quality: quality)
+      let sizes = await Self.estimates(items, quality: quality)
+      guard !Task.isCancelled else { return }
+      estimates = sizes
     }
   }
 
