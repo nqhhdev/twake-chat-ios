@@ -54,7 +54,8 @@ public enum LogRedactor {
       let fits = zip(text, shape).allSatisfy { character, expected in
         expected == "0" ? character.isNumber : character == expected
       }
-      return fits && text.dropFirst(shape.count).dropLast().allSatisfy { ".0123456789".contains($0) }
+      let fraction = text.dropFirst(shape.count).dropLast()
+      return fits && fraction.allSatisfy { ".0123456789".contains($0) }
     }
   }
 
