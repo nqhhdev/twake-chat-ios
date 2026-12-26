@@ -127,7 +127,7 @@ struct TimelineRefillTests {
   }
 
   enum Place: CaseIterable {
-    case atTheTop, belowTheButton, cutOffAtTheTop
+    case atTheSavedPlace, atOffsetZero, belowTheButton, cutOffAtTheTop
   }
 
   private static func scrollView(in view: UIView) -> UIScrollView? {
@@ -142,9 +142,14 @@ struct TimelineRefillTests {
       inNavigation: true, visibleRows: visibleRows)
     let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
     let inset = scroll.adjustedContentInset.top
-    if place != .atTheTop {
-      let rowTop = try #require(visibleRows.frames["1"]).minY
-      let offset = place == .belowTheButton ? -inset : rowTop - inset + 20
+    if place != .atTheSavedPlace {
+      let firstTop = try #require(visibleRows.frames["1"]).minY - inset
+      let offset =
+        switch place {
+        case .belowTheButton: -inset
+        case .cutOffAtTheTop: firstTop + 20
+        case .atOffsetZero, .atTheSavedPlace: firstTop
+        }
       scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
       await waitUntil { abs(visibleRows.viewport.minY - (offset + inset)) < 1 }
     }
@@ -152,7 +157,7 @@ struct TimelineRefillTests {
       (visibleRows.frames["2"]?.minY ?? .infinity) - visibleRows.viewport.minY
     }
     let before = onScreen()
-    let rowTop = try #require(visibleRows.frames["2"]).minY
+    let secondTop = try #require(visibleRows.frames["2"]).minY
     let older = (1...20).map { index in
       TimelineItem(
         id: "o\(index)",
@@ -165,7 +170,7 @@ struct TimelineRefillTests {
     repository.publish(older + messages(30))
 
     await waitUntil(within: .seconds(20)) {
-      (visibleRows.frames["2"]?.minY ?? rowTop) > rowTop + 100 && abs(onScreen() - before) < 1
+      (visibleRows.frames["2"]?.minY ?? secondTop) > secondTop + 100 && abs(onScreen() - before) < 1
     }
     #expect(
       abs(onScreen() - before) < 1,

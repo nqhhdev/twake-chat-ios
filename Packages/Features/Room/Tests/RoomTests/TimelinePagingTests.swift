@@ -2,7 +2,6 @@ import Domain
 import DomainTestSupport
 import Foundation
 import RoomTestSupport
-import SwiftUI
 import Testing
 
 @testable import Room
@@ -130,41 +129,22 @@ struct TimelinePagingTests {
     await close(repository, task)
   }
 
-  private func frame(_ minY: CGFloat, height: CGFloat = 40) -> CGRect {
-    CGRect(x: 0, y: minY, width: 390, height: height)
-  }
-
-  private let viewport = CGRect(x: 0, y: 1000, width: 390, height: 600)
-
-  @Test(arguments: [0, -20, 60] as [CGFloat])
-  func theRowAfterTheTopOneKeepsItsOffset(topOffset: CGFloat) async throws {
+  @Test func onlyOlderItemsKeepThePlaceFromTheBottom() async {
     let repository = FakeTimelineRepository()
-    let (viewModel, task) = await open(repository, showing: [item("$9"), item("$10")])
-    let frames = ["$9": frame(1000 + topOffset), "$10": frame(1040 + topOffset)]
+    let (viewModel, task) = await open(repository, showing: [item("$9")])
+    #expect(!viewModel.prependsOlder)
 
-    let anchor = try #require(viewModel.paginationAnchor(frames: frames, viewport: viewport))
+    repository.publish([item("$8"), item("$9")])
+    await waitUntil { viewModel.rows.count == 2 }
+    #expect(viewModel.prependsOlder)
 
-    #expect(anchor.rowId == "$10")
-    #expect(abs(anchor.point.y * (600 - 40) - (topOffset + 40)) < 0.001)
-    await close(repository, task)
-  }
+    repository.publish([item("$8"), item("$9"), item("$10")])
+    await waitUntil { viewModel.rows.count == 3 }
+    #expect(!viewModel.prependsOlder)
 
-  @Test func theTopRowKeepsItsOffsetWhenNoRowFollowsOnTheScreen() async throws {
-    let repository = FakeTimelineRepository()
-    let day = TimelineItem(id: "day", kind: .dayDivider(Date(timeIntervalSince1970: 1_700_000_000)))
-    let (viewModel, task) = await open(repository, showing: [day, item("$9"), item("$10")])
-    let frames = [
-      "day": frame(900, height: 30), "$9": frame(950, height: 800),
-      "$10": frame(1750),
-    ]
-
-    let anchor = try #require(viewModel.paginationAnchor(frames: frames, viewport: viewport))
-
-    #expect(anchor.rowId == "$9")
-    #expect(abs(anchor.point.y * (600 - 800) - -50) < 0.001)
-    #expect(
-      viewModel.paginationAnchor(frames: [:], viewport: viewport)
-        == PaginationAnchor(rowId: "$9", point: RoomMetrics.topAnchor))
+    repository.publish([item("$7"), item("$8"), item("$9"), item("$10"), item("$11")])
+    await waitUntil { viewModel.rows.count == 5 }
+    #expect(!viewModel.prependsOlder)
     await close(repository, task)
   }
 

@@ -177,7 +177,10 @@ struct TimelineScroll: View {
     .defaultScrollAnchor(RoomMetrics.bottomAnchor)
     // Pinning size changes to the bottom while scrolled up would drag the reader with new
     // messages or with a prepend; only the bottom of a chat they are already following stays put.
-    .defaultScrollAnchor(followsBottom ? RoomMetrics.bottomAnchor : nil, for: .sizeChanges)
+    .defaultScrollAnchor(
+      followsBottom || viewModel.prependsOlder ? RoomMetrics.bottomAnchor : nil,
+      for: .sizeChanges
+    )
     .scrollDismissesKeyboard(.interactively)
     .onScrollGeometryChange(for: TimelineScrollGeometry.self) { geometry in
       // The visible rect accounts for the insets (the composer, the safe area), unlike the bare content offset.
@@ -194,9 +197,6 @@ struct TimelineScroll: View {
       isNearBottom = geometry.isNearBottom
       isShort = geometry.isShort
       let nearTop = geometry.isNearTop && !geometry.isShort
-      if !geometry.isNearTop { visibleRows.pageAnchor = nil }
-      visibleRows.isNearTop = nearTop
-      if nearTop, !isNearTop { viewModel.holdReadingPlace() }
       isNearTop = nearTop
     }
     .onScrollGeometryChange(for: CGRect.self) { geometry in
@@ -214,12 +214,10 @@ struct TimelineScroll: View {
     .task(id: newerRequest) {
       if newerRequest != nil { await viewModel.loadNewerAtBottom() }
     }
-    .onAppear { viewModel.visibleRows = visibleRows }
     .task(id: needsOlder) {
       if needsOlder { await viewModel.loadOlderWhileVisible() }
     }
-    .onChange(of: viewModel.rows.map(\.id)) { old, new in
-      restorePaginationAnchor(from: old, to: new)
+    .onChange(of: viewModel.rows.map(\.id)) {
       updateDividerPosition()
     }
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
@@ -344,16 +342,6 @@ struct TimelineScroll: View {
   /// Whether the viewport lies wholly above or below the content, so no row is in view.
   static func showsNothing(visible: CGRect, contentHeight: CGFloat) -> Bool {
     contentHeight > 0 && (visible.minY >= contentHeight || visible.maxY <= 0)
-  }
-
-  /// After older rows are prepended, put the message the user was looking at back where it was, without animation.
-  private func restorePaginationAnchor(from old: [String], to new: [String]) {
-    guard let anchor = visibleRows.pageAnchor, let oldIndex = old.firstIndex(of: anchor.rowId),
-      let newIndex = new.firstIndex(of: anchor.rowId), newIndex > oldIndex
-    else { return }
-    var transaction = Transaction()
-    transaction.disablesAnimations = true
-    withTransaction(transaction) { position.scrollTo(id: anchor.rowId, anchor: anchor.point) }
   }
 
   /// A new bubble grows from its sender's side and rises a little; other rows fade in.

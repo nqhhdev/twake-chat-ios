@@ -9,7 +9,6 @@ extension RoomViewModel {
   @discardableResult
   public func loadOlder() async -> Bool {
     guard !isLoadingOlder, !reachedStart else { return true }
-    holdReadingPlace()
     isLoadingOlder = true
     let epoch = timelineEpoch
     defer { if epoch == timelineEpoch { isLoadingOlder = false } }
@@ -60,32 +59,16 @@ extension RoomViewModel {
     }
   }
 
-  func holdReadingPlace() {
-    guard let visibleRows, visibleRows.isNearTop else { return }
-    visibleRows.pageAnchor = paginationAnchor(
-      frames: visibleRows.shownFrames, viewport: visibleRows.viewport)
-  }
-
-  func paginationAnchor(frames: [String: CGRect], viewport: CGRect) -> PaginationAnchor? {
-    let rows = rows
-    let top =
-      rows.firstIndex { row in
-        guard let frame = frames[row.id] else { return false }
-        return frame.maxY > viewport.minY && frame.minY < viewport.maxY
-      } ?? rows.startIndex
-    let candidates = rows[top...].filter { !$0.isDayDivider }.prefix(2)
-    guard var row = candidates.first else { return nil }
-    if let next = candidates.dropFirst().first, let frame = frames[next.id],
-      frame.minY < viewport.maxY
-    {
-      row = next
+  func noteOlder(in list: [TimelineItem]) {
+    guard case .loaded(let shown) = state,
+      let newest = shown.last(where: { $0.isMessage }),
+      let before = shown.lastIndex(where: { $0.id == newest.id }),
+      let after = list.lastIndex(where: { $0.id == newest.id })
+    else {
+      prependsOlder = false
+      return
     }
-    guard let frame = frames[row.id] else {
-      return PaginationAnchor(rowId: row.id, point: RoomMetrics.topAnchor)
-    }
-    let point = PaginationAnchor.point(
-      offset: frame.minY - viewport.minY, rowHeight: frame.height, viewportHeight: viewport.height)
-    return PaginationAnchor(rowId: row.id, point: point)
+    prependsOlder = after > before && !list[(after + 1)...].contains(where: { $0.isMessage })
   }
 
   private func waitForRunningPage() async {
@@ -345,22 +328,13 @@ extension RoomViewModel {
   }
 }
 
-struct PaginationAnchor: Equatable {
-  let rowId: String
-  let point: UnitPoint
-
-  static func point(offset: CGFloat, rowHeight: CGFloat, viewportHeight: CGFloat) -> UnitPoint {
-    let room = viewportHeight - rowHeight
-    guard abs(room) > 1 else { return RoomMetrics.topAnchor }
-    return UnitPoint(x: 0, y: offset / room)
+extension TimelineItem {
+  fileprivate var isMessage: Bool {
+    if case .message = kind { true } else { false }
   }
 }
 
 extension ChatRow {
-  var isDayDivider: Bool {
-    if case .other(let item) = self, case .dayDivider = item.kind { true } else { false }
-  }
-
   var isMessage: Bool {
     switch self {
     case .message, .album: true
