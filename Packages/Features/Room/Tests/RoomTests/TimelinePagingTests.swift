@@ -164,6 +164,19 @@ struct TimelinePagingTests {
     await close(repository, task)
   }
 
+  @Test func theReadingPlaceIsTheMessageAtTheTopOrTheFirstOneBelowIt() async {
+    let repository = FakeTimelineRepository()
+    let day = TimelineItem(id: "day", kind: .dayDivider(Date(timeIntervalSince1970: 1_700_000_000)))
+    let (viewModel, task) = await open(repository, showing: [day, item("$9"), item("$10")])
+    let ids = viewModel.rows.map(\.id)
+
+    #expect(viewModel.paginationAnchor(topRowId: ids[2]) == ids[2])
+    #expect(viewModel.paginationAnchor(topRowId: "day") == ids[1])
+    #expect(viewModel.paginationAnchor(topRowId: nil) == ids[1])
+    #expect(viewModel.paginationAnchor(topRowId: "the button row") == ids[1])
+    await close(repository, task)
+  }
+
   @Test(arguments: [false, true])
   func aJumpWaitsForTheRunningPageInsteadOfCountingIt(toDay: Bool) async {
     let repository = FakeTimelineRepository()

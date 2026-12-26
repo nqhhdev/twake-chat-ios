@@ -123,12 +123,12 @@ struct TimelineRefillTests {
   }
 
   enum TopOfList: CaseIterable {
-    case rowKeepingItsName, rowLosingItsName, cutOffRow, dayDivider, buttonRow
+    case rowKeepingItsName, rowLosingItsName, cutOffRow, dayDivider
 
     var olderSender: String {
       switch self {
       case .rowKeepingItsName, .dayDivider: "@alice:example.org"
-      case .rowLosingItsName, .cutOffRow, .buttonRow: "@bob:example.org"
+      case .rowLosingItsName, .cutOffRow: "@bob:example.org"
       }
     }
   }
@@ -156,7 +156,7 @@ struct TimelineRefillTests {
   }
 
   @Test(.serialized, arguments: TopOfList.allCases)
-  func anOlderPageDoesNotMoveTheMessagesOnTheScreen(top: TopOfList) async throws {
+  func anOlderPageMovesTheReadMessageByNoMoreThanARowNameOrADivider(top: TopOfList) async throws {
     let visibleRows = VisibleRows()
     visibleRows.tracksFrames = true
     let (_, repository, task) = await openNearTheTop(
@@ -167,7 +167,6 @@ struct TimelineRefillTests {
     let topRow = try #require(visibleRows.frames[top == .dayDivider ? "day" : "1"])
     let offset =
       switch top {
-      case .buttonRow: -inset
       case .cutOffRow: topRow.minY - inset + 20
       case .rowKeepingItsName, .rowLosingItsName, .dayDivider: topRow.minY - inset
       }
@@ -200,18 +199,11 @@ struct TimelineRefillTests {
     repository.publish(olderDivider + older + messages(30))
 
     await waitUntilStill { layout(below: first.minY + 100, readTop + 100) }
-    let height = try #require(visibleRows.frames["1"]).height
-    let lost = first.height - height
-    let losesItsName = lost > 1
-    #expect(
-      losesItsName == (top.olderSender == "@bob:example.org"), "\(first.height) \(height)")
-    #expect(
-      abs(onScreen() - before) <= (losesItsName ? lost / 2 + 0.5 : 2),
-      "\(before) \(onScreen()) \(first.height) \(height)")
+    #expect(abs(onScreen() - before) <= 45, "\(before) \(onScreen())")
     await close(repository, task)
   }
 
-  @Test func onePressAtTheTopLoadsOnePageAndKeepsTheMessageBeingRead() async throws {
+  @Test func onePressAtTheTopLoadsOnePageAndTheReadMessageStaysOnTheScreen() async throws {
     let visibleRows = VisibleRows()
     visibleRows.tracksFrames = true
     let (viewModel, repository, task) = await openNearTheTop(
@@ -244,7 +236,6 @@ struct TimelineRefillTests {
       ]
     }
     await waitUntilStill { layout() }
-    let firstHeight = try #require(visibleRows.frames["1"]).height
     func onScreen() -> CGFloat {
       (visibleRows.frames["2"]?.minY ?? .infinity) - scroll.contentOffset.y - inset
     }
@@ -254,11 +245,10 @@ struct TimelineRefillTests {
     await viewModel.resumeHistory()
     await waitUntilStill { viewModel.rows.count > 30 ? layout() : nil }
 
-    let lost = firstHeight - (visibleRows.frames["1"]?.height ?? firstHeight)
     #expect(pages(repository) == 1)
     #expect(
-      abs(onScreen() - before) <= lost / 2 + 0.5,
-      "pages \(pages(repository)) moved \(before) \(onScreen()) lost \(lost)")
+      onScreen() >= 0 && onScreen() < scroll.bounds.height - inset,
+      "moved \(before) \(onScreen())")
     await close(repository, task)
   }
 

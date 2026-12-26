@@ -29,6 +29,7 @@ struct TimelineScroll: View {
   /// The newest row when the user scrolled up; what arrives after it is counted on the scroll-down button.
   @State private var lastSeenRowId: String?
   @State private var shownLastRowId: String?
+  @State private var pageAnchorId: String?
   @State private var visibleRows: VisibleRows
   @State private var isDividerAbove = false
   @State private var didInteract = false
@@ -68,11 +69,14 @@ struct TimelineScroll: View {
     let showsButton =
       viewModel.offersEarlierMessages && (viewModel.isHistoryPaused || !needsOlder)
     return ZStack {
-      Button(localized("Load earlier messages")) { Task { await viewModel.resumeHistory() } }
-        .buttonStyle(.bordered)
-        .opacity(showsButton ? 1 : 0)
-        .disabled(!showsButton)
-        .accessibilityHidden(!showsButton)
+      Button(localized("Load earlier messages")) {
+        anchorPagination(topRowId: nil)
+        Task { await viewModel.resumeHistory() }
+      }
+      .buttonStyle(.bordered)
+      .opacity(showsButton ? 1 : 0)
+      .disabled(!showsButton)
+      .accessibilityHidden(!showsButton)
       ProgressView()
         .opacity(viewModel.isLoadingOlder ? 1 : 0)
     }
@@ -158,6 +162,7 @@ struct TimelineScroll: View {
       } else if phase == .idle, didInteract {
         didInteract = false
         if isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
+        if isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
       }
     }
     .onChange(of: viewModel.unreadTarget, initial: true) { old, target in
@@ -194,6 +199,8 @@ struct TimelineScroll: View {
       isNearBottom = geometry.isNearBottom
       isShort = geometry.isShort
       let nearTop = geometry.isNearTop && !geometry.isShort
+      if nearTop, !isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
+      if !geometry.isNearTop { pageAnchorId = nil }
       isNearTop = nearTop
     }
     .task(id: topRequest) {
@@ -202,10 +209,14 @@ struct TimelineScroll: View {
     .task(id: newerRequest) {
       if newerRequest != nil { await viewModel.loadNewerAtBottom() }
     }
+    .onChange(of: viewModel.isLoadingOlder) { _, isLoading in
+      if isLoading, isNearTop { anchorPagination(topRowId: position.viewID(type: String.self)) }
+    }
     .task(id: needsOlder) {
       if needsOlder { await viewModel.loadOlderWhileVisible() }
     }
-    .onChange(of: viewModel.rows.map(\.id)) {
+    .onChange(of: viewModel.rows.map(\.id)) { old, new in
+      restorePaginationAnchor(from: old, to: new)
       updateDividerPosition()
     }
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
@@ -330,6 +341,19 @@ struct TimelineScroll: View {
   /// Whether the viewport lies wholly above or below the content, so no row is in view.
   static func showsNothing(visible: CGRect, contentHeight: CGFloat) -> Bool {
     contentHeight > 0 && (visible.minY >= contentHeight || visible.maxY <= 0)
+  }
+
+  private func anchorPagination(topRowId: String?) {
+    pageAnchorId = viewModel.paginationAnchor(topRowId: topRowId)
+  }
+
+  private func restorePaginationAnchor(from old: [String], to new: [String]) {
+    guard let id = pageAnchorId, let oldIndex = old.firstIndex(of: id),
+      let newIndex = new.firstIndex(of: id), newIndex > oldIndex
+    else { return }
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) { position.scrollTo(id: id, anchor: RoomMetrics.topAnchor) }
   }
 
   /// A new bubble grows from its sender's side and rises a little; other rows fade in.
