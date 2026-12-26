@@ -110,6 +110,7 @@ public actor TimelineProxy: TimelineRepository {
       let marks = EventMarks()
       let gifRules = GifRuleEvents()
       let pinChanges = GifRuleEvents(matching: GifRuleEvents.isPins)
+      let meetingChanges = GifRuleEvents(matching: GifRuleEvents.isMeeting)
       for await batch in diffs {
         guard !Task.isCancelled else { continue }
         var changes: [ListDiff<Domain.TimelineItem?>] = []
@@ -119,11 +120,15 @@ public actor TimelineProxy: TimelineRepository {
               sendHandles.note(item)
               gifRules.note(item)
               pinChanges.note(item)
+              meetingChanges.note(item)
               return TimelineItemMapper.item(item, ownUserId: ownUserId, marks: marks)
             })
         }
         if gifRules.takeNew(), let ownUserId {
           await GifRuleFeed.shared.changed(accountId: ownUserId, roomId: roomId)
+        }
+        if meetingChanges.takeNew() {
+          Task { await Self.refreshMeetings(client: client, roomId: roomId) }
         }
         let update = list.apply(changes)
         if pinChanges.takeNew() {

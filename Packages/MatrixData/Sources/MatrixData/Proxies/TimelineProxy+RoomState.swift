@@ -19,6 +19,16 @@ extension TimelineProxy {
     return state.events
   }
 
+  static func refreshMeetings(client: ClientProxy, roomId: String) async {
+    guard
+      let request = ClientServerRequest.make(
+        client: client.client, path: "rooms/\(ClientServerRequest.encode(roomId))/state")
+    else { return }
+    await RoomStateStore.shared.refreshMeetings(
+      accountId: (try? client.userId) ?? "", roomId: roomId, request: request,
+      cards: client.meetingCards)
+  }
+
   public func botCommands() async -> [BotCommand] {
     let events = await roomStateEvents()
     guard !events.isEmpty else { return [] }

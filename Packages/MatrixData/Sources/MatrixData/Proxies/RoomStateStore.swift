@@ -101,30 +101,41 @@ actor RoomStateStore {
 
   func read(accountId: String, roomId: String, request: URLRequest) async -> RoomStateEvents? {
     let key = Key(accountId: accountId, roomId: roomId)
+    let first = await fetch(key, request: request)
+    guard first.isOutdated else { return first.events }
+    return await fetch(key, request: request).events
+  }
+
+  private func fetch(_ key: Key, request: URLRequest) async -> (
+    events: RoomStateEvents?, isOutdated: Bool
+  ) {
     if let entry = cache[key], now().timeIntervalSince(entry.at) < ttl {
-      return entry.events
-    }
-    if let task = inflight[key] {
-      return await task.value
+      return (entry.events, false)
     }
     let token = generation[key, default: 0]
-    let session = session
-    var sent = request
-    sent.cachePolicy = .reloadIgnoringLocalCacheData
-    let task = Task { await Self.load(session: session, request: sent) }
-    inflight[key] = task
-    let loaded = await task.value
-    inflight[key] = nil
-    if let loaded, generation[key, default: 0] == token {
-      cache[key] = Entry(events: loaded, at: now())
-      return loaded
+    let task: Task<RoomStateEvents?, Never>
+    if let running = inflight[key] {
+      task = running
+    } else {
+      let session = session
+      var sent = request
+      sent.cachePolicy = .reloadIgnoringLocalCacheData
+      task = Task { await Self.load(session: session, request: sent) }
+      inflight[key] = task
     }
-    return loaded
+    let loaded = await task.value
+    guard generation[key, default: 0] == token else { return (loaded, true) }
+    inflight[key] = nil
+    if let loaded {
+      cache[key] = Entry(events: loaded, at: now())
+    }
+    return (loaded, false)
   }
 
   func invalidate(accountId: String, roomId: String) {
     let key = Key(accountId: accountId, roomId: roomId)
     cache[key] = nil
+    inflight[key] = nil
     generation[key, default: 0] += 1
   }
 

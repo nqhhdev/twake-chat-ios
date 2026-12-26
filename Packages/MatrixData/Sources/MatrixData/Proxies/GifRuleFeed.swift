@@ -15,6 +15,10 @@ final class GifRuleEvents {
     if case .state(_, .roomPinnedEvents) = content { true } else { false }
   }
 
+  static func isMeeting(_ content: TimelineItemContent) -> Bool {
+    isState(content, of: MeetingCard.contentKey)
+  }
+
   func note(_ item: MatrixRustSDK.TimelineItem) {
     guard let event = item.asEvent(), case .eventId(let id) = event.eventOrTransactionId,
       matches(event.content)
@@ -28,9 +32,13 @@ final class GifRuleEvents {
   }
 
   static func isRule(_ content: TimelineItemContent) -> Bool {
+    isState(content, of: ChannelSettings.gifsStateType)
+  }
+
+  private static func isState(_ content: TimelineItemContent, of stateType: String) -> Bool {
     switch content {
     case .state(_, .custom(let type)), .failedToParseState(let type, _, _):
-      type == ChannelSettings.gifsStateType
+      type == stateType
     default:
       false
     }
