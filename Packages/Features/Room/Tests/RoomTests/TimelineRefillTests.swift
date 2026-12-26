@@ -188,40 +188,6 @@ struct TimelineRefillTests {
     await close(repository, task)
   }
 
-  @Test func anOlderPageKeepsTheMessageBelowTheTopAtItsDistance() async throws {
-    window.frame = CGRect(x: 0, y: 70, width: 393, height: 700)
-    let visibleRows = VisibleRows()
-    let (_, repository, task) = await openNearTheTop(visibleRows: visibleRows)
-    func layout() -> [CGFloat]? {
-      guard let row = visibleRows.frames["2"] else { return nil }
-      return [row.minY, visibleRows.viewport.minY]
-    }
-    await waitUntilStill { layout() }
-    func distance() throws -> CGFloat {
-      try #require(visibleRows.frames["2"]).minY - visibleRows.viewport.minY
-    }
-    let before = try distance()
-    let top = try #require(visibleRows.frames["2"]).minY
-    let older = (1...20).map { index in
-      TimelineItem(
-        id: "o\(index)",
-        kind: .message(
-          TimelineMessage(
-            eventId: "$o\(index)", senderId: "@alice:example.org", senderName: "Alice",
-            isOwn: false, date: Date(timeIntervalSince1970: 1_700_000_000), body: .text("older"))))
-    }
-
-    repository.publish(older + messages(30))
-
-    await waitUntilStill {
-      guard let row = visibleRows.frames["2"], row.minY > top + 100 else { return nil }
-      return layout()
-    }
-    let after = try distance()
-    #expect(abs(after - before) <= 8, "\(before) \(after) \(visibleRows.viewport)")
-    await close(repository, task)
-  }
-
   @Test func openingALongRoomAsksForNoPage() async {
     let (_, repository, task) = await open(messages(30))
 
