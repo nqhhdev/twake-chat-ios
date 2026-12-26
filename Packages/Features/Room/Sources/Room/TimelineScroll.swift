@@ -15,6 +15,7 @@ private struct TimelineScrollGeometry: Equatable {
 /// bottom; scrolled up, a button brings the user back down, as in Telegram and iMessage.
 struct TimelineScroll: View {
   private static let contentSpace = "timeline"
+  private static let restBeforeReturn = Duration.milliseconds(500)
 
   let viewModel: RoomViewModel
   let bubbleWidth: CGFloat
@@ -33,6 +34,8 @@ struct TimelineScroll: View {
   @State private var visibleRows: VisibleRows
   @State private var isDividerAbove = false
   @State private var didInteract = false
+  @State private var scrollPhase = ScrollPhase.idle
+  @State private var isShowingNothing = false
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -54,6 +57,10 @@ struct TimelineScroll: View {
 
   private var newerRequest: Int? {
     viewModel.isFocused && isNearBottom && viewModel.isSceneActive ? pulls : nil
+  }
+
+  private var awaitsReturnToNewest: Bool {
+    Self.awaitsReturnToNewest(showsNothing: isShowingNothing, phase: scrollPhase)
   }
 
   private var needsOlder: Bool {
@@ -155,6 +162,7 @@ struct TimelineScroll: View {
       updateDividerPosition()
     }
     .onScrollPhaseChange { _, phase in
+      scrollPhase = phase
       if phase == .interacting {
         didInteract = true
         viewModel.readerMoved()
@@ -226,7 +234,13 @@ struct TimelineScroll: View {
       TimelineScroll.showsNothing(
         visible: geometry.visibleRect, contentHeight: geometry.contentSize.height)
     } action: { _, showsNothing in
-      if showsNothing { position.scrollTo(edge: .bottom) }
+      isShowingNothing = showsNothing
+    }
+    .task(id: awaitsReturnToNewest) {
+      guard awaitsReturnToNewest else { return }
+      try? await Task.sleep(for: Self.restBeforeReturn)
+      guard !Task.isCancelled else { return }
+      position.scrollTo(edge: .bottom)
     }
     // Sending brings the reader back to the newest message, as the Flutter chat does: the message they just wrote
     // shows even when they were reading older ones.
@@ -341,6 +355,10 @@ struct TimelineScroll: View {
   /// Whether the viewport lies wholly above or below the content, so no row is in view.
   static func showsNothing(visible: CGRect, contentHeight: CGFloat) -> Bool {
     contentHeight > 0 && (visible.minY >= contentHeight || visible.maxY <= 0)
+  }
+
+  static func awaitsReturnToNewest(showsNothing: Bool, phase: ScrollPhase) -> Bool {
+    showsNothing && phase == .idle
   }
 
   private func anchorPagination(topRowId: String?) {
