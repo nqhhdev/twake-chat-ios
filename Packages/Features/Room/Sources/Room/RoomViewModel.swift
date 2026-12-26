@@ -76,6 +76,7 @@ public final class RoomViewModel {
   public var draft = "" {
     didSet { updateMentionSuggestions() }
   }
+  public internal(set) var offeredDraft: String?
   public internal(set) var partCount = 1
   @ObservationIgnored var sendingParts = 0
   @ObservationIgnored var uploadSpan: ClosedRange<Double> = 0...1

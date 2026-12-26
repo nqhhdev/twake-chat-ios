@@ -207,8 +207,14 @@ struct ChatShell: View {
         links.opening = nil
         restoration?.cancel()
         destination = .chats
-        Task { await openWhenKnown(opening.roomId, name: "…", at: opening.eventId) }
+        Task {
+          await openWhenKnown(opening.roomId, name: "…", at: opening.eventId)
+          if let draft = opening.draft, let room, room.roomId == opening.roomId {
+            await room.offerDraft(draft)
+          }
+        }
       }
+      .modifier(OfferedDraftAlert(room: room))
       .sheet(item: $links.joining) { joining in JoinRoomSheet(joining: joining, router: links) }
       .quickSwitcher($quickSwitcher)
       .sheet(item: $newChat) { search in NewChatScreen(viewModel: search) }
@@ -643,5 +649,26 @@ extension View {
     onChange(of: prompts) { old, new in
       if zip(old, new).contains(where: { !$0 && $1 }) { center.minimize() }
     }
+  }
+}
+
+private struct OfferedDraftAlert: ViewModifier {
+  let room: RoomViewModel?
+
+  func body(content: Content) -> some View {
+    content.alert(
+      "Replace your unsent message?", isPresented: isOffering, presenting: room?.offeredDraft
+    ) { text in
+      Button("Replace", role: .destructive) { room?.replaceDraft(with: text) }
+      Button("Keep", role: .cancel) {}
+    } message: { _ in
+      Text("This chat already has a message you have not sent.")
+    }
+  }
+
+  private var isOffering: Binding<Bool> {
+    Binding(
+      get: { room?.offeredDraft != nil },
+      set: { if !$0 { room?.discardOfferedDraft() } })
   }
 }

@@ -78,6 +78,17 @@ struct CallRingSystemRingTests {
     #expect(!ring.ringsSystem(callsAvailable: available, at: now))
   }
 
+  @Test(arguments: [true, false, nil] as [Bool?])
+  func aLiveRingPassesAFocusFilterWhateverTheCallSupport(available: Bool?) {
+    let handling = ring.notificationHandling(callsAvailable: available, at: now)
+
+    #expect(handling.passesFocus)
+    #expect(handling.ringsSystem == (available == true))
+    #expect(
+      !ring.notificationHandling(callsAvailable: available, at: now.addingTimeInterval(3600))
+        .passesFocus)
+  }
+
   @Test func aLiveRingWithCallSupportRingsTheSystem() {
     #expect(ring.ringsSystem(callsAvailable: true, at: now))
   }

@@ -132,6 +132,31 @@ extension RoomViewModel {
     giveBack(unsent: saved)
   }
 
+  public func offerDraft(_ text: String) async {
+    await restoreSavedDraft(afterSending: false)
+    guard !text.isEmpty, draftToKeep() != text else { return }
+    if draftToKeep().isEmpty, !isEditing {
+      draft = text
+    } else {
+      offeredDraft = text
+    }
+  }
+
+  public func replaceDraft(with text: String) {
+    offeredDraft = nil
+    if isEditing {
+      heldMentions = []
+      heldDraft = text
+    } else {
+      mentions = []
+      draft = text
+    }
+  }
+
+  public func discardOfferedDraft() {
+    offeredDraft = nil
+  }
+
   static func messageFailure(_ error: TimelineError) -> String {
     error == .tooLarge
       ? localized("Too long to send")

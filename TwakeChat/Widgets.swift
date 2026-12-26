@@ -181,20 +181,29 @@ enum WidgetRooms {
 actor WidgetAvatars {
   static let timeout = Duration.seconds(3)
 
+  private let remembersFailures: Bool
   private var cache: [MediaReference: Data] = [:]
+  private var failed: Set<MediaReference> = []
+
+  init(remembersFailures: Bool = false) {
+    self.remembersFailures = remembersFailures
+  }
 
   func thumbnail(_ reference: MediaReference, media: any MediaRepository) async -> Data? {
     if let cached = cache[reference] { return cached }
+    if failed.contains(reference) { return nil }
     let pixels = WidgetSnapshot.avatarPixels
     let data = try? await withTimeout(Self.timeout) {
       try await media.thumbnail(reference, width: pixels, height: pixels)
     }
     let tiny = data.flatMap(WidgetRooms.tiny)
     cache[reference] = tiny
+    if tiny == nil, remembersFailures { failed.insert(reference) }
     return tiny
   }
 
   func removeAll() {
+    failed = []
     cache = [:]
   }
 }
