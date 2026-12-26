@@ -5,7 +5,6 @@ public struct WidgetEnvironment: Sendable {
   let appLockIsOn: @Sendable () -> Bool?
   let showsPreviews: @Sendable () -> Bool
   let count: @Sendable (AccountSlot) -> Int?
-  let record: @Sendable (Int, AccountSlot) -> Void
   let reload: @Sendable () -> Void
 
   public init(
@@ -13,14 +12,12 @@ public struct WidgetEnvironment: Sendable {
     appLockIsOn: @escaping @Sendable () -> Bool?,
     showsPreviews: @escaping @Sendable () -> Bool,
     count: @escaping @Sendable (AccountSlot) -> Int?,
-    record: @escaping @Sendable (Int, AccountSlot) -> Void,
     reload: @escaping @Sendable () -> Void
   ) {
     self.accounts = accounts
     self.appLockIsOn = appLockIsOn
     self.showsPreviews = showsPreviews
     self.count = count
-    self.record = record
     self.reload = reload
   }
 }
@@ -71,6 +68,35 @@ public actor WidgetSnapshotWriter {
     write(atOnce: true)
   }
 
+  public nonisolated func scrub(_ slot: AccountSlot? = nil) {
+    store.lock.lock()
+    defer { store.lock.unlock() }
+    guard let stored = store.data() else { return }
+    guard var snapshot = WidgetSnapshot.decoded(from: stored) else {
+      if store.delete() { environment.reload() }
+      return
+    }
+    for index in snapshot.accounts.indices where snapshot.accounts[index].slot == slot?.id {
+      snapshot.accounts[index].rooms = []
+      snapshot.accounts[index].favourites = []
+    }
+    if let list = environment.accounts() {
+      snapshot.accounts.removeAll { account in
+        guard let record = list.account(slot: AccountSlot(id: account.slot)) else { return true }
+        return account.userId != nil && account.userId != record.userId
+      }
+    }
+    let data = snapshot.applying(
+      appLockIsOn: environment.appLockIsOn(), showsPreviews: environment.showsPreviews()
+    ).encoded()
+    if snapshot.accounts.isEmpty || data == nil {
+      if store.delete() { environment.reload() }
+    } else if let data, data != stored {
+      save(data)
+      environment.reload()
+    }
+  }
+
   public func privacyChanged() {
     write(atOnce: true)
   }
@@ -84,6 +110,7 @@ public actor WidgetSnapshotWriter {
     pause?.cancel()
     await worker?.value
     isFlushing = false
+    write(atOnce: false)
     await trailingReload?.value
   }
 
@@ -105,7 +132,6 @@ public actor WidgetSnapshotWriter {
         var known = knownEntries()
         known[id] = account
         entries = known
-        environment.record(account.unreadTotal, AccountSlot(id: id))
       }
       write(atOnce: false)
       if !pending.isEmpty { startPause() }
@@ -123,7 +149,17 @@ public actor WidgetSnapshotWriter {
     return Dictionary(stored.map { ($0.slot, $0) }, uniquingKeysWith: { _, last in last })
   }
 
+  private nonisolated func save(_ data: Data) {
+    do {
+      try store.save(data)
+    } catch {
+      store.delete()
+    }
+  }
+
   private func write(atOnce: Bool) {
+    store.lock.lock()
+    defer { store.lock.unlock() }
     guard let listed = environment.accounts()?.accounts else { return }
     let known = knownEntries()
     entries = known
@@ -132,13 +168,14 @@ public actor WidgetSnapshotWriter {
       return
     }
     let accounts = listed.map { record in
+      let count = environment.count(record.slot)
       if var entry = known[record.slot.id], entry.userId == nil || entry.userId == record.userId {
         entry.userId = record.userId
+        entry.unreadTotal = count ?? entry.unreadTotal
         return entry
       }
       return WidgetSnapshot.Account(
-        slot: record.slot.id, userId: record.userId,
-        unreadTotal: environment.count(record.slot) ?? 0)
+        slot: record.slot.id, userId: record.userId, unreadTotal: count ?? 0)
     }
     let snapshot = WidgetSnapshot(accounts: accounts).applying(
       appLockIsOn: environment.appLockIsOn(), showsPreviews: environment.showsPreviews())
@@ -147,11 +184,7 @@ public actor WidgetSnapshotWriter {
       return
     }
     guard data != store.data() else { return }
-    do {
-      try store.save(data)
-    } catch {
-      store.delete()
-    }
+    save(data)
     reload(atOnce: atOnce)
   }
 

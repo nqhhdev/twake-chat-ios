@@ -94,8 +94,8 @@ private struct Fixture {
     AccountList(accounts: [AccountRecord(userId: "@alice:b", slot: .legacy)]))
   let appLock = Box<Bool?>(false)
   let reloads = Box<[Duration]>([])
-  let recorded = Box<[Int]>([])
-  let records = AsyncStream<Int>.makeStream()
+  let previews = Box(false)
+  let counts = Box<Int?>(nil)
   let writer: WidgetSnapshotWriter
   let directory: URL
 
@@ -103,17 +103,13 @@ private struct Fixture {
     directory = FileManager.default.temporaryDirectory.appending(
       path: "widget-283-\(UUID().uuidString)", directoryHint: .isDirectory)
     store = WidgetSnapshotStore(containerURL: directory)
-    let (clock, list, appLock, reloads, recorded) = (clock, list, appLock, reloads, recorded)
-    let records = records.continuation
+    let (clock, list, appLock, reloads) = (clock, list, appLock, reloads)
+    let (previews, counts) = (previews, counts)
     writer = WidgetSnapshotWriter(
       store: store,
       environment: WidgetEnvironment(
-        accounts: { list.value }, appLockIsOn: { appLock.value }, showsPreviews: { false },
-        count: { _ in nil },
-        record: { count, _ in
-          recorded.value.append(count)
-          records.yield(count)
-        },
+        accounts: { list.value }, appLockIsOn: { appLock.value },
+        showsPreviews: { previews.value }, count: { _ in counts.value },
         reload: { reloads.value.append(clock.now.offset) }),
       clock: clock)
   }
@@ -122,13 +118,18 @@ private struct Fixture {
     await writer.update(.legacy) {
       WidgetSnapshot.Account(
         slot: "legacy", userId: userId, unreadTotal: total,
-        rooms: [WidgetSnapshot.Room(id: "!r:b", name: "Secret room", unread: total)])
+        rooms: [
+          WidgetSnapshot.Room(
+            id: "!r:b", name: "Secret room", unread: total, preview: "Secret text")
+        ])
     }
   }
 
   func written(_ total: Int) async {
-    for await count in records.stream where count == total { break }
-    await writer.refresh()
+    while self.total != total {
+      await writer.refresh()
+      await Task.yield()
+    }
   }
 
   var total: Int? { store.load()?.accounts.first?.unreadTotal }
@@ -147,7 +148,6 @@ struct WidgetSnapshotWriterTests {
     fixture.clock.advance(by: .seconds(2))
     await fixture.writer.flush()
     #expect(fixture.total == 2)
-    #expect(fixture.recorded.value == [2])
     #expect(fixture.reloads.value == [.seconds(2)])
   }
 
@@ -203,6 +203,58 @@ struct WidgetSnapshotWriterTests {
     #expect(fixture.reloads.value.count == 2)
     await fixture.update(total: 5)
     await fixture.writer.flush()
+    #expect(fixture.store.data() == nil)
+  }
+
+  @Test func theTotalIsTheStoredBadgeCountAndTheStoreIsOnlyRead() async throws {
+    let name = "widget-283-\(UUID().uuidString)"
+    defer { UserDefaults(suiteName: name)?.removePersistentDomain(forName: name) }
+    let badges = try #require(AccountBadges(suiteName: name))
+    let fixture = Fixture()
+    defer { fixture.remove() }
+    badges.record(7, for: .legacy)
+    fixture.counts.value = badges.recorded(for: .legacy)
+    await fixture.update(total: 0)
+    await fixture.writer.flush()
+    #expect(fixture.total == 7)
+    let content = try #require(
+      WidgetContent(
+        snapshot: fixture.store.load(), appLockIsOn: false, showsPreviews: false,
+        count: { badges.recorded(for: $0) }))
+    #expect(content.unreadTotal == badges.total(for: AccountList(), including: .legacy))
+    #expect(badges.recorded(for: .legacy) == 7)
+  }
+
+  @Test func turningPreviewsOffRewritesTheFile() async throws {
+    let fixture = Fixture()
+    defer { fixture.remove() }
+    fixture.previews.value = true
+    await fixture.update(total: 1)
+    await fixture.writer.flush()
+    #expect(fixture.store.load()?.accounts.first?.rooms.first?.preview == "Secret text")
+    fixture.previews.value = false
+    fixture.writer.scrub()
+    #expect(fixture.store.load()?.accounts.first?.rooms.first?.preview == nil)
+    #expect(fixture.reloads.value.count == 2)
+  }
+
+  @Test func scrubbingRemovesNamesBeforeItReturns() async throws {
+    let fixture = Fixture()
+    defer { fixture.remove() }
+    await fixture.update(total: 1)
+    await fixture.writer.flush()
+    fixture.writer.scrub(.legacy)
+    var text = String(decoding: try #require(fixture.store.data()), as: UTF8.self)
+    #expect(!text.contains("Secret"))
+    fixture.clock.advance(by: .seconds(60))
+    await fixture.update(total: 2)
+    await fixture.writer.flush()
+    fixture.appLock.value = true
+    fixture.writer.scrub()
+    text = String(decoding: try #require(fixture.store.data()), as: UTF8.self)
+    #expect(!text.contains("Secret") && !text.contains("alice"))
+    fixture.list.value = AccountList()
+    fixture.writer.scrub(.legacy)
     #expect(fixture.store.data() == nil)
   }
 

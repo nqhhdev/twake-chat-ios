@@ -8,7 +8,7 @@ python3 -I - "$@" <<'PY'
 import json, os, re, sys
 
 root = os.path.realpath(sys.argv[1])
-app_targets = ["TwakeChat", "TwakeChatNSE", "TwakeChatShare"]
+app_targets = ["TwakeChat", "TwakeChatNSE", "TwakeChatShare", "TwakeChatWidgets"]
 
 
 def target_of(path):

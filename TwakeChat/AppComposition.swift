@@ -63,7 +63,8 @@ struct AppComposition: Sendable {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: registry.storeDirectory(for: slot), sessionStore: sessionStore(slot),
       signsOutWithoutStore: true,
-      onSessionChange: { change in
+      onSessionChange: { [widgets] change in
+        widgets?.sessionChanged(change, in: slot)
         if case .signedOut(let userId) = change {
           TwakeDriveProxy.forget(userId: userId, in: driveSecrets)
           signOuts.continuation.yield()
@@ -179,7 +180,7 @@ struct AppComposition: Sendable {
     root.meetingReminderRepository = MeetingReminderProxy(authentication: repository)
     if let widgets {
       root.widgetSettings = widgets
-      root.onRooms = { widgets.roomsChanged($0, slot: slot, media: $1) }
+      root.onRooms = { widgets.roomsChanged($0, favourites: $1, slot: slot, media: $2) }
     }
     root.scrollMemory = .stored(in: ScrollPlaceStore.inAppGroup(), for: slot)
     root.lifecycle.badgeTotal = { [registry, badges] count in

@@ -133,6 +133,7 @@ public struct WidgetSnapshotStore: Sendable {
   static let fileName = "widget-snapshot.json"
 
   public let fileURL: URL
+  let lock = NSLock()
 
   public init(containerURL: URL) {
     fileURL = AppGroupContainer.twakeChatDirectory(in: containerURL).appending(path: Self.fileName)

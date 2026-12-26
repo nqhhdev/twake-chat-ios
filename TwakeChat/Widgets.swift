@@ -3,6 +3,7 @@ import ChatList
 import Domain
 import Foundation
 import ImageIO
+import MatrixData
 import Observation
 import UniformTypeIdentifiers
 import WidgetKit
@@ -11,7 +12,7 @@ import WidgetKit
 final class Widgets: WidgetSettings {
   private(set) var showsPreviews: Bool
   @ObservationIgnored private let setting: WidgetPreviewSetting
-  @ObservationIgnored private let writer: WidgetSnapshotWriter
+  @ObservationIgnored nonisolated let writer: WidgetSnapshotWriter
   @ObservationIgnored private let registry: AccountRegistry
   @ObservationIgnored private let background: any BackgroundAssertions
   @ObservationIgnored private let avatars = WidgetAvatars()
@@ -38,7 +39,6 @@ final class Widgets: WidgetSettings {
       appLockIsOn: { lock.isEnabled },
       showsPreviews: { setting.isEnabled },
       count: { badges?.recorded(for: $0) },
-      record: { badges?.record($0, for: $1) },
       reload: { WidgetCenter.shared.reloadAllTimelines() })
     return Widgets(
       setting: setting,
@@ -53,13 +53,25 @@ final class Widgets: WidgetSettings {
     privacyChanged()
   }
 
-  func roomsChanged(_ rooms: [RoomSummary], slot: AccountSlot, media: any MediaRepository) {
+  nonisolated func sessionChanged(_ change: SessionChange, in slot: AccountSlot) {
+    switch change {
+    case .signedOut, .storeCleared: writer.scrub(slot)
+    case .signedIn, .storeMissing: break
+    }
+  }
+
+  func roomsChanged(
+    _ rooms: [RoomSummary], favourites: [RoomSummary], slot: AccountSlot,
+    media: any MediaRepository
+  ) {
     let registry = registry
     let avatars = avatars
     enqueue { writer in
       await writer.update(slot) {
         guard let userId = registry.load()?.account(slot: slot)?.userId else { return nil }
-        return await WidgetRooms.account(slot: slot, userId: userId, rooms: rooms) {
+        return await WidgetRooms.account(
+          slot: slot, userId: userId, rooms: rooms, favourites: favourites
+        ) {
           await avatars.thumbnail($0, media: media)
         }
       }
@@ -67,12 +79,14 @@ final class Widgets: WidgetSettings {
   }
 
   func remove(_ slot: AccountSlot) async {
+    writer.scrub(slot)
     await avatars.removeAll()
     enqueue { await $0.remove(slot) }
     await last?.value
   }
 
   func privacyChanged() {
+    writer.scrub()
     enqueue { await $0.privacyChanged() }
   }
 
@@ -103,11 +117,11 @@ final class Widgets: WidgetSettings {
 
 enum WidgetRooms {
   static func account(
-    slot: AccountSlot, userId: String, rooms: [RoomSummary],
+    slot: AccountSlot, userId: String, rooms: [RoomSummary], favourites others: [RoomSummary] = [],
     avatar: @escaping @Sendable (MediaReference) async -> Data?
   ) async -> WidgetSnapshot.Account {
     var seen = Set<String>()
-    let joined = rooms.filter {
+    let joined = (rooms + others).filter {
       !$0.isInvite && !$0.isSpace && !$0.isArchived && seen.insert($0.id).inserted
     }
     let unread = Array(
@@ -126,7 +140,7 @@ enum WidgetRooms {
         avatar: room.avatar.flatMap { pictures[$0] }, preview: preview)
     }
     return WidgetSnapshot.Account(
-      slot: slot.id, userId: userId, unreadTotal: RoomSummary.appBadge(for: joined),
+      slot: slot.id, userId: userId, unreadTotal: RoomSummary.appBadge(for: rooms),
       rooms: unread.compactMap { entries[$0.id] },
       favourites: favourites.compactMap { entries[$0.id] })
   }

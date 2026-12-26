@@ -204,9 +204,9 @@ final class RootCoordinator {
       })
     viewModel.mediaPreviews = mediaPreviews
     viewModel.dataSaver = dataSaver
-    viewModel.onRooms = { [weak self] rooms in
+    viewModel.onRooms = { [weak self] rooms, favourites in
       guard let self else { return }
-      onRooms?(rooms, media)
+      onRooms?(rooms, favourites, media)
     }
     chatList = (signedIn, viewModel)
     lifecycle.unreadCount = { [weak viewModel] in
@@ -271,7 +271,8 @@ final class RootCoordinator {
   }
 
   @ObservationIgnored var scrollMemory = TimelineScrollMemory()
-  @ObservationIgnored var onRooms: (@MainActor ([RoomSummary], any MediaRepository) -> Void)?
+  @ObservationIgnored var onRooms:
+    (@MainActor ([RoomSummary], [RoomSummary], any MediaRepository) -> Void)?
   @ObservationIgnored var widgetSettings: (any WidgetSettings)?
   @ObservationIgnored var meetingReminders: MeetingReminders?
   @ObservationIgnored var meetingReminderRepository: (any MeetingReminderRepository)?

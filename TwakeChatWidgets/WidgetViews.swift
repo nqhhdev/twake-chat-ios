@@ -95,6 +95,7 @@ struct RoomRow: View {
           .font(.caption2.bold())
           .foregroundStyle(.tint)
           .widgetAccentable()
+          .accessibilityLabel(Text("\(room.unread) unread messages"))
       }
     }
     .accessibilityElement(children: .combine)
