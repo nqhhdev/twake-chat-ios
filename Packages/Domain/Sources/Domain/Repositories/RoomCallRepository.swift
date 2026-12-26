@@ -100,6 +100,7 @@ public protocol RoomCallRepository: Sendable {
   func decline(roomId: String, notificationEventId: String) async
   func callStates(roomId: String) async -> AsyncStream<RoomCallState>
   func runningCallIsVoice(roomId: String) async -> Bool?
+  func runningCallWindow(roomId: String) async -> RunningCallWindow?
   func participants(roomId: String, userIds: [String]) async -> [CallParticipant]
   func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch
   func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
@@ -112,6 +113,8 @@ extension RoomCallRepository {
   }
 
   public func runningCallIsVoice(roomId: String) async -> Bool? { nil }
+
+  public func runningCallWindow(roomId: String) async -> RunningCallWindow? { nil }
 
   public func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
     userIds.map { CallParticipant(id: $0) }

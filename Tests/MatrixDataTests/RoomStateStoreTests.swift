@@ -1,3 +1,4 @@
+import AppShared
 import Domain
 import Foundation
 import Testing
@@ -60,6 +61,16 @@ struct RoomStateStoreTests {
     Stub.lock.lock()
     defer { Stub.lock.unlock() }
     return Stub.requests.filter { RoomStateSnapshot.isFullState($0.url) }.count
+  }
+
+  @Test(.timeLimit(.minutes(1))) func aMemoryWarningEmptiesTheStore() async {
+    let notifications = NotificationCenter()
+    let store = RoomStateStore(session: session(), notifications: notifications)
+    _ = await store.events(
+      accountId: "@me:example.org", roomId: "!r:example.org", request: request())
+    #expect(await store.cachedCount == 1)
+    notifications.post(name: MemoryWarnings.name, object: nil)
+    while await store.cachedCount != 0 { await Task.yield() }
   }
 
   @Test func openingARoomFetchesStateOnceAndAReopenOrThreadDoesNot() async {

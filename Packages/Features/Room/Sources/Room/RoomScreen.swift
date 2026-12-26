@@ -284,6 +284,14 @@ public struct RoomScreen: View {
     .environment(calls)
     .task(id: viewModel.roomId) { await calls?.load() }
     .roomCalls(roomCall, roomId: viewModel.roomId, title: viewModel.roomName)
+    .environment(
+      \.callRowContext,
+      roomCall.map {
+        CallRowContext(
+          calls: $0, title: viewModel.roomName, isDirect: viewModel.isDirect,
+          isArchived: viewModel.isArchived, newestRingAt: viewModel.newestRingAt)
+      }
+    )
     .modifier(MeetCallPresentation(calls: calls))
     .navigationTitle(viewModel.threadRootId == nil ? viewModel.roomName : localized("Thread"))
     .navigationBarTitleDisplayMode(.inline)

@@ -461,6 +461,8 @@ struct OtherRow: View {
         .multilineTextAlignment(.center)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
+    case .call(let call):
+      CallRow(call: call)
     case .readMarker:
       UnreadDivider()
     case .message, .timelineStart:

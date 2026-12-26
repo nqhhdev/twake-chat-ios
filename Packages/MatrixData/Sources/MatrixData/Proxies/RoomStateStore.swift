@@ -1,3 +1,4 @@
+import AppShared
 import Foundation
 
 struct RoomStateEvents: @unchecked Sendable {
@@ -68,15 +69,27 @@ actor RoomStateStore {
   private var cache: [Key: Entry] = [:]
   private var generation: [Key: Int] = [:]
   private var inflight: [Key: Task<RoomStateEvents?, Never>] = [:]
+  private let memoryWarnings: MemoryWarnings
 
   init(
     session: URLSession = .shared, now: @escaping @Sendable () -> Date = { Date() },
-    ttl: TimeInterval = RoomStateSnapshot.lifetime
+    ttl: TimeInterval = RoomStateSnapshot.lifetime, notifications: NotificationCenter = .default
   ) {
     self.session = session
     self.now = now
     self.ttl = ttl
+    memoryWarnings = MemoryWarnings(notifications)
+    memoryWarnings.follow { [weak self] in
+      guard let self else { return }
+      Task { await self.trimMemory() }
+    }
   }
+
+  func trimMemory() {
+    cache = [:]
+  }
+
+  var cachedCount: Int { cache.count }
 
   func events(accountId: String, roomId: String, request: URLRequest) async -> RoomStateEvents {
     let key = Key(accountId: accountId, roomId: roomId)

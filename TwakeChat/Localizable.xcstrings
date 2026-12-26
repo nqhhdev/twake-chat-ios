@@ -593,6 +593,22 @@
         }
       }
     },
+    "Signed out": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déconnecté"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã đăng xuất"
+          }
+        }
+      }
+    },
     "The messages of %@ are no longer on this device. Sign in again, then use your recovery key or another device to read older messages.": {
       "localizations": {
         "fr": {
@@ -605,6 +621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tin nhắn của %@ không còn trên thiết bị này. Hãy đăng nhập lại, rồi dùng khoá khôi phục hoặc một thiết bị khác để đọc tin nhắn cũ."
+          }
+        }
+      }
+    },
+    "The server could not be told. This device may still be listed under your devices.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur n’a pas pu être informé. Cet appareil figure peut-être encore parmi vos appareils."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể báo cho máy chủ. Thiết bị này có thể vẫn còn trong danh sách thiết bị của bạn."
           }
         }
       }

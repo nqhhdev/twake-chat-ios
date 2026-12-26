@@ -244,6 +244,30 @@ public enum TimelineRows {
   }
 
   /// Folds each run of `noticeFoldMinimum` or more consecutive room events into one `.notices` row.
+  private static let simultaneousRingInterval: TimeInterval = 10
+
+  private static func isSameCall(_ first: ChatRow?, _ second: ChatRow) -> Bool {
+    guard case .other(let first) = first, case .call(let earlier) = first.kind,
+      case .other(let second) = second, case .call(let later) = second.kind
+    else { return false }
+    return later.date.timeIntervalSince(earlier.date) <= simultaneousRingInterval
+  }
+
+  private static func merged(_ earlier: ChatRow, into later: ChatRow) -> ChatRow {
+    guard case .other(let first) = earlier, case .call(let dropped) = first.kind,
+      case .other(let item) = later, case .call(let kept) = item.kind
+    else { return later }
+    return .other(
+      TimelineItem(
+        id: item.id, kind: .call(kept.keepingDecline(of: dropped)), visibility: item.visibility,
+        eventId: item.eventId))
+  }
+
+  private static func isCall(_ item: TimelineItem) -> Bool {
+    if case .call = item.kind { return true }
+    return false
+  }
+
   private static func foldingNotices(in rows: [ChatRow], counts: [Int]) -> Built {
     var result: [ChatRow] = []
     var resultCounts: [Int] = []
@@ -270,8 +294,13 @@ public enum TimelineRows {
         runCounts.append(count)
       } else {
         flush()
-        result.append(row)
-        resultCounts.append(count)
+        if isSameCall(result.last, row) {
+          result[result.count - 1] = merged(result[result.count - 1], into: row)
+          resultCounts[resultCounts.count - 1] += count
+        } else {
+          result.append(row)
+          resultCounts.append(count)
+        }
       }
     }
     flush()
@@ -363,6 +392,9 @@ public enum TimelineRows {
     var index = min(start, next.count)
     index = expandAlbum(index, in: next, gifsOff: gifsOff)
     index = expandNotices(index, diverge: diverge, previous: previous, next: next)
+    while index > 0, index < next.count, isCall(next[index]), isCall(next[index - 1]) {
+      index -= 1
+    }
     index = expandAlbum(index, in: next, gifsOff: gifsOff)
     index = expandGroup(index, previous: previous, next: next, gifsOff: gifsOff)
     index = expandRead(index, previous: previous, next: next, gifsOff: gifsOff)

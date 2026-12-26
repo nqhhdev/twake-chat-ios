@@ -48,6 +48,15 @@ struct PresenceStoreTests {
     #expect(reads.requests == 1)
   }
 
+  @Test func aMemoryTrimDropsTheCachedPresence() async {
+    let reads = Reads()
+    let store = PresenceStore { _ in reads.next() }
+    _ = await store.presence(of: "@bob:example.org")
+    await store.trimMemory()
+    _ = await store.presence(of: "@bob:example.org")
+    #expect(reads.requests == 2)
+  }
+
   @Test func anOpenDirectChatExpiresAfterFifteenSeconds() async {
     let reads = Reads()
     let store = PresenceStore { _ in reads.next() }

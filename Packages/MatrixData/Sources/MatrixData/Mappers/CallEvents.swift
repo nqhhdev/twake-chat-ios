@@ -3,7 +3,7 @@ import Foundation
 
 /// How the Twake clients mark calls in Matrix (#92), read and written byte for byte as the Flutter app and the web
 /// client do: a Meet call is a text message with its link under `call_url`; the web marks the message that opens a
-/// call's thread with `app.twake.chat.call_thread`. Call signalling and MatrixRTC events never show in the timeline.
+/// call's thread with `app.twake.chat.call_thread`.
 enum CallEvents {
   static let linkKey = "call_url"
   static let threadKey = "app.twake.chat.call_thread"
@@ -18,9 +18,8 @@ enum CallEvents {
     type == memberType || notifyTypes.contains(type) || prefixes.contains { type.hasPrefix($0) }
   }
 
-  static func notice(_ type: String, sender: String) -> String {
-    if type == memberType { return "\(sender) left the call" }
-    return "\(sender) started a call"
+  static func notice(_ type: String, sender: String) -> String? {
+    notifyTypes.contains(type) ? "\(sender) started a call" : nil
   }
 
   static func mayMark(_ body: String) -> Bool {

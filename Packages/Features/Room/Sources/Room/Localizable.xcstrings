@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "You started a voice call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous avez lancé un appel vocal"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn đã bắt đầu cuộc gọi thoại"}}
+      }
+    },
+    "You started a video call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous avez lancé un appel vidéo"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn đã bắt đầu cuộc gọi video"}}
+      }
+    },
+    "You started a call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous avez lancé un appel"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn đã bắt đầu cuộc gọi"}}
+      }
+    },
+    "%@ started a voice call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "%@ a lancé un appel vocal"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%@ đã bắt đầu cuộc gọi thoại"}}
+      }
+    },
+    "%@ started a video call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "%@ a lancé un appel vidéo"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%@ đã bắt đầu cuộc gọi video"}}
+      }
+    },
+    "%@ started a call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "%@ a lancé un appel"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%@ đã bắt đầu cuộc gọi"}}
+      }
+    },
+    "You declined the call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous avez refusé l’appel"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn đã từ chối cuộc gọi"}}
+      }
+    },
+    "Call declined": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel refusé"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc gọi bị từ chối"}}
+      }
+    },
     "Unmute": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Réactiver le micro"}},
