@@ -210,6 +210,8 @@ seed() {
   bob=$(login_token ios-bob "$PASSWORD")
   # The profile name flow checks this exact name.
   api "$alice" PUT "/profile/@ios-alice:localhost/displayname" '{"displayname":"Alice E2E"}' >/dev/null
+  # Without an identity of the account a new device never counts as unverified, and the session prompt never shows.
+  python3 "$ROOT/e2e/cross_signing.py" "$HS" "$alice" "@ios-alice:localhost"
   log "seeding rooms"
   local chat history
   chat=$(seed_room "$alice" "E2E Chat")

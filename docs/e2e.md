@@ -41,7 +41,9 @@ Synapse in `e2e/` of this repo starts. Results: `build/e2e.xcresult` (screenshot
 3. Checks `GET /_matrix/client/versions` lists `org.matrix.simplified_msc3575` (sliding sync, ADR 0003); stops if
    not. Probes ToM on `:3001` and only reports it.
 4. Registers the admin `e2eadmin` with `register_new_matrix_user`, then with the admin API the users `ios-alice`
-   (display name "Alice E2E") and `ios-bob`, password `password`.
+   (display name "Alice E2E") and `ios-bob`, password `password`. `ios-alice` gets a cross-signing identity
+   (`e2e/cross_signing.py`, private keys thrown away), so each new sign-in is an unverified device and the app asks
+   it to verify.
 5. Seeds, as ios-bob: room "E2E Chat" with "Hello from Bob", room "E2E History" with 300 messages
    ("History 1"…"History 300"), room "E2E Layout" (a quoted message, a reply to it and long
    messages, for the layout test); both users joined. Rooms are unencrypted.
@@ -94,7 +96,7 @@ Settings. It taps:
 - SpringBoard alerts: notifications (`Allow`), pasting from the test runner (`Allow Paste`).
 - AutoFill's "Save Password?" sheet after the password form (`Not Now`). `signIn` waits 15 seconds for it: on a slow
   runner it shows well after the chat list and would swallow the next tap.
-- The app's "Unlock your encrypted messages" prompt (`Later`). The account has cross-signing from earlier runs, so
+- The app's "Unlock your encrypted messages" prompt (`Later`). `up` gives the account a cross-signing identity, so
   each new device is unverified; the app asks 3 or 13 seconds after the chat list shows.
 
 An E2EE group-decrypt flow is not in this target: it needs a second crypto-capable client, which this Synapse-only

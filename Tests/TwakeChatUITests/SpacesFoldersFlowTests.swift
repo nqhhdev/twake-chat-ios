@@ -38,7 +38,7 @@ final class SpacesFoldersFlowTests: XCTestCase {
 
     chatRow(app, named: "E2E Chat").press(forDuration: 0.8)
     tapWhenReady(app.buttons["Folders"], "Folders in the chat menu")
-    let menuItem = app.buttons.matching(
+    let menuItem = app.collectionViews.buttons.matching(
       NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH %@)", folder, "chatList.")
     ).firstMatch
     tapWhenReady(menuItem, "Add the chat to the folder")
