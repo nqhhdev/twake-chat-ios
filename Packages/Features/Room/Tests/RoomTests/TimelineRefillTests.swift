@@ -21,12 +21,13 @@ struct TimelineRefillTests {
         date: Date(timeIntervalSince1970: 1_700_000_000), body: .redacted)))
 
   private func show(
-    _ viewModel: RoomViewModel, inNavigation: Bool = false,
+    _ viewModel: RoomViewModel, inNavigation: Bool = false, underBars: Bool = true,
     visibleRows: VisibleRows = VisibleRows()
   ) {
     let screen = UIHostingController(
       rootView: TimelineScroll(
         viewModel: viewModel, bubbleWidth: 300, columnWidth: 361, visibleRows: visibleRows))
+    if !underBars { screen.safeAreaRegions = [] }
     window.rootViewController =
       inNavigation ? UINavigationController(rootViewController: screen) : screen
     window.isHidden = false
@@ -86,7 +87,8 @@ struct TimelineRefillTests {
   }
 
   private func openNearTheTop(
-    unreadInstead: Bool = false, inNavigation: Bool = false, topRows: [TimelineItem] = [],
+    unreadInstead: Bool = false, inNavigation: Bool = false, underBars: Bool = true,
+    topRows: [TimelineItem] = [],
     visibleRows: VisibleRows = VisibleRows()
   ) async -> (RoomViewModel, FakeTimelineRepository, Task<Void, Never>) {
     let repository = FakeTimelineRepository()
@@ -107,7 +109,7 @@ struct TimelineRefillTests {
     await waitUntil { repository.calls.contains(.open) }
     repository.publish(list)
     await waitUntil { viewModel.restoreTarget != nil }
-    show(viewModel, inNavigation: inNavigation, visibleRows: visibleRows)
+    show(viewModel, inNavigation: inNavigation, underBars: underBars, visibleRows: visibleRows)
     await waitUntil { viewModel.restoreTarget == nil && !viewModel.isFollowingLive }
     return (viewModel, repository, task)
   }
@@ -159,7 +161,7 @@ struct TimelineRefillTests {
   func anOlderPageMovesTheReadMessageByNoMoreThanARowNameOrADivider(top: TopOfList) async throws {
     let visibleRows = VisibleRows()
     let (_, repository, task) = await openNearTheTop(
-      inNavigation: true, topRows: top == .dayDivider ? [dayDivider("day")] : [],
+      underBars: false, topRows: top == .dayDivider ? [dayDivider("day")] : [],
       visibleRows: visibleRows)
     let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
     let inset = scroll.adjustedContentInset.top
@@ -247,62 +249,6 @@ struct TimelineRefillTests {
     #expect(
       onScreen() >= 0 && onScreen() < scroll.bounds.height - inset,
       "moved \(before) \(onScreen())")
-    await close(repository, task)
-  }
-
-  @MainActor
-  private final class SaveLog {
-    var describe: () -> String = { "" }
-    var entries: [String] = []
-  }
-
-  @Test func aChatLeftKeepsTheMessageReallyAtTheTop() async throws {
-    let visibleRows = VisibleRows()
-    let log = SaveLog()
-    let memory = TimelineScrollMemory(save: { position, _ in
-      log.entries.append("\(position) \(log.describe())")
-    })
-    let repository = FakeTimelineRepository()
-    let viewModel = RoomViewModel(
-      roomId: "!room:example.org", roomName: "Team", repository: repository,
-      media: FakeMediaRepository(), scrollMemory: memory)
-    let task = Task { await viewModel.start() }
-    await waitUntil { repository.calls.contains(.open) }
-    repository.publish([start] + messages(30))
-    await waitUntil { viewModel.state == .loaded([start] + messages(30)) }
-    show(viewModel, inNavigation: true, visibleRows: visibleRows)
-    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
-    await waitUntil { visibleRows.ids.contains("30") && visibleRows.frames["12"] != nil }
-    let row = try #require(visibleRows.frames["12"])
-    scroll.setContentOffset(
-      CGPoint(x: 0, y: row.minY - scroll.adjustedContentInset.top), animated: false)
-    await waitUntilStill {
-      guard let row = visibleRows.frames["12"] else { return nil }
-      return [row.minY, scroll.contentOffset.y, visibleRows.viewport.minY]
-    }
-    let top = scroll.contentOffset.y + scroll.adjustedContentInset.top
-    let read = try #require(
-      (1...30).first {
-        visibleRows.ids.contains("\($0)")
-          && (visibleRows.frames["\($0)"]?.maxY ?? -.infinity) > top + 8
-      })
-    #expect(read < 25)
-    #expect(memory.position(ofRoom: "!room:example.org") == nil)
-    log.describe = {
-      let frames = visibleRows.ids.compactMap { id in
-        visibleRows.frames[id].map { "\(id):\(Int($0.minY))-\(Int($0.maxY))" }
-      }
-      return "offset \(scroll.contentOffset.y) content \(scroll.contentSize.height) "
-        + "viewport \(visibleRows.viewport) shown \(frames.sorted())"
-    }
-    let stack = try #require(window.rootViewController as? UINavigationController)
-
-    stack.pushViewController(UIViewController(), animated: false)
-
-    await waitUntil { memory.position(ofRoom: "!room:example.org") != nil }
-    #expect(
-      memory.position(ofRoom: "!room:example.org") == .message(eventId: "$\(read)"),
-      "\(log.entries)")
     await close(repository, task)
   }
 

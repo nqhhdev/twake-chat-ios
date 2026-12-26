@@ -1,4 +1,4 @@
-import SwiftUI
+import CoreGraphics
 
 struct ReadingPlace: Equatable {
   let rowId: String
@@ -7,12 +7,6 @@ struct ReadingPlace: Equatable {
 
 extension VisibleRows {
   private static let readableHeight: CGFloat = 8
-
-  static func viewport(visible: CGRect, insets: EdgeInsets) -> CGRect {
-    CGRect(
-      x: visible.minX, y: visible.minY + insets.top, width: visible.width,
-      height: max(0, visible.height - insets.top - insets.bottom))
-  }
 
   func onScreen(_ rowIds: [String]) -> [String] {
     rowIds.filter { id in

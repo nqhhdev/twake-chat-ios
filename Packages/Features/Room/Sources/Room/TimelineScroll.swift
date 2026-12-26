@@ -198,7 +198,7 @@ struct TimelineScroll: View {
       isNearTop = geometry.isNearTop && !geometry.isShort
     }
     .onScrollGeometryChange(for: CGRect.self) { geometry in
-      VisibleRows.viewport(visible: geometry.visibleRect, insets: geometry.contentInsets)
+      geometry.visibleRect
     } action: { _, visible in
       visibleRows.viewport = visible
     }
