@@ -89,6 +89,10 @@ public actor MutualRoomsLookup {
 
   public init() {}
 
+  public func trimMemory() {
+    cache = [:]
+  }
+
   public func rooms(
     with userId: String, joined: [String], now: ContinuousClock.Instant = .now, supported: Bool,
     request: @Sendable () async -> [RoomInCommon]?,

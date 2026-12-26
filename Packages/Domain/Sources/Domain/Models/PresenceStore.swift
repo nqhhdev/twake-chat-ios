@@ -63,6 +63,10 @@ public actor PresenceStore {
     return await pending.value
   }
 
+  public func trimMemory() {
+    cache = [:]
+  }
+
   private func load(_ userId: String, at: ContinuousClock.Instant) async -> Presence? {
     await acquire()
     defer { release() }

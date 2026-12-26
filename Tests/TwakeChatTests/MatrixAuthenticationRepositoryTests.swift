@@ -549,7 +549,10 @@ struct MatrixAuthenticationRepositoryTests {
     async let second = push()
     let used = try await (first, second)
 
+    let next = try await push()
+
     #expect(used.0 === used.1)
+    #expect(next === used.0)
     #expect(factory.calls == 1)
   }
 

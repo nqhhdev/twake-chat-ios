@@ -1,3 +1,4 @@
+import AppShared
 import Domain
 import Foundation
 import MatrixRustSDK
@@ -14,6 +15,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   private let presenceStore: PresenceStore
   let capabilities: (any ServerCapabilitiesRepository)?
   private let mutualRooms = MutualRoomsLookup()
+  private let memoryWarnings = MemoryWarnings()
   private let index: MessageIndex?
   public nonisolated let reports: (any ReportRepository)?
 
@@ -35,6 +37,12 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     presenceStore = PresenceStore(
       read: { userId in await Self.readPresence(userId, clientProxy: clientProxy) },
       isActive: isActive, isPaused: isPresencePaused)
+    memoryWarnings.follow { [presenceStore, mutualRooms] in
+      Task {
+        await presenceStore.trimMemory()
+        await mutualRooms.trimMemory()
+      }
+    }
   }
 
   private static func readPresence(
