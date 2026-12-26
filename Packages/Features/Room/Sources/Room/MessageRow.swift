@@ -100,7 +100,7 @@ struct MessageRow: View {
       }
       .offset(x: swipe)
       .background(alignment: .trailing) { replyHint }
-      .simultaneousGesture(swipeToReply, isEnabled: !isPreview)
+      .gesture(swipeToReply)
       if !message.reactions.isEmpty { reactions }
       if let thread = message.thread, thread.replyCount > 0, viewModel.canOpenThreads, !isPreview {
         ThreadSummaryButton(thread: thread, isOwn: message.isOwn) {
@@ -148,28 +148,22 @@ struct MessageRow: View {
       .padding(.trailing, 4)
   }
 
-  private var swipeToReply: some Gesture {
-    DragGesture(minimumDistance: 16)
-      .onChanged { value in
-        // Only a mostly horizontal swipe towards the leading edge; vertical drags scroll the timeline.
-        guard message.eventId != nil,
-          abs(value.translation.width) > abs(value.translation.height) * 1.5
-        else {
-          return
-        }
-        let dragged = min(0, value.translation.width)
-        // Resist past the threshold, as a rubber band.
+  private var swipeToReply: SwipeToReplyPan {
+    SwipeToReplyPan(
+      isEnabled: !isPreview && message.eventId != nil,
+      onChanged: { translation in
+        let dragged = min(0, translation)
         swipe =
           dragged < -Self.replyThreshold
           ? -Self.replyThreshold + (dragged + Self.replyThreshold) / 3 : dragged
         let reached = -swipe >= Self.replyThreshold
         if reached != didReachReply { didReachReply = reached }
-      }
-      .onEnded { _ in
-        if didReachReply { viewModel.reply(to: message) }
+      },
+      onEnded: { isCancelled in
+        if didReachReply, !isCancelled { viewModel.reply(to: message) }
         didReachReply = false
         withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { swipe = 0 }
-      }
+      })
   }
 
   /// Emojis alone, large and without a bubble, with the time under them, as iMessage and Telegram show them.
