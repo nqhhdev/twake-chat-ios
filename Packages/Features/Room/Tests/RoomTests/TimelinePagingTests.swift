@@ -145,6 +145,39 @@ struct TimelinePagingTests {
     await close(repository, task)
   }
 
+  @Test func anUntouchedListOffersTheButtonAndPressingItCountsAsATouch() async {
+    let repository = FakeTimelineRepository()
+    let (viewModel, task) = await open(repository, showing: [item("$9")])
+
+    #expect(viewModel.offersEarlierMessages)
+    #expect(pages(repository) == 0)
+    await viewModel.resumeHistory()
+
+    #expect(pages(repository) == 1)
+    #expect(viewModel.readerTouched)
+    #expect(!viewModel.offersEarlierMessages)
+    await close(repository, task)
+  }
+
+  @Test func theButtonComesBackAfterAFocusedPlace() async {
+    let repository = FakeTimelineRepository()
+    let focused = FakeFocusedTimeline([item("$1")])
+    repository.script(focused, on: "$1")
+    let (viewModel, task) = await open(repository, showing: [item("$9")])
+    viewModel.rowsClock = ContinuousClock()
+    viewModel.readerMoved()
+
+    await viewModel.jump(toEvent: "$1")
+    #expect(viewModel.offersEarlierMessages)
+    viewModel.readerMoved()
+    #expect(!viewModel.offersEarlierMessages)
+    await viewModel.returnToLive()
+
+    #expect(viewModel.offersEarlierMessages)
+    #expect(pages(repository) == 0)
+    await close(repository, task)
+  }
+
   @Test func theRowUnderADividerKeepsItsOffsetOnTheScreen() {
     let point = PaginationAnchor.point(offset: 40, rowHeight: 100, viewportHeight: 500)
 

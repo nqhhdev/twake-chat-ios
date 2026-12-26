@@ -56,6 +56,21 @@ struct TimelineScroll: View {
     }
   }
 
+  private var earlierMessagesRow: some View {
+    let showsButton =
+      viewModel.offersEarlierMessages && (viewModel.isHistoryPaused || !needsOlder)
+    return ZStack {
+      Button(localized("Load earlier messages")) { Task { await viewModel.resumeHistory() } }
+        .buttonStyle(.bordered)
+        .opacity(showsButton ? 1 : 0)
+        .disabled(!showsButton)
+        .accessibilityHidden(!showsButton)
+      ProgressView()
+        .opacity(viewModel.isLoadingOlder ? 1 : 0)
+    }
+    .padding()
+  }
+
   var body: some View {
     let rows = viewModel.rows
     let afterDivider = Set(zip(rows, rows.dropFirst()).filter { $0.0.isDayDivider }.map(\.1.id))
@@ -72,17 +87,7 @@ struct TimelineScroll: View {
             Task { await viewModel.resumeHistory() }
           }
         } else if !viewModel.reachedStart {
-          if viewModel.isHistoryPaused {
-            // Loading stopped by itself (many pages with nothing to show, or pages failing): the user asks for more.
-            Button(localized("Load earlier messages")) { Task { await viewModel.resumeHistory() } }
-              .buttonStyle(.bordered)
-              .padding()
-          } else {
-            // Visible only while a page the user asked for is in flight; it does not start further pages.
-            ProgressView()
-              .padding()
-              .opacity(viewModel.isLoadingOlder ? 1 : 0)
-          }
+          earlierMessagesRow
         }
         if viewModel.reachedStart, !rows.contains(where: \.isMessage) {
           EmptyChatCardView(card: viewModel.emptyChatCard)

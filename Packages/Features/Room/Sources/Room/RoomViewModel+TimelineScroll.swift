@@ -112,9 +112,13 @@ extension RoomViewModel {
     return isHistoryPaused ? .paused : .loading
   }
 
-  /// The user asked for earlier messages after loading paused: one page, not another automatic run.
+  var offersEarlierMessages: Bool {
+    !isLoadingOlder && (isHistoryPaused || !readerTouched)
+  }
+
   public func resumeHistory() async {
     isHistoryPaused = false
+    readerTouched = true
     await loadOlder()
   }
 

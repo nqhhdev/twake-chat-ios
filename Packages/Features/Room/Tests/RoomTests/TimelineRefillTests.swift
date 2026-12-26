@@ -79,18 +79,22 @@ struct TimelineRefillTests {
     }
   }
 
-  private func bringNearTheTop() throws {
+  @discardableResult
+  private func bringNearTheTop() throws -> UIScrollView {
     let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
     window.frame.size.height = scroll.contentSize.height - 200
     window.layoutIfNeeded()
+    return scroll
   }
 
-  @Test func aReaderWhoStaysAtTheTopGetsPageAfterPage() async throws {
+  @Test(arguments: [false, true])
+  func aReaderWhoStaysAtTheTopGetsPageAfterPage(pressesTheButton: Bool) async throws {
     let (viewModel, repository, task) = await open(messages(30))
     viewModel.historyLoading = HistoryLoading(pause: .zero, maxEmptyPagesAtTop: 3)
-    viewModel.readerMoved()
+    if !pressesTheButton { viewModel.readerMoved() }
 
     try bringNearTheTop()
+    if pressesTheButton { await viewModel.resumeHistory() }
 
     await waitUntil { pages(repository) >= 3 }
     #expect(pages(repository) >= 3)
@@ -100,8 +104,8 @@ struct TimelineRefillTests {
   @Test func openingALongRoomNearItsTopAsksForNoPageBeforeATouch() async throws {
     let (_, repository, task) = await open(messages(30))
 
-    try bringNearTheTop()
-    for _ in 0..<50 { await Task.yield() }
+    let scroll = try bringNearTheTop()
+    await waitUntil { scroll.contentOffset.y < 400 }
 
     #expect(pages(repository) == 0)
     await close(repository, task)
@@ -126,8 +130,7 @@ struct TimelineRefillTests {
     repository.publish(list)
     await waitUntil { viewModel.restoreTarget != nil }
     show(viewModel)
-    await waitUntil { viewModel.restoreTarget == nil }
-    for _ in 0..<50 { await Task.yield() }
+    await waitUntil { viewModel.restoreTarget == nil && !viewModel.isFollowingLive }
 
     #expect(pages(repository) == 0)
     await close(repository, task)
