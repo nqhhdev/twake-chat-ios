@@ -59,7 +59,7 @@ public actor AccountCallDecliner: CallDeclining {
     of accountSlot: String, _ purpose: String, _ body: (ClientProxy) async -> Value
   ) async -> Value? {
     guard let location = locate(accountSlot), let stored = try? location.sessionStore.load(),
-      FileManager.default.fileExists(atPath: location.storeDirectory.path(percentEncoded: false))
+      StorePresence.of(location.storeDirectory) == .present
     else { return nil }
     await RetiringClients.end(at: location.storeDirectory)
     do {

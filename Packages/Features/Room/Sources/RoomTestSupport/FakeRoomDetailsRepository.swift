@@ -11,6 +11,8 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
 
   public init() {}
 
+  public var roomMeetings: (any RoomMeetingsRepository)?
+
   private var _currentRoles: RoomRoles?
   private var _rolesError: RoomRolesError?
   private var _changedMeanwhile: (RoomRoles, [RoomRolesChange])?

@@ -78,6 +78,7 @@ public final class RoomViewModel {
   }
   public internal(set) var partCount = 1
   @ObservationIgnored var sendingParts = 0
+  @ObservationIgnored var uploadSpan: ClosedRange<Double> = 0...1
   @ObservationIgnored var isPreparingText = false
   @ObservationIgnored var heldDraft = ""
   @ObservationIgnored var heldMentions: [RoomMember] = []
@@ -118,7 +119,12 @@ public final class RoomViewModel {
   public internal(set) var uploadProgress: Double?
   @ObservationIgnored var currentUpload: UUID?
   public internal(set) var compressionProgress: Double?
-  @ObservationIgnored var preparations: [UUID: Task<MediaPreparer.Prepared, any Error>] = [:]
+  @ObservationIgnored var preparations: [UUID: Task<Void, Never>] = [:]
+  @ObservationIgnored var prepareMedia: MediaPreparation = {
+    try await MediaPreparer.prepare(
+      $0, kind: $1, mimeType: $2, size: $3, quality: $4, in: $5, progress: $6)
+  }
+  @ObservationIgnored var cancelClock: any Clock<Duration> = ContinuousClock()
   @ObservationIgnored var compressions: [UUID: Double] = [:]
   @ObservationIgnored var shownCompression: UUID?
   @ObservationIgnored var sendsInFlight = 0
@@ -132,6 +138,8 @@ public final class RoomViewModel {
   /// The user may delete other people's messages, as a moderator; loaded with the timeline.
   public private(set) var canRedactOthers = false
   public private(set) var canPin = true
+  var meetingLinks = RoomMeetingLinks()
+  var canManageMeetings = false
   @ObservationIgnored let saved: (any SavedMessagesRepository)?
   @ObservationIgnored let threadPrefs: (any ThreadPrefsRepository)?
   /// On a thread's screen: what the user chose for it, shared with the web app; `nil` when nothing was chosen.
@@ -402,6 +410,11 @@ public final class RoomViewModel {
 
   /// The link a text message shows a card for (Flutter `TwakeLinkPreview`): its first web link, but not a Matrix
   /// link, which opens a chat in the app instead of a page.
+  static func previewLink(of message: TimelineMessage) -> URL? {
+    guard case .text(let text) = message.body else { return nil }
+    return previewLink(in: message.linkSource(text))
+  }
+
   static func previewLink(in text: String) -> URL? {
     guard let url = RoomContentViewModel.firstLink(in: text) else { return nil }
     let host = url.host()?.lowercased() ?? ""
@@ -706,6 +719,7 @@ public final class RoomViewModel {
       rowCache = []
       rowSnapshot = nil
     }
+    guard applied?.items != items else { return }
     rowsGeneration += 1
     resumeRowWaiters()
   }
@@ -730,7 +744,9 @@ public final class RoomViewModel {
   }
 
   func scheduleMarkRead() {
-    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown else { return }
+    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached else {
+      return
+    }
     markReadTask?.cancel()
     let delay = markReadDelay
     markReadTask = Task { [weak self] in
@@ -757,7 +773,9 @@ public final class RoomViewModel {
     markReadTask?.cancel()
     markReadTask = nil
     await pending?.value
-    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown else { return }
+    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached else {
+      return
+    }
     sentReceipts = true
     await repository.markAsRead()
   }
@@ -805,6 +823,7 @@ public final class RoomViewModel {
     else { return }
     canRedactOthers = details.canRedactOthers
     canPin = details.canPin
+    canManageMeetings = details.canManageMeetings
     directUserId = details.directUserId
     isEncrypted = details.isEncrypted
     canNotifyRoom = details.canNotifyRoom

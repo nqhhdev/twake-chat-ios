@@ -14,7 +14,10 @@ public actor TimelineProxy: TimelineRepository {
   let content: RoomContentKind?
   let threadRoot: String?
   var namedListeners: [(handle: TaskHandle, stop: @Sendable () -> Void)] = []
-  let clientProxy: @Sendable () async -> ClientProxy?
+  nonisolated let clientProxy: @Sendable () async -> ClientProxy?
+  public nonisolated var roomMeetings: (any RoomMeetingsRepository)? {
+    RoomMeetingsProxy(clientProxy: clientProxy)
+  }
   let mustEncrypt: MustEncryptRooms
   let threadDrafts: ThreadDrafts
   let gifRules: GifRules
@@ -31,6 +34,7 @@ public actor TimelineProxy: TimelineRepository {
   var roomFeed: RoomFeed?
   var pinnedTask: Task<Void, Never>?
   let pinnedMemory = PinnedMemory()
+  var pinnedServer: PinnedServer?
   let capabilities: (any ServerCapabilitiesRepository)?
 
   /// - Parameters:
@@ -105,6 +109,7 @@ public actor TimelineProxy: TimelineRepository {
       var list = TimelineList()
       let marks = EventMarks()
       let gifRules = GifRuleEvents()
+      let pinChanges = GifRuleEvents(matching: GifRuleEvents.isPins)
       for await batch in diffs {
         guard !Task.isCancelled else { continue }
         var changes: [ListDiff<Domain.TimelineItem?>] = []
@@ -113,6 +118,7 @@ public actor TimelineProxy: TimelineRepository {
             await ListDiff(diff).map { item in
               sendHandles.note(item)
               gifRules.note(item)
+              pinChanges.note(item)
               return TimelineItemMapper.item(item, ownUserId: ownUserId, marks: marks)
             })
         }
@@ -120,9 +126,15 @@ public actor TimelineProxy: TimelineRepository {
           await GifRuleFeed.shared.changed(accountId: ownUserId, roomId: roomId)
         }
         let update = list.apply(changes)
+        if pinChanges.takeNew() {
+          Task {
+            await pinned.refresh { await Self.serverPins(client: client.client, roomId: roomId) }
+          }
+        }
         if let items = update.items { itemsContinuation.yield(items) }
         if !update.changed.isEmpty {
           pinned.note(update.changed)
+          await client.meetingCards.note(update.changed, roomId: roomId)
           await recorder?.record(roomId: roomId, items: update.changed)
         }
       }
@@ -311,6 +323,20 @@ public actor TimelineProxy: TimelineRepository {
     case .video: "video/mp4"
     case .audio, .voice: "audio/ogg"
     case .file: "application/octet-stream"
+    }
+  }
+
+  public func sendLocation(
+    _ location: LocationShare, replyTo eventId: String?
+  ) async throws(TimelineError) {
+    try await requireEncryption()
+    let timeline = try openedTimeline()
+    do {
+      try await timeline.sendLocation(
+        body: location.body, geoUri: location.geoUri, description: nil, zoomLevel: 15,
+        assetType: LocationSend.assetType(of: location.kind), repliedToEventId: eventId)
+    } catch {
+      throw Self.failure("sendLocation", error)
     }
   }
 

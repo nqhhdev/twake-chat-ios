@@ -47,7 +47,7 @@ extension RoomViewModel {
   ) -> MessageActionContext {
     var context = MessageActionContext(isSent: message.eventId != nil, isOwn: message.isOwn)
     switch message.body {
-    case .text, .emote: context.isEditable = true
+    case .text, .emote: context.isEditable = message.meeting == nil
     default: break
     }
     context.canForward = !Self.forwardable(media).isEmpty
@@ -72,6 +72,7 @@ extension RoomViewModel {
     context.canSave = canSave
     context.isSaved = isSaved(message)
     context.isPinned = isPinned(message)
+    context.canAssociateMeeting = canAssociateMeeting(message)
     context.canTranscribe = canTranscribe(message)
     if case .transcribed = transcription(of: message) { context.isTranscribed = true }
     context.canTranslate = canTranslate(message)

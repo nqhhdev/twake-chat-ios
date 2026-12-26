@@ -82,8 +82,10 @@ struct TimelineScrollMemoryTests {
   @Test func aMessageNoLongerLoadedOpensOnTheNewestMessage() async {
     let memory = TimelineScrollMemory()
     memory.remember(.message(eventId: "$gone"), ofRoom: roomId)
-    let chat = await open([item("b1", event: "$1")], memory: memory)
+    let start = TimelineItem(id: "start", kind: .timelineStart)
+    let chat = await open([start, item("b1", event: "$1")], memory: memory)
     #expect(chat.0.restoreTarget == nil)
+    #expect(!chat.1.calls.contains(.loadOlder))
     await close(chat)
   }
 

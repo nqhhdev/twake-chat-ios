@@ -77,7 +77,10 @@ public actor NotificationContentProxy: NotificationContentRepository {
     }
   }
 
-  static func loadsAvatars(of event: NotificationEvent, showsInviteAvatars: Bool) -> Bool {
+  static func loadsAvatars(
+    of event: NotificationEvent, showsInviteAvatars: Bool, availableMemory: Int
+  ) -> Bool {
+    if ProcessMemory.isLow(available: availableMemory) { return false }
     if case .invite = event { return showsInviteAvatars }
     return true
   }
@@ -90,7 +93,9 @@ public actor NotificationContentProxy: NotificationContentRepository {
     client: Client
   ) async -> NotificationOutcome {
     guard case .show(var content) = outcome, case .event(let item)? = status,
-      loadsAvatars(of: item.event, showsInviteAvatars: showsInviteAvatars)
+      loadsAvatars(
+        of: item.event, showsInviteAvatars: showsInviteAvatars,
+        availableMemory: ProcessMemory.available())
     else {
       return outcome
     }
@@ -145,7 +150,7 @@ public actor NotificationContentProxy: NotificationContentRepository {
       if Self.isSilent(content, rawEvent: item.rawEvent) {
         return .hide(Self.clearance(of: content, rawEvent: item.rawEvent))
       }
-      guard let body = Self.body(of: content) else { return .generic }
+      guard let body = Self.body(of: content, rawEvent: item.rawEvent) else { return .generic }
       let ring = Self.ring(
         of: content, roomId: roomId, eventId: event.eventId(), roomName: item.roomInfo.displayName)
       return .show(
@@ -239,6 +244,18 @@ public actor NotificationContentProxy: NotificationContentRepository {
       isKindKnown: intent != nil)
   }
 
+  static func body(of content: MessageLikeEventContent, rawEvent: String) -> String? {
+    if case .roomMessage(let type, _) = content { return body(of: type, rawEvent: rawEvent) }
+    return body(of: content)
+  }
+
+  static func body(of type: MessageType, rawEvent: String) -> String {
+    if case .text = type, let meeting = MeetingCard.read(originalJSON: rawEvent) {
+      return "📅 \(meeting.title)\n\(meeting.whenText())"
+    }
+    return body(of: type)
+  }
+
   static func body(of content: MessageLikeEventContent) -> String? {
     switch content {
     case .roomMessage(let type, _): body(of: type)
@@ -252,11 +269,17 @@ public actor NotificationContentProxy: NotificationContentRepository {
     }
   }
 
+  static func textBody(_ plain: String, html: String?, isEmote: Bool = false) -> String {
+    let text = MatrixHTML.spoilerFreeText(of: html) ?? plain
+    return isEmote ? "* \(text)" : text
+  }
+
   static func body(of type: MessageType) -> String {
-    switch type {
-    case .text(let content): content.body
-    case .emote(let content): "* \(content.body)"
-    case .notice(let content): content.body
+    let html = TimelineItemMapper.formattedHTML(type)
+    return switch type {
+    case .text(let content): textBody(content.body, html: html)
+    case .emote(let content): textBody(content.body, html: html, isEmote: true)
+    case .notice(let content): textBody(content.body, html: html)
     case .image: localized("📷 Photo")
     case .video: localized("🎥 Video")
     case .audio: localized("🎤 Audio")

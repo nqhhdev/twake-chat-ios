@@ -19,7 +19,9 @@ extension RoomViewModel {
         } else {
           try await repository.loadOlder()
         }
-      if epoch == timelineEpoch { reachedStart = reachesStart }
+      if epoch == timelineEpoch, place != nil || threadRootId != nil {
+        reachedStart = reachesStart
+      }
       return true
     } catch {
       // Scrolling up again tries once more.
@@ -248,6 +250,7 @@ extension RoomViewModel {
     guard pendingEventId == nil else { return }
     if let saved = unread.savedEventId, let row = rowId(containingEvent: saved) {
       restoreTarget = row
+      holdReadReceiptForNewMessages()
     } else if unread.position?.isAllRead != true,
       rows.contains(where: { $0.id == Self.unreadDividerId })
     {

@@ -49,6 +49,15 @@ struct KeychainClientSessionDelegateTests {
     }
   }
 
+  @Test func retrieveForAnotherDeviceOfThatUserThrows() throws {
+    defer { try? store.delete() }
+    try store.save(stored(accessToken: "token-1", deviceId: "NEW"))
+    let older = KeychainClientSessionDelegate(sessionStore: store, deviceId: "DEVICE")
+    #expect(throws: (any Error).self) {
+      _ = try older.retrieveSessionFromKeychain(userId: "@alice:example.org")
+    }
+  }
+
   /// Refreshed tokens of the saved device replace the saved ones and keep the sliding sync version.
   @Test func savedRefreshedTokensReplaceTheSavedSession() throws {
     defer { try? store.delete() }

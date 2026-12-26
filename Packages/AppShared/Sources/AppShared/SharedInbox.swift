@@ -65,7 +65,12 @@ public struct SharedInbox: Sendable {
   public func begin() throws -> URL {
     clear()
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    excludeFromBackup()
     return root
+  }
+
+  public func excludeFromBackup() {
+    BackupExclusion.exclude(root)
   }
 
   /// Saves what was shared once its files are in the folder.

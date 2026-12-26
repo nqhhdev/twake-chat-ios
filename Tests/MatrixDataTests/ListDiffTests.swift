@@ -99,6 +99,29 @@ struct ListDiffTests {
     #expect(await gate.peak == 8)
   }
 
+  @Test(.timeLimit(.minutes(1)))
+  func changesThatFollowAResetStillBeingMappedAreNotOverwritten() async {
+    let gate = MappingGate()
+    let applying = Task {
+      var list: [String] = []
+      await ListDiff<Int>.apply(
+        [.reset([1, 2, 3]), .set(index: 0, 10), .remove(index: 1), .insert(index: 0, 4)],
+        to: &list, atMost: 8
+      ) { value in
+        if value < 4 { await gate.pass() }
+        return "\(value)"
+      }
+      return list
+    }
+
+    for released in 0..<3 {
+      while await gate.waiting < 3 - released { await Task.yield() }
+      await gate.releaseNewest()
+    }
+
+    #expect(await applying.value == ["4", "10", "3"])
+  }
+
   @Test func boundedMapKeepsTheIndexOfAnIndexedChange() async {
     var list = ["A", "B", "C"]
     let diffs: [ListDiff<Int>] = [

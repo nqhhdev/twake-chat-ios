@@ -1,0 +1,14 @@
+{
+  "components": "26.12.21",
+  "sdk_commit": "9d1a09c7908597a9f5180804d3ebe147d0a7f0b3",
+  "sdk_release": "0.21.0",
+  "crates": [
+    "matrix-sdk",
+    "matrix-sdk-base",
+    "matrix-sdk-common",
+    "matrix-sdk-crypto",
+    "matrix-sdk-sqlite",
+    "matrix-sdk-store-encryption",
+    "matrix-sdk-ui"
+  ]
+}

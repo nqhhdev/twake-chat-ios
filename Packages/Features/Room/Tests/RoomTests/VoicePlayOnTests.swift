@@ -150,6 +150,18 @@ struct VoicePlayOnTests {
     #expect(harness.session.category == .ambient)
   }
 
+  @Test(arguments: [true, false])
+  func theAnnouncementNamesNobodyWhileTheAppIsLocked(isLocked: Bool) async {
+    let harness = Harness()
+    harness.player.isAppLocked = { isLocked }
+    await harness.play(["a", "b"])
+
+    await harness.finish()
+
+    #expect(harness.announcements.count == 1)
+    #expect(harness.announcements.first?.contains("Alice") == !isLocked)
+  }
+
   @Test func nothingFollowsWhenTheSettingIsOff() async {
     let harness = Harness()
     harness.playsOn = false

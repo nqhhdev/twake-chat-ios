@@ -21,6 +21,18 @@ extension RoomViewModel {
 
   public var isFocused: Bool { place != nil }
 
+  var newestRingAt: Date? {
+    var list = live.items
+    if place == nil {
+      guard case .loaded(let shown) = state else { return nil }
+      list = shown
+    }
+    for item in list.reversed() {
+      if case .call(let call) = item.kind { return call.date }
+    }
+    return nil
+  }
+
   public func returnToLive() async {
     jumpSequence += 1
     isOpeningPlace = false
@@ -28,6 +40,7 @@ extension RoomViewModel {
   }
 
   func returnToLiveForSend() {
+    reachedLatest()
     jumpSequence += 1
     isOpeningPlace = false
     guard let left = leaveFocus() else { return }
@@ -58,6 +71,7 @@ extension RoomViewModel {
 
   public func readerSettledAtBottom() async {
     if place?.reachedEnd == true { await returnToLive() }
+    if place == nil { reachedLatest() }
   }
 
   enum PlaceOutcome {

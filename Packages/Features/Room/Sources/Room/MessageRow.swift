@@ -198,9 +198,8 @@ struct MessageRow: View {
   }
 
   private var previewLink: URL? {
-    guard message.eventId != nil, message.sendState == .sent, case .text(let text) = message.body
-    else { return nil }
-    return RoomViewModel.previewLink(in: text)
+    guard message.eventId != nil, message.sendState == .sent else { return nil }
+    return RoomViewModel.previewLink(of: message)
   }
 
   private var contentWidth: CGFloat {
@@ -263,6 +262,8 @@ struct MessageRow: View {
         Text(localized("Meeting started at \(message.date.formatted(.dateTime.hour().minute()))"))
           .textStyle(TextStyles.bodyMedium)
           .frame(maxWidth: .infinity, alignment: .leading)
+      } else if let meeting = message.meeting {
+        MeetingCardView(meeting: meeting, isPreview: isPreview)
       } else if let link = calls?.link(of: message.call) {
         CallLinkCard(link: link, isPreview: isPreview)
       } else if case .translated(let translated) = viewModel.translation(of: message) {

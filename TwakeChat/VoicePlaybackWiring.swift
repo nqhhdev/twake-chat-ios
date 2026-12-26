@@ -50,7 +50,7 @@ extension AppComposition {
   func callCenter() -> CallCenter {
     let center = CallCenter(
       audio: AppComposition.audioSession, system: AppComposition.callSystem,
-      history: CallHistoryFileStore.standard)
+      history: CallHistoryFileStore.standard { BackupExclusion.exclude($0) })
     let registry = registry
     center.voicePlayer.nowPlaying = SystemNowPlaying()
     center.voicePlayer.hidesDetails = { await NowPlayingPrivacy.current() }
@@ -64,5 +64,6 @@ extension AppComposition {
 extension CallCenter {
   func hideVoiceDetails(whenTurningOn lock: AppLock) {
     lock.onChange = { [weak self] in self?.voicePlayer.privacyChanged() }
+    voicePlayer.isAppLocked = { [weak lock] in lock?.isLocked == true }
   }
 }

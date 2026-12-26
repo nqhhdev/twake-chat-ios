@@ -70,7 +70,7 @@ public final class PasswordLoginViewModel {
     case .invalidCredentials: localized("Invalid username or password")
     case .serverUnreachable, .network: localized("No connection to the server")
     case .invalidHomeserverURL: localized("This is not a valid Matrix homeserver address")
-    case .unknown: localized("Oops, something went wrong…")
+    case .unknown, .serverNotInformed: localized("Oops, something went wrong…")
     }
   }
 }

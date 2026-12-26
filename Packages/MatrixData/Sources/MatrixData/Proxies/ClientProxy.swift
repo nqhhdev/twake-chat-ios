@@ -15,6 +15,9 @@ import os
 public final class ClientProxy: Sendable {
   let client: Client
   let focusKeys = FocusKeys()
+  private let meetingMemory = MeetingCardMemory()
+  var meetingCards: MeetingCards { meetingMemory.cards }
+  let drafts = DraftCache()
   private let sync: SyncServiceHolder
   public let syncStates: AsyncStream<SyncState>
   /// Keeps the SDK's delegate registration alive for as long as this proxy lives.
@@ -22,6 +25,7 @@ public final class ClientProxy: Sendable {
   private let sendQueues: SendQueueDriver?
   let queuesResumed: OSAllocatedUnfairLock<(@Sendable () -> Void)?>
   private let work = OSAllocatedUnfairLock(initialState: 0)
+  let uploads = UploadGate()
 
   private init(client: Client, watchesSendQueue: Bool) {
     self.client = client
@@ -112,10 +116,15 @@ public final class ClientProxy: Sendable {
     let client = try await makeClient(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
       lockHolderName: lockHolderName, signingIn: false,
-      storedIsNative: session.slidingSyncVersion != .none)
+      storedIsNative: session.slidingSyncVersion != .none, deviceId: session.deviceId)
     try await client.restoreSession(session: session)
-    return ClientProxy(
-      client: client, watchesSendQueue: !["nse", "decline"].contains(lockHolderName))
+    let sends = sendsQueuedMessages(lockHolderName)
+    if !sends { await client.enableAllSendQueues(enable: false) }
+    return ClientProxy(client: client, watchesSendQueue: sends)
+  }
+
+  static func sendsQueuedMessages(_ lockHolderName: String) -> Bool {
+    !["nse", "decline"].contains(lockHolderName)
   }
 
   /// Starts the client's sync service once and returns its room list service; later calls reuse the running service.
@@ -274,6 +283,7 @@ public final class ClientProxy: Sendable {
   }
 
   func close() async {
+    uploads.close()
     sendQueues?.stop()
     await client.enableAllSendQueues(enable: false)
     await sync.close()
@@ -289,20 +299,28 @@ public final class ClientProxy: Sendable {
   func logout(
     stopLimit: Duration = ClientProxy.syncStopLimit,
     finalStopLimit: Duration = ClientProxy.syncStopLimit,
+    answerLimit: Duration = ClientProxy.logoutAnswerLimit,
     delayingStop: @escaping @Sendable () async -> Void = {}
   ) async throws {
+    uploads.close()
     sendQueues?.stop()
     await client.enableAllSendQueues(enable: false)
     await uploadPendingRoomKeys()
     let stopped = await sync.close(within: stopLimit, delayedBy: delayingStop)
     var failure: (any Error)?
-    do { try await client.logout() } catch { failure = error }
+    do {
+      try await ServerAnswer.wait(within: answerLimit) { [client] in try await client.logout() }
+    } catch {
+      failure = error
+    }
     if !stopped { await sync.close(within: finalStopLimit) }
     if let failure { throw failure }
   }
 
   /// How long a logout waits for the keys of recent messages to reach the chat backup.
   static let backupUploadTimeout: Duration = .seconds(10)
+
+  static let logoutAnswerLimit: Duration = .seconds(10)
 
   /// Gives room keys that are not in the chat backup yet the time to get there, so the next device that restores the
   /// backup reads the last messages too (twake-on-matrix PR #2227). It waits only while a backup is on, and never
@@ -329,64 +347,68 @@ public final class ClientProxy: Sendable {
 
   private static func makeClient(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
-    lockHolderName: String, signingIn: Bool, storedIsNative: Bool = true
+    lockHolderName: String, signingIn: Bool, storedIsNative: Bool = true, deviceId: String? = nil
   ) async throws -> Client {
     switch ClientBuildFlagsFactory.route(lockHolderName: lockHolderName, signingIn: signingIn) {
     case .signInBuild:
       return try await build(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName, mode: .signIn, storedIsNative: storedIsNative)
+        lockHolderName: lockHolderName, mode: .signIn, storedIsNative: storedIsNative,
+        deviceId: deviceId)
     case .appRestoreBuild:
       return try await build(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName, mode: .restore(.app), storedIsNative: storedIsNative)
+        lockHolderName: lockHolderName, mode: .restore(.app), storedIsNative: storedIsNative,
+        deviceId: deviceId)
     case .boundedRestoreBuild:
       return try await build(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName, mode: .restore(.decline), storedIsNative: storedIsNative)
+        lockHolderName: lockHolderName, mode: .restore(.decline), storedIsNative: storedIsNative,
+        deviceId: deviceId)
     case .notificationConstrainedBuild:
       return try await buildNotification(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName, storedIsNative: storedIsNative)
+        lockHolderName: lockHolderName, storedIsNative: storedIsNative, deviceId: deviceId)
     }
   }
 
   private static func build(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
     lockHolderName: String, mode: ClientSessionMode,
-    storedIsNative: Bool = true
+    storedIsNative: Bool = true, deviceId: String?
   ) async throws -> Client {
     let flags = ClientBuildFlagsFactory.flags(mode: mode, storedIsNative: storedIsNative)
     return try await finish(
       try rooted(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName),
+        lockHolderName: lockHolderName, deviceId: deviceId),
       flags: flags)
   }
 
   private static func buildNotification(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
-    lockHolderName: String, storedIsNative: Bool
+    lockHolderName: String, storedIsNative: Bool, deviceId: String?
   ) async throws -> Client {
     let flags = ClientBuildFlagsFactory.flags(
       mode: .restore(.notificationExtension), storedIsNative: storedIsNative)
     return try await finish(
       try rooted(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName),
+        lockHolderName: lockHolderName, deviceId: deviceId),
       flags: flags)
   }
 
   private static func rooted(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
-    lockHolderName: String
+    lockHolderName: String, deviceId: String?
   ) throws -> ClientBuilder {
     let dataDirectory = storeDirectory.appending(path: "data", directoryHint: .isDirectory)
     let cacheDirectory = storeDirectory.appending(path: "cache", directoryHint: .isDirectory)
     for directory in [dataDirectory, cacheDirectory] {
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
-    let delegate = KeychainClientSessionDelegate(sessionStore: sessionStore)
+    BackupExclusion.exclude(storeDirectory)
+    let delegate = KeychainClientSessionDelegate(sessionStore: sessionStore, deviceId: deviceId)
     return
       builder
       .sessionPaths(
@@ -431,6 +453,7 @@ struct SyncBoundObjects: Sendable {
   let objects: [any Sendable]
   /// Names these objects for `ClientProxy.release(_:)`.
   let id = UUID()
+  var onCancel: @Sendable () -> Void = {}
 
   /// Cancels `entries` and waits until its task has ended. The SDK's room list entries task borrows the room list, and
   /// cancelling only asks it to stop: a list freed while the task still ran crashed inside the SDK. Call this before
@@ -438,6 +461,7 @@ struct SyncBoundObjects: Sendable {
   func cancelEntries() async {
     entries.cancel()
     await Self.waitUntilFinished(clock: ContinuousClock()) { entries.isFinished() }
+    onCancel()
   }
 
   static func waitUntilFinished<C: Clock>(
@@ -685,13 +709,17 @@ private actor SyncServiceHolder {
 /// and the next restore uses the last saved tokens.
 final class KeychainClientSessionDelegate: ClientSessionDelegate {
   private let sessionStore: KeychainSessionStore
+  private let deviceId: String?
 
-  init(sessionStore: KeychainSessionStore) {
+  init(sessionStore: KeychainSessionStore, deviceId: String? = nil) {
     self.sessionStore = sessionStore
+    self.deviceId = deviceId
   }
 
   func retrieveSessionFromKeychain(userId: String) throws -> Session {
-    guard let stored = try sessionStore.load(), stored.userId == userId else {
+    guard let stored = try sessionStore.load(), stored.userId == userId,
+      deviceId.map({ $0 == stored.deviceId }) ?? true
+    else {
       throw ClientError.Generic(msg: "No saved session for this user", details: nil)
     }
     return UserSessionMapper.sdkSession(from: stored)

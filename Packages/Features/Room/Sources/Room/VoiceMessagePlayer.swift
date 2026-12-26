@@ -64,6 +64,7 @@ public final class VoiceMessagePlayer: NSObject {
   @ObservationIgnored public var history: any PlayedVoiceStore = SessionPlayedVoices()
   @ObservationIgnored public var hidesDetails: @MainActor () async -> Bool = { true }
   @ObservationIgnored public var background: (any BackgroundAssertions)?
+  @ObservationIgnored public var isAppLocked: @MainActor () -> Bool = { false }
   @ObservationIgnored var isRinging: @MainActor () -> Bool = { false }
   @ObservationIgnored var announce: @MainActor (String) -> Void = {
     UIAccessibility.post(notification: .announcement, argument: $0)
@@ -305,7 +306,10 @@ public final class VoiceMessagePlayer: NSObject {
       _ = resume(rate: PlaybackSpeedSetting.shared.speed.rawValue)
       guard isPlaying else { return stop() }
       finishBackground()
-      announce(localized("Playing next voice message from \(next.senderName)"))
+      announce(
+        isAppLocked()
+          ? localized("Playing next voice message")
+          : localized("Playing next voice message from \(next.senderName)"))
     }
   }
 

@@ -1,4 +1,5 @@
 import Domain
+import DomainTestSupport
 import Foundation
 import RoomTestSupport
 import Testing
@@ -203,6 +204,44 @@ struct RoomViewModelTests {
     #expect(repository.calls.last == .endPoll("$q"))
   }
 
+  @Test func aLocationIsSentAsChosen() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    let location = LocationShare(point: GeoPoint(latitude: 48.85, longitude: 2.35), kind: .pin)
+    await viewModel.send(location: location)
+    #expect(repository.calls == [.location(location, nil)])
+    #expect(viewModel.errorMessage == nil)
+  }
+
+  @Test func aLocationSentWhileReplyingIsTheReply() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    viewModel.reply(to: message("$1"))
+    let location = LocationShare(point: GeoPoint(latitude: 48.85, longitude: 2.35), kind: .pin)
+    await viewModel.send(location: location)
+    #expect(repository.calls == [.location(location, "$1")])
+    #expect(viewModel.composerMode == .new)
+  }
+
+  @Test func aRoomWithoutTheRightToSendSendsNoLocation() async {
+    let details = FakeRoomDetailsRepository()
+    details.detailsResult = .success(
+      RoomDetails(
+        id: "!room:example.org", name: "News", topic: nil, alias: nil, isDirect: false,
+        isEncrypted: false, isPublic: true, joinedMemberCount: 40, canSendMessages: false))
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomViewModel(
+      roomId: "!room:example.org", roomName: "News", repository: repository,
+      media: FakeMediaRepository(), details: details)
+    await viewModel.loadRoomState()
+    await viewModel.send(
+      location: LocationShare(point: GeoPoint(latitude: 48.85, longitude: 2.35), kind: .pin))
+    #expect(
+      !repository.calls.contains {
+        if case .location = $0 { true } else { false }
+      })
+  }
+
   @Test func aPollNeedsTwoAnswersToBeSent() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
@@ -289,9 +328,11 @@ struct RoomViewModelTests {
     repository.publish(items)
     while viewModel.state != .loaded(items) { await Task.yield() }
 
-    await viewModel.jumpToStart()
+    let jump = Task { await viewModel.jumpToStart() }
+    await waitUntil { repository.calls.contains(.loadOlder) }
+    repository.publish([TimelineItem(id: "start", kind: .timelineStart)] + items)
+    await jump.value
 
-    #expect(repository.calls.contains(.loadOlder))
     #expect(viewModel.highlightedEventId == "$first")
     repository.finish()
     await task.value
@@ -384,10 +425,46 @@ struct RoomViewModelTests {
     let repository = FakeTimelineRepository()
     repository.reachesStart = true
     let viewModel = viewModel(repository)
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
     await viewModel.loadOlder()
+    repository.publish([TimelineItem(id: "start", kind: .timelineStart)])
+    await waitUntil { viewModel.reachedStart }
+    await viewModel.loadOlder()
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
+    repository.finish()
+    await task.value
+  }
+
+  @Test func anAnswerOfStartThatTheListDoesNotShowStillLetsOlderPagesLoad() async {
+    let repository = FakeTimelineRepository()
+    repository.reachesStart = true
+    let viewModel = viewModel(repository)
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    let refilled = [TimelineItem(id: "1", kind: .message(message("$1")))]
+    repository.publish(refilled)
+    await waitUntil { viewModel.state == .loaded(refilled) }
+
+    await viewModel.loadOlder()
+    #expect(!viewModel.reachedStart)
+    await viewModel.loadOlder()
+
+    #expect(repository.calls.filter { $0 == .loadOlder }.count == 2)
+    repository.finish()
+    await task.value
+  }
+
+  @Test func aThreadTakesTheStartFromTheAnswer() async {
+    let repository = FakeTimelineRepository()
+    repository.reachesStart = true
+    let viewModel = RoomViewModel(
+      roomId: "!room:example.org", roomName: "Team", repository: repository,
+      media: FakeMediaRepository(), threadRootId: "$root")
+
+    await viewModel.loadOlder()
+
     #expect(viewModel.reachedStart)
-    await viewModel.loadOlder()
-    #expect(repository.calls == [.loadOlder])
   }
 
   @Test func dayTitlesSayTodayAndYesterday() {
@@ -483,22 +560,31 @@ struct RoomViewModelTests {
     let repository = FakeTimelineRepository()
     repository.reachesStart = true
     let viewModel = viewModel(repository)
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
     await viewModel.topZoneChanged(isNearTop: true)
-    #expect(viewModel.reachedStart)
+    repository.publish([TimelineItem(id: "start", kind: .timelineStart)])
+    await waitUntil { viewModel.reachedStart }
     #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
     await viewModel.topZoneChanged(isNearTop: false)
     await viewModel.topZoneChanged(isNearTop: true)
     #expect(repository.calls.filter { $0 == .loadOlder }.count == 1)
+    repository.finish()
+    await task.value
   }
 
   @Test func loadingWhileVisibleKeepsPagingUntilTheStart() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
+    let chat = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
     let task = Task { await viewModel.loadOlderWhileVisible() }
     while repository.calls.filter({ $0 == .loadOlder }).count < 2 { await Task.yield() }
-    repository.reachesStart = true
+    repository.publish([TimelineItem(id: "start", kind: .timelineStart)])
     await task.value
     #expect(viewModel.reachedStart)
+    repository.finish()
+    await chat.value
   }
 
   @Test func loadingPausesAfterManyPagesAndGoesOnWhenAsked() async {
@@ -520,7 +606,8 @@ struct RoomViewModelTests {
   /// loaded.
   @Test func aPageInFlightIsNotCountedAsAPage() async {
     let repository = FakeTimelineRepository()
-    repository.loadOlderDelay = .milliseconds(200)
+    let (held, release) = AsyncStream<Void>.makeStream()
+    repository.beforeOlderAnswers = { for await _ in held {} }
     let viewModel = viewModel(repository)
     viewModel.historyLoading = HistoryLoading(maxAutomaticPages: 2, pause: .milliseconds(1))
 
@@ -529,6 +616,7 @@ struct RoomViewModelTests {
     let loop = Task { await viewModel.loadOlderWhileVisible() }
     try? await Task.sleep(for: .milliseconds(100))
     #expect(!viewModel.isHistoryPaused)
+    release.finish()
     _ = await slow.value
     await loop.value
 
@@ -603,6 +691,7 @@ struct RoomViewModelTests {
   @Test func jumpingToAnOlderMessageLoadsPagesUntilItShows() async {
     let repository = FakeTimelineRepository()
     let viewModel = viewModel(repository)
+    viewModel.rowsClock = TestClock()
     let task = Task { await viewModel.start() }
     while !repository.calls.contains(.open) { await Task.yield() }
     let newer = TimelineItem(id: "row2", kind: .message(message("$2")))
@@ -626,7 +715,10 @@ struct RoomViewModelTests {
     let viewModel = viewModel(repository)
     let task = Task { await viewModel.start() }
     while !repository.calls.contains(.open) { await Task.yield() }
-    await viewModel.jump(toEvent: "$missing")
+    let jump = Task { await viewModel.jump(toEvent: "$missing") }
+    await waitUntil { repository.calls.contains(.loadOlder) }
+    repository.publish([TimelineItem(id: "start", kind: .timelineStart)])
+    await jump.value
     #expect(viewModel.scrollTarget == nil)
     #expect(viewModel.toast == "Could not find that message")
     repository.finish()

@@ -35,6 +35,13 @@ struct ForwardPayloadTests {
     #expect(content["body"] as? String == "last")
   }
 
+  @Test func aForwardedMeetingKeepsItsCard() throws {
+    let content = try payload(
+      #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"x","app.twake.chat.meeting":{"title":"Sync"}}}"#
+    )
+    #expect((content["app.twake.chat.meeting"] as? [String: Any])?["title"] as? String == "Sync")
+  }
+
   @Test func encryptedMediaKeepsItsKeys() throws {
     let content = try payload(
       #"""

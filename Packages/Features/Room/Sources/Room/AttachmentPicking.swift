@@ -213,6 +213,7 @@ struct AttachmentButton: View {
   /// What was picked, shown before sending.
   @State private var preview: PickedBatch?
   @State private var isPollShown = false
+  @State private var isLocationShown = false
   @State private var isCameraShown = false
   @State private var gifPicker: GifPicker?
   @State private var isStickerPickerShown = false
@@ -241,6 +242,7 @@ struct AttachmentButton: View {
         .accessibilityIdentifier(A11yIdentifiers.room.addFromDrive)
       }
       Button(localized("Poll"), systemImage: "chart.bar.xaxis") { isPollShown = true }
+      Button(localized("Location"), systemImage: "mappin.and.ellipse") { isLocationShown = true }
       if viewModel.gifsAvailable {
         Button(localized("GIF"), systemImage: "photo.stack") {
           gifPicker = viewModel.makeGifPicker()
@@ -300,6 +302,9 @@ struct AttachmentButton: View {
     }
     .sheet(isPresented: $isPollShown) {
       CreatePollSheet(viewModel: viewModel)
+    }
+    .sheet(isPresented: $isLocationShown) {
+      ShareLocationSheet(viewModel: viewModel)
     }
     .sheet(isPresented: $isStickerPickerShown) {
       StickerPickerSheet(packs: viewModel.shownStickerPacks, repository: viewModel.media) {

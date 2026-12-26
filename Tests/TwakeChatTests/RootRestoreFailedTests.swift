@@ -70,6 +70,21 @@ struct RootRestoreFailedTests {
     #expect(form.homeserver == "https://matrix.example.org")
   }
 
+  @Test func logOutAfterAFailedRestoreWithoutTheServerSignsOutAndSaysSo() async {
+    let repository = FakeAuthenticationRepository()
+    repository.savedSession = session
+    repository.restoreResult = .failure(.unknown)
+    repository.logoutResult = .failure(.serverNotInformed)
+    let root = RootCoordinator(repository: repository, defaultHomeserver: homeserver)
+    var notices = 0
+    root.onServerNotInformed = { notices += 1 }
+    await root.start()
+    await root.logOutAfterFailedRestore()
+    #expect(notices == 1)
+    #expect(root.state == .restored(nil))
+    #expect(root.logOutErrorMessage == nil)
+  }
+
   /// Try again hides the restore-failed screen while the restore runs, so a Log out that arrives during that restore
   /// does nothing: logout never runs beside a restore, and the restored session is shown.
   @Test func logOutDuringARetryThatIsStillRunningDoesNothing() async {

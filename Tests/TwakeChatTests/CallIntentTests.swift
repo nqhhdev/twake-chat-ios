@@ -30,6 +30,10 @@ private struct Calls: RoomCallRepository {
 
   func isAvailable() async -> Bool { answer == .available }
   func availability() async -> CallAvailability { answer }
+  func passiveAvailability() async -> CallAvailability { answer }
+  func runningCallIsVoice(roomId: String) async -> Bool? { nil }
+  func runningCallWindow(roomId: String) async -> RunningCallWindow? { nil }
+  func participants(roomId: String, userIds: [String]) async -> [CallParticipant] { [] }
   func decline(roomId: String, notificationEventId: String) async {}
   func callStates(roomId: String) async -> AsyncStream<RoomCallState> {
     AsyncStream { $0.finish() }

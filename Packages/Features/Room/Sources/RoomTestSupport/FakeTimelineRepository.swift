@@ -5,6 +5,7 @@ import os
 /// A hand-written `TimelineRepository` for tests (ADR 0010): records each call and answers with the scripted result.
 /// `publish(_:)` sends a new list to the stream `open()` returned.
 public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendable {
+  public var roomMeetings: (any RoomMeetingsRepository)?
   public enum Call: Equatable, Sendable {
     case open, loadOlder
     case send(String)
@@ -26,6 +27,7 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     case resolve(String, SendResolution)
     case ignore(String)
     case createPoll(PollDraft)
+    case location(LocationShare, String?)
     case vote([String], String)
     case endPoll(String)
     case acceptIdentity(String)
@@ -302,8 +304,11 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
     return stream
   }
 
+  public var beforeOlderAnswers: (@Sendable () async -> Void)?
+
   public func loadOlder() async throws(TimelineError) -> Bool {
     record(.loadOlder)
+    await beforeOlderAnswers?()
     let delay = lock.withLock { loadOlderDelay }
     if delay > .zero { try? await Task.sleep(for: delay) }
     return reachesStart
@@ -511,6 +516,13 @@ public final class FakeTimelineRepository: TimelineRepository, @unchecked Sendab
   public func resolve(transactionId: String, action: SendResolution) async throws(TimelineError) {
     record(.resolve(transactionId, action))
     await onResolve?()
+    try actionResult.get()
+  }
+
+  public func sendLocation(
+    _ location: LocationShare, replyTo eventId: String?
+  ) async throws(TimelineError) {
+    record(.location(location, eventId))
     try actionResult.get()
   }
 

@@ -20,6 +20,7 @@ struct TimelineScroll: View {
 
   @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
   @State private var isAtBottom = true
+  @State private var isShort = false
   /// The newest row when the user scrolled up; what arrives after it is counted on the scroll-down button.
   @State private var lastSeenRowId: String?
   /// The row at the top of the viewport when a page was asked for, so a prepend keeps it there.
@@ -33,9 +34,19 @@ struct TimelineScroll: View {
 
   private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
 
+  private var needsOlder: Bool {
+    guard case .loaded = viewModel.state else { return false }
+    return switch viewModel.placeholder {
+    case .loading: true
+    case .paused: false
+    case nil: isShort && !viewModel.reachedStart
+    }
+  }
+
   var body: some View {
     let rows = viewModel.rows
-    let newCount = ChatRow.incomingCount(after: lastSeenRowId, in: rows)
+    let newCount = max(
+      ChatRow.incomingCount(after: lastSeenRowId, in: rows), viewModel.unreachedCount)
     let animatesAppend =
       !viewModel.isFocused
       && RoomMetrics.animatesAppend(previousLastId: shownLastRowId, rowIds: rows.map(\.id))
@@ -45,9 +56,6 @@ struct TimelineScroll: View {
           // No message to show yet: say so in the middle of the screen instead of a small spinner at its top.
           TimelinePlaceholderView(placeholder: placeholder, bubbleWidth: bubbleWidth) {
             Task { await viewModel.resumeHistory() }
-          }
-          .task(id: placeholder) {
-            if placeholder == .loading { await viewModel.loadOlderWhileVisible() }
           }
         } else if !viewModel.reachedStart {
           if viewModel.isHistoryPaused {
@@ -102,6 +110,11 @@ struct TimelineScroll: View {
         position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
       }
       viewModel.restoreTarget = nil
+      Task {
+        try? await Task.sleep(for: .milliseconds(100))
+        guard visibleRows.ids.contains(target) else { return }
+        viewModel.restoreSettled(isAtBottom: isAtBottom)
+      }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
       visibleRows.ids = Set(ids)
@@ -148,9 +161,8 @@ struct TimelineScroll: View {
       withAnimation(.easeOut(duration: 0.2)) { isAtBottom = geometry.isAtBottom }
       viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
       if viewModel.isFocused, geometry.isNearBottom { Task { await viewModel.loadNewer() } }
-      if geometry.isShort, !viewModel.reachedStart, viewModel.placeholder == nil {
-        Task { await viewModel.loadOlderWhileVisible() }
-      } else if !geometry.isShort {
+      isShort = geometry.isShort
+      if !geometry.isShort {
         if geometry.isNearTop {
           if paginationAnchorId == nil {
             paginationAnchorId =
@@ -161,6 +173,9 @@ struct TimelineScroll: View {
         }
         Task { await viewModel.topZoneChanged(isNearTop: geometry.isNearTop) }
       }
+    }
+    .task(id: needsOlder) {
+      if needsOlder { await viewModel.loadOlderWhileVisible() }
     }
     .onChange(of: viewModel.rows.map(\.id)) { old, new in
       restorePaginationAnchor(from: old, to: new)
@@ -210,7 +225,10 @@ struct TimelineScroll: View {
     .overlay(alignment: .bottom) {
       if viewModel.isFocused {
         Button {
-          Task { await viewModel.returnToLive() }
+          Task {
+            await viewModel.returnToLive()
+            viewModel.reachedLatest()
+          }
         } label: {
           Label(localized("Jump to latest"), systemImage: "arrow.down.to.line")
             .font(.subheadline.weight(.semibold))
@@ -227,6 +245,7 @@ struct TimelineScroll: View {
     .overlay(alignment: .bottomTrailing) {
       if !isAtBottom, !viewModel.isFocused {
         Button {
+          viewModel.reachedLatest()
           withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
             position.scrollTo(edge: .bottom)
           }
@@ -442,6 +461,8 @@ struct OtherRow: View {
         .multilineTextAlignment(.center)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
+    case .call(let call):
+      CallRow(call: call)
     case .readMarker:
       UnreadDivider()
     case .message, .timelineStart:

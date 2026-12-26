@@ -51,6 +51,42 @@ public enum RunningCallKind {
   }
 }
 
+public struct RunningCallWindow: Sendable, Equatable {
+  private static let ringSlack: TimeInterval = 60
+
+  public let startedAt: Date
+  public let expiresAt: Date
+
+  public init(startedAt: Date, expiresAt: Date) {
+    self.startedAt = startedAt
+    self.expiresAt = expiresAt
+  }
+
+  public init?(members: [CallMemberEvent], now: Date) {
+    let spans = members.flatMap { event in
+      CallMembershipContent.memberships(in: event.contentJSON)
+        .filter { $0["device_id"] is String }
+        .map { membership in
+          let created = CallMembershipContent.created(membership, sentAt: event.sentAt)
+          return (created, created.addingTimeInterval(CallMembershipContent.expiry(membership)))
+        }
+    }
+    guard let latest = spans.map(\.1).max() else { return nil }
+    let running = spans.filter { $0.1 > now }
+    self.init(startedAt: running.map(\.0).min() ?? latest, expiresAt: latest)
+  }
+
+  public func isExpired(at now: Date) -> Bool { expiresAt <= now }
+
+  public static func includesRing(sentAt: Date, startedAt: Date) -> Bool {
+    sentAt >= startedAt.addingTimeInterval(-ringSlack)
+  }
+
+  public static func isWithinLongestLife(ringSentAt: Date, now: Date) -> Bool {
+    ringSentAt >= now.addingTimeInterval(-CallMembershipContent.defaultExpiry)
+  }
+}
+
 public struct OwnDeviceRingRule: Sendable {
   private static let serverClockSkew: TimeInterval = 5
 

@@ -16,12 +16,16 @@ final class AccountsCoordinator {
     case callInProgress
     case callUnavailable
     case callNotNow
+    case signInAgain([String])
+    case serverNotInformed
 
     var title: String {
       switch self {
       case .alreadyAdded, .full: String(localized: "Account not added")
       case .cacheNotCleared: String(localized: "Cache not cleared")
       case .callInProgress, .callUnavailable, .callNotNow: String(localized: "Call not started")
+      case .signInAgain: String(localized: "You were signed out")
+      case .serverNotInformed: String(localized: "Signed out")
       }
     }
 
@@ -35,6 +39,15 @@ final class AccountsCoordinator {
       case .callInProgress: String(localized: "Hang up the current call, then call back.")
       case .callUnavailable: String(localized: "This chat cannot be called from this device.")
       case .callNotNow: String(localized: "This call cannot be started now.")
+      case .signInAgain(let userIds):
+        String(
+          localized:
+            "The messages of \(userIds.joined(separator: ", ")) are no longer on this device. Sign in again, then use your recovery key or another device to read older messages."
+        )
+      case .serverNotInformed:
+        String(
+          localized:
+            "The server could not be told. This device may still be listed under your devices.")
       }
     }
   }
@@ -46,7 +59,14 @@ final class AccountsCoordinator {
   private(set) var rootSlot: AccountSlot
   private(set) var list: AccountList
   private(set) var adding: RootCoordinator?
-  var notice: Notice?
+  var notice: Notice? {
+    didSet {
+      if oldValue == .serverNotInformed, let notice, notice != .serverNotInformed {
+        isServerNoticePending = true
+      }
+    }
+  }
+  @ObservationIgnored private var isServerNoticePending = false
 
   @ObservationIgnored private(set) var addingSlot: AccountSlot?
   @ObservationIgnored private let registry: AccountRegistry
@@ -73,6 +93,7 @@ final class AccountsCoordinator {
   @ObservationIgnored private(set) var webDataSweep: Task<Void, Never>?
   @ObservationIgnored private(set) var leftoverSweep: Task<Void, Never>?
   @ObservationIgnored private let removeWebData: @MainActor (UUID) async -> Void
+  @ObservationIgnored private let stopRemoteNotifications: @MainActor (PushCenter) -> Void
   @ObservationIgnored private let isAccountListLost: Bool
   @ObservationIgnored private let messageTexts: MessageTextCache
   @ObservationIgnored private let background: any BackgroundAssertions
@@ -93,9 +114,13 @@ final class AccountsCoordinator {
     messageTexts: MessageTextCache = .shared, images: DecodedImageCache = .shared,
     background: any BackgroundAssertions = SystemBackgroundAssertions(),
     leftovers: LeftoverStoreSweep? = nil,
+    stopRemoteNotifications: @escaping @MainActor (PushCenter) -> Void = {
+      $0.stopRemoteNotifications()
+    },
     makeRoot: @escaping MakeRoot
   ) {
     self.removeWebData = removeWebData
+    self.stopRemoteNotifications = stopRemoteNotifications
     self.messageTexts = messageTexts
     self.background = background
     self.images = images
@@ -103,12 +128,17 @@ final class AccountsCoordinator {
     self.isAccountListLost = isAccountListLost
     let storedList = registry.load()
     let list = registry.migrate(legacyUserId: legacyUserId)
+    registry.excludeStoresFromBackup()
+    ScratchStores.sweep()
+    inbox?.excludeFromBackup()
     let slot = list.active?.slot ?? list.slotForSignIn()
     let relay = SessionRelay()
     self.registry = registry
     let claimingRoot: MakeRoot = { slot, onChange in
       leftovers?.claim(slot)
-      return makeRoot(slot, onChange)
+      let root = makeRoot(slot, onChange)
+      root.onServerNotInformed = { relay.target?.serverNotInformed() }
+      return root
     }
     self.makeRoot = claimingRoot
     self.relay = relay
@@ -176,6 +206,21 @@ final class AccountsCoordinator {
     root.lifecycle.isSyncNeeded = { [weak callCenter, weak callSystem] in
       callCenter?.call != nil || callSystem?.isAwaitingAnswer == true
     }
+  }
+
+  private func serverNotInformed() {
+    if notice == nil {
+      notice = .serverNotInformed
+    } else if notice != .serverNotInformed {
+      isServerNoticePending = true
+    }
+  }
+
+  func dismissNotice() {
+    notice = nil
+    guard isServerNoticePending else { return }
+    isServerNoticePending = false
+    Task { serverNotInformed() }
   }
 
   var canAddAccount: Bool { !list.isFull && adding == nil }
@@ -536,6 +581,7 @@ final class AccountsCoordinator {
       calls?.forget(slot)
       scrollPlaces?.forget(slot)
       reloadList()
+      if list.accounts.isEmpty { stopRemoteNotifications(root.push) }
       if slot == rootSlot { callCenter.stopIncomingRings() }
       if list.account(userId: userId) == nil {
         PlayedVoiceDefaults.forget(userId: userId)
@@ -545,6 +591,10 @@ final class AccountsCoordinator {
       }
       guard slot == rootSlot, let next = list.active, next.slot != slot else { return }
       await install(makeRoot(next.slot, relay.forward(next.slot)), slot: next.slot)
+    case .storeMissing(let userId):
+      var userIds: [String] = []
+      if case .signInAgain(let known) = notice { userIds = known }
+      if !userIds.contains(userId) { notice = .signInAgain(userIds + [userId]) }
     case .storeCleared(let failed):
       if failed { notice = .cacheNotCleared }
       if slot == rootSlot { await rebuild(slot) }
@@ -622,6 +672,7 @@ struct AccountsView: View {
     RootView(coordinator: accounts.root)
       .id(ObjectIdentifier(accounts.root))
       .environment(restoration)
+      .lockWindow(accounts.root.appLock)
       .callWindow(accounts.callCenter)
       .environment(accounts)
       .environment(accounts.callCenter)
@@ -650,7 +701,7 @@ struct AccountsView: View {
   }
 
   private var hasNotice: Binding<Bool> {
-    Binding(get: { accounts.notice != nil }, set: { if !$0 { accounts.notice = nil } })
+    Binding(get: { accounts.notice != nil }, set: { if !$0 { accounts.dismissNotice() } })
   }
 }
 

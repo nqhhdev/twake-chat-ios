@@ -25,6 +25,7 @@ extension RoomViewModel {
     case .save: localized("Save")
     case .unsave: localized("Unsave")
     case .pin: localized("Pin")
+    case .associateMeeting: localized("Associate with the room")
     case .unpin: localized("Unpin")
     case .translate: localized("Translate")
     case .showOriginal: localized("Show Original")
@@ -57,11 +58,12 @@ extension RoomViewModel {
     case .sendFailure: showSendFailure(message)
     case .reply: reply(to: message)
     case .forward: return .forward(Self.forwardable(media))
-    case .copy: UIPasteboard.general.string = Self.text(of: message.body)
+    case .copy: UIPasteboard.general.string = message.readableText
     case .copyPicture: startPictureCopy(media)
     case .info: infoMessage = message
     case .save, .unsave: Task { await toggleSaved(message) }
     case .pin, .unpin: Task { await togglePin(message) }
+    case .associateMeeting: Task { await associateMeeting(message) }
     case .translate: translate(message)
     case .showOriginal: showOriginal(message)
     case .copyCaption: UIPasteboard.general.string = Self.caption(in: media)

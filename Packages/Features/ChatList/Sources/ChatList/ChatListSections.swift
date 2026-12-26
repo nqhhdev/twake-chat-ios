@@ -29,8 +29,13 @@ struct ChatListSections: Equatable {
     var roomsById: [String: RoomSummary] = [:]
     var spaceUnreadById: [String: SpaceUnread] = [:]
     var foldedNames: [FoldedName] = []
+    var inbox: [RoomSummary] = []
+    var mentioned: [RoomSummary] = []
+    var mentionTotal = 0
 
-    static func make(state: ChatListViewModel.State) -> RoomIndex {
+    static func make(state: ChatListViewModel.State, unloadedUnread: [RoomSummary] = [])
+      -> RoomIndex
+    {
       guard case .loaded(let rooms) = state else { return RoomIndex() }
       var index = RoomIndex()
       index.rooms = rooms
@@ -44,9 +49,14 @@ struct ChatListSections: Equatable {
         }
         index.foldedNames.append(FoldedName(name: room.name))
       }
-      for room in index.allJoinedRooms where room.isSpace && !room.isInvite {
-        index.spaceUnreadById[room.id] = SpaceUnread.of(room, in: index.allJoinedRooms)
+      let unloaded = unloadedUnread.filter { index.roomsById[$0.id] == nil }
+      let counted = index.allJoinedRooms + unloaded
+      for room in index.allJoinedRooms where room.isSpace {
+        index.spaceUnreadById[room.id] = SpaceUnread.of(room, in: counted)
       }
+      index.inbox = counted.filter { $0.isUnread && !$0.isSpace && !$0.isInvite }
+      index.mentioned = counted.filter { $0.mentionCount > 0 && !$0.isInvite }
+      index.mentionTotal = index.mentioned.reduce(0) { $0 + $1.mentionCount }
       return index
     }
   }
@@ -73,9 +83,6 @@ struct ChatListSections: Equatable {
     var others: [RoomSummary] = []
     var lowPriority: [RoomSummary] = []
     var invites: [RoomSummary] = []
-    var inbox: [RoomSummary] = []
-    var mentioned: [RoomSummary] = []
-    var mentionTotal = 0
 
     for (index, room) in rooms.enumerated() {
       if filtering {
@@ -99,11 +106,6 @@ struct ChatListSections: Equatable {
       } else {
         others.append(room)
       }
-      if room.isUnread, !room.isSpace { inbox.append(room) }
-      if room.mentionCount > 0 {
-        mentioned.append(room)
-        mentionTotal += room.mentionCount
-      }
     }
 
     var sections = ChatListSections()
@@ -113,10 +115,6 @@ struct ChatListSections: Equatable {
     sections.favouriteRooms = favourites
     sections.otherRooms = others
     sections.lowPriorityRooms = lowPriority
-    sections.inbox = inbox
-    sections.mentioned = mentioned
-    sections.hasActivity = !inbox.isEmpty
-    sections.mentionTotal = mentionTotal
     return sections
   }
 }

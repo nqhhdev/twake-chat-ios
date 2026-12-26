@@ -104,11 +104,8 @@ struct RootLaunchLifecycleTests {
     #expect(isSignedOut(third))
   }
 
-  /// SignedInViewModel's documented promise: when the server refuses the logout, the repository still deletes the
-  /// local session, the screen shows an error, and trying again returns to the form at once. A relaunch then shows
-  /// the form. The fake homeserver answers every `/logout` with `400 M_UNKNOWN`.
   @Test
-  func aLogoutTheServerRefusesSucceedsOnTheSecondTryAndARelaunchShowsLogin() async throws {
+  func aLogoutTheServerRefusesStillSignsOutAndARelaunchShowsLogin() async throws {
     defer { cleanUp() }
     let server = try FakeHomeserver(responses: ["/login": Self.loginAnswer])
     defer { server.stop() }
@@ -121,13 +118,9 @@ struct RootLaunchLifecycleTests {
     let signedInScreen = try #require(signedIn(first))
 
     await signedInScreen.logOut()
-    #expect(signedInScreen.errorMessage == "Could not log out. Please try again.")
-    #expect(signedIn(first) === signedInScreen)
-    #expect(try sessionStore.load() == nil)
-
-    await signedInScreen.logOut()
     #expect(signedInScreen.errorMessage == nil)
     #expect(isSignedOut(first))
+    #expect(try sessionStore.load() == nil)
 
     let second = await launch("tests-refused-2", homeserver: server.url)
     #expect(second.state == .restored(nil))

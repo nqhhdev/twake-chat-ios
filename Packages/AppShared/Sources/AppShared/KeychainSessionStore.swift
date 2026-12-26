@@ -48,7 +48,7 @@ public struct KeychainSessionStore: Sendable {
 
   private let service: String
   private let accessGroup: String
-  private let account: String
+  public let account: String
   private let items: any KeychainItems
 
   public init(

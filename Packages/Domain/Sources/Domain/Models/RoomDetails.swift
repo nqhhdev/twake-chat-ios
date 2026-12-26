@@ -38,6 +38,7 @@ public struct RoomDetails: Sendable, Equatable {
   /// Only moderators and administrators post (`events_default` 50 or more): a Broadcast, as `RoomSummary.isBroadcast`.
   public let isBroadcast: Bool
   public let canPin: Bool
+  public let canManageMeetings: Bool
   public let historyVisibility: HistoryVisibility
   public let canChangeHistoryVisibility: Bool
 
@@ -82,8 +83,10 @@ public struct RoomDetails: Sendable, Equatable {
     canEnableEncryption: Bool = false, canBan: Bool = false, canRedactOthers: Bool = false,
     successorRoomId: String? = nil, directUserId: String? = nil, canSendMessages: Bool = true,
     canNotifyRoom: Bool = false, isBroadcast: Bool = false, canPin: Bool = true,
-    historyVisibility: HistoryVisibility = .shared, canChangeHistoryVisibility: Bool = false
+    historyVisibility: HistoryVisibility = .shared, canChangeHistoryVisibility: Bool = false,
+    canManageMeetings: Bool = false
   ) {
+    self.canManageMeetings = canManageMeetings
     self.historyVisibility = historyVisibility
     self.canChangeHistoryVisibility = canChangeHistoryVisibility
     self.canPin = canPin
@@ -188,6 +191,7 @@ public enum RoomDetailsError: Error, Sendable, Equatable {
 
 extension RoomDetailsRepository {
   public var reports: (any ReportRepository)? { nil }
+  public var roomMeetings: (any RoomMeetingsRepository)? { nil }
 
   public func spaceAccess(roomId: String) async -> RoomSpaceAccess { RoomSpaceAccess() }
   public func publication(roomId: String) async throws(RoomDetailsError) -> RoomPublication? {
@@ -224,6 +228,7 @@ extension RoomDetailsRepository {
 /// Reads and changes a room's details. Implemented in MatrixData; no SDK type appears here (ADR 0006).
 public protocol RoomDetailsRepository: LeaveCheckRepository {
   var reports: (any ReportRepository)? { get }
+  var roomMeetings: (any RoomMeetingsRepository)? { get }
   func details(roomId: String) async throws(RoomDetailsError) -> RoomDetails
   /// The joined and invited members, by name.
   func members(roomId: String) async throws(RoomDetailsError) -> [RoomMember]

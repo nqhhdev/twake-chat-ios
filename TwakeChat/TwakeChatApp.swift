@@ -67,5 +67,6 @@ struct TwakeChatApp: App {
           }
         }
     }
+    .commands { ChatCommands() }
   }
 }

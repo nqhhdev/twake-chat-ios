@@ -1,6 +1,114 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Meetings": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Réunions"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc họp"}}
+      }
+    },
+    "See all": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Tout voir"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Xem tất cả"}}
+      }
+    },
+    "Details unavailable": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Détails indisponibles"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không xem được chi tiết"}}
+      }
+    },
+    "Associate with the room": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Associer au salon"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Gắn với phòng"}}
+      }
+    },
+    "Meeting associated with the room": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Réunion associée au salon"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đã gắn cuộc họp với phòng"}}
+      }
+    },
+    "This meeting is already associated with the room.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Cette réunion est déjà associée au salon."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc họp này đã được gắn với phòng."}}
+      }
+    },
+    "Could not associate the meeting.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible d’associer la réunion."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể gắn cuộc họp."}}
+      }
+    },
+    "Could not remove the meeting.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de retirer la réunion."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không thể gỡ cuộc họp."}}
+      }
+    },
+    "Meeting options for %@": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Options de la réunion %@"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tuỳ chọn cho cuộc họp %@"}}
+      }
+    },
+    "Could not load the meetings.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Impossible de charger les réunions."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Không tải được các cuộc họp."}}
+      }
+    },
+    "You started a voice call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous avez lancé un appel vocal"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn đã bắt đầu cuộc gọi thoại"}}
+      }
+    },
+    "You started a video call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous avez lancé un appel vidéo"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn đã bắt đầu cuộc gọi video"}}
+      }
+    },
+    "You started a call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous avez lancé un appel"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn đã bắt đầu cuộc gọi"}}
+      }
+    },
+    "%@ started a voice call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "%@ a lancé un appel vocal"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%@ đã bắt đầu cuộc gọi thoại"}}
+      }
+    },
+    "%@ started a video call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "%@ a lancé un appel vidéo"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%@ đã bắt đầu cuộc gọi video"}}
+      }
+    },
+    "%@ started a call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "%@ a lancé un appel"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%@ đã bắt đầu cuộc gọi"}}
+      }
+    },
+    "You declined the call": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Vous avez refusé l’appel"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn đã từ chối cuộc gọi"}}
+      }
+    },
+    "Call declined": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Appel refusé"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cuộc gọi bị từ chối"}}
+      }
+    },
     "Unmute": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Réactiver le micro"}},
@@ -674,6 +782,12 @@
       "localizations": {
         "fr": { "stringUnit": { "state": "translated", "value": "Message vocal" } },
         "vi": { "stringUnit": { "state": "translated", "value": "Tin nhắn thoại" } }
+      }
+    },
+    "Playing next voice message": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Lecture du message vocal suivant" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đang phát tin nhắn thoại tiếp theo" } }
       }
     },
     "Playing next voice message from %@": {
@@ -9148,6 +9262,97 @@
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Message"}},
         "vi": {"stringUnit": {"state": "translated", "value": "Nhắn tin"}}
+      }
+    },
+    "Show my position": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show my position" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Afficher ma position" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Hiện vị trí của tôi" } }
+      }
+    },
+    "My position": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "My position" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ma position" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Vị trí của tôi" } }
+      }
+    },
+    "Drop a pin in the middle of the map": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Drop a pin in the middle of the map" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Placer un repère au centre de la carte" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Đặt ghim ở giữa bản đồ" } }
+      }
+    },
+    "Share my location": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Share my location" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Partager ma position" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chia sẻ vị trí của tôi" } }
+      }
+    },
+    "Share this place": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Share this place" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Partager ce lieu" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chia sẻ địa điểm này" } }
+      }
+    },
+    "Location access is off. Tap the map to share a place.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Location access is off. Tap the map to share a place." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "L’accès à la position est désactivé. Touchez la carte pour partager un lieu." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Quyền truy cập vị trí đang tắt. Chạm vào bản đồ để chia sẻ một địa điểm." } }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Open Settings" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ouvrir les réglages" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Mở Cài đặt" } }
+      }
+    },
+    "Your position could not be found.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Your position could not be found." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de trouver votre position." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không tìm được vị trí của bạn." } }
+      }
+    },
+    "Approximate location: your position may be several kilometres off.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Approximate location: your position may be several kilometres off." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Position approximative : l’écart peut être de plusieurs kilomètres." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Vị trí gần đúng: có thể lệch vài kilômét." } }
+      }
+    },
+    "Tap the map to drop a pin.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Tap the map to drop a pin." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Touchez la carte pour placer un repère." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Chạm vào bản đồ để đặt ghim." } }
+      }
+    },
+    "Could not send the location. Please try again.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Could not send the location. Please try again." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible d’envoyer la position. Veuillez réessayer." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Không gửi được vị trí. Vui lòng thử lại." } }
+      }
+    },
+    "Dropped pin": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Dropped pin" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Repère" } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Điểm đã ghim" } }
+      }
+    },
+    "Location Services are off on this device. Turn them on in Settings, Privacy & Security, or share a pin.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Location Services are off on this device. Turn them on in Settings, Privacy & Security, or share a pin." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le service de localisation est désactivé sur cet appareil. Activez-le dans Réglages, Confidentialité et sécurité, ou partagez un repère." } },
+        "vi": { "stringUnit": { "state": "translated", "value": "Dịch vụ định vị đang tắt trên thiết bị này. Hãy bật trong Cài đặt, Quyền riêng tư & Bảo mật, hoặc chia sẻ một điểm ghim." } }
       }
     }
   },

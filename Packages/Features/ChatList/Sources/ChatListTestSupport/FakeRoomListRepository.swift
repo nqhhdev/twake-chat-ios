@@ -35,6 +35,14 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     _ = lock.withLock { _typing }?.yield(names)
   }
 
+  private var _followedTyping: [Set<String>] = []
+
+  public var followedTyping: [Set<String>] { lock.withLock { _followedTyping } }
+
+  public func followTyping(in roomIds: Set<String>) async {
+    lock.withLock { _followedTyping.append(roomIds) }
+  }
+
   public func typing() async -> AsyncStream<[String: [String]]> {
     lock.withLock { _typingStream } ?? AsyncStream { $0.finish() }
   }
@@ -145,6 +153,7 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
 
   private var _known: [RoomSummary] = []
   private var _nameQueries: [String] = []
+  private var _scopes: [RoomListScope] = []
   private var _summaryRequests: [String] = []
   private var _loadMoreCount = 0
   private var _searches: [String: AsyncStream<[RoomSummary]>.Continuation] = [:]
@@ -154,6 +163,7 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     set { lock.withLock { _known = newValue } }
   }
 
+  public var scopes: [RoomListScope] { lock.withLock { _scopes } }
   public var nameQueries: [String] { lock.withLock { _nameQueries } }
   public var summaryRequests: [String] { lock.withLock { _summaryRequests } }
   public var loadMoreCount: Int { lock.withLock { _loadMoreCount } }
@@ -162,12 +172,20 @@ public final class FakeRoomListRepository: RoomListRepository, @unchecked Sendab
     lock.withLock { _loadMoreCount += 1 }
   }
 
-  public func rooms(named query: String) async -> AsyncStream<[RoomSummary]> {
+  public func rooms(matching scope: RoomListScope) async -> AsyncStream<[RoomSummary]> {
     let (stream, continuation) = AsyncStream<[RoomSummary]>.makeStream()
     let found = lock.withLock {
-      _nameQueries.append(query)
-      _searches[query] = continuation
-      return _known.filter { $0.name.localizedCaseInsensitiveContains(query) }
+      _scopes.append(scope)
+      switch scope {
+      case .named(let query):
+        _nameQueries.append(query)
+        _searches[query] = continuation
+        return _known.filter { $0.name.localizedCaseInsensitiveContains(query) }
+      case .unread:
+        return _known.filter(\.isUnread)
+      case .favourites:
+        return _known.filter(\.isFavourite)
+      }
     }
     continuation.yield(found)
     return stream

@@ -23,10 +23,13 @@ enum TimelineItemMapper {
   }
 
   /// A short text made only of emojis (up to three), which the room shows large.
-  private static func isEmojiOnly(_ body: TimelineMessage.Body, _ event: EventTimelineItem) -> Bool
-  {
-    guard case .text(let text) = body, text.count <= 3 else { return false }
-    return event.lazyProvider.containsOnlyEmojis()
+  static func isEmojiOnly(
+    _ body: TimelineMessage.Body, formatted: AttributedString?, containsOnlyEmojis: () -> Bool
+  ) -> Bool {
+    guard case .text(let text) = body, text.count <= 3, formatted?.hasSpoiler != true else {
+      return false
+    }
+    return containsOnlyEmojis()
   }
 
   static func item(
@@ -76,20 +79,37 @@ enum TimelineItemMapper {
       return nil
     case .callInvite:
       return .init(id: id, kind: .stateNotice("\(sender) started a call"))
+    case .rtcNotification(let intent, let declinedBy, _, _, _):
+      return .init(
+        id: id,
+        kind: .call(
+          call(
+            sender: sender, isOwn: event.isOwn, date: date(event.timestamp), intent: intent,
+            declinedBy: declinedBy, ownUserId: ownUserId)))
     case .state(_, .custom(let eventType)) where CallEvents.isCallEvent(eventType):
-      return .init(id: id, kind: .stateNotice(CallEvents.notice(eventType, sender: sender)))
+      return nil
     case .state(_, let content):
       return state(content, sender: sender).map {
         .init(id: id, kind: .stateNotice($0.text), visibility: $0.visibility)
       }
     case .failedToParseMessageLike(let eventType, _), .failedToParseState(let eventType, _, _):
       if CallEvents.isCallEvent(eventType) {
-        return .init(id: id, kind: .stateNotice(CallEvents.notice(eventType, sender: sender)))
+        return CallEvents.notice(eventType, sender: sender).map {
+          .init(id: id, kind: .stateNotice($0))
+        }
       }
       return .init(id: id, kind: .stateNotice(unknown(eventType)), visibility: .unknown)
-    default:
-      return nil
     }
+  }
+
+  static func call(
+    sender: String, isOwn: Bool, date: Date, intent: String?, declinedBy: [String],
+    ownUserId: String?
+  ) -> TimelineCall {
+    TimelineCall(
+      senderName: sender, isOwn: isOwn, date: date, media: TimelineCall.Media(intent: intent),
+      isDeclinedByOwnUser: declinedBy.contains { $0 == ownUserId },
+      isDeclinedByOthers: declinedBy.contains { $0 != ownUserId })
   }
 
   private static func message(
@@ -137,7 +157,10 @@ enum TimelineItemMapper {
       eventId: eventId, senderId: event.sender, senderName: sender, isOwn: event.isOwn,
       date: date(event.timestamp), body: body, isEdited: isEdited, reactions: reactions,
       reply: content.inReplyTo.map(reply), sendState: sendState(event.localSendState), media: media,
-      isEmojiOnly: isEmojiOnly(body, event), senderAvatar: senderAvatar(event.senderProfile),
+      isEmojiOnly: isEmojiOnly(
+        body, formatted: formatted,
+        containsOnlyEmojis: { event.lazyProvider.containsOnlyEmojis() }),
+      senderAvatar: senderAvatar(event.senderProfile),
       readCount: event.readReceipts.keys.filter { $0 != ownUserId }.count,
       readerIds: event.readReceipts.keys.filter { $0 != ownUserId }.sorted(),
       replyToEventId: content.inReplyTo?.eventId(), formatted: formatted,
@@ -145,7 +168,8 @@ enum TimelineItemMapper {
       thread: content.threadSummary.map(thread), threadRootId: content.threadRoot,
       batchId: batchId(body, event, marks), transactionId: transactionId,
       call: call(body, isEdited: isEdited, event, marks),
-      voice: voice(content.kind), sendFailure: sendFailure(event.localSendState))
+      voice: voice(content.kind), sendFailure: sendFailure(event.localSendState),
+      meeting: meeting(body, isEdited: isEdited, event, marks))
   }
 
   static func voice(_ kind: MsgLikeKind) -> TimelineMessage.Voice? {
@@ -216,6 +240,22 @@ enum TimelineItemMapper {
     guard let formatted, case .html = formatted.format, !formatted.body.isEmpty else { return nil }
     let rendered = MatrixHTML.attributedString(from: formatted.body)
     return rendered.characters.isEmpty ? nil : rendered
+  }
+
+  static func formattedHTML(_ type: MessageType) -> String? {
+    let formatted: FormattedBody? =
+      switch type {
+      case .text(let content): content.formatted
+      case .emote(let content): content.formatted
+      case .notice(let content): content.formatted
+      case .image(let content): content.formattedCaption
+      case .video(let content): content.formattedCaption
+      case .audio(let content): content.formattedCaption
+      case .gallery(let content): content.formatted
+      default: nil
+      }
+    guard let formatted, case .html = formatted.format else { return nil }
+    return formatted.body
   }
 
   static func body(_ type: MessageType) -> TimelineMessage.Body {
@@ -300,7 +340,8 @@ enum TimelineItemMapper {
     var text: String?
     if case .msgLike(let msgLike) = content {
       switch msgLike.kind {
-      case .message(let message): text = preview(body(message.msgType))
+      case .message(let message):
+        text = line(body(message.msgType), html: formattedHTML(message.msgType))
       case .sticker(let body, _, _): text = body
       case .poll(let question, _, _, _, _, _, _): text = question
       case .redacted: text = localized("This message has been deleted")
@@ -309,6 +350,11 @@ enum TimelineItemMapper {
       }
     }
     return text
+  }
+
+  static func line(_ body: TimelineMessage.Body, html: String?) -> String {
+    if case .file = body { return preview(body) }
+    return MatrixHTML.spoilerFreeText(of: html) ?? preview(body)
   }
 
   /// One line for a message body, as reply previews show it.

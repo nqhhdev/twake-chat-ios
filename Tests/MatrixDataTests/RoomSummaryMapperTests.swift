@@ -48,7 +48,8 @@ struct RoomSummaryMapperTests {
     #expect(
       summary
         == RoomSummary(
-          id: id, name: "Team", lastMessageText: nil, lastMessageSender: "Bob", lastActivity: date))
+          id: id, name: "Team", lastMessageText: nil, lastMessageSender: "Bob", lastActivity: date,
+          lastMessageKind: .call))
   }
 
   @Test(arguments: [false, true])
@@ -150,7 +151,24 @@ struct RoomSummaryMapperTests {
   }
 
   @Test func anEventThatIsNotAMessageHasNoKind() {
-    #expect(RoomSummaryMapper.message(of: .callInvite) == nil)
+    #expect(
+      RoomSummaryMapper.message(
+        of: .roomMembership(
+          userId: "@bob:example.org", userDisplayName: nil, change: nil, reason: nil)) == nil)
+  }
+
+  @Test func aCallIsNamedByWhatItRangFor() {
+    for (intent, kind) in [
+      ("audio", RoomSummary.MessageKind.voiceCall), ("video", .videoCall), (nil, .call),
+    ] as [(String?, RoomSummary.MessageKind)] {
+      let message = RoomSummaryMapper.message(
+        of: .rtcNotification(
+          callIntent: intent, declinedBy: [], activeMembers: [], callStartTsMillis: nil,
+          isJoined: false))
+      #expect(message?.kind == kind)
+      #expect(message?.text == nil)
+    }
+    #expect(RoomSummaryMapper.message(of: .callInvite)?.kind == .call)
   }
 
   @Test func aBodyThatOpensWithTheFallbackQuoteIsRecognised() {
@@ -164,5 +182,38 @@ struct RoomSummaryMapperTests {
     #expect(RoomSummaryMapper.withoutReplyFallback(reply) == "At noon")
     #expect(RoomSummaryMapper.withoutReplyFallback("At noon") == "At noon")
     #expect(RoomSummaryMapper.withoutReplyFallback("> only a quote") == "> only a quote")
+  }
+
+  private let spoiled = "it is <span data-mx-spoiler>secret</span>"
+
+  @Test func theChatListRowKeepsASpoilerHidden() {
+    let row = RoomSummaryMapper.row(.text, "it is secret", html: spoiled)
+    #expect(row.text == "it is Spoiler")
+    #expect(RoomSummaryMapper.row(.text, "it is **plain**", html: nil).text == "it is **plain**")
+  }
+
+  @Test func theNotificationTextKeepsASpoilerHidden() {
+    #expect(
+      NotificationContentProxy.textBody("it is secret", html: spoiled) == "it is Spoiler")
+    #expect(
+      NotificationContentProxy.textBody("it is secret", html: spoiled, isEmote: true)
+        == "* it is Spoiler")
+  }
+
+  @Test func theReplyAndThreadLineKeepsASpoilerHidden() {
+    #expect(
+      TimelineItemMapper.line(.text("it is secret"), html: spoiled) == "it is Spoiler")
+    #expect(TimelineItemMapper.line(.file(name: "a.pdf"), html: nil) == "📁 a.pdf")
+  }
+
+  @Test func aSpoilerMadeOfEmojisIsNotShownLarge() {
+    var secret = AttributedString("😀")
+    #expect(
+      TimelineItemMapper.isEmojiOnly(
+        .text("😀"), formatted: secret, containsOnlyEmojis: { true }))
+    secret[SpoilerAttribute.self] = true
+    #expect(
+      !TimelineItemMapper.isEmojiOnly(
+        .text("😀"), formatted: secret, containsOnlyEmojis: { true }))
   }
 }

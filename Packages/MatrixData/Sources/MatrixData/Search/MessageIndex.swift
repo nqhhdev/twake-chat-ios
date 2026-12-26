@@ -1,3 +1,4 @@
+import AppShared
 import Domain
 import Foundation
 import SQLite3
@@ -15,6 +16,7 @@ public actor MessageIndex {
     let senderName: String
     let date: Date
     let text: String
+    var shownText: String?
   }
 
   enum RoomState: Sendable {
@@ -83,6 +85,7 @@ public actor MessageIndex {
             [
               .text(entry.eventId), .text(entry.roomId), .text(entry.senderId),
               .text(entry.senderName), .real(entry.date.timeIntervalSince1970), .text(entry.text),
+              .text(entry.shownText ?? ""),
             ])
         }
         return edited
@@ -132,7 +135,8 @@ public actor MessageIndex {
       return []
     }
     var sql = """
-      SELECT m.event_id, m.room_id, m.sender_id, m.sender_name, m.ts, m.body
+      SELECT m.event_id, m.room_id, m.sender_id, m.sender_name, m.ts,
+        m.shown, m.body
       FROM message_fts JOIN message m ON m.rowid = message_fts.rowid
       WHERE message_fts MATCH ?
       """
@@ -154,11 +158,14 @@ public actor MessageIndex {
     var results: [RoomSearchResult] = []
     perform {
       results = try database.rows(sql, values) { row in
-        RoomSearchResult(
+        let shown = IndexDatabase.text(row, 5)
+        let body = IndexDatabase.text(row, 6)
+        return RoomSearchResult(
           eventId: IndexDatabase.text(row, 0), senderId: IndexDatabase.text(row, 2),
           senderName: IndexDatabase.text(row, 3),
           date: Date(timeIntervalSince1970: sqlite3_column_double(row, 4)),
-          text: IndexDatabase.text(row, 5), roomId: IndexDatabase.text(row, 1))
+          text: shown.isEmpty ? body : SpoilerMark.localizing(shown),
+          roomId: IndexDatabase.text(row, 1), matchText: body)
       }
     }
     let left = await leftRooms(among: results.compactMap(\.roomId))
@@ -205,7 +212,8 @@ public actor MessageIndex {
       entries.append(
         Entry(
           eventId: eventId, roomId: roomId, senderId: message.senderId,
-          senderName: message.senderName, date: message.date, text: text))
+          senderName: message.senderName, date: message.date, text: text,
+          shownText: message.markedText))
     }
     return (entries, redacted)
   }
@@ -381,6 +389,11 @@ public actor MessageIndex {
     try database.transaction {
       if installed < version { try database.execute("DROP TRIGGER IF EXISTS message_au") }
       for statement in tables + triggers { try database.execute(statement) }
+      if try database.integer(
+        "SELECT COUNT(*) FROM pragma_table_info('message') WHERE name = 'shown'") == 0
+      {
+        try database.execute("ALTER TABLE message ADD COLUMN shown TEXT NOT NULL DEFAULT ''")
+      }
     }
     if installed < version { try upgrade(database) }
     try? database.execute("DROP INDEX IF EXISTS message_ts")
@@ -411,28 +424,29 @@ public actor MessageIndex {
   }
 
   private static func protect(_ url: URL) {
-    for var file in files(of: url) + [RemovalNotes(beside: url).url] {
+    for file in files(of: url) + [RemovalNotes(beside: url).url] {
       try? FileManager.default.setAttributes(
         [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
         ofItemAtPath: file.path(percentEncoded: false))
-      var values = URLResourceValues()
-      values.isExcludedFromBackup = true
-      try? file.setResourceValues(values)
+      BackupExclusion.exclude(file)
     }
   }
 
   private static let upsert = """
-    INSERT INTO message(event_id, room_id, sender_id, sender_name, ts, body)
-    VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT(event_id) DO UPDATE SET body = excluded.body, sender_name = excluded.sender_name
+    INSERT INTO message(event_id, room_id, sender_id, sender_name, ts, body, shown)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(event_id) DO UPDATE SET body = excluded.body, sender_name = excluded.sender_name,
+    shown = excluded.shown
     WHERE message.body <> excluded.body OR message.sender_name <> excluded.sender_name
+    OR message.shown <> excluded.shown
     """
 
   static let tables = [
     """
     CREATE TABLE IF NOT EXISTS message(
       rowid INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, room_id TEXT NOT NULL,
-      sender_id TEXT NOT NULL, sender_name TEXT NOT NULL, ts REAL NOT NULL, body TEXT NOT NULL)
+      sender_id TEXT NOT NULL, sender_name TEXT NOT NULL, ts REAL NOT NULL, body TEXT NOT NULL,
+      shown TEXT NOT NULL DEFAULT '')
     """,
     "CREATE INDEX IF NOT EXISTS message_room ON message(room_id, ts)",
     """

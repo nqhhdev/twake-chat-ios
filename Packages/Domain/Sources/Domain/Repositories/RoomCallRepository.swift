@@ -101,48 +101,9 @@ public protocol RoomCallRepository: Sendable {
   func decline(roomId: String, notificationEventId: String) async
   func callStates(roomId: String) async -> AsyncStream<RoomCallState>
   func runningCallIsVoice(roomId: String) async -> Bool?
+  func runningCallWindow(roomId: String) async -> RunningCallWindow?
   func participants(roomId: String, userIds: [String]) async -> [CallParticipant]
   func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch
   func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
     async throws(RoomCallError) -> any CallWidgetSession
-}
-
-extension RoomCallRepository {
-  public func passiveAvailability() async -> CallAvailability {
-    await availability()
-  }
-
-  public func runningCallIsVoice(roomId: String) async -> Bool? { nil }
-
-  public func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
-    userIds.map { CallParticipant(id: $0) }
-  }
-
-  public func availability() async -> CallAvailability {
-    await isAvailable() ? .available : .unknown
-  }
-}
-
-extension RoomCallRepository {
-  public func decline(roomId: String, notificationEventId: String) async {}
-
-  public func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
-    _ = ringEventId
-    let states = await callStates(roomId: roomId)
-    let (stream, continuation) = AsyncStream<IncomingRingSignal>.makeStream()
-    let forward = Task {
-      var opened = false
-      for await state in states {
-        continuation.yield(opened ? .update(state) : .snapshot(state))
-        opened = true
-        if Task.isCancelled { break }
-      }
-      continuation.finish()
-    }
-    continuation.onTermination = { _ in forward.cancel() }
-    return IncomingRingWatch(signals: stream) {
-      continuation.finish()
-      forward.cancel()
-    }
-  }
 }

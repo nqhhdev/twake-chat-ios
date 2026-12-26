@@ -1,7 +1,9 @@
 import AVFoundation
 import CoreVideo
+import DomainTestSupport
 import Foundation
 import ImageIO
+import Testing
 import UniformTypeIdentifiers
 
 enum TestMedia {
@@ -333,11 +335,8 @@ enum TestMedia {
   private static func waitUntilReady(_ input: AVAssetWriterInput, of writer: AVAssetWriter)
     async throws
   {
-    for _ in 0..<10_000 {
-      if input.isReadyForMoreMediaData { return }
-      guard writer.status == .writing else { break }
-      try await Task.sleep(for: .milliseconds(1))
-    }
+    await waitUntil { input.isReadyForMoreMediaData || writer.status != .writing }
+    if input.isReadyForMoreMediaData { return }
     throw writer.error ?? CocoaError(.fileWriteUnknown)
   }
 

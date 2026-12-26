@@ -48,6 +48,8 @@
 	<string>Twake Chat uses the microphone for calls, and to record voice messages while you hold the record button.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Twake Chat checks your contacts' e-mails and phone numbers, in hashed form, with your server's identity service to show who you can chat with. Contacts are never stored or shared otherwise.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Twake Chat uses your location only when you share it in a chat.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Twake Chat saves the pictures and videos you choose to Photos.</string>
 	<key>CFBundleURLTypes</key>

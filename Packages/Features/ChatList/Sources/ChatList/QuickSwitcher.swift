@@ -22,11 +22,13 @@ public final class QuickSwitcherViewModel: Identifiable {
   public var query = "" {
     didSet {
       guard query != oldValue else { return }
-      highlighted = 0
+      highlightedID = nil
+      found = []
       if term.count >= PublicRoomsViewModel.minimumSearchLength { publicRooms?.query = term }
     }
   }
-  public private(set) var highlighted = 0
+  private var highlightedID: String?
+  private var found: [RoomSummary] = []
 
   public let list: ChatListViewModel
   @ObservationIgnored let publicRooms: PublicRoomsViewModel?
@@ -40,22 +42,47 @@ public final class QuickSwitcherViewModel: Identifiable {
 
   private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-  public var chats: [RoomSummary] { Self.rank(list.allJoinedRooms, query: query) }
+  private var older: [RoomSummary] {
+    var seen = Set(list.allJoinedRooms.map(\.id))
+    return found.filter { seen.insert($0.id).inserted }
+  }
+
+  public var chats: [RoomSummary] {
+    let ranked = Self.rank(list.allJoinedRooms, query: query) + Self.rank(older, query: query)
+    return Array(ranked.prefix(Self.shownChats))
+  }
+
+  public func searchOlderRooms(clock: some Clock<Duration> = ContinuousClock()) async {
+    let searched = query
+    guard let older = await list.olderRooms(named: searched, clock: clock) else { return }
+    for await rooms in older {
+      guard !Task.isCancelled, searched == query else { return }
+      let shown = current?.id
+      found = rooms
+      highlightedID = shown
+    }
+  }
 
   public var groups: [PublicRoom] {
     guard term.count >= PublicRoomsViewModel.minimumSearchLength,
-      let found = publicRooms?.rooms
+      let listed = publicRooms?.rooms
     else { return [] }
-    let joined = Set(list.allJoinedRooms.map(\.id))
-    return found.filter { !joined.contains($0.id) }
+    let joined = Set((list.allJoinedRooms + older).map(\.id))
+    return listed.filter { !joined.contains($0.id) }
   }
 
   public var options: [Option] { chats.map(Option.chat) + groups.map(Option.group) }
 
+  public var highlighted: Int { position(in: options) }
+
+  private func position(in options: [Option]) -> Int {
+    options.firstIndex { $0.id == highlightedID } ?? 0
+  }
+
   public var current: Option? {
     let options = options
     guard !options.isEmpty else { return nil }
-    return options[min(highlighted, options.count - 1)]
+    return options[position(in: options)]
   }
 
   public var errorMessage: String? { publicRooms?.errorMessage }
@@ -69,10 +96,10 @@ public final class QuickSwitcherViewModel: Identifiable {
   }
 
   public func move(by step: Int) {
+    let options = options
     let count = options.count
     guard count > 0 else { return }
-    let from = min(highlighted, count - 1)
-    highlighted = ((from + step) % count + count) % count
+    highlightedID = options[((position(in: options) + step) % count + count) % count].id
   }
 
   public func openCurrent() async {
@@ -132,17 +159,20 @@ public struct QuickSwitcherScreen: View {
       ScrollViewReader { proxy in
         List {
           let chats = viewModel.chats
+          let currentID = viewModel.current?.id
           if !chats.isEmpty {
             Section(localized("Your conversations")) {
               ForEach(chats) { room in
-                row(.chat(room)) { ChatListRow(room: room, viewModel: viewModel.list) }
+                row(.chat(room), currentID: currentID) {
+                  ChatListRow(room: room, viewModel: viewModel.list)
+                }
               }
             }
           }
           let groups = viewModel.groups
           if !groups.isEmpty {
             Section(localized("Groups you can join")) {
-              ForEach(groups) { room in row(.group(room)) { groupRow(room) } }
+              ForEach(groups) { room in row(.group(room), currentID: currentID) { groupRow(room) } }
             }
           }
           if let message = viewModel.errorMessage {
@@ -176,6 +206,7 @@ public struct QuickSwitcherScreen: View {
       }
     }
     .onAppear { isFieldFocused = true }
+    .task(id: viewModel.query) { await viewModel.searchOlderRooms() }
     .onDisappear { viewModel.stop() }
   }
 
@@ -205,7 +236,9 @@ public struct QuickSwitcherScreen: View {
     .background(SysColors.background)
   }
 
-  private func row(_ option: QuickSwitcherViewModel.Option, content: () -> some View) -> some View {
+  private func row(
+    _ option: QuickSwitcherViewModel.Option, currentID: String?, content: () -> some View
+  ) -> some View {
     Button {
       Task { await viewModel.open(option) }
     } label: {
@@ -214,7 +247,7 @@ public struct QuickSwitcherScreen: View {
     .buttonStyle(.plain)
     .id(option.id)
     .listRowBackground(
-      Rectangle().fill(SysColors.primary.opacity(viewModel.current?.id == option.id ? 0.12 : 0)))
+      Rectangle().fill(SysColors.primary.opacity(currentID == option.id ? 0.12 : 0)))
   }
 
   private func groupRow(_ room: PublicRoom) -> some View {
@@ -260,19 +293,8 @@ public struct QuickSwitcherScreen: View {
 }
 
 extension View {
-  public func quickSwitcher(
-    _ switcher: Binding<QuickSwitcherViewModel?>,
-    make: @escaping @MainActor () -> QuickSwitcherViewModel
-  ) -> some View {
-    background {
-      Button(localized("Open a chat")) {
-        switcher.wrappedValue = switcher.wrappedValue == nil ? make() : nil
-      }
-      .keyboardShortcut("k", modifiers: .command)
-      .opacity(0)
-      .accessibilityHidden(true)
-    }
-    .sheet(item: switcher) { viewModel in
+  public func quickSwitcher(_ switcher: Binding<QuickSwitcherViewModel?>) -> some View {
+    sheet(item: switcher) { viewModel in
       QuickSwitcherScreen(viewModel: viewModel) { switcher.wrappedValue = nil }
     }
   }

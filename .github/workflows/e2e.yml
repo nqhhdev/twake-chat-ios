@@ -1,14 +1,13 @@
 # E2E XCUITest against a local Synapse (issue #83, #300).
 #
-# Manual only (`workflow_dispatch`). A macOS runner billed at 10× would exhaust
-# the Actions minutes on every pull request or on a weekly cron, and no green
-# run exists yet, so this is not a required check of main. Run
-# `scripts/e2e.sh all` locally before dispatching it from the Actions tab.
+# Manual only (`workflow_dispatch`) and not a required check of main. The
+# repository is public, so the runner minutes are free.
 #
-# macos-15-intel can run Colima until ~August 2027 and ships Xcode 26.x, so
-# Synapse and the simulator share http://localhost:8008. The job stops at 15
-# minutes. Colima itself stops at 12, then `docker compose version` fails fast
-# if the v2 plugin is missing. The suite runs on iPhone 17, up to 3 times.
+# The runner, Xcode and simulator of ci.yml. An arm64 runner has no Docker, so
+# Synapse runs natively (E2E_SYNAPSE=native) on http://localhost:8008; an Intel
+# runner with Colima was too slow for the 75-minute limit. It shares the macOS
+# runners with ci.yml: do not start it while CI on main waits for one. The suite
+# runs once: a flaky test must be seen.
 name: E2E
 
 on:
@@ -24,78 +23,101 @@ concurrency:
 jobs:
   e2e:
     name: e2e (Synapse + XCUITest)
-    runs-on: macos-15-intel
-    timeout-minutes: 15
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      XCODE_VERSION: "26.6"
+      SIMULATOR_NAME: iPhone 17
+      SIMULATOR_DESTINATION: "platform=iOS Simulator,OS=26.5,name=iPhone 17"
+      E2E_SYNAPSE: native
+      E2E_SYNAPSE_PYTHON: ${{ github.workspace }}/build/synapse-venv/bin/python
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 3
 
       - name: Show runner and Xcode apps
+        timeout-minutes: 3
         run: |
           uname -ms
           ls /Applications/Xcode*.app
           xcodebuild -version || true
 
-      - name: Select the newest Xcode 26
-        run: |
-          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$xcode"
-          xcodebuild -version
-
-      - name: Set up Docker (Colima)
-        timeout-minutes: 12
-        uses: docker/setup-docker-action@v5
-
-      - name: Fail fast unless Docker Compose v2 answers
+      - name: Select Xcode
         timeout-minutes: 3
         run: |
-          set -euo pipefail
-          export HOMEBREW_NO_AUTO_UPDATE=1
-          brew install docker-compose
-          plugin_dir="$(brew --prefix)/lib/docker/cli-plugins"
-          mkdir -p "$plugin_dir" "$HOME/.docker"
-          ln -sfn "$(brew --prefix docker-compose)/bin/docker-compose" "$plugin_dir/docker-compose"
-          python3 - "$plugin_dir" << 'PY'
-          import json, os, sys
-          path = os.path.expanduser("~/.docker/config.json")
-          cfg = {}
-          if os.path.exists(path) and os.path.getsize(path):
-              with open(path) as fh:
-                  cfg = json.load(fh)
-          dirs = list(cfg.get("cliPluginsExtraDirs") or [])
-          if sys.argv[1] not in dirs:
-              dirs.append(sys.argv[1])
-          cfg["cliPluginsExtraDirs"] = dirs
-          with open(path, "w") as fh:
-              json.dump(cfg, fh)
-              fh.write("\n")
-          PY
-          docker compose version
+          sudo xcode-select -s "/Applications/Xcode_$XCODE_VERSION.app"
+          xcodebuild -version
 
-      - name: Run E2E suite
+      - name: Set up Python
+        timeout-minutes: 3
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install Synapse
+        timeout-minutes: 12
         env:
-          SIMULATOR_NAME: iPhone 17
+          PIP_BUILD_CONSTRAINT: e2e/constraints-synapse-build.txt
+        run: |
+          python -m venv build/synapse-venv
+          "$E2E_SYNAPSE_PYTHON" -m pip install --quiet --require-hashes -r e2e/requirements-synapse.txt
+
+      - name: Start Synapse, log in and seed the rooms
+        timeout-minutes: 5
+        run: scripts/e2e.sh up
+
+      - name: Boot the simulator
+        timeout-minutes: 10
         run: |
           set -euo pipefail
-          attempt=1
-          while [ "$attempt" -le 3 ]; do
-            echo "E2E attempt ${attempt} of 3 (fail-fast after the last)"
-            if scripts/e2e.sh all; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "E2E failed after 3 attempts"
-              exit 1
-            fi
-            attempt=$((attempt + 1))
-          done
+          udid=$(scripts/quiet-simulator.sh "$SIMULATOR_DESTINATION")
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
 
-      - name: Upload xcresult and log
+      - name: Build the app and the UI tests
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcodebuild build-for-testing \
+            -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan E2E \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
+            | tee build/e2e-build.log \
+            | xcbeautify --renderer github-actions
+
+      - name: Run E2E suite
+        timeout-minutes: 55
+        run: |
+          set -euo pipefail
+          grep --line-buffered -E "Test Case .*(passed|failed|skipped)|error: " \
+            < <(tail -F build/e2e.log 2>/dev/null) &
+          trap 'pkill -f "tail -F build/e2e.log" || true' EXIT
+          scripts/e2e.sh test
+
+      - name: Upload logs
         if: always()
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-logs
+          path: |
+            build/e2e.log
+            build/e2e-build.log
+            build/synapse/synapse.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      # A step that times out leaves xcodebuild writing the bundle, and the zip of the upload then fails.
+      - name: Stop what still writes the result bundle
+        if: always()
+        timeout-minutes: 2
+        run: pkill -9 xcodebuild || true
+
+      - name: Upload xcresult
+        if: always()
+        timeout-minutes: 6
         uses: actions/upload-artifact@v7
         with:
           name: e2e-xcresult
-          path: |
-            build/e2e.xcresult
-            build/e2e.log
+          path: build/e2e.xcresult
           if-no-files-found: warn
           retention-days: 7
