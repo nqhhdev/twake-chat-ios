@@ -500,38 +500,95 @@ struct PictureEditorScreen: View {
   }
 }
 
-private struct DrawingCanvas: UIViewRepresentable {
+@MainActor
+protocol ToolPalette: AnyObject {
+  var colorUserInterfaceStyle: UIUserInterfaceStyle { get set }
+  func setVisible(_ visible: Bool, forFirstResponder responder: UIResponder)
+  func addObserver(_ observer: any PKToolPickerObserver)
+  func removeObserver(_ observer: any PKToolPickerObserver)
+}
+
+extension PKToolPicker: ToolPalette {}
+
+final class PaletteCanvasView: PKCanvasView {
+  var onWindowChange: ((_ isInWindow: Bool) -> Void)?
+
+  override func willMove(toWindow newWindow: UIWindow?) {
+    super.willMove(toWindow: newWindow)
+    if newWindow == nil { onWindowChange?(false) }
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil { onWindowChange?(true) }
+  }
+}
+
+struct DrawingCanvas: UIViewRepresentable {
   @Binding var drawing: PKDrawing
 
-  func makeUIView(context: Context) -> PKCanvasView {
-    let canvas = PKCanvasView()
+  func makeUIView(context: Context) -> PaletteCanvasView {
+    let canvas = PaletteCanvasView()
     canvas.backgroundColor = .clear
     canvas.isOpaque = false
     canvas.drawingPolicy = .anyInput
     canvas.isScrollEnabled = false
     canvas.overrideUserInterfaceStyle = .light
     canvas.delegate = context.coordinator
-    let picker = context.coordinator.picker
-    picker.colorUserInterfaceStyle = .light
-    picker.addObserver(canvas)
-    picker.setVisible(true, forFirstResponder: canvas)
-    Task { canvas.becomeFirstResponder() }
+    context.coordinator.attach(canvas)
     return canvas
   }
 
-  func updateUIView(_ canvas: PKCanvasView, context: Context) {
+  func updateUIView(_ canvas: PaletteCanvasView, context: Context) {
     context.coordinator.drawing = $drawing
     if canvas.drawing != drawing { canvas.drawing = drawing }
+  }
+
+  static func dismantleUIView(_ canvas: PaletteCanvasView, coordinator: Coordinator) {
+    coordinator.detach(canvas)
   }
 
   func makeCoordinator() -> Coordinator { Coordinator(drawing: $drawing) }
 
   final class Coordinator: NSObject, PKCanvasViewDelegate {
     var drawing: Binding<PKDrawing>
-    let picker = PKToolPicker()
+    private let picker: any ToolPalette
+    private var isDetached = false
 
-    init(drawing: Binding<PKDrawing>) {
+    init(drawing: Binding<PKDrawing>, picker: any ToolPalette = PKToolPicker()) {
       self.drawing = drawing
+      self.picker = picker
+    }
+
+    func attach(_ canvas: PaletteCanvasView) {
+      picker.colorUserInterfaceStyle = .light
+      picker.addObserver(canvas)
+      canvas.onWindowChange = { [weak self, weak canvas] isInWindow in
+        guard let self, let canvas else { return }
+        if isInWindow {
+          Task { self.show(on: canvas) }
+        } else {
+          hide(from: canvas)
+        }
+      }
+    }
+
+    func show(on canvas: PaletteCanvasView) {
+      guard !isDetached, canvas.window != nil else { return }
+      picker.setVisible(true, forFirstResponder: canvas)
+      canvas.becomeFirstResponder()
+    }
+
+    func detach(_ canvas: PaletteCanvasView) {
+      isDetached = true
+      canvas.onWindowChange = nil
+      hide(from: canvas)
+      picker.removeObserver(canvas)
+    }
+
+    private func hide(from canvas: PaletteCanvasView) {
+      picker.setVisible(false, forFirstResponder: canvas)
+      canvas.resignFirstResponder()
     }
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
