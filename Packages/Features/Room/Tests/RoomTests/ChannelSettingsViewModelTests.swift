@@ -56,12 +56,14 @@ struct ChannelSettingsViewModelTests {
     #expect(viewModel.channel == nil)
   }
 
-  private func channel(canChange: Bool = true, isEnabled: Bool = false) -> ChannelSettings {
+  private func channel(
+    canChange: Bool = true, isEnabled: Bool? = false, qualifies: Bool = true
+  ) -> ChannelSettings {
     ChannelSettings(
       isOwner: canChange, gifsEnabled: true,
       publicPage: PublicPage(
         isEnabled: isEnabled, canChange: canChange,
-        link: URL(string: "https://pages.example.org/b/news")!))
+        link: qualifies ? URL(string: "https://pages.example.org/b/news") : nil))
   }
 
   @Test func thePublicPageTurnsOnAndOff() async {
@@ -98,5 +100,31 @@ struct ChannelSettingsViewModelTests {
     let (viewModel, _) = await loaded(channel(isEnabled: true))
     await viewModel.setGifs(false)
     #expect(viewModel.channel?.publicPage?.isEnabled == true)
+  }
+
+  @Test func aFailedReloadAfterAChangeKeepsTheNewValue() async {
+    let (viewModel, repository) = await loaded(channel())
+    repository.publicPageReadFails = true
+    await viewModel.setPublicPage(true)
+    #expect(viewModel.channel?.publicPage?.isEnabled == true)
+    #expect(viewModel.channel?.publicPage?.sharedLink != nil)
+    #expect(viewModel.errorMessage == nil)
+  }
+
+  @Test func anUnreadablePageWithNoKnownValueShowsNothing() async {
+    let (viewModel, repository) = await loaded(channel(isEnabled: nil))
+    #expect(viewModel.channel?.publicPage?.isShown == false)
+    await viewModel.setPublicPage(true)
+    #expect(repository.channelChanges.isEmpty)
+  }
+
+  @Test func aPageLeftOnInARoomNoLongerPublicCanOnlyBeTurnedOff() async {
+    let (viewModel, repository) = await loaded(channel(isEnabled: true, qualifies: false))
+    #expect(viewModel.channel?.publicPage?.showsSwitch == true)
+    #expect(viewModel.channel?.publicPage?.sharedLink == nil)
+    await viewModel.setPublicPage(false)
+    #expect(viewModel.channel?.publicPage?.isShown == false)
+    await viewModel.setPublicPage(true)
+    #expect(repository.channelChanges == ["public page false"])
   }
 }

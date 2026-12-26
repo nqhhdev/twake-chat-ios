@@ -353,7 +353,11 @@ public final class RoomDetailsViewModel {
       channel = nil
       return
     }
-    channel = await repository.channelSettings(roomId: roomId)
+    var loaded = await repository.channelSettings(roomId: roomId)
+    if loaded?.publicPage != nil, loaded?.publicPage?.isEnabled == nil {
+      loaded?.publicPage?.isEnabled = channel?.publicPage?.isEnabled
+    }
+    channel = loaded
   }
 
   public func setGifs(_ enabled: Bool) async {
@@ -376,8 +380,8 @@ public final class RoomDetailsViewModel {
   }
 
   public func setPublicPage(_ enabled: Bool) async {
-    guard let page = channel?.publicPage, page.canChange, page.isEnabled != enabled,
-      !isChangingChannel
+    guard let page = channel?.publicPage, page.showsSwitch, page.isEnabled != enabled,
+      !enabled || page.link != nil, !isChangingChannel
     else { return }
     let previous = channel
     channel?.publicPage?.isEnabled = enabled

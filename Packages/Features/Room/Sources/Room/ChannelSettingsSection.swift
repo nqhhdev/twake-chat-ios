@@ -25,7 +25,7 @@ struct ChannelSettingsSection: View {
 
   private func publicPageSection(_ page: PublicPage) -> some View {
     Section {
-      if page.canChange {
+      if page.showsSwitch {
         Toggle(isOn: publicPageBinding(page)) {
           Label(localized("Public web page"), systemImage: "globe")
         }
@@ -39,13 +39,13 @@ struct ChannelSettingsSection: View {
         } message: {
           Text(
             localized(
-              "Anyone on the web will be able to read the messages of this channel, and search engines can index them."
+              "Anyone on the web will be able to read the messages of this channel and the names of their authors, and see the channel's name, description, picture and number of followers. Search engines can index them."
             ))
         }
       }
-      if page.isEnabled {
+      if let link = page.sharedLink {
         Button {
-          UIPasteboard.general.url = page.link
+          UIPasteboard.general.url = link
           AccessibilityNotification.Announcement(localized("Public link copied")).post()
         } label: {
           Label(localized("Copy Public Link"), systemImage: "link")
@@ -53,18 +53,22 @@ struct ChannelSettingsSection: View {
         .disabled(viewModel.isChangingChannel)
       }
     } footer: {
-      Text(
-        page.isEnabled
-          ? localized(
-            "Anyone on the web can read the messages of this channel, and search engines can index them."
-          )
-          : localized("This channel has no public web page."))
+      Text(publicPageFooter(page))
     }
+  }
+
+  private func publicPageFooter(_ page: PublicPage) -> String {
+    guard page.isEnabled == true else { return localized("This channel has no public web page.") }
+    return page.link == nil
+      ? localized("The page is not shown while this channel is not public.")
+      : localized(
+        "Anyone on the web can read the messages of this channel, and search engines can index them."
+      )
   }
 
   private func publicPageBinding(_ page: PublicPage) -> Binding<Bool> {
     Binding(
-      get: { page.isEnabled },
+      get: { page.isEnabled == true },
       set: { enabled in
         if enabled {
           viewModel.isConfirmingPublicPage = true

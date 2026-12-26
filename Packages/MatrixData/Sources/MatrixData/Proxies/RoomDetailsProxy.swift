@@ -69,9 +69,10 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     let level = powerLevels?.userPowerLevels()[ownUserId] ?? 0
     let gifsContent = await stateContent(
       ChannelSettings.gifsStateType, roomId: roomId, client: client)
-    let canChangePage =
-      powerLevels?.canOwnUserSendState(
-        stateEvent: stateEventTypeFromString(s: PublicPage.stateType)) ?? false
+    let canChangePage = PublicPage.canChange(
+      canInvite: canInvite, powerLevel: level,
+      maySend: powerLevels?.canOwnUserSendState(
+        stateEvent: stateEventTypeFromString(s: PublicPage.stateType)) ?? false)
     return ChannelSettings(
       isOwner: ChannelSettings.isOwner(canInvite: canInvite, powerLevel: level),
       gifsEnabled: ChannelSettings.isEnabled(gifsContent) != false,
@@ -82,21 +83,33 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
   private func publicPage(of room: Room, info: RoomInfo, canChange: Bool, client: ClientProxy) async
     -> PublicPage?
   {
-    guard let base = await capabilities?.current().publicPagesURL else { return nil }
-    let encryption = try? await room.latestEncryptionState()
-    guard
-      PublicPage.isOffered(
-        isDirect: info.isDirect, isSpace: info.isSpace,
-        isKnownUnencrypted: encryption == .notEncrypted,
-        joinRule: Self.joinRule(info.joinRule),
-        historyVisibility: Self.historyVisibility(info.historyVisibility)),
-      let link = PublicPage.link(
-        base: base, alias: info.canonicalAlias, roomId: info.id,
-        serverName: ServerCapabilitiesParser.serverName(ofUserId: room.ownUserId()))
+    guard !info.isDirect, !info.isSpace,
+      let base = await capabilities?.current().publicPagesURL
     else { return nil }
-    let content = await stateContent(PublicPage.stateType, roomId: info.id, client: client)
+    let encryption = try? await room.latestEncryptionState()
+    let isOffered = PublicPage.isOffered(
+      isDirect: info.isDirect, isSpace: info.isSpace,
+      isKnownUnencrypted: encryption == .notEncrypted,
+      joinRule: Self.joinRule(info.joinRule),
+      historyVisibility: Self.historyVisibility(info.historyVisibility))
+    let link = PublicPage.link(
+      base: base, alias: info.canonicalAlias, roomId: info.id,
+      serverName: ServerCapabilitiesParser.serverName(ofUserId: room.ownUserId()))
     return PublicPage(
-      isEnabled: ChannelSettings.isEnabled(content) == true, canChange: canChange, link: link)
+      isEnabled: await isPublicPageEnabled(roomId: info.id, client: client),
+      canChange: canChange, link: isOffered ? link : nil)
+  }
+
+  private func isPublicPageEnabled(roomId: String, client: ClientProxy) async -> Bool? {
+    guard
+      let request = ClientServerRequest.make(
+        client: client.client, path: Self.statePath(PublicPage.stateType, roomId: roomId))
+    else { return nil }
+    let answer = await ClientServerRequest.answer(request)
+    let content = answer.flatMap {
+      try? JSONSerialization.jsonObject(with: $0.1) as? [String: Any]
+    }
+    return PublicPage.isEnabled(status: answer?.0, content: content)
   }
 
   public func setGifs(_ enabled: Bool, roomId: String) async throws(RoomDetailsError) {

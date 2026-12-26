@@ -13,10 +13,10 @@
         "vi": {"stringUnit": {"state": "translated", "value": "Bất kỳ ai trên web đều có thể đọc tin nhắn của kênh này, và các công cụ tìm kiếm có thể lập chỉ mục chúng."}}
       }
     },
-    "Anyone on the web will be able to read the messages of this channel, and search engines can index them.": {
+    "Anyone on the web will be able to read the messages of this channel and the names of their authors, and see the channel's name, description, picture and number of followers. Search engines can index them.": {
       "localizations": {
-        "fr": {"stringUnit": {"state": "translated", "value": "Toute personne sur le web pourra lire les messages de ce canal, et les moteurs de recherche pourront les indexer."}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Bất kỳ ai trên web đều sẽ đọc được tin nhắn của kênh này, và các công cụ tìm kiếm có thể lập chỉ mục chúng."}}
+        "fr": {"stringUnit": {"state": "translated", "value": "Toute personne sur le web pourra lire les messages de ce canal et le nom de leurs auteurs, et voir le nom, la description, l’image et le nombre d’abonnés du canal. Les moteurs de recherche pourront les indexer."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bất kỳ ai trên web đều sẽ đọc được tin nhắn của kênh này cùng tên người gửi, và thấy tên, mô tả, ảnh và số người theo dõi của kênh. Các công cụ tìm kiếm có thể lập chỉ mục chúng."}}
       }
     },
     "Copy Public Link": {
@@ -71,6 +71,12 @@
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Réunion associée au salon"}},
         "vi": {"stringUnit": {"state": "translated", "value": "Đã gắn cuộc họp với phòng"}}
+      }
+    },
+    "The page is not shown while this channel is not public.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "La page n’est pas affichée tant que ce canal n’est pas public."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Trang không được hiển thị khi kênh này không công khai."}}
       }
     },
     "This channel has no public web page.": {

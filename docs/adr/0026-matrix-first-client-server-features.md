@@ -80,7 +80,7 @@ way in places: `TwakeContactLookup` and `TwakeMeet` (MatrixData `Discovery/`) re
 | Calls in the app (MatrixRTC, MSC3401, MSC4143, MSC4195) | A LiveKit focus and its token service | `rtc_foci` with a `livekit` focus | Hidden unless the server announces a focus | On when Twake's focus is announced |
 | Twake Drive picker | Twake Drive and the Twake SSO token exchange | Build setting for the Drive URL | Hidden; "+" › Files reaches every file provider | Off until a Drive picker contract exists for iOS |
 | App grid (other Twake apps) | A list of Twake apps | Build setting (bundled list) | Hidden | On |
-| Public web page of a channel | twake-chat-side-service | A new build setting for the side service URL (the web's `PUBLIC_PAGES_URL`) | Hidden; the matrix.to link is still copied | Off until the owner asks |
+| Public web page of a channel | twake-chat-side-service | A new build setting for the side service URL (the web's `PUBLIC_PAGES_URL`) | Hidden; the matrix.to link is still copied | Off: `TWAKE_PUBLIC_PAGES_URL` is empty ([ADR 0036](0036-spaces-and-folders-in-the-chat-list.md)) |
 | Twake Assistant in rooms (suggestions) | The Twake assistant service | Not announced today | Hidden | Off |
 | Scribe in the composer (correct, improve) | Twake Assistant (Scribe) | Build setting; never in an encrypted room (web D73, D215) | Hidden | Off until the owner asks |
 | Translate a message | None: Apple's on-device Translation framework | Device support | Works | On |

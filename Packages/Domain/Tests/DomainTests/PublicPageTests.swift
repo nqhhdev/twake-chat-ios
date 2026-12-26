@@ -62,4 +62,20 @@ struct PublicPageTests {
     #expect(!offered(history: .shared))
     #expect(!offered(history: nil))
   }
+
+  @Test func onlyAMissingEventMeansOff() {
+    #expect(PublicPage.isEnabled(status: 404, content: ["errcode": "M_NOT_FOUND"]) == false)
+    #expect(PublicPage.isEnabled(status: 200, content: ["enabled": true]) == true)
+    #expect(PublicPage.isEnabled(status: 200, content: [:]) == false)
+    #expect(PublicPage.isEnabled(status: nil, content: nil) == nil)
+    #expect(PublicPage.isEnabled(status: 429, content: [:]) == nil)
+    #expect(PublicPage.isEnabled(status: 503, content: nil) == nil)
+    #expect(PublicPage.isEnabled(status: 200, content: nil) == nil)
+  }
+
+  @Test func onlyAnOwnerWhoMaySendTheEventChangesThePage() {
+    #expect(PublicPage.canChange(canInvite: true, powerLevel: 100, maySend: true))
+    #expect(!PublicPage.canChange(canInvite: true, powerLevel: 50, maySend: true))
+    #expect(!PublicPage.canChange(canInvite: true, powerLevel: 100, maySend: false))
+  }
 }

@@ -77,7 +77,18 @@ public final class FakeRoomDetailsRepository: RoomDetailsRepository, @unchecked 
   }
   public var channelChanges: [String] { lock.withLock { _channelChanges } }
 
-  public func channelSettings(roomId: String) async -> ChannelSettings? { channel }
+  private var _publicPageReadFails = false
+
+  public var publicPageReadFails: Bool {
+    get { lock.withLock { _publicPageReadFails } }
+    set { lock.withLock { _publicPageReadFails = newValue } }
+  }
+
+  public func channelSettings(roomId: String) async -> ChannelSettings? {
+    var settings = channel
+    if publicPageReadFails { settings?.publicPage?.isEnabled = nil }
+    return settings
+  }
 
   public func setGifs(_ enabled: Bool, roomId: String) async throws(RoomDetailsError) {
     let fails = lock.withLock {

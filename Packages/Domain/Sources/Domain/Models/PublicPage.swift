@@ -3,17 +3,34 @@ import Foundation
 public struct PublicPage: Sendable, Equatable {
   public static let stateType = "app.twake.chat.public_page"
 
-  public var isEnabled: Bool
+  public var isEnabled: Bool?
   public let canChange: Bool
-  public let link: URL
+  public let link: URL?
 
-  public init(isEnabled: Bool, canChange: Bool, link: URL) {
+  public init(isEnabled: Bool?, canChange: Bool, link: URL?) {
     self.isEnabled = isEnabled
     self.canChange = canChange
     self.link = link
   }
 
-  public var isShown: Bool { canChange || isEnabled }
+  public var showsSwitch: Bool {
+    guard canChange, let isEnabled else { return false }
+    return isEnabled || link != nil
+  }
+
+  public var sharedLink: URL? { isEnabled == true ? link : nil }
+
+  public var isShown: Bool { showsSwitch || sharedLink != nil }
+
+  public static func canChange(canInvite: Bool, powerLevel: Int64, maySend: Bool) -> Bool {
+    ChannelSettings.isOwner(canInvite: canInvite, powerLevel: powerLevel) && maySend
+  }
+
+  public static func isEnabled(status: Int?, content: [String: Any]?) -> Bool? {
+    if status == 404 { return false }
+    guard status == 200, let content else { return nil }
+    return ChannelSettings.isEnabled(content) == true
+  }
 
   public static func isOffered(
     isDirect: Bool, isSpace: Bool, isKnownUnencrypted: Bool, joinRule: RoomDetails.JoinRule?,
