@@ -15,6 +15,26 @@ struct PictureEditTests {
   private static let white: [UInt8] = [255, 255, 255, 255]
   private static let black: [UInt8] = [0, 0, 0, 255]
 
+  private static let heic =
+    "AAAAJGZ0eXBoZWljAAAAAG1pZjFNaVBybWlhZk1pSEJoZWljAAABhm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAA"
+    + "AHBpY3QAAAAAAAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAADnBpdG0A"
+    + "AAAAAAEAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAOZpcHJwAAAAxWlwY28AAAATY29s"
+    + "cm5jbHgAAgACAAaAAAAADGNsbGkAywBAAAAAFGlzcGUAAAAAAAAAUAAAACgAAAAJaXJvdAAAAAAQcGl4aQAA"
+    + "AAADCAgIAAAAcWh2Y0MBA3AAAACwAAAAAAAe8AD8/fj4AAALA6AAAQAXQAEMAf//A3AAAAMAsAAAAwAAAwAe"
+    + "cCShAAEAI0IBAQNwAAADALAAAAMAAAMAHqAUIEHBTG4h7kWVTcCAgYAgogABAAlEAcBjyyERTZAAAAAZaXBt"
+    + "YQAAAAAAAAABAAEGgQIDBYaEAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAboAAAB/AAAAAW1kYXQAAAAAAAAA"
+    + "jwAAAHsoAa+j5IDf0v/6yY/4jt/3W/oPxZXVU4BC0gmOcsCHnM5XnNe50s3acE/yFVH6cHyVofX7xeCc81d+"
+    + "BxG485UiRIJtGBncRT6e5cM0tYxE+Ey9CVYiF+dBsAKuKJ+SSJ/+awP9B/b+rYMggCnh777KHWc6qCy46kCp"
+    + "eIA="
+
+  private func offTheSharedPool<Value: Sendable>(
+    _ work: @escaping @Sendable () -> Value
+  ) async -> Value {
+    await withCheckedContinuation { continuation in
+      DispatchQueue.global().async { continuation.resume(returning: work()) }
+    }
+  }
+
   private func picture(
     width: Int, height: Int, alpha: Bool = false, paint: (CGContext) -> Void
   ) throws -> CGImage {
@@ -150,7 +170,8 @@ struct PictureEditTests {
   @Test func aHeicPictureIsEditedIntoAJpeg() async throws {
     let folder = try TestMedia.folder()
     defer { try? FileManager.default.removeItem(at: folder) }
-    let source = try file(try quadrants(), as: .heic, in: folder)
+    let source = folder.appending(path: "photo.heic")
+    try #require(Data(base64Encoded: Self.heic)).write(to: source)
     #expect(PictureEdit.isEditable(source))
     let output = try await PictureEdit.write([.rotate], editing: source, in: folder)
     #expect(output.type == .jpeg)
@@ -182,7 +203,7 @@ struct PictureEditTests {
     #expect(output.height > 4000)
   }
 
-  @Test func drawingAndTextArePartOfThePicture() throws {
+  @Test func drawingAndTextArePartOfThePicture() async throws {
     let plain = try picture(width: 100, height: 100) { context in
       context.setFillColor(gray: 1, alpha: 1)
       context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
@@ -195,9 +216,11 @@ struct PictureEditTests {
     let stroke = PKStroke(
       ink: PKInk(.pen, color: .black),
       path: PKStrokePath(controlPoints: points, creationDate: Date()))
-    let drawn = try #require(
-      PictureEdit.apply(
-        [.draw(PKDrawing(strokes: [stroke]), canvas: CGSize(width: 50, height: 50))], to: plain))
+    let drawing = PKDrawing(strokes: [stroke])
+    let rendered = await offTheSharedPool {
+      PictureEdit.apply([.draw(drawing, canvas: CGSize(width: 50, height: 50))], to: plain)
+    }
+    let drawn = try #require(rendered)
     #expect(try pixel(drawn, 50, 20) != Self.white)
     #expect(try pixel(drawn, 50, 80) == Self.white)
     let written = try #require(
