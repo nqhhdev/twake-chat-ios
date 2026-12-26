@@ -13,6 +13,8 @@ public actor PusherProxy: PushRepository {
   private let clientProxy: @Sendable () async -> ClientProxy?
   private let deviceName: String
   private let gatewayURL: String
+  private let clock: any Clock<Duration>
+  static let removalLimit: Duration = .seconds(5)
   private var registered: PusherIdentifiers?
 
   /// - Parameters:
@@ -21,6 +23,16 @@ public actor PusherProxy: PushRepository {
   public init(
     authentication: MatrixAuthenticationRepository, gatewayURL: String, deviceName: String
   ) {
+    self.init(
+      authentication: authentication, gatewayURL: gatewayURL, deviceName: deviceName,
+      clock: ContinuousClock())
+  }
+
+  init(
+    authentication: MatrixAuthenticationRepository, gatewayURL: String, deviceName: String,
+    clock: any Clock<Duration>
+  ) {
+    self.clock = clock
     clientProxy = { await authentication.clientProxy }
     self.gatewayURL = gatewayURL
     self.deviceName = deviceName
@@ -56,9 +68,16 @@ public actor PusherProxy: PushRepository {
   }
 
   public func unregister() async {
-    guard let registered, let client = await clientProxy() else { return }
-    try? await client.client.deletePusher(identifiers: registered)
-    self.registered = nil
+    guard let removed = registered, let client = await clientProxy() else { return }
+    registered = nil
+    guard
+      let request = ClientServerRequest.make(
+        client: client.client, path: "pushers/set", method: "POST",
+        json: ["pushkey": removed.pushkey, "app_id": removed.appId, "kind": NSNull()])
+    else { return }
+    try? await ServerAnswer.wait(within: Self.removalLimit, clock: clock) {
+      _ = await ClientServerRequest.succeeds(request)
+    }
   }
 
   /// The pushkey is the APNs token in base64, as Sygnal's APNs pushkin expects and the Flutter app sends; Debug builds

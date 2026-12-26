@@ -23,6 +23,7 @@ final class RootCoordinator {
 
   private(set) var state: State = .restoring
   private(set) var logOutErrorMessage: String?
+  @ObservationIgnored var onServerNotInformed: @MainActor () -> Void = {}
 
   private(set) var authentication: AuthenticationCoordinator?
 
@@ -488,7 +489,7 @@ final class RootCoordinator {
     AuthenticationCoordinator(
       repository: repository, configuration: signInConfiguration,
       webAuthenticator: webAuthenticator,
-      session: session)
+      session: session, onServerNotInformed: onServerNotInformed)
   }
 
   func start() async {
@@ -516,7 +517,8 @@ final class RootCoordinator {
   private static func keepsCachedSession(_ error: AuthenticationError) -> Bool {
     switch error {
     case .network, .serverUnreachable: true
-    case .invalidCredentials, .invalidHomeserverURL, .unknown: false
+    case .invalidCredentials, .invalidHomeserverURL, .serverNotInformed, .unknown:
+      false
     }
   }
 
@@ -577,6 +579,8 @@ final class RootCoordinator {
     logOutErrorMessage = nil
     do {
       try await repository.logout()
+    } catch AuthenticationError.serverNotInformed {
+      onServerNotInformed()
     } catch {
       logOutErrorMessage = String(localized: "Could not log out. Please try again.")
       started = false

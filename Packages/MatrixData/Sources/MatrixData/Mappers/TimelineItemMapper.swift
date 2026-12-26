@@ -79,20 +79,37 @@ enum TimelineItemMapper {
       return nil
     case .callInvite:
       return .init(id: id, kind: .stateNotice("\(sender) started a call"))
+    case .rtcNotification(let intent, let declinedBy, _, _, _):
+      return .init(
+        id: id,
+        kind: .call(
+          call(
+            sender: sender, isOwn: event.isOwn, date: date(event.timestamp), intent: intent,
+            declinedBy: declinedBy, ownUserId: ownUserId)))
     case .state(_, .custom(let eventType)) where CallEvents.isCallEvent(eventType):
-      return .init(id: id, kind: .stateNotice(CallEvents.notice(eventType, sender: sender)))
+      return nil
     case .state(_, let content):
       return state(content, sender: sender).map {
         .init(id: id, kind: .stateNotice($0.text), visibility: $0.visibility)
       }
     case .failedToParseMessageLike(let eventType, _), .failedToParseState(let eventType, _, _):
       if CallEvents.isCallEvent(eventType) {
-        return .init(id: id, kind: .stateNotice(CallEvents.notice(eventType, sender: sender)))
+        return CallEvents.notice(eventType, sender: sender).map {
+          .init(id: id, kind: .stateNotice($0))
+        }
       }
       return .init(id: id, kind: .stateNotice(unknown(eventType)), visibility: .unknown)
-    default:
-      return nil
     }
+  }
+
+  static func call(
+    sender: String, isOwn: Bool, date: Date, intent: String?, declinedBy: [String],
+    ownUserId: String?
+  ) -> TimelineCall {
+    TimelineCall(
+      senderName: sender, isOwn: isOwn, date: date, media: TimelineCall.Media(intent: intent),
+      isDeclinedByOwnUser: declinedBy.contains { $0 == ownUserId },
+      isDeclinedByOthers: declinedBy.contains { $0 != ownUserId })
   }
 
   private static func message(
@@ -151,7 +168,8 @@ enum TimelineItemMapper {
       thread: content.threadSummary.map(thread), threadRootId: content.threadRoot,
       batchId: batchId(body, event, marks), transactionId: transactionId,
       call: call(body, isEdited: isEdited, event, marks),
-      voice: voice(content.kind), sendFailure: sendFailure(event.localSendState))
+      voice: voice(content.kind), sendFailure: sendFailure(event.localSendState),
+      meeting: meeting(body, isEdited: isEdited, event, marks))
   }
 
   static func voice(_ kind: MsgLikeKind) -> TimelineMessage.Voice? {

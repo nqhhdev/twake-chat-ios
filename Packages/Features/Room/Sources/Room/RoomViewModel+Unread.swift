@@ -7,6 +7,7 @@ public struct UnreadState: Equatable, Sendable {
   public internal(set) var firstEventId: String?
   public internal(set) var isBeyondLoaded = false
   public internal(set) var count = 0
+  public internal(set) var isUnreached = false
   var savedEventId: String?
 }
 
@@ -40,7 +41,7 @@ extension RoomViewModel {
   }
 
   private func holdForUnread() {
-    guard unread.position?.isOffline == false else { return }
+    guard unread.position?.isOffline != true else { return }
     isHoldingForUnread = true
     unreadDeadline = Task { [weak self] in
       guard let self else { return }
@@ -57,27 +58,33 @@ extension RoomViewModel {
       return
     }
     noteStart(in: list)
-    forgetUnloadedSavedPlace(in: list)
+    holdForSavedPlace(in: list)
     guard isHoldingForUnread else { return show(list) }
     heldItems = list
     rowsGeneration += 1
     resumeRowWaiters()
-    if let position = unread.position, readBoundary(of: position, in: list) != nil {
+    if reachesPlace(list) {
       releaseUnreadHold()
     } else if !list.isEmpty, unreadPaging == nil {
       unreadPaging = Task { [weak self] in await self?.pageToUnread() }
     }
   }
 
-  private func forgetUnloadedSavedPlace(in list: [TimelineItem]) {
-    guard let saved = unread.savedEventId, !didRestoreScroll, pendingEventId == nil, !list.isEmpty
+  private func holdForSavedPlace(in list: [TimelineItem]) {
+    guard unread.savedEventId != nil, !isHoldingForUnread, !didRestoreScroll, pendingEventId == nil,
+      !reachedStart, !reachesPlace(list)
     else { return }
-    let isLoaded = display().visible(list).contains { item in
-      if case .message(let message) = item.kind { message.eventId == saved } else { false }
+    holdForUnread()
+  }
+
+  private func reachesPlace(_ list: [TimelineItem]) -> Bool {
+    if let saved = unread.savedEventId {
+      return display().visible(list).contains { item in
+        if case .message(let message) = item.kind { message.eventId == saved } else { false }
+      }
     }
-    guard !isLoaded else { return }
-    unread.savedEventId = nil
-    if unread.position?.isAllRead == false { holdForUnread() }
+    guard let position = unread.position else { return false }
+    return readBoundary(of: position, in: list) != nil
   }
 
   func releaseUnreadHold() {
@@ -85,7 +92,7 @@ extension RoomViewModel {
     let held = heldItems
     stopUnreadHold()
     if let held { show(held) }
-    didRestoreScroll = true
+    if unread.savedEventId == nil || held?.isEmpty == false { didRestoreScroll = true }
   }
 
   func stopUnreadHold() {
@@ -175,6 +182,26 @@ extension RoomViewModel {
       divided.insert(TimelineItem(id: Self.unreadDividerId, kind: .readMarker), at: index)
     }
     return divided
+  }
+
+  var unreachedCount: Int { unread.isUnreached ? unread.count : 0 }
+
+  func holdReadReceiptForNewMessages() {
+    guard unread.position?.isAllRead == false, unread.isBeyondLoaded || unread.count > 0 else {
+      return
+    }
+    unread.isUnreached = true
+  }
+
+  func reachedLatest() {
+    guard unread.isUnreached else { return }
+    unread.isUnreached = false
+    scheduleMarkRead()
+  }
+
+  func restoreSettled(isAtBottom: Bool) {
+    guard isAtBottom, place == nil else { return }
+    reachedLatest()
   }
 
   var unreadPillTitle: String {

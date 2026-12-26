@@ -169,6 +169,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
       }
       return (self.deliver, self.pending)
     }
+    ProcessMemory.logPeak()
     if let deliver, let content { deliver(content) }
   }
 
@@ -196,8 +197,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     }
   }
 
-  private static let repositories = OSAllocatedUnfairLock<[String: MatrixAuthenticationRepository]>(
-    initialState: [:])
+  private static let repositories = NotificationRepositories()
 
   private static func makeRepository(registry: AccountRegistry, slot: AccountSlot)
     -> NotificationContentProxy?
@@ -206,15 +206,12 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     guard
       let accessGroup = Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String
     else { return nil }
-    let authentication = repositories.withLock { stored in
-      if let existing = stored[slot.keychainAccount] { return existing }
-      let created = MatrixAuthenticationRepository(
+    let authentication = repositories.repository(for: slot.keychainAccount) {
+      MatrixAuthenticationRepository(
         storeDirectory: registry.storeDirectory(for: slot),
         sessionStore: KeychainSessionStore(
           service: "app.twake.ios.chat", accessGroup: accessGroup, account: slot.keychainAccount),
         lockHolderName: "nse")
-      stored[slot.keychainAccount] = created
-      return created
     }
     return NotificationContentProxy(authentication: authentication)
   }

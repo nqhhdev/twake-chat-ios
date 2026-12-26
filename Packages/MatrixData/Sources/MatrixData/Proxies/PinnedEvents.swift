@@ -80,6 +80,75 @@ struct PinnedState {
   }
 }
 
+enum PinnedIds {
+  static let stateType = "m.room.pinned_events"
+
+  static func read(status: Int, data: Data) -> [String]? {
+    guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+      return nil
+    }
+    if status == 404 { return body["errcode"] as? String == "M_NOT_FOUND" ? [] : nil }
+    guard status == 200 else { return nil }
+    guard let pinned = body["pinned"] else { return [] }
+    return pinned as? [String]
+  }
+
+  static func changing(_ ids: [String], eventId: String, isPinned: Bool) -> [String] {
+    if !isPinned { return ids.filter { $0 != eventId } }
+    return ids.contains(eventId) ? ids : ids + [eventId]
+  }
+
+  static func content(_ ids: [String]) -> String? {
+    guard let data = try? JSONSerialization.data(withJSONObject: ["pinned": ids]) else {
+      return nil
+    }
+    return String(data: data, encoding: .utf8)
+  }
+}
+
+struct PinnedServer: Sendable {
+  var accountId: String
+  var limit: Duration = .seconds(30)
+  let read: @Sendable () async -> [String]?
+  let write: @Sendable ([String]) async throws(TimelineError) -> Void
+}
+
+actor PinnedWrites {
+  static let shared = PinnedWrites()
+
+  private var tails: [String: Task<Void, Never>] = [:]
+
+  func run<T: Sendable>(
+    account: String, room: String, limit: Duration, expired: T,
+    _ change: @escaping @Sendable () async -> T
+  ) async -> T {
+    let key = account + " " + room
+    let previous = tails[key]
+    let task = Task {
+      await previous?.value
+      return await Self.bounded(limit, expired: expired, change)
+    }
+    tails[key] = Task { _ = await task.value }
+    return await task.value
+  }
+
+  private static func bounded<T: Sendable>(
+    _ limit: Duration, expired: T, _ change: @escaping @Sendable () async -> T
+  ) async -> T {
+    let (answers, continuation) = AsyncStream<T>.makeStream()
+    let work = Task { continuation.yield(await change()) }
+    let timer = Task {
+      try? await Task.sleep(for: limit)
+      continuation.yield(expired)
+    }
+    var iterator = answers.makeAsyncIterator()
+    let first = await iterator.next() ?? expired
+    work.cancel()
+    timer.cancel()
+    return first
+  }
+}
+
 final class PinnedMemory: Sendable {
   private let shown = OSAllocatedUnfairLock(initialState: [TimelineMessage]())
 
@@ -93,6 +162,7 @@ final class PinnedFeed: Sendable {
   let inputs: AsyncStream<PinnedInput>
   private let continuation: AsyncStream<PinnedInput>.Continuation
   private let ids = OSAllocatedUnfairLock(initialState: Set<String>())
+  private let turns = OSAllocatedUnfairLock(initialState: 0)
 
   init() {
     (inputs, continuation) = AsyncStream<PinnedInput>.makeStream()
@@ -101,6 +171,20 @@ final class PinnedFeed: Sendable {
   func pin(_ next: [String]) {
     ids.withLock { $0 = Set(next) }
     continuation.yield(.pins(next))
+  }
+
+  func wrote(_ next: [String]) {
+    turns.withLock { $0 += 1 }
+    pin(next)
+  }
+
+  func refresh(_ read: @Sendable () async -> [String]?) async {
+    let turn = turns.withLock {
+      $0 += 1
+      return $0
+    }
+    guard let next = await read(), turns.withLock({ $0 }) == turn else { return }
+    pin(next)
   }
 
   func note(_ items: [TimelineItem]) {

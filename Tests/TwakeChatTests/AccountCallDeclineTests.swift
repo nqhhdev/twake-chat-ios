@@ -30,7 +30,9 @@ struct AccountCallDeclineTests {
   }
 
   private func signIn(to server: FakeHomeserver) throws {
-    try FileManager.default.createDirectory(at: storeDirectory, withIntermediateDirectories: true)
+    let data = storeDirectory.appending(path: "data", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: data.appending(path: "file"))
     try sessionStore.save(
       StoredSession(
         userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
@@ -94,6 +96,20 @@ struct AccountCallDeclineTests {
 
     await decliner().decline(roomId: roomId, eventId: eventId, accountSlot: "b")
 
+    #expect(!FileManager.default.fileExists(atPath: storeDirectory.path(percentEncoded: false)))
+  }
+
+  @Test
+  func anAccountWithoutItsStoreDeclinesNothingAndGetsNoStore() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    try signIn(to: server)
+    try FileManager.default.removeItem(at: storeDirectory)
+
+    await decliner().decline(roomId: roomId, eventId: eventId, accountSlot: "b")
+
+    #expect(server.requests.isEmpty)
     #expect(!FileManager.default.fileExists(atPath: storeDirectory.path(percentEncoded: false)))
   }
 

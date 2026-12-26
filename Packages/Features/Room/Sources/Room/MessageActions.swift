@@ -124,6 +124,7 @@ struct MessageActionsOverlay: View {
     }
     .accessibilityAction(.escape) { goBack() }
     .accessibilityAddTraits(.isModal)
+    .task { await viewModel.loadMeetingLinks(for: message) }
   }
 
   // MARK: Layout
@@ -282,6 +283,7 @@ struct MessageActionsOverlay: View {
     case .unsave: "bookmark.slash"
     case .pin: "pin"
     case .unpin: "pin.slash"
+    case .associateMeeting: "calendar.badge.plus"
     case .translate: "translate"
     case .showOriginal: "arrow.uturn.backward"
     case .edit, .editCaption: "pencil"

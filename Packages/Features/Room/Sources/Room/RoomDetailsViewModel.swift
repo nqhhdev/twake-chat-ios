@@ -21,7 +21,10 @@ public final class RoomDetailsViewModel {
   }
 
   public private(set) var state: State = .loading {
-    didSet { reconcileHistory() }
+    didSet {
+      reconcileHistory()
+      if case .loaded(let details) = state { meetings?.canManage = details.canManageMeetings }
+    }
   }
   private var pendingHistory: PendingHistory?
   public private(set) var isChangingHistory = false
@@ -114,6 +117,9 @@ public final class RoomDetailsViewModel {
   }
 
   public let joinRequests: JoinRequestsViewModel?
+
+  @ObservationIgnored public private(set) lazy var meetings: RoomMeetingsViewModel? = repository
+    .roomMeetings.map { RoomMeetingsViewModel(repository: $0, roomId: roomId) }
 
   func rolesModel() -> RoomRolesViewModel {
     RoomRolesViewModel(repository: repository, roomId: roomId, members: members)
@@ -223,11 +229,11 @@ public final class RoomDetailsViewModel {
 
   private func followInfo(_ changes: AsyncStream<Void>, settle: Duration) async {
     for await _ in changes {
-      try? await reloadClock.sleep(for: settle)
-      if Task.isCancelled { return }
       guard case .loaded = state else { continue }
       await reloadDetails()
       if !isChangingChannel { await loadChannel() }
+      try? await reloadClock.sleep(for: settle)
+      if Task.isCancelled { return }
     }
   }
 

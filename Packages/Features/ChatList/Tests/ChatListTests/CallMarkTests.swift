@@ -24,6 +24,26 @@ struct CallMarkTests {
       AsyncStream { $0.finish() }
     }
 
+    func availability() async -> CallAvailability {
+      await isAvailable() ? .available : .unknown
+    }
+
+    func passiveAvailability() async -> CallAvailability { await availability() }
+
+    func decline(roomId: String, notificationEventId: String) async {}
+
+    func runningCallIsVoice(roomId: String) async -> Bool? { nil }
+
+    func runningCallWindow(roomId: String) async -> RunningCallWindow? { nil }
+
+    func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {
+      userIds.map { CallParticipant(id: $0) }
+    }
+
+    func incomingRingSignals(roomId: String, ringEventId: String) async -> IncomingRingWatch {
+      IncomingRingWatch(signals: AsyncStream { $0.finish() }) {}
+    }
+
     func open(roomId: String, intent: CallIntent, presentation: CallPresentation)
       async throws(RoomCallError)
       -> any CallWidgetSession
@@ -42,6 +62,20 @@ struct CallMarkTests {
       id: "!r:example.org", name: "Team", lastMessageText: nil, lastMessageSender: nil,
       lastActivity: nil, isInvite: isInvite, isMuted: isMuted, isArchived: isArchived,
       isSpace: isSpace, hasActiveCall: hasActiveCall)
+  }
+
+  @Test func theLastRingReadsAsACall() {
+    func preview(_ kind: RoomSummary.MessageKind, live: Bool = false) -> String? {
+      ChatListViewModel.preview(
+        of: RoomSummary(
+          id: "!r:example.org", name: "Team", lastMessageText: nil, lastMessageSender: "Alice",
+          lastActivity: nil, lastMessageKind: kind, hasActiveCall: live))
+    }
+
+    #expect(preview(.voiceCall) == "Alice: Voice call")
+    #expect(preview(.videoCall) == "Alice: Video call")
+    #expect(preview(.call) == "Alice: Call")
+    #expect(preview(.videoCall, live: true) == "Alice: Call in progress")
   }
 
   private func viewModel(_ calls: FakeCalls) -> ChatListViewModel {

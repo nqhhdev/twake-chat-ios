@@ -63,15 +63,53 @@ extension TimelineProxy {
   }
 
   public func setPinned(_ pinned: Bool, eventId: String) async throws(TimelineError) {
-    let timeline = try openedTimeline()
-    do {
-      _ =
-        pinned
-        ? try await timeline.pinEvent(eventId: eventId)
-        : try await timeline.unpinEvent(eventId: eventId)
-    } catch {
-      throw Self.failure("setPinned", error)
+    let server: PinnedServer
+    if let pinnedServer {
+      server = pinnedServer
+    } else {
+      server = try livePinnedServer()
     }
+    let feed = roomFeed?.pinned
+    let result = await PinnedWrites.shared.run(
+      account: server.accountId, room: roomId, limit: server.limit,
+      expired: Result<Void, TimelineError>.failure(.requestFailed)
+    ) { () -> Result<Void, TimelineError> in
+      guard let current = await server.read() else { return .failure(.requestFailed) }
+      let next = PinnedIds.changing(current, eventId: eventId, isPinned: pinned)
+      if next != current {
+        do throws(TimelineError) {
+          try await server.write(next)
+        } catch {
+          return .failure(error)
+        }
+      }
+      if !Task.isCancelled { feed?.wrote(next) }
+      return .success(())
+    }
+    if case .failure(let error) = result { throw error }
+  }
+
+  func substitute(pinnedServer: PinnedServer) {
+    self.pinnedServer = pinnedServer
+  }
+
+  private func livePinnedServer() throws(TimelineError) -> PinnedServer {
+    let state = try openedState()
+    let client = state.client
+    let room = state.room
+    let roomId = roomId
+    return PinnedServer(
+      accountId: (try? client.userId) ?? "",
+      read: { await Self.serverPins(client: client.client, roomId: roomId) },
+      write: { (ids: [String]) async throws(TimelineError) -> Void in
+        guard let content = PinnedIds.content(ids) else { throw .requestFailed }
+        do {
+          _ = try await room.sendStateEventRaw(
+            eventType: PinnedIds.stateType, stateKey: "", content: content)
+        } catch {
+          throw Self.failure("setPinned", error)
+        }
+      })
   }
 
   public func forwardContent(eventId: String) async throws(TimelineError) -> ForwardContent {
@@ -110,19 +148,26 @@ extension TimelineProxy {
   }
 
   public func saveDraft(_ text: String) async {
-    guard let room = opened?.room else { return }
+    guard let opened else { return }
+    let room = opened.room
     let isEmpty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     if let threadRoot {
       threadDrafts.record(
         ThreadDraft(roomId: roomId, threadRoot: threadRoot), isSaved: !isEmpty)
     }
-    if isEmpty {
-      try? await room.clearComposerDraft(threadRoot: threadRoot)
-    } else {
-      try? await room.saveComposerDraft(
-        draft: ComposerDraft(
-          plainText: text, htmlText: nil, draftType: .newMessage, attachments: []),
-        threadRoot: threadRoot)
+    let drafts = threadRoot == nil ? opened.client.drafts : nil
+    drafts?.store(isEmpty ? nil : text, in: roomId)
+    do {
+      if isEmpty {
+        try await room.clearComposerDraft(threadRoot: threadRoot)
+      } else {
+        try await room.saveComposerDraft(
+          draft: ComposerDraft(
+            plainText: text, htmlText: nil, draftType: .newMessage, attachments: []),
+          threadRoot: threadRoot)
+      }
+    } catch {
+      drafts?.forget(roomId)
     }
   }
 

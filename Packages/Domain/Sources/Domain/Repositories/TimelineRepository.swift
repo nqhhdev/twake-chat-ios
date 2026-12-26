@@ -5,6 +5,7 @@ public typealias UploadProgress = @Sendable (Double) -> Void
 /// What the room screen needs from the data layer for one room: its timeline, kept up to date, and the actions on it.
 /// Implemented in MatrixData; no SDK type appears here (ADR 0006). One instance serves one room.
 public protocol TimelineRepository: Sendable {
+  var roomMeetings: (any RoomMeetingsRepository)? { get }
   /// Opens the room's timeline and returns its items, oldest first. The stream yields the whole list again each time
   /// it changes and finishes when `close()` is called.
   func open() async throws(TimelineError) -> AsyncStream<[TimelineItem]>
@@ -33,6 +34,10 @@ public protocol TimelineRepository: Sendable {
 
   /// Sends a poll (MSC3381).
   func createPoll(_ draft: PollDraft) async throws(TimelineError)
+
+  func sendLocation(
+    _ location: LocationShare, replyTo eventId: String?
+  ) async throws(TimelineError)
 
   /// Votes in the poll `pollEventId` for `answerIds`, replacing the user's earlier vote.
   func vote(_ answerIds: [String], in pollEventId: String) async throws(TimelineError)
@@ -230,6 +235,7 @@ public struct IdentityWarning: Sendable, Equatable, Identifiable {
 }
 
 extension TimelineRepository {
+  public var roomMeetings: (any RoomMeetingsRepository)? { nil }
   public func pinnedUpdates() async -> AsyncStream<[TimelineMessage]> {
     AsyncStream { $0.finish() }
   }

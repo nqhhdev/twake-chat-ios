@@ -1,3 +1,4 @@
+import AppShared
 import Foundation
 
 struct RoomStateEvents: @unchecked Sendable {
@@ -68,23 +69,43 @@ actor RoomStateStore {
   private var cache: [Key: Entry] = [:]
   private var generation: [Key: Int] = [:]
   private var inflight: [Key: Task<RoomStateEvents?, Never>] = [:]
+  private let memoryWarnings: MemoryWarnings
 
   init(
     session: URLSession = .shared, now: @escaping @Sendable () -> Date = { Date() },
-    ttl: TimeInterval = RoomStateSnapshot.lifetime
+    ttl: TimeInterval = RoomStateSnapshot.lifetime, notifications: NotificationCenter = .default
   ) {
     self.session = session
     self.now = now
     self.ttl = ttl
+    memoryWarnings = MemoryWarnings(notifications)
+    memoryWarnings.follow { [weak self] in
+      guard let self else { return }
+      Task { await self.trimMemory() }
+    }
   }
 
+  func trimMemory() {
+    cache = [:]
+  }
+
+  var cachedCount: Int { cache.count }
+
   func events(accountId: String, roomId: String, request: URLRequest) async -> RoomStateEvents {
+    await read(accountId: accountId, roomId: roomId, request: request) ?? .empty
+  }
+
+  func cached(accountId: String, roomId: String) -> RoomStateEvents? {
+    cache[Key(accountId: accountId, roomId: roomId)]?.events
+  }
+
+  func read(accountId: String, roomId: String, request: URLRequest) async -> RoomStateEvents? {
     let key = Key(accountId: accountId, roomId: roomId)
     if let entry = cache[key], now().timeIntervalSince(entry.at) < ttl {
       return entry.events
     }
     if let task = inflight[key] {
-      return await task.value ?? .empty
+      return await task.value
     }
     let token = generation[key, default: 0]
     let session = session
@@ -98,7 +119,7 @@ actor RoomStateStore {
       cache[key] = Entry(events: loaded, at: now())
       return loaded
     }
-    return loaded ?? .empty
+    return loaded
   }
 
   func invalidate(accountId: String, roomId: String) {

@@ -6,10 +6,19 @@ import MatrixRustSDK
 /// (ADR 0009).
 enum RoomSummaryMapper {
   /// Reads the room's id, display name, latest event and unread counts.
-  static func summary(for room: Room) async -> RoomSummary {
+  static func summary(for room: Room, drafts: DraftCache) async -> RoomSummary {
     let base = summary(
       id: room.id(), displayName: room.displayName(), latestEvent: await room.latestEvent())
     guard let info = try? await room.roomInfo() else { return base }
+    let isInvite = room.membership() == .invited
+    let draft: String? =
+      if isInvite || info.isSpace {
+        nil
+      } else {
+        await drafts.draft(in: base.id) {
+          try await room.loadComposerDraft(threadRoot: nil)?.plainText
+        }
+      }
     return RoomSummary(
       id: base.id, name: base.name, lastMessageText: base.lastMessageText,
       lastMessageSender: base.lastMessageSender, lastActivity: base.lastActivity,
@@ -17,12 +26,11 @@ enum RoomSummaryMapper {
       lastMessageSendState: base.lastMessageSendState,
       unreadCount: Int(clamping: info.numUnreadMessages), isMarkedUnread: info.isMarkedUnread,
       mentionCount: Int(clamping: info.numUnreadMentions), avatar: avatar(of: info),
-      isInvite: room.membership() == .invited, isFavourite: info.isFavourite,
+      isInvite: isInvite, isFavourite: info.isFavourite,
       isDirect: info.isDirect, isMuted: info.cachedUserDefinedNotificationMode == .mute,
       isArchived: room.membership() == .left, isSpace: info.isSpace,
       isLowPriority: info.isLowPriority,
-      draft: (try? await room.loadComposerDraft(threadRoot: nil))?.plainText
-        .trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
+      draft: draft?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
       isBroadcast: !info.isDirect && !info.isSpace
         && (info.powerLevels?.values().eventsDefault ?? 0) >= 50,
       isEncrypted: info.encryptionState == .encrypted,
@@ -81,6 +89,13 @@ enum RoomSummaryMapper {
   static func message(of content: TimelineItemContent) -> (
     kind: RoomSummary.MessageKind, text: String?
   )? {
+    switch content {
+    case .rtcNotification(let intent, _, _, _, _):
+      return (callKind(intent: intent), nil)
+    case .callInvite:
+      return (.call, nil)
+    default: break
+    }
     guard case .msgLike(let msgLike) = content else { return nil }
     guard let message = message(ofKind: msgLike.kind) else { return nil }
     // A reply sent by an older client starts with the quoted message (the spec's reply fallback), which Flutter and the
@@ -91,6 +106,14 @@ enum RoomSummaryMapper {
       return message
     }
     return (message.kind, withoutReplyFallback(text))
+  }
+
+  static func callKind(intent: String?) -> RoomSummary.MessageKind {
+    switch TimelineCall.Media(intent: intent) {
+    case .voice: .voiceCall
+    case .video: .videoCall
+    case nil: .call
+    }
   }
 
   /// The body opens as the spec's reply fallback does: a quote line naming the sender, "> <@user:server> …".

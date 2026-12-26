@@ -68,9 +68,15 @@ struct ChatShell: View {
   @State private var isFixingSession = false
   @State private var sessionPrompt = SessionPrompt()
   @State private var quickSwitcher: QuickSwitcherViewModel?
+  @State private var chatIdsAtOpen: [String] = []
+  @State private var isChatSearchRequested = false
+  @State private var isRoomSearchRequested = false
+  @State private var isPageOverList = false
+  @State private var shellWindow = ShellWindow()
   @Environment(\.scenePhase) private var scenePhase
   @Environment(CallCenter.self) private var callCenter
   @Environment(\.personCaller) private var personCaller
+  @Environment(\.isAppLocked) private var isAppLocked
   @Environment(AccountsCoordinator.self) private var accounts: AccountsCoordinator?
   @Environment(SceneRestoration.self) private var restoration: SceneRestoration?
   @SceneStorage("restoration.place") private var storedPlace = ""
@@ -108,7 +114,17 @@ struct ChatShell: View {
       // A request from another of the user's devices opens the verification sheet wherever the user is.
       .task { await settings.verification?.follow() }
       .task { _ = await roomCalls?.isAvailable() }
-      .task {
+      .task(id: layout.isTwoColumn) {
+        for await level in MemoryPressure.levels() {
+          guard let room,
+            Self.releasesRoom(
+              on: level, isRoomPushed: isRoomPushed, isTwoColumn: layout.isTwoColumn,
+              holdsNothingUnsaved: room.holdsNothingUnsaved)
+          else { continue }
+          self.room = nil
+        }
+      }
+      .task { [chatList, callCenter] in
         chatList.isInCall = { [weak callCenter] in callCenter?.isInCall(roomId: $0) ?? false }
       }
       .sheet(
@@ -193,13 +209,13 @@ struct ChatShell: View {
         Task { await openWhenKnown(opening.roomId, name: "…", at: opening.eventId) }
       }
       .sheet(item: $links.joining) { joining in JoinRoomSheet(joining: joining, router: links) }
-      .quickSwitcher($quickSwitcher) {
-        QuickSwitcherViewModel(list: chatList) { summary in
-          quickSwitcher = nil
-          destination = .chats
-          open(summary)
-        }
-      }
+      .quickSwitcher($quickSwitcher)
+      .sheet(item: $newChat) { search in NewChatScreen(viewModel: search) }
+      .modifier(
+        OffersChatShortcuts(
+          items: shortcutItems(shortcutContext(isTwoColumn: layout.isTwoColumn)),
+          shell: shellWindow)
+      )
       .task { await sessionPrompt.start(checking: checkSession) }
       .sheet(
         isPresented: $isFixingSession,
@@ -233,7 +249,8 @@ struct ChatShell: View {
               open(summary)
               room?.receive(share)
             },
-            onCancel: { shares.cancel() })
+            onCancel: { shares.cancel() },
+            search: { await chatList.olderRooms(named: $0) })
         }
       }
       .confirmationDialog(
@@ -374,7 +391,8 @@ struct ChatShell: View {
         NavigationStack {
           if let room {
             RoomScreen(
-              viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls, callCenter: callCenter
+              viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls, callCenter: callCenter,
+              searchRequest: $isRoomSearchRequested
             )
             .id(room.roomId)
             .onAppear { push.openRoomId = room.roomId }
@@ -398,7 +416,8 @@ struct ChatShell: View {
             if let room {
               // The composer takes the bottom of the screen, so the tab bar steps aside, as in Messages.
               RoomScreen(
-                viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls, callCenter: callCenter
+                viewModel: room, meetCalls: meetCalls, roomCalls: roomCalls, callCenter: callCenter,
+                searchRequest: $isRoomSearchRequested
               )
               .id(room.roomId)
               .onAppear { push.openRoomId = room.roomId }
@@ -416,7 +435,8 @@ struct ChatShell: View {
     ChatListScreen(
       viewModel: chatList, selectedRoomId: isBesideChat ? room?.roomId : nil,
       onSelect: { open($0) },
-      onCompose: startNewChat, isBesideChat: isBesideChat, syncStates: syncStates
+      onCompose: startNewChat, isBesideChat: isBesideChat, syncStates: syncStates,
+      searchRequest: $isChatSearchRequested, isPageOverList: $isPageOverList
     )
     .toolbar { ToolbarItem(placement: .topBarLeading) { AccountSwitcherMenu() } }
     // Beside the chat the list does not reach the trailing edge, yet it is handed the inset of the side strip and the
@@ -428,7 +448,6 @@ struct ChatShell: View {
           warning: warning, onFix: { isFixingSession = true }, onLater: { sessionPrompt.dismiss() })
       }
     }
-    .sheet(item: $newChat) { search in NewChatScreen(viewModel: search) }
   }
 
   /// The compose button in the chat list's navigation bar: the new chat sheet, which opens the chat it finds or makes.
@@ -468,10 +487,9 @@ struct ChatShell: View {
       if let eventId { Task { await room.jump(toEvent: eventId, maxPages: 50) } }
     } else {
       let made = makeRoom(summary) { [room = $room, pushed = $isRoomPushed] in
-        pushed.wrappedValue = false
-        room.wrappedValue?.leaveChat()
-        room.wrappedValue = nil
+        Self.close(room, pushed: pushed)
       }
+      chatIdsAtOpen = chatList.shownChatIds
       made.pendingEventId = eventId
       made.onFixSession = { [fixing = $isFixingSession] in fixing.wrappedValue = true }
       made.personVerification = settings.verification
@@ -480,6 +498,88 @@ struct ChatShell: View {
     }
     isRoomPushed = true
   }
+
+  static func releasesRoom(
+    on level: MemoryPressureLevel, isRoomPushed: Bool, isTwoColumn: Bool,
+    holdsNothingUnsaved: Bool
+  ) -> Bool {
+    level == .critical && !isRoomPushed && !isTwoColumn && holdsNothingUnsaved
+  }
+
+  private static func close(_ room: Binding<RoomViewModel?>, pushed: Binding<Bool>) {
+    pushed.wrappedValue = false
+    room.wrappedValue?.leaveChat()
+    room.wrappedValue = nil
+  }
+
+  private func shortcutContext(isTwoColumn: Bool) -> ChatShortcutContext {
+    ChatShortcutContext(
+      isLocked: isLocked,
+      isCallFullScreen: callCenter.call != nil && !callCenter.isMinimized,
+      isAppLocked: isAppLocked, openPrompts: openPrompts,
+      destination: destination, isTwoColumn: isTwoColumn, isRoomPushed: isRoomPushed,
+      isPageOverList: isPageOverList,
+      roomId: room?.roomId,
+      canSearchRoom: room?.canSearch == true && room?.openedThread == nil,
+      chatIds: chatList.shownChatIds, chatIdsAtOpen: chatIdsAtOpen,
+      listCount: chatList.listTitles.count)
+  }
+
+  private var openPrompts: [Bool] {
+    [
+      newChat != nil, draftChat != nil, quickSwitcher != nil, isFixingSession,
+      shares.pending != nil, links.joining != nil, links.person != nil, links.errorMessage != nil,
+      settings.verification?.isPresentingRequest == true,
+    ]
+  }
+
+  private func shortcutItems(_ context: ChatShortcutContext) -> [ChatShortcutItem] {
+    ChatShortcut.all.compactMap { shortcut in
+      guard let action = context.action(for: shortcut) else { return nil }
+      return ChatShortcutItem(shortcut: shortcut, title: title(of: shortcut)) { perform(action) }
+    }
+  }
+
+  private func title(of shortcut: ChatShortcut) -> String {
+    switch shortcut {
+    case .newChat: String(localized: "New chat")
+    case .quickSwitcher: String(localized: "Open a chat")
+    case .searchChats: String(localized: "Search chats")
+    case .searchMessages: String(localized: "Search messages")
+    case .previousChat: String(localized: "Previous chat")
+    case .nextChat: String(localized: "Next chat")
+    case .list(let index): chatList.listTitles[index]
+    case .settings: String(localized: "Settings")
+    case .closeChat: String(localized: "Close chat")
+    }
+  }
+
+  private func perform(_ action: ChatShortcutAction) {
+    guard !shellWindow.isSomethingPresented else { return }
+    restoration?.cancel()
+    switch action {
+    case .startNewChat: startNewChat()
+    case .openQuickSwitcher:
+      quickSwitcher = QuickSwitcherViewModel(list: chatList) { summary in
+        quickSwitcher = nil
+        destination = .chats
+        open(summary)
+      }
+    case .searchChats:
+      destination = .chats
+      isChatSearchRequested = true
+    case .searchOpenChat: isRoomSearchRequested = true
+    case .openChat(let roomId):
+      guard let summary = chatList.shownChats.first(where: { $0.id == roomId }) else { return }
+      destination = .chats
+      open(summary)
+    case .selectList(let index):
+      destination = .chats
+      chatList.selectList(at: index)
+    case .showSettings: destination = .settings
+    case .closeChat: Self.close($room, pushed: $isRoomPushed)
+    }
+  }
 }
 
 private struct StartsPersonCall: ViewModifier {
@@ -487,7 +587,7 @@ private struct StartsPersonCall: ViewModifier {
   let callCenter: CallCenter
 
   func body(content: Content) -> some View {
-    content.onChange(of: push.pendingCall, initial: true) { _, call in
+    content.onChange(of: push.pendingCall, initial: true) { [push, callCenter] _, call in
       guard let call else { return }
       push.pendingCall = nil
       callCenter.requestCallBack(roomId: call.roomId, isVoice: call.isVoice)

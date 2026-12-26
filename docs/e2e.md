@@ -12,7 +12,7 @@ Tracking issue: #83.
 
 ## Run it
 
-Run `scripts/e2e.sh all` on this machine before dispatching `.github/workflows/e2e.yml`.
+Locally, or on GitHub with the manual workflow `.github/workflows/e2e.yml` (see [CI](#ci)).
 
 ```sh
 scripts/e2e.sh all          # up + test + down; down runs even when a test fails
@@ -23,7 +23,7 @@ scripts/e2e.sh down         # docker compose down -v
 scripts/e2e.sh cold-start   # after up: kill the app, simctl push, tap the banner; a new room and a chat opened before (#84, #119)
 ```
 
-Needs Docker (Docker Desktop locally, or Colima on GitHub Actions). When
+Needs Docker (Docker Desktop locally; CI runs Synapse without it, see [CI](#ci)). When
 `~/Documents/Linagora/twake-space-chat/e2e` is present it is used (set `WEB_E2E` to override); otherwise the bundled
 Synapse in `e2e/` of this repo starts. Results: `build/e2e.xcresult` (screenshots kept for every test) and
 `build/e2e.log`. `SIMULATOR_NAME` picks another simulator; if that name is missing the script takes a present iPhone.
@@ -41,7 +41,8 @@ Synapse in `e2e/` of this repo starts. Results: `build/e2e.xcresult` (screenshot
 4. Registers the admin `e2eadmin` with `register_new_matrix_user`, then with the admin API the users `ios-alice`
    (display name "Alice E2E") and `ios-bob`, password `password`.
 5. Seeds, as ios-bob: room "E2E Chat" with "Hello from Bob", room "E2E History" with 300 messages
-   ("History 1"…"History 300"); both users joined. Rooms are unencrypted.
+   ("History 1"…"History 300"), room "E2E Layout" (a quoted message, a reply to it and long
+   messages, for the layout test); both users joined. Rooms are unencrypted.
 
 ### Staging fallback (ADR 0020)
 
@@ -76,6 +77,9 @@ password login answered `403 M_FORBIDDEN`, so this path is not usable yet.
 | Folders | `SpacesFoldersFlowTests.testCreateUseAndDeleteAFolder` | + chip → name, pick "E2E Chat" → the chip filters to it → delete from the chip menu |
 | Pagination | `PaginationFlowTests` | idle on "E2E History" stays at the bottom; one scroll up keeps the message on screen (#80) |
 | Profile | `ProfileFlowTests` | Settings shows "Alice E2E" |
+| Restore | `RestorePlaceFlowTests` | scroll up in "E2E History", terminate, launch: the same chat (#357). The message position is an expected failure until #357 is fixed |
+| Unread | `UnreadFlowTests` | 30 unread in a new room: the divider and the first unread message are on screen near the top (#360) |
+| Forward | `ForwardFlowTests` | one message to two new chats; both show it (#372) |
 
 Each test signs in on a fresh session, so every run leaves new devices, groups, spaces and messages on the account;
 names carry a random marker. Rows are found through the chat list's search when they are not on screen, since the
@@ -86,7 +90,8 @@ list is lazy and other runs add rooms.
 `dismissInterruptions` (in `E2EApp.swift`) runs after sign-in for up to 20 seconds and before opening a room or
 Settings. It taps:
 - SpringBoard alerts: notifications (`Allow`), pasting from the test runner (`Allow Paste`).
-- AutoFill's "Save Password?" sheet after the password form (`Not Now`).
+- AutoFill's "Save Password?" sheet after the password form (`Not Now`). `signIn` waits 15 seconds for it: on a slow
+  runner it shows well after the chat list and would swallow the next tap.
 - The app's "Unlock your encrypted messages" prompt (`Later`). The account has cross-signing from earlier runs, so
   each new device is unverified; the app asks 3 or 13 seconds after the chat list shows.
 
@@ -95,10 +100,19 @@ harness does not provide (#79, #81).
 
 ### CI
 
-`.github/workflows/e2e.yml` is manual only (`workflow_dispatch`). It is not a required check of `main`. Run
-`scripts/e2e.sh all` locally before dispatching it. The job uses `macos-15-intel` with Colima so Docker Synapse and
-the simulator share `http://localhost:8008`, sets `SIMULATOR_NAME` to iPhone 17, stops at 15 minutes (Colima at 12),
-tries the suite 3 times, and uploads `build/e2e.xcresult` and `build/e2e.log`.
+`.github/workflows/e2e.yml` is manual only (`workflow_dispatch`). It is not a required check of `main`. It uses the
+runner, Xcode and simulator of `ci.yml` (arm64 `macos-26`, Xcode 26.6, iOS 26.5, iPhone 17), so do not start it while
+a CI run on `main` waits for a macOS runner. That runner has no Docker: the job installs Synapse with pip and runs the
+bundled config with `E2E_SYNAPSE=native`. It runs `scripts/e2e.sh up`, builds, then runs `scripts/e2e.sh test` once,
+with no retry. The job stops at 75 minutes and each step has its own limit. The result bundle, the `xcodebuild` logs
+and the Synapse log are uploaded also on failure. It does not run `scripts/e2e.sh cold-start`.
+
+### Synapse without Docker
+
+Docker stays the default. `E2E_SYNAPSE=native scripts/e2e.sh up` (and `down`) starts the config of
+`e2e/docker/homeserver.yaml` with the Synapse installed in `E2E_SYNAPSE_PYTHON`, data in `build/synapse`.
+`e2e/requirements-synapse.txt` pins the version of the Docker image and the versions of its `poetry.lock`: change both
+together.
 
 ## Borrowed from element-x-ios
 

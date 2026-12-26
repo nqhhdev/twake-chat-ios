@@ -2,6 +2,7 @@ import AppShared
 import Domain
 import Foundation
 import MatrixRustSDK
+import os
 
 public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private let storeDirectory: URL
@@ -39,6 +40,11 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private var isClosed = false
   private let expirations = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
   private let signsOutWithoutStore: Bool
+  private let listedUserId: @Sendable () -> String?
+  private var missingStoreSignOut: Task<Void, Never>?
+  private var hasReportedSignOut = false
+  private let signOutMarks: SignOutMarks
+  private static let serverLogoutLimit = Duration.seconds(5)
   private var pendingSSO: PendingSSOLogin?
   private var isSigningIn = false
   private let onSessionChange: @Sendable (SessionChange) -> Void
@@ -46,6 +52,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   public nonisolated let outgoingDirectory: URL
   private let restoreClient: @Sendable (StoredSession) async throws -> ClientProxy
   private var restoreInFlight: Task<ClientProxy, any Error>?
+  private let rediscovery: SlidingSyncRediscovery
   private var restoreGeneration = 0
   private(set) var sendQueueEnableCount = 0
   private let background: (any BackgroundAssertions)?
@@ -70,7 +77,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
     outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
     background: (any BackgroundAssertions)? = nil, retireLimit: Duration = .seconds(30),
-    preferences: UserDefaults = .standard
+    preferences: UserDefaults = .standard,
+    listedUserId: @escaping @Sendable () -> String? = { nil }
   ) {
     self.init(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
@@ -78,6 +86,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       signsOutWithoutStore: signsOutWithoutStore, onSessionChange: onSessionChange,
       temporaryFiles: temporaryFiles, outgoingDirectory: outgoingDirectory,
       background: background, retireLimit: retireLimit, preferences: preferences,
+      listedUserId: listedUserId, serverVersions: SlidingSyncRediscovery.serverVersions,
       restoreClient: nil)
   }
 
@@ -91,15 +100,18 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
     background: (any BackgroundAssertions)? = nil, retireLimit: Duration = .seconds(30),
     preferences: UserDefaults = .standard,
+    listedUserId: @escaping @Sendable () -> String? = { nil },
     applyMediaPolicy: @escaping MediaPolicyApplier = MatrixAuthenticationRepository.applyToClient,
     retireClock: any Clock<Duration> = ContinuousClock(),
     removeStore: @escaping @Sendable (URL) throws -> Void = {
       try FileManager.default.removeItem(at: $0)
     },
+    serverVersions: @escaping @Sendable (URL) async -> Data? = { _ in nil },
     restoreClient: (@Sendable (StoredSession) async throws -> ClientProxy)?
   ) {
     self.onSessionChange = onSessionChange
     self.signsOutWithoutStore = signsOutWithoutStore
+    self.listedUserId = listedUserId
     self.discovery = discovery
     self.storeDirectory = storeDirectory
     self.sessionStore = sessionStore
@@ -112,12 +124,17 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.retireClock = retireClock
     self.removeStore = removeStore
     retentionSettings = MediaRetentionSettings(defaults: preferences)
+    signOutMarks = SignOutMarks(defaults: preferences, slot: sessionStore.account)
     self.applyMediaPolicy = applyMediaPolicy
+    let rediscovery = SlidingSyncRediscovery(
+      storeDirectory: storeDirectory, fetch: serverVersions)
+    self.rediscovery = rediscovery
     self.restoreClient =
       restoreClient
       ?? { stored in
         try await ClientProxy.restore(
-          session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
+          session: UserSessionMapper.sdkSession(from: rediscovery.applied(to: stored)),
+          storeDirectory: storeDirectory,
           sessionStore: sessionStore, lockHolderName: lockHolderName)
       }
   }
@@ -223,6 +240,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     let stored = try UserSessionMapper.storedSession(
       from: session, authenticationIssuer: authenticationIssuer)
     try sessionStore.save(stored)
+    signOutMarks.remove(userId: stored.userId)
+    hasReportedSignOut = false
     self.proxy = proxy
     OutgoingFiles.open(outgoingDirectory)
     onSessionChange(.signedIn(userId: stored.userId))
@@ -233,14 +252,20 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   public func restoreSession() async throws(AuthenticationError) -> UserSession? {
     do {
       guard !isClosed else { throw AuthenticationError.unknown }
+      if let missingStoreSignOut {
+        await missingStoreSignOut.value
+        return nil
+      }
       guard let stored = try sessionStore.load() else {
+        forgetAccountWithoutStore()
         await removeLeftoverStore()
         return nil
       }
       guard !isLoggingOut else { throw AuthenticationError.unknown }
       if proxy != nil { return UserSessionMapper.userSession(from: stored) }
-      if signsOutWithoutStore, !hasStore {
-        try? await logout()
+      if lockHolderName == "nse", StorePresence.of(storeDirectory) != .present { return nil }
+      if signsOutWithoutStore, StorePresence.of(storeDirectory) == .missing {
+        await signOutWithoutStore(stored)
         return nil
       }
       let generation = restoreGeneration
@@ -249,16 +274,48 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
         throw AuthenticationError.unknown
       }
       if proxy !== client {
+        signOutMarks.remove(userId: stored.userId)
         proxy = client
-        OutgoingFiles.open(outgoingDirectory)
-        sendQueueEnableCount += 1
-        await client.enableSendQueues()
-        await applyStoredMediaRetention(to: client)
+        if lockHolderName == "app" {
+          Task { [rediscovery] in await rediscovery.run(for: stored) }
+        }
+        if ClientProxy.sendsQueuedMessages(lockHolderName) {
+          OutgoingFiles.open(outgoingDirectory)
+          sendQueueEnableCount += 1
+          await client.enableSendQueues()
+          await applyStoredMediaRetention(to: client)
+        }
       }
       return UserSessionMapper.userSession(from: stored)
     } catch {
       throw UserSessionMapper.authenticationError(from: error)
     }
+  }
+
+  private func signOutWithoutStore(_ stored: StoredSession) async {
+    if !signOutMarks.contains(userId: stored.userId, deviceId: stored.deviceId) {
+      onSessionChange(.storeMissing(userId: stored.userId))
+    }
+    let signOut = Task { _ = try? await logout() }
+    missingStoreSignOut = signOut
+    await signOut.value
+    missingStoreSignOut = nil
+  }
+
+  private func forgetAccountWithoutStore() {
+    guard signsOutWithoutStore, !hasReportedSignOut, proxy == nil, !isSigningIn,
+      pendingSSO == nil, !isLoggingOut, StorePresence.of(storeDirectory) == .missing,
+      let userId = listedUserId()
+    else { return }
+    hasReportedSignOut = true
+    if !signOutMarks.containsSession(ofUser: userId) {
+      onSessionChange(.storeMissing(userId: userId))
+    }
+    onSessionChange(.signedOut(userId: userId))
+  }
+
+  private func markSignOut(of stored: StoredSession) {
+    signOutMarks.insert(userId: stored.userId, deviceId: stored.deviceId)
   }
 
   public func close() async {
@@ -365,16 +422,20 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   func logout(
     stopLimit: Duration,
     finalStopLimit: Duration = ClientProxy.syncStopLimit,
+    answerLimit: Duration = ClientProxy.logoutAnswerLimit,
     delayingStop: @escaping @Sendable () async -> Void
   ) async throws(AuthenticationError) {
     isLoggingOut = true
     defer { isLoggingOut = false }
     clearRestoreInFlight()
-    let signedOutUserId = try? sessionStore.load()?.userId
+    let signedOut = try? sessionStore.load()
+    let signedOutUserId = signedOut?.userId
+    if missingStoreSignOut == nil, let signedOut { markSignOut(of: signedOut) }
     var serverError: (any Error)?
     do {
       try await logOutOfServer(
-        stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+        stopLimit: stopLimit, finalStopLimit: finalStopLimit, answerLimit: answerLimit,
+        delayingStop: delayingStop)
     } catch {
       serverError = error
     }
@@ -394,27 +455,60 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     }
     do {
       try sessionStore.delete()
-      if let signedOutUserId {
-        onSessionChange(.signedOut(userId: signedOutUserId))
+      if let signedOut {
+        markSignOut(of: signedOut)
+        hasReportedSignOut = true
+        onSessionChange(.signedOut(userId: signedOut.userId))
       }
     } catch {
       localError = localError ?? error
     }
-    if let error = serverError ?? localError {
-      throw UserSessionMapper.authenticationError(from: error)
-    }
+    if let localError { throw UserSessionMapper.authenticationError(from: localError) }
+    if serverError != nil { throw .serverNotInformed }
   }
 
   private func logOutOfServer(
-    stopLimit: Duration, finalStopLimit: Duration,
+    stopLimit: Duration, finalStopLimit: Duration, answerLimit: Duration,
     delayingStop: @escaping @Sendable () async -> Void
   ) async throws {
     var client = proxy
     if client == nil, let stored = try sessionStore.load() {
+      if signsOutWithoutStore, StorePresence.of(storeDirectory) == .missing {
+        return await logOutInScratchStore(
+          stored, stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+      }
       client = try await restoredClient(for: stored)
     }
     try await client?.logout(
-      stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+      stopLimit: stopLimit, finalStopLimit: finalStopLimit, answerLimit: answerLimit,
+      delayingStop: delayingStop)
+  }
+
+  private func logOutInScratchStore(
+    _ stored: StoredSession, stopLimit: Duration, finalStopLimit: Duration,
+    delayingStop: @escaping @Sendable () async -> Void
+  ) async {
+    let sessionStore = sessionStore
+    let lockHolderName = lockHolderName
+    let isDone = OSAllocatedUnfairLock(initialState: false)
+    Task {
+      let scratch = ScratchStores.claim()
+      do {
+        let client = try await ClientProxy.restore(
+          session: UserSessionMapper.sdkSession(from: stored), storeDirectory: scratch,
+          sessionStore: sessionStore, lockHolderName: lockHolderName)
+        try await client.logout(
+          stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+        await client.close()
+      } catch {
+        DebugLog.failure("logOutWithoutStore", error)
+      }
+      ScratchStores.release(scratch)
+      isDone.withLock { $0 = true }
+    }
+    _ = await retireClock.whenReady(within: Self.serverLogoutLimit) {
+      isDone.withLock { $0 } ? true : nil
+    }
   }
 
   private func restoredClient(for stored: StoredSession) async throws -> ClientProxy {
@@ -445,12 +539,6 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private func sessionExpired(on reporter: ClientProxy?) {
     guard let reporter, reporter === proxy, !isLoggingOut else { return }
     expirations.continuation.yield()
-  }
-
-  private var hasStore: Bool {
-    FileManager.default.fileExists(
-      atPath: storeDirectory.appending(path: "data", directoryHint: .isDirectory)
-        .path(percentEncoded: false))
   }
 
   private func removeStoreDirectory() throws {
@@ -527,4 +615,5 @@ public enum SessionChange: Sendable, Equatable {
   case signedIn(userId: String)
   case signedOut(userId: String)
   case storeCleared(failed: Bool)
+  case storeMissing(userId: String)
 }

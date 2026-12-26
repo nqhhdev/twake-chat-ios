@@ -81,6 +81,34 @@ struct PictureRetryTests {
     window.makeKeyAndVisible()
   }
 
+  private func pixels(
+    _ scheme: ColorScheme, badge: Bool,
+    on background: AnyShapeStyle = AnyShapeStyle(SysColors.surface)
+  ) -> Data? {
+    let renderer = ImageRenderer(
+      content: ZStack {
+        Rectangle().fill(background)
+        if badge { RetryPictureBadge() }
+      }
+      .frame(width: 160, height: 100)
+      .environment(\.colorScheme, scheme))
+    renderer.scale = 1
+    return renderer.cgImage?.dataProvider?.data as Data?
+  }
+
+  @Test(arguments: [ColorScheme.light, .dark])
+  func aFailedPictureDrawsItsRetryBadge(scheme: ColorScheme) throws {
+    let failed = try #require(pixels(scheme, badge: true))
+    #expect(failed != pixels(scheme, badge: false))
+  }
+
+  @Test func aFailedPictureIsDrawnDifferentlyInDarkMode() throws {
+    let grey = AnyShapeStyle(Color(white: 0.5))
+    #expect(pixels(.light, badge: false, on: grey) == pixels(.dark, badge: false, on: grey))
+    let light = try #require(pixels(.light, badge: true, on: grey))
+    #expect(light != pixels(.dark, badge: true, on: grey))
+  }
+
   @Test func onlyALoadedOrFirstLoadingPictureOpens() {
     var retry = PictureRetry()
     #expect(retry.tap() == .open)
@@ -146,10 +174,10 @@ struct PictureRetryTests {
       ) { _ in loaded += 1 })
     window.makeKeyAndVisible()
     defer { window.isHidden = true }
-    await waitUntil(within: .seconds(30)) { box.retry.hasFailed }
+    await waitUntil { box.retry.hasFailed }
 
     #expect(box.retry.tap() == .retry)
-    await waitUntil(within: .seconds(30)) { loaded == 1 }
+    await waitUntil { loaded == 1 }
     #expect(media.calls == 2)
     #expect(box.retry.phase == .loaded)
   }

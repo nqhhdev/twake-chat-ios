@@ -71,7 +71,8 @@ struct AppComposition: Sendable {
         onSessionChange(change)
       },
       outgoingDirectory: OutgoingFiles.directory(for: slot.id),
-      background: SystemBackgroundAssertions())
+      background: SystemBackgroundAssertions(),
+      listedUserId: { [registry] in registry.load()?.account(slot: slot)?.userId })
     func url(_ key: String) -> URL? {
       (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap {
         $0.isEmpty ? nil : URL(string: $0)
@@ -208,6 +209,14 @@ struct RecordedRoomCalls: RoomCallRepository {
 
   func isAvailable() async -> Bool {
     await availability() == .available
+  }
+
+  func runningCallIsVoice(roomId: String) async -> Bool? {
+    await base.runningCallIsVoice(roomId: roomId)
+  }
+
+  func runningCallWindow(roomId: String) async -> RunningCallWindow? {
+    await base.runningCallWindow(roomId: roomId)
   }
 
   func participants(roomId: String, userIds: [String]) async -> [CallParticipant] {

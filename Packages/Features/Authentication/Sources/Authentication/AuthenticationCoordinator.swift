@@ -21,6 +21,7 @@ public final class AuthenticationCoordinator {
   @ObservationIgnored private let repository: any AuthenticationRepository
   @ObservationIgnored private let configuration: SignInConfiguration
   @ObservationIgnored private let webAuthenticator: any WebAuthenticator
+  @ObservationIgnored private let onServerNotInformed: @MainActor () -> Void
 
   /// - Parameters:
   ///   - configuration: The build's sign-in settings.
@@ -28,11 +29,13 @@ public final class AuthenticationCoordinator {
   ///   - session: The session restored at launch, or `nil` to start on TwakeWelcome.
   public init(
     repository: any AuthenticationRepository, configuration: SignInConfiguration,
-    webAuthenticator: any WebAuthenticator, session: UserSession?
+    webAuthenticator: any WebAuthenticator, session: UserSession?,
+    onServerNotInformed: @escaping @MainActor () -> Void = {}
   ) {
     self.repository = repository
     self.configuration = configuration
     self.webAuthenticator = webAuthenticator
+    self.onServerNotInformed = onServerNotInformed
     // The first screen needs the coordinator in its callbacks, which `self` cannot give before every stored property
     // is set; a placeholder is replaced at once.
     screen = .welcome(
@@ -85,7 +88,8 @@ public final class AuthenticationCoordinator {
     screen = .signedIn(
       SignedInViewModel(
         session: session, repository: repository, webAuthenticator: webAuthenticator,
-        onLoggedOut: { [weak self] in self?.showWelcome() }))
+        onLoggedOut: { [weak self] in self?.showWelcome() },
+        onServerNotInformed: onServerNotInformed))
   }
 }
 
