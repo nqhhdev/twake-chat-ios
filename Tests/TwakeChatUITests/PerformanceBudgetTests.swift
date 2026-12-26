@@ -61,9 +61,10 @@ final class PerformanceBudgetTests: XCTestCase {
   }
 
   @MainActor private func scroll(_ view: XCUIElement, from: CGFloat, to: CGFloat) {
-    view.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(
+    view.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: from)).press(
       forDuration: 0.05,
-      thenDragTo: view.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
+      thenDragTo: view.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: to)),
+      withVelocity: .fast, thenHoldForDuration: 0)
   }
 
   @MainActor func testChatListScrollHitches() {
