@@ -45,6 +45,7 @@ public final class FakeAuthenticationRepository: AuthenticationRepository, @unch
   private var _logoutCallCount = 0
   private var _savesKeys = true
   private var _saveKeysCallCount = 0
+  private var _laterSavesKeys: Bool?
   private var _logoutWithoutSavingKeysCallCount = 0
   private var _loginGate: CheckedContinuation<Void, Never>?
   private var _holdsLogin = false
@@ -125,6 +126,11 @@ public final class FakeAuthenticationRepository: AuthenticationRepository, @unch
   public var savesKeys: Bool {
     get { lock.withLock { _savesKeys } }
     set { lock.withLock { _savesKeys = newValue } }
+  }
+
+  public var laterSavesKeys: Bool? {
+    get { lock.withLock { _laterSavesKeys } }
+    set { lock.withLock { _laterSavesKeys = newValue } }
   }
 
   public var saveKeysCallCount: Int { lock.withLock { _saveKeysCallCount } }
@@ -256,7 +262,7 @@ public final class FakeAuthenticationRepository: AuthenticationRepository, @unch
   public func saveMessageKeys() async -> Bool {
     lock.withLock {
       _saveKeysCallCount += 1
-      return _savesKeys
+      return _saveKeysCallCount > 1 ? _laterSavesKeys ?? _savesKeys : _savesKeys
     }
   }
 

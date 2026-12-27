@@ -133,13 +133,9 @@ extension XCTestCase {
       confirm.waitForExistence(timeout: Self.timeout), "Logout confirmation", file: file, line: line
     )
     confirm.tap()
-    let welcome = app.buttons[A11yIdentifiers.welcome.companyServer]
-    let anyway = app.alerts.buttons["Log out anyway"]
-    let deadline = Date().addingTimeInterval(Self.timeout)
-    while !welcome.waitForExistence(timeout: 1), Date() < deadline {
-      if anyway.exists { anyway.tap() }
-    }
-    XCTAssertTrue(welcome.exists, "Back on the welcome screen", file: file, line: line)
+    XCTAssertTrue(
+      app.buttons[A11yIdentifiers.welcome.companyServer].waitForExistence(timeout: Self.timeout),
+      "Back on the welcome screen", file: file, line: line)
   }
 
   @MainActor func chatRow(_ app: XCUIApplication, named name: String) -> XCUIElement {

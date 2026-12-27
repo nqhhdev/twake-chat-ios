@@ -60,8 +60,22 @@ struct RootLogOutKeysTests {
     await settings.logOut()
 
     #expect(!settings.asksToLogOutWithoutKeys)
+    #expect(repository.saveKeysCallCount == 2)
     #expect(repository.logoutCallCount == 1)
     #expect(repository.logoutWithoutSavingKeysCallCount == 0)
+  }
+
+  @Test func aKeyThatCannotBeSavedAfterTheFirstUploadStillAsks() async throws {
+    let (root, repository, screen) = try await signedIn(savesKeys: true)
+    repository.laterSavesKeys = false
+    let settings = root.settings(for: screen)
+
+    await settings.logOut()
+
+    #expect(settings.asksToLogOutWithoutKeys)
+    #expect(repository.saveKeysCallCount == 2)
+    #expect(repository.logoutCallCount == 0)
+    #expect(repository.savedSession == session)
   }
 
   @Test func aSessionTheServerEndedAsksNothing() async throws {

@@ -485,7 +485,15 @@ final class RootCoordinator {
       devices: devicesRepository.map(DevicesViewModel.init), chatDisplay: chatDisplay,
       appLock: appLock, dataSaver: dataSaver,
       logOut: logOutAction(of: signedIn, savingKeys: true))
-    viewModel.saveMessageKeys = { [repository] in await repository.saveMessageKeys() }
+    viewModel.saveMessageKeys = { [repository, push] in
+      guard await repository.saveMessageKeys() else { return false }
+      await push.stop()
+      guard await repository.saveMessageKeys() else {
+        await push.refreshToken()
+        return false
+      }
+      return true
+    }
     viewModel.logOutWithoutSavingKeys = logOutAction(of: signedIn, savingKeys: false)
     viewModel.mediaPreviews = mediaPreviews
     viewModel.widgets = widgetSettings

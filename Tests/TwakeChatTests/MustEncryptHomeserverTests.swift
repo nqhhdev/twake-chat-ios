@@ -240,4 +240,36 @@ struct MustEncryptHomeserverTests {
     #expect(await repository.saveMessageKeys())
     try await repository.logout()
   }
+
+  @Test(arguments: [true, false])
+  func aKeyUploadThatDoesNotFinishKeepsTheStoreAndSync(fails: Bool) async throws {
+    defer { cleanUp() }
+    let server = try homeserver(encrypted: false)
+    defer { server.stop() }
+    let repository = try await signedIn()
+    try await synced(repository)
+    let client = try #require(await repository.clientProxy)
+    let clock = SteppingClock()
+    client.roomKeyUploadOverride.withLock {
+      $0 = RoomKeyUpload(
+        isEnabled: { true },
+        wait: { _ in
+          if fails { throw CancellationError() }
+          try await Task.sleep(for: TestLimits.slowRunner)
+        },
+        clock: clock)
+    }
+
+    #expect(await repository.saveMessageKeys() == false)
+
+    if !fails {
+      #expect(clock.sleeps.reduce(.zero, +) == ClientProxy.backupStallLimit)
+    }
+    let syncs = server.requests.filter { $0.contains("/sync") }.count
+    await server.waitUntil { $0.filter { $0.contains("/sync") }.count > syncs }
+    #expect(!server.requests.contains { $0.hasSuffix("/logout") })
+    #expect(FileManager.default.fileExists(atPath: storeDirectory.path))
+    #expect(try sessionStore.load() != nil)
+    try await repository.logoutWithoutSavingKeys()
+  }
 }

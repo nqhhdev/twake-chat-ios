@@ -39,6 +39,5 @@ public protocol AuthenticationRepository: Sendable {
 
 extension AuthenticationRepository {
   public func peekStoredSession() async -> UserSession? { nil }
-  public func saveMessageKeys() async -> Bool { true }
   public func logoutWithoutSavingKeys() async throws(AuthenticationError) { try await logout() }
 }
