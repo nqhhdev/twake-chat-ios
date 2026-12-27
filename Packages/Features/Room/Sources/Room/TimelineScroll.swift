@@ -150,6 +150,7 @@ struct TimelineScroll: View {
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
       visibleRows.ids = Set(ids)
+      if ids.contains(RoomViewModel.unreadDividerId) { viewModel.firstUnreadShown() }
       updateDividerPosition()
     }
     .onScrollPhaseChange { _, phase in

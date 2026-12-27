@@ -316,6 +316,7 @@ struct ComposerView: View {
   }
 
   private func startRecording() {
+    viewModel.readerEngaged()
     recorder.holdChanged(true)
     Task {
       let started = await recorder.start(

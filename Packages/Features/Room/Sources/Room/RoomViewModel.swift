@@ -275,7 +275,8 @@ public final class RoomViewModel {
   @ObservationIgnored var isSeekingPlace = false
   @ObservationIgnored var readerActions = 0
   @ObservationIgnored var actionsAtHold = 0
-  @ObservationIgnored var marksReadWhileSeeking = false
+  @ObservationIgnored var awaitsFirstUnread = false
+  @ObservationIgnored var leftWhileSeeking = false
   @ObservationIgnored var isVoiceOverRunning: @MainActor () -> Bool = {
     UIAccessibility.isVoiceOverRunning
   }
@@ -764,7 +765,7 @@ public final class RoomViewModel {
 
   func scheduleMarkRead() {
     guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached,
-      !isSeekingPlace || marksReadWhileSeeking
+      !isSeekingPlace, !holdsReceiptsForUnseenUnread
     else {
       return
     }
@@ -795,7 +796,7 @@ public final class RoomViewModel {
     markReadTask = nil
     await pending?.value
     guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached,
-      !isSeekingPlace || marksReadWhileSeeking
+      !isSeekingPlace, !holdsReceiptsForUnseenUnread
     else {
       return
     }

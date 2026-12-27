@@ -282,6 +282,7 @@ extension RoomViewModel {
     didRestoreScroll = true
     guard pendingEventId == nil else { return }
     if let saved = unread.savedEventId, let row = rowId(containingEvent: saved) {
+      scrollMemory?.clearTimedOut(ofRoom: roomId)
       restore(row, offset: unread.savedOffset)
       holdReadReceiptForNewMessages()
       return

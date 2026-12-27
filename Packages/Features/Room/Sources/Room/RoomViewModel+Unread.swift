@@ -30,6 +30,8 @@ extension RoomViewModel {
       restoreTarget = nil
     }
     sentReceipts = false
+    awaitsFirstUnread = false
+    leftWhileSeeking = false
     keepsStoredPlace = false
     isPlacingRestore = false
     unread = UnreadState(position: position, openedAt: now())
@@ -38,8 +40,6 @@ extension RoomViewModel {
       unread.savedOffset = offset
     }
     let isRestoring = unread.savedEventId != nil
-    marksReadWhileSeeking =
-      unread.savedEventId.map { scrollMemory?.hasTimedOut($0, ofRoom: roomId) == true } ?? false
     let isBehind = position?.isAllRead == false
     guard pendingEventId == nil, !didRestoreScroll, isRestoring || isBehind else { return }
     if case .loaded = state {
@@ -53,6 +53,7 @@ extension RoomViewModel {
     guard unread.position?.isOffline != true else { return }
     isHoldingForUnread = true
     actionsAtHold = readerActions
+    awaitsFirstUnread = true
     unreadDeadline = Task { [weak self] in
       guard let self else { return }
       await waitForUnreadLimit(unreadHoldLimit)
@@ -112,7 +113,7 @@ extension RoomViewModel {
     endHold()
     let isVoiceOver = isVoiceOverRunning()
     isSeekingPlace =
-      searchesOn && !isVoiceOver && readerActions == actionsAtHold
+      searchesOn && !hasTimedOut && !isVoiceOver && readerActions == actionsAtHold
       && held.map { reachesPlace($0) } != true
     if !isSeekingPlace { unreadPaging?.cancel() }
     if let held { show(held) }
@@ -120,6 +121,27 @@ extension RoomViewModel {
     if !isSeekingPlace, isVoiceOver || unread.savedEventId == nil || held?.isEmpty == false {
       didRestoreScroll = true
     }
+  }
+
+  private var hasTimedOut: Bool {
+    guard let saved = unread.savedEventId else { return false }
+    return scrollMemory?.hasTimedOut(saved, ofRoom: roomId) == true
+  }
+
+  var holdsReceiptsForUnseenUnread: Bool {
+    awaitsFirstUnread && unread.position?.isAllRead == false
+      && (unread.count > 0 || unread.isBeyondLoaded || leftWhileSeeking)
+  }
+
+  func firstUnreadShown() {
+    guard awaitsFirstUnread else { return }
+    awaitsFirstUnread = false
+    scheduleMarkRead()
+  }
+
+  func chatWasCovered() {
+    if isSeekingPlace { leftWhileSeeking = true }
+    readerEngaged()
   }
 
   private func endHold() {
@@ -141,6 +163,7 @@ extension RoomViewModel {
     guard isSeekingPlace, !list.isEmpty else { return }
     if let saved = unread.savedEventId {
       if let row = rowId(containingEvent: saved) {
+        scrollMemory?.clearTimedOut(ofRoom: roomId)
         restore(row, offset: unread.savedOffset)
         holdReadReceiptForNewMessages()
         endPlaceSeek()

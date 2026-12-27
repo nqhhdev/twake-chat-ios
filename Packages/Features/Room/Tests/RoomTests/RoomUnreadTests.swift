@@ -217,6 +217,9 @@ struct RoomUnreadTests {
 
     #expect(viewModel.unreadTarget == divider)
     #expect(viewModel.restoreTarget == nil)
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!repository.calls.contains(.markAsRead))
+    viewModel.firstUnreadShown()
     await waitUntil { repository.calls.contains(.markAsRead) }
 
     viewModel.unreadTarget = nil
@@ -244,7 +247,7 @@ struct RoomUnreadTests {
     #expect(!repository.calls.contains(.markAsRead))
 
     giveUp.yield()
-    await waitUntil { repository.calls.contains(.markAsRead) }
+    await waitUntil { !viewModel.isSeekingPlace }
     repository.publish([item("$1"), item("$2"), item("$9")])
     await waitUntil { ids(viewModel).contains(divider) }
 
@@ -275,7 +278,7 @@ struct RoomUnreadTests {
     case .sendWhileHeld: break
     case .jump: await viewModel.jump(toEvent: "$9")
     }
-    await waitUntil { repository.calls.contains(.markAsRead) }
+    #expect(!viewModel.isSeekingPlace)
     repository.publish([item("$1"), item("$2"), item("$9")])
     await waitUntil { ids(viewModel).contains(divider) }
 
@@ -364,7 +367,6 @@ struct RoomUnreadTests {
 
   @Test func aSavedPlaceGivenUpIsKeptUntilTheReaderScrolls() async {
     let (viewModel, repository, memory, task, expire) = await openOnSavedPlace()
-    viewModel.waitForMarkRead = { _ in }
     let (gate, giveUp) = AsyncStream<Void>.makeStream()
     viewModel.waitForSeekLimit = { _ in for await _ in gate { return } }
     repository.publish([item("$9")])
@@ -373,7 +375,7 @@ struct RoomUnreadTests {
     await waitUntil { viewModel.seekDeadline != nil }
 
     giveUp.yield()
-    await waitUntil { repository.calls.contains(.markAsRead) }
+    await waitUntil { !viewModel.isSeekingPlace }
     repository.publish([item("$0"), item("$9")])
     await waitUntil { ids(viewModel).contains("$0") }
     viewModel.rememberScroll(isAtBottom: true, topRowId: nil)
@@ -456,7 +458,6 @@ struct RoomUnreadTests {
     case .keyboardOrCover: viewModel.readerEngaged()
     }
     #expect(!viewModel.isSeekingPlace)
-    await waitUntil { repository.calls.contains(.markAsRead) }
     repository.publish([item("$0"), item("$1"), item("$2"), item("$9")])
     await waitUntil { ids(viewModel).contains("$0") }
     viewModel.rememberScroll(isAtBottom: true, topRowId: nil)
@@ -554,34 +555,100 @@ struct RoomUnreadTests {
     await close(repository, task)
   }
 
-  @Test func aSavedPlaceThatTimedOutDoesNotHoldTheReceiptsAgain() async {
-    let repository = unread()
+  @Test func aSavedPlaceThatTimedOutIsNotSoughtAfterTheHoldAgain() async {
     let memory = TimelineScrollMemory()
     memory.remember(saved, ofRoom: roomId)
-    let first = viewModel(repository, memory: memory)
+    let first = unread()
+    let opened = viewModel(first, memory: memory)
     let (gate, giveUp) = AsyncStream<Void>.makeStream()
-    first.waitForSeekLimit = { _ in for await _ in gate { return } }
-    let (firstTask, expireFirst) = await openWithHold(first, repository)
-    repository.publish([item("$9")])
-    await waitUntil { first.heldItems != nil }
+    opened.waitForSeekLimit = { _ in for await _ in gate { return } }
+    let (firstTask, expireFirst) = await openWithHold(opened, first)
+    first.publish([item("$9")])
+    await waitUntil { opened.heldItems != nil }
     expireFirst.yield()
-    await waitUntil { first.seekDeadline != nil }
+    await waitUntil { opened.seekDeadline != nil }
     giveUp.yield()
-    await waitUntil { !first.isSeekingPlace }
-    await close(repository, firstTask)
+    await waitUntil { !opened.isSeekingPlace }
+    await close(first, firstTask)
     #expect(memory.position(ofRoom: roomId) == saved)
 
     let again = unread()
-    let second = viewModel(again, memory: memory)
-    second.waitForMarkRead = { _ in }
-    let (secondTask, expireSecond) = await openWithHold(second, again)
-    again.publish([item("$9")])
-    await waitUntil { second.heldItems != nil }
+    let reopened = viewModel(again, memory: memory)
+    let (secondTask, expireSecond) = await openWithHold(reopened, again)
+    again.publish([item("$1"), item("$2"), item("$9")])
+    await waitUntil { reopened.heldItems != nil }
     expireSecond.yield()
+    await waitUntil { reopened.restoreTarget != nil }
 
-    await waitUntil { again.calls.contains(.markAsRead) }
-    #expect(second.isSeekingPlace)
+    #expect(reopened.restoreTarget == divider)
+    #expect(!reopened.isSeekingPlace)
+    #expect(memory.hasTimedOut("$0", ofRoom: roomId))
+    reopened.readerMoved()
+    reopened.rememberScroll(isAtBottom: true, topRowId: nil)
+    #expect(!memory.hasTimedOut("$0", ofRoom: roomId))
     await close(again, secondTask)
+  }
+
+  enum SearchEnd: CaseIterable {
+    case leave, cover, coverAndReturn, background, timeout, action, reaction, send, drag
+  }
+
+  @Test(arguments: SearchEnd.allCases)
+  func noReceiptLeavesForAFirstUnreadThatWasNeverOnScreen(_ end: SearchEnd) async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.waitForMarkRead = { _ in }
+    let (gate, giveUp) = AsyncStream<Void>.makeStream()
+    viewModel.waitForSeekLimit = { _ in for await _ in gate { return } }
+    let (task, expire) = await openWithHold(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    expire.yield()
+    await waitUntil { viewModel.seekDeadline != nil }
+
+    switch end {
+    case .leave, .cover: viewModel.chatWasCovered()
+    case .coverAndReturn:
+      viewModel.chatWasCovered()
+      viewModel.scheduleMarkRead()
+    case .background:
+      viewModel.isSceneActive = false
+      viewModel.isSceneActive = true
+    case .timeout:
+      giveUp.yield()
+      await waitUntil { !viewModel.isSeekingPlace }
+    case .action: viewModel.readerEngaged()
+    case .reaction: await viewModel.toggleReaction("👍", on: message("$9"))
+    case .send: viewModel.sendCount += 1
+    case .drag: viewModel.readerMoved()
+    }
+    if end != .leave {
+      repository.publish([item("$1"), item("$2"), item("$9")])
+      await waitUntil { ids(viewModel).contains(divider) }
+    }
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!repository.calls.contains(.markAsRead))
+    if end == .cover { #expect(viewModel.unreadTarget == nil) }
+
+    await close(repository, task)
+
+    #expect(!repository.calls.contains(.markAsRead))
+  }
+
+  @Test func theReceiptLeavesOnceTheFirstUnreadWasOnScreen() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.waitForMarkRead = { _ in }
+    let task = await open(viewModel, repository)
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { viewModel.restoreTarget != nil }
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!repository.calls.contains(.markAsRead))
+
+    viewModel.firstUnreadShown()
+
+    await waitUntil { repository.calls.contains(.markAsRead) }
+    await close(repository, task)
   }
 
   @Test func aRememberedPositionWins() async {
@@ -804,6 +871,7 @@ struct RoomUnreadTests {
     for _ in 0..<20 { await Task.yield() }
     #expect(!repository.calls.contains(.markAsRead))
 
+    viewModel.firstUnreadShown()
     await viewModel.readerSettledAtBottom()
     await waitUntil { repository.calls.contains(.markAsRead) }
 
@@ -863,6 +931,8 @@ struct RoomUnreadTests {
     viewModel.waitForMarkRead = { _ in }
     let task = await open(viewModel, repository)
     repository.publish([item("$1"), item("$2")])
+    await waitUntil { ids(viewModel).contains("$2") }
+    viewModel.firstUnreadShown()
     await waitUntil { repository.calls.contains(.markAsRead) }
     await close(repository, task)
     return repository.calls.filter { $0 != .loadOlder }

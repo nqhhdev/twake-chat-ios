@@ -212,6 +212,7 @@ extension RoomViewModel {
   /// reactions is never empty in between. What other people sent, from any client, is left as it is.
   public func toggleReaction(_ key: String, on message: TimelineMessage) async {
     guard let eventId = message.eventId else { return }
+    readerEngaged()
     let adds = !message.reactions.contains { $0.key == key && $0.includesOwn }
     let replaced =
       adds ? message.reactions.filter { $0.includesOwn && $0.key != key }.map(\.key) : []
