@@ -53,16 +53,30 @@ struct ElementCallReleaseTests {
       of: #""extensions":{}"#, with: #""extensions":{"account_data":\#(accountData)}"#)
   }
 
+  private func followed(by otherRooms: Int, in response: String) -> String {
+    let others = (0..<otherRooms).map { index in
+      """
+      "!zz\(index):example.org":{"initial":true,"joined_count":1,"invited_count":0,\
+      "required_state":[{"type":"m.room.create","state_key":"","sender":"\(Self.me)",\
+      "event_id":"$create\(index)","origin_server_ts":1,"content":{"room_version":"10"}}],\
+      "timeline":[]}
+      """
+    }
+    return response.replacingOccurrences(
+      of: #""rooms":{"#, with: #""rooms":{"# + others.map { $0 + "," }.joined())
+  }
+
   private func withCalls(
-    isDirect: Bool = false,
+    isDirect: Bool = false, otherRooms: Int = 0,
     _ body: (ElementCallProxy, ClientProxy, URL, FakeHomeserver) async throws -> Void
   ) async throws {
     defer { cleanUp() }
     let notFound = (
       status: "404 Not Found", body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#
     )
+    let response = followed(by: otherRooms, in: isDirect ? directSync : sync)
     let server = try FakeHomeserver(responses: [
-      "/sync": (status: "200 OK", body: isDirect ? directSync : sync),
+      "/sync": (status: "200 OK", body: response),
       "/state/m.room.encryption": notFound,
       "/state/m.room.encryption/": notFound,
     ])
@@ -128,6 +142,18 @@ struct ElementCallReleaseTests {
       let parameters = fragment.split(separator: "&").map(String.init)
       #expect(parameters.contains { $0.hasSuffix("intent=start_call_dm_voice") })
       #expect(!parameters.contains { $0.contains("skipLobby") })
+      await session.end()
+    }
+  }
+
+  @Test
+  func aRoomIsReturnedOnlyOnceItsWholeSyncResponseIsProcessed() async throws {
+    try await withCalls(isDirect: true, otherRooms: 6_000) { calls, client, base, _ in
+      let session = try await calls.session(
+        roomId: Self.roomId, intent: .start, client: client, base: base)
+      let fragment = try #require(session.url.fragment())
+      let parameters = fragment.split(separator: "&").map(String.init)
+      #expect(parameters.contains { $0.hasSuffix("intent=start_call_dm") })
       await session.end()
     }
   }

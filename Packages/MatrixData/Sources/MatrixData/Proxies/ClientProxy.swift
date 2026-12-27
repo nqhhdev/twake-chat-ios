@@ -135,15 +135,35 @@ public final class ClientProxy: Sendable {
   }
 
   func room(id: String, timeout: Duration = .seconds(10)) async throws -> Room? {
-    if let room = try client.getRoom(roomId: id) { return room }
-    let deadline = ContinuousClock.now + timeout
-    _ = try await startSync()
+    if let room = try client.getRoom(roomId: id), room.displayName() != nil { return room }
+    let wasStored = try client.getRoom(roomId: id) != nil
+    let began = ContinuousClock.now
+    var startFailure: (any Error)?
+    do { _ = try await startSync() } catch { startFailure = error }
     while true {
-      if let room = try client.getRoom(roomId: id) { return room }
-      guard ContinuousClock.now < deadline else { return nil }
+      let isSyncDown = await sync.isDown
+      let waited = ContinuousClock.now - began
+      if let room = try client.getRoom(roomId: id),
+        room.displayName() != nil
+          || Self.acceptsNamelessRoom(
+            wasStored: wasStored, startFailed: startFailure != nil, isSyncDown: isSyncDown,
+            waited: waited, timeout: timeout)
+      {
+        return room
+      }
+      if let startFailure { throw startFailure }
+      guard waited < timeout else { return nil }
       try await Task.sleep(for: Self.roomPollPause)
     }
   }
+
+  static func acceptsNamelessRoom(
+    wasStored: Bool, startFailed: Bool, isSyncDown: Bool, waited: Duration, timeout: Duration
+  ) -> Bool {
+    startFailed || waited >= timeout || wasStored && (isSyncDown || waited >= storedRoomPatience)
+  }
+
+  private static let storedRoomPatience: Duration = .seconds(2)
 
   private static let roomPollPause: Duration = .milliseconds(100)
 
@@ -488,6 +508,9 @@ private actor SyncServiceHolder {
   private var isClosed = false
   private var acceptsRecovery = true
   private(set) var isOffline = false
+  var isDown: Bool {
+    !acceptsRecovery || lastState == .offline || lastState == .error || lastState == .terminated
+  }
   private var bridge: SyncStateBridge?
   private var lastState: SyncState?
   private var reconnectWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
