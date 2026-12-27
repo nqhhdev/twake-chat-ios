@@ -69,6 +69,41 @@ struct TimelineScrollMemoryTests {
     await close(second)
   }
 
+  @Test func anIdleListShownBeforeTheReopeningStartsSavesNothing() async {
+    let memory = TimelineScrollMemory()
+    let shown = (1...6).map { item("a\($0)", event: "$\($0)") }
+    let (viewModel, repository, task) = await open(shown, memory: memory)
+    viewModel.listAppeared()
+
+    viewModel.leaveChat()
+    viewModel.rememberScroll(isAtBottom: false, topRowId: "a2")
+    viewModel.listDisappeared()
+    repository.finish()
+    await task.value
+    viewModel.listAppeared()
+    viewModel.rememberScroll(isAtBottom: true, topRowId: nil)
+
+    #expect(memory.position(ofRoom: roomId) == .message(eventId: "$2"))
+
+    viewModel.waitForUnreadLimit = { _ in try? await Task.sleep(for: .seconds(600)) }
+    viewModel.waitForSeekLimit = { _ in try? await Task.sleep(for: .seconds(600)) }
+    viewModel.isVoiceOverRunning = { false }
+    viewModel.rowsClock = TestClock()
+    let again = Task { await viewModel.start() }
+    await waitUntil { repository.calls.filter { $0 == .open }.count == 2 }
+    await waitUntil { viewModel.state == .loading }
+    let fewer = (5...6).map { item("b\($0)", event: "$\($0)") }
+    repository.publish(fewer)
+    await waitUntil { viewModel.heldItems != nil }
+    repository.publish((1...6).map { item("b\($0)", event: "$\($0)") })
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    #expect(viewModel.restoreTarget == "b2")
+    #expect(memory.position(ofRoom: roomId) == .message(eventId: "$2"))
+    repository.finish()
+    await again.value
+  }
+
   @Test func aChatLeftOnTheNewestMessageReopensThere() async {
     let memory = TimelineScrollMemory()
     let first = await open([item("a1", event: "$1"), item("a2", event: "$2")], memory: memory)

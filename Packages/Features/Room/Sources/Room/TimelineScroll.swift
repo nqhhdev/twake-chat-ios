@@ -153,7 +153,11 @@ struct TimelineScroll: View {
         rememberPlace()
       }
     }
-    .onDisappear { rememberPlace() }
+    .onAppear { viewModel.listAppeared() }
+    .onDisappear {
+      rememberPlace()
+      viewModel.listDisappeared()
+    }
     .onChange(of: scenePhase) { _, phase in
       if phase == .background { rememberPlace() }
     }

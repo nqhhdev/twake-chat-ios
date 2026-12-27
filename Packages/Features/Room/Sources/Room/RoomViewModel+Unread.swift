@@ -50,6 +50,21 @@ extension RoomViewModel {
     if !isRestoring { holdForUnread() }
   }
 
+  func listAppeared() {
+    listsOnScreen += 1
+  }
+
+  func listDisappeared() {
+    listsOnScreen -= 1
+    forgetPlaceOfLeftList()
+  }
+
+  func forgetPlaceOfLeftList() {
+    guard isLeft, listsOnScreen == 0 else { return }
+    chatWasCovered()
+    moveList(.opened)
+  }
+
   var isUnplaced: Bool {
     if case .unplaced = listPosition { true } else { false }
   }
