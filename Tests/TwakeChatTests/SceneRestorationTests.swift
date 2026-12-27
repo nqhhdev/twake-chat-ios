@@ -45,36 +45,6 @@ struct SceneRestorationTests {
     #expect(!restoration.isPending)
   }
 
-  @Test func theAppsOwnPlaceWinsOverAnOlderSceneAndIsHeldUntilTheBackground() async {
-    let restoration = SceneRestoration()
-    let older = SavedPlace(slot: Self.slot.id, tab: "chats", filter: "all").encoded
-    _ = restoration.begin(older, slot: Self.slot, takingOwn: { Self.stored })
-    #expect(await opened(restoration) == ["!a", "$root"])
-    #expect(restoration.isHoldingOwnPlace)
-    restoration.appReachedBackground()
-    #expect(!restoration.isHoldingOwnPlace)
-  }
-
-  @Test func theSceneStandsInWhenTheAppHasNoPlaceOfItsOwn() async {
-    let restoration = SceneRestoration()
-    _ = restoration.begin(Self.stored, slot: Self.slot, takingOwn: { nil })
-    #expect(!restoration.isHoldingOwnPlace)
-    #expect(await opened(restoration) == ["!a", "$root"])
-  }
-
-  @Test func aLaterScreenLeavesTheOwnPlaceWhereItIs() {
-    let restoration = SceneRestoration()
-    restoration.cancel()
-    var isTaken = false
-    _ = restoration.begin(
-      Self.stored, slot: Self.slot,
-      takingOwn: {
-        isTaken = true
-        return nil
-      })
-    #expect(!isTaken)
-  }
-
   @Test func anotherAccountRestoresNothing() async {
     let restoration = SceneRestoration()
     #expect(restoration.begin(Self.stored, slot: AccountSlot(id: "b")) == nil)

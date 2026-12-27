@@ -254,12 +254,6 @@ final class AccountsCoordinator {
 
   var activeUserId: String? { list.account(slot: rootSlot)?.userId }
 
-  func takeOpenPlace(for slot: AccountSlot) -> String? { scrollPlaces?.takeOpenPlace(for: slot) }
-
-  func saveOpenPlace(_ place: String, for slot: AccountSlot) {
-    scrollPlaces?.saveOpenPlace(place, for: slot)
-  }
-
   func followIncoming(_ ring: CallRing) async {
     if let userId = ring.accountUserId, userId != activeUserId { return }
     let watched = root

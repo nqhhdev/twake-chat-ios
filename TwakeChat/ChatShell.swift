@@ -104,9 +104,7 @@ struct ChatShell: View {
         KeepsPlace(
           place: place(isTwoColumn: layout.isTwoColumn),
           isReady: SceneRestoration.canRestore(isLocked: isLocked, phase: scenePhase),
-          begin: beginRestoring, restore: restoreChat, save: keep,
-          isInBackground: scenePhase == .background,
-          reachedBackground: { restoration?.appReachedBackground() },
+          begin: beginRestoring, restore: restoreChat, save: { storedPlace = $0.encoded },
           choice: SceneRestoration.Choice(
             tab: destination.rawValue, filter: chatList.filter.rawValue,
             folderId: chatList.selectedFolderId, roomId: room?.roomId,
@@ -304,20 +302,9 @@ struct ChatShell: View {
   private func beginRestoring() {
     guard slot == nil, let restoration, let current = accounts?.rootSlot else { return }
     slot = current
-    let place = restoration.begin(
-      storedPlace, slot: current,
-      takingOwn: {
-        UIApplication.shared.supportsMultipleScenes ? nil : accounts?.takeOpenPlace(for: current)
-      })
-    guard let place else { return }
+    guard let place = restoration.begin(storedPlace, slot: current) else { return }
     destination = Destination(rawValue: place.tab) ?? .chats
     chatList.restoreSelection(filter: place.filter, folderId: place.folderId)
-  }
-
-  private func keep(_ place: SavedPlace) {
-    storedPlace = place.encoded
-    guard let slot, restoration?.isHoldingOwnPlace != true else { return }
-    accounts?.saveOpenPlace(place.encoded, for: slot)
   }
 
   private func restoreChat() async {
@@ -628,8 +615,6 @@ private struct KeepsPlace: ViewModifier {
   let begin: @MainActor () -> Void
   let restore: @MainActor () async -> Void
   let save: @MainActor (SavedPlace) -> Void
-  let isInBackground: Bool
-  let reachedBackground: @MainActor () -> Void
   let choice: SceneRestoration.Choice
   let chose: @MainActor (SceneRestoration.Choice) -> Void
 
@@ -640,11 +625,6 @@ private struct KeepsPlace: ViewModifier {
         if isReady { await restore() }
       }
       .onChange(of: place) { _, place in
-        if let place { save(place) }
-      }
-      .onChange(of: isInBackground) { _, isInBackground in
-        guard isInBackground else { return }
-        reachedBackground()
         if let place { save(place) }
       }
       .onChange(of: choice) { _, choice in chose(choice) }

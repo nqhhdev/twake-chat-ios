@@ -20,7 +20,9 @@ final class RestorePlaceFlowTests: XCTestCase {
     }
 
     XCUIDevice.shared.press(.home)
-    XCTAssertTrue(app.wait(for: .runningBackground, timeout: Self.timeout))
+    XCTAssertTrue(
+      app.wait(for: .runningBackgroundSuspended, timeout: 2 * Self.timeout),
+      "Suspended before the kill, reached state \(app.state.rawValue) (3 running in background)")
     app.terminate()
     app.launchEnvironment["E2E_RESET_SESSION"] = nil
     app.launch()
