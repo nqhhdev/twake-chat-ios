@@ -59,7 +59,8 @@ struct StallTimeoutTests {
     _ work: @escaping @Sendable (@escaping @Sendable (Int) -> Void) async throws -> Void
   ) async throws {
     try await withStallTimeout(
-      stall: .seconds(10), total: total, clock: clock, isOffline: isOffline, work)
+      stall: .seconds(30), offline: .seconds(10), total: total, clock: clock, isOffline: isOffline,
+      work)
   }
 
   @Test(.timeLimit(.minutes(1))) func progressEveryFiveSecondsIsWaitedFor() async throws {
@@ -85,7 +86,24 @@ struct StallTimeoutTests {
       try await wait(on: clock) { _ in await untilCancelled() }
     }
 
-    #expect(clock.seconds == 10)
+    #expect(clock.seconds == 30)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aFirstProgressAfterTwentyFiveSecondsIsWaitedFor() async throws {
+    let upload = Upload()
+    let reporter = Task { await upload.reporter() }
+    let clock = ScriptedClock { second in
+      if second == 25 { await reporter.value?(1) }
+      if second == 50 {
+        upload.finish()
+        await untilCancelled()
+      }
+    }
+
+    try await wait(on: clock) { await upload.run($0) }
+
+    #expect(clock.seconds == 50)
   }
 
   @Test(.timeLimit(.minutes(1))) func anErrorEndsTheWaitAtOnce() async {
@@ -96,16 +114,32 @@ struct StallTimeoutTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(1))) func goingOfflineEndsTheWait() async {
-    let clock = ScriptedClock()
+  @Test(.timeLimit(.minutes(1))) func aShortOfflineReportIsWaitedThrough() async throws {
+    let upload = Upload()
+    let clock = ScriptedClock { second in
+      if second == 20 {
+        upload.finish()
+        await untilCancelled()
+      }
+    }
+    let isOffline: @Sendable () async -> Bool = {
+      (1...3).contains(clock.seconds) || (5...13).contains(clock.seconds)
+    }
 
+    try await wait(on: clock, isOffline: isOffline) { await upload.run($0) }
+
+    #expect(clock.seconds == 20)
+  }
+
+  @Test(.timeLimit(.minutes(1))) func tenSecondsOfflineEndTheWait() async {
+    let clock = ScriptedClock()
     let isOffline: @Sendable () async -> Bool = { clock.seconds >= 3 }
 
     await #expect(throws: WentOffline.self) {
       try await wait(on: clock, isOffline: isOffline) { _ in await untilCancelled() }
     }
 
-    #expect(clock.seconds == 3)
+    #expect(clock.seconds == 12)
   }
 
   @Test(.timeLimit(.minutes(1))) func endlessProgressStopsAtTheTotalLimit() async {

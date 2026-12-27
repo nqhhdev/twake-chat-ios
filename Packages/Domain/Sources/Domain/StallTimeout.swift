@@ -5,11 +5,11 @@ public struct WentOffline: Error, Sendable {
 }
 
 public func withStallTimeout<C: Clock>(
-  stall: Duration, total: Duration, step: Duration = .seconds(1), clock: C = ContinuousClock(),
+  stall: Duration, offline: Duration, total: Duration, step: Duration = .seconds(1),
+  clock: C = ContinuousClock(),
   isOffline: @escaping @Sendable () async -> Bool,
   _ work: @escaping @Sendable (_ report: @escaping @Sendable (Int) -> Void) async throws -> Void
 ) async throws where C.Duration == Duration {
-  if await isOffline() { throw WentOffline() }
   let (answers, answer) = AsyncStream<Result<Void, any Error>>.makeStream(
     bufferingPolicy: .bufferingOldest(1))
   let furthest = Furthest()
@@ -25,9 +25,11 @@ public func withStallTimeout<C: Clock>(
     var seen = furthest.count
     var stalled = Duration.zero
     var waited = Duration.zero
+    var away = Duration.zero
     while stalled < stall, waited < total {
       try await clock.sleep(for: step)
-      if await isOffline() { return answer.yield(.failure(WentOffline())) }
+      away = await isOffline() ? away + step : .zero
+      if away >= offline { return answer.yield(.failure(WentOffline())) }
       waited += step
       stalled += step
       if furthest.count > seen {

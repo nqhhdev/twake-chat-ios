@@ -305,7 +305,9 @@ public final class ClientProxy: Sendable {
     if let failure { throw failure }
   }
 
-  static let backupStallLimit: Duration = .seconds(10)
+  static let backupStallLimit: Duration = .seconds(30)
+
+  static let backupOfflineLimit: Duration = .seconds(10)
 
   static let backupUploadLimit: Duration = .seconds(300)
 
@@ -318,7 +320,8 @@ public final class ClientProxy: Sendable {
     let isOffline: @Sendable () async -> Bool = { await sync.isOffline }
     do {
       try await withStallTimeout(
-        stall: Self.backupStallLimit, total: Self.backupUploadLimit,
+        stall: Self.backupStallLimit, offline: Self.backupOfflineLimit,
+        total: Self.backupUploadLimit,
         isOffline: isOffline
       ) { report in
         try await encryption.waitForBackupUploadSteadyState(
