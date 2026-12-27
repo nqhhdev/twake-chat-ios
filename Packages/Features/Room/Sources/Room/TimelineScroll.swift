@@ -32,7 +32,7 @@ struct TimelineScroll: View {
   @State private var visibleRows: VisibleRows
   @State private var isDividerAbove = false
   @State private var didInteract = false
-  @State private var missedScroll: MissedScroll?
+  @State private var isAtRest = true
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -46,7 +46,9 @@ struct TimelineScroll: View {
     _visibleRows = State(initialValue: visibleRows)
   }
 
-  private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
+  private var followsBottom: Bool {
+    isAtBottom && !viewModel.isFocused && viewModel.listPosition.followsNewest
+  }
 
   private var topRequest: Int? {
     viewModel.readerTouched && isNearTop && !isShort && viewModel.isSceneActive ? pulls : nil
@@ -106,8 +108,11 @@ struct TimelineScroll: View {
         ForEach(rows) { row in
           ChatRowView(row: row, bubbleWidth: bubbleWidth, viewModel: viewModel)
             .frame(width: columnWidth, alignment: .leading)
+            .simultaneousGesture(TapGesture().onEnded { viewModel.readerEngaged() })
             .modifier(
-              TracksFrame(rowId: row.id, space: Self.contentSpace, visibleRows: visibleRows)
+              TracksFrame(
+                rowId: row.id, space: Self.contentSpace, visibleRows: visibleRows,
+                changed: lookAgain)
             )
             .transition(animatesAppend ? Self.insertion(for: row) : .identity)
         }
@@ -124,69 +129,40 @@ struct TimelineScroll: View {
     }
     .scrollPosition($position, anchor: RoomMetrics.topAnchor)
     .onChange(of: rows.last?.id, initial: true) { _, lastId in shownLastRowId = lastId }
-    .onChange(of: viewModel.scrollTarget, initial: true) { old, target in
-      guard let target else { return }
-      withAnimation(
-        old == target || reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)
-      ) {
-        position.scrollTo(id: target, anchor: RoomMetrics.middleAnchor)
-      }
-      missedScroll = MissedScroll.arming(
-        rowId: target, anchorY: RoomMetrics.middleAnchor.y, isDragging: didInteract)
-      viewModel.scrollTarget = nil
+    .onChange(of: viewModel.listPosition) { old, _ in
+      if old == .seeking { move(.searchEnded) { position.scrollTo(edge: .bottom) } }
     }
-    // Reopened where it was left (issue #138): the same message at the top, without animation. `initial` because the
-    // target is set with the first messages, before this view shows.
-    .onChange(of: viewModel.restoreTarget, initial: true) { _, target in
-      guard let target else { return }
-      var transaction = Transaction()
-      transaction.disablesAnimations = true
-      withTransaction(transaction) {
-        position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
-      }
-      let offset = viewModel.restoreOffset
-      missedScroll = nil
-      viewModel.restoreTarget = nil
-      Task {
-        try? await Task.sleep(for: .milliseconds(100))
-        guard visibleRows.ids.contains(target) else { return }
-        if offset != 0, !didInteract, let frame = visibleRows.frames[target] {
-          scroll(
-            to: target,
-            anchorY: VisibleRows.anchorY(
-              distance: offset, rowHeight: frame.height,
-              viewportHeight: visibleRows.viewport.height))
-        }
-        viewModel.restoreSettled(isAtBottom: isAtBottom)
-      }
+    // `initial` because a target can be set with the first messages, before this view shows.
+    .onChange(of: viewModel.listPosition.target, initial: true) { _, target in
+      if let target { scroll(to: target) }
     }
-    .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
-      visibleRows.ids = Set(ids)
-      updateDividerPosition()
+    .task(id: viewModel.listPosition.target) {
+      if let target = viewModel.listPosition.target { await settle(on: target) }
     }
     .onScrollPhaseChange { _, phase in
+      isAtRest = phase == .idle
+      if Self.restsAtBottom(
+        phase: phase, isAtBottom: isAtBottom, touched: didInteract,
+        position: viewModel.listPosition)
+      {
+        Task { await viewModel.readerSettledAtBottom() }
+      }
+      if isAtRest { viewModel.listCameToRest() }
       if phase == .interacting {
         didInteract = true
         viewModel.readerMoved()
         if isNearTop || isNearBottom { pulls += 1 }
-      } else if phase == .idle, didInteract {
+      } else if phase == .idle {
+        lookAgain()
         didInteract = false
-        if isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
         rememberPlace()
       }
     }
-    .onChange(of: viewModel.unreadTarget, initial: true) { old, target in
-      guard let target else { return }
-      withAnimation(
-        old == target || reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)
-      ) {
-        position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
-      }
-      missedScroll = MissedScroll.arming(
-        rowId: target, anchorY: RoomMetrics.topAnchor.y, isDragging: didInteract)
-      viewModel.unreadTarget = nil
+    .onAppear { viewModel.listAppeared() }
+    .onDisappear {
+      rememberPlace()
+      viewModel.listDisappeared()
     }
-    .onDisappear { rememberPlace() }
     .onChange(of: scenePhase) { _, phase in
       if phase == .background { rememberPlace() }
     }
@@ -206,6 +182,7 @@ struct TimelineScroll: View {
           && geometry.contentSize.height <= geometry.visibleRect.height + 8)
     } action: { _, geometry in
       lastSeenRowId = geometry.isAtBottom ? nil : viewModel.rows.last?.id
+      viewModel.isListAtBottom = geometry.isAtBottom
       withAnimation(.easeOut(duration: 0.2)) { isAtBottom = geometry.isAtBottom }
       viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
       isNearBottom = geometry.isNearBottom
@@ -216,6 +193,7 @@ struct TimelineScroll: View {
       geometry.visibleRect
     } action: { _, visible in
       visibleRows.viewport = visible
+      lookAgain()
     }
     .task(id: topRequest) {
       if topRequest != nil { await viewModel.loadOlderAtTop() }
@@ -226,30 +204,35 @@ struct TimelineScroll: View {
     .task(id: needsOlder) {
       if needsOlder { await viewModel.loadOlderWhileVisible() }
     }
-    .onChange(of: viewModel.rows.map(\.id)) { old, new in
+    .onChange(of: viewModel.rows.map(\.id), initial: true) { old, new in
+      visibleRows.order = Dictionary(
+        new.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
       keepReadingPlace(from: old, to: new)
-      updateDividerPosition()
+      lookAgain()
     }
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
     // the scroll offset outside the new content, which shows as an empty screen until the user drags. Come back to
     // the newest message when nothing of the content is in view.
-    .modifier(ReturnsToNewestWhenEmpty(position: $position))
     .modifier(
-      ScrollsAgainToMissedRow(missed: $missedScroll, visibleRows: visibleRows) {
-        scroll(to: $0.rowId, anchorY: $0.anchorY)
+      ReturnsToNewestWhenEmpty { step in
+        guard visibleRows.onScreen(messageRowIds).isEmpty else { return }
+        switch step {
+        case .toThePlace:
+          move(.returnWhenEmpty) { position.scrollTo(edge: .bottom) }
+          move(.returnToMessages) { showMessagesAgain() }
+        case .toTheNewest:
+          move(.lastResort) { position.scrollTo(edge: .bottom) }
+        }
       }
     )
     // Sending brings the reader back to the newest message, as the Flutter chat does: the message they just wrote
     // shows even when they were reading older ones.
     .onChange(of: viewModel.sendCount) {
-      missedScroll = nil
-      withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-        position.scrollTo(edge: .bottom)
-      }
+      move(.readerAsked) { scrollToNewest() }
     }
     // A list replaced as a whole while the user is on the newest message stays on the newest message.
     .onChange(of: rows.first?.id) {
-      if isAtBottom, !viewModel.isFocused { position.scrollTo(edge: .bottom) }
+      if !viewModel.isFocused { move(.followNewest) { position.scrollTo(edge: .bottom) } }
     }
     .overlay(alignment: .top) {
       let shows = viewModel.showsUnreadPill(isDividerAbove: isDividerAbove)
@@ -277,7 +260,7 @@ struct TimelineScroll: View {
         Button {
           Task {
             await viewModel.returnToLive()
-            viewModel.reachedLatest()
+            viewModel.showNewest()
           }
         } label: {
           Label(localized("Jump to latest"), systemImage: "arrow.down.to.line")
@@ -295,11 +278,8 @@ struct TimelineScroll: View {
     .overlay(alignment: .bottomTrailing) {
       if !isAtBottom, !viewModel.isFocused {
         Button {
-          viewModel.reachedLatest()
-          missedScroll = nil
-          withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-            position.scrollTo(edge: .bottom)
-          }
+          viewModel.showNewest()
+          move(.readerAsked) { scrollToNewest() }
         } label: {
           Image(systemName: "chevron.down")
             .font(.system(size: 16, weight: .semibold))
@@ -333,7 +313,78 @@ struct TimelineScroll: View {
     }
   }
 
+  private func lookAgain() {
+    let shown = visibleRows.shownRows()
+    if isAtRest || didInteract, shown.contains(RoomViewModel.unreadDividerId) {
+      viewModel.firstUnreadShown()
+    }
+    visibleRows.noteShown(shown)
+    updateDividerPosition(shown)
+  }
+
+  private func showMessagesAgain() {
+    guard let row = visibleRows.rowToReturnTo(rows: viewModel.rows.map(\.id)) else { return }
+    scroll(to: row, anchorY: RoomMetrics.topAnchor.y)
+  }
+
+  private func move(_ move: ListMove, _ scroll: () -> Void) {
+    if viewModel.listPosition.allows(move, isAtBottom: isAtBottom) { scroll() }
+  }
+
+  private func scrollToNewest() {
+    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+      position.scrollTo(edge: .bottom)
+    }
+  }
+
+  private func scroll(to target: ListTarget) {
+    move(.target) {
+      switch target.kind {
+      case .restore:
+        scroll(to: target.rowId, anchorY: RoomMetrics.topAnchor.y)
+      case .unread, .jump:
+        let anchor = target.kind == .jump ? RoomMetrics.middleAnchor : RoomMetrics.topAnchor
+        withAnimation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)) {
+          position.scrollTo(id: target.rowId, anchor: anchor)
+        }
+      }
+    }
+  }
+
+  private func settle(on target: ListTarget) async {
+    var restore = RestoreScroll()
+    while true {
+      try? await Task.sleep(for: RestoreScroll.interval)
+      guard !Task.isCancelled, viewModel.listPosition.target == target else { return }
+      let frame = visibleRows.isOnScreen(target.rowId) ? visibleRows.frames[target.rowId] : nil
+      switch restore.next(isShown: frame != nil && isAtRest) {
+      case .wait:
+        continue
+      case .scrollAgain:
+        scroll(to: target)
+      case .place:
+        if target.offset != 0, let frame {
+          move(.target) {
+            scroll(
+              to: target.rowId,
+              anchorY: VisibleRows.restoreAnchorY(
+                distance: target.offset, rowHeight: frame.height,
+                viewportHeight: visibleRows.viewport.height))
+          }
+        }
+        viewModel.restoreSettled(isAtBottom: isAtBottom)
+        return lookAgain()
+      case .giveUp:
+        if visibleRows.onScreen(messageRowIds).isEmpty {
+          move(.target) { position.scrollTo(edge: .bottom) }
+        }
+        return viewModel.restoreMissed()
+      }
+    }
+  }
+
   private func rememberPlace() {
+    guard !visibleRows.onScreen(messageRowIds).isEmpty else { return }
     let place = visibleRows.placeToSave(messages: messageRowIds)
     viewModel.rememberScroll(
       isAtBottom: isAtBottom, topRowId: place?.rowId, offset: place?.offset ?? 0)
@@ -341,22 +392,20 @@ struct TimelineScroll: View {
 
   private var messageRowIds: [String] { viewModel.rows.filter(\.isMessage).map(\.id) }
 
-  private func updateDividerPosition() {
-    let rows = viewModel.rows
-    let above: Bool
-    if let divider = rows.firstIndex(where: { $0.id == RoomViewModel.unreadDividerId }),
-      let top = rows.firstIndex(where: { visibleRows.ids.contains($0.id) })
-    {
-      above = divider < top
-    } else {
-      above = false
-    }
+  private func updateDividerPosition(_ shown: [String]) {
+    let above = visibleRows.isAbove(RoomViewModel.unreadDividerId, shown)
     if above != isDividerAbove { isDividerAbove = above }
   }
 
   /// Whether the viewport lies wholly above or below the content, so no row is in view.
   static func showsNothing(visible: CGRect, contentHeight: CGFloat) -> Bool {
-    contentHeight > 0 && (visible.minY >= contentHeight || visible.maxY <= 0)
+    ScrollExtent(visible: visible, contentHeight: contentHeight).showsNothing
+  }
+
+  static func restsAtBottom(
+    phase: ScrollPhase, isAtBottom: Bool, touched: Bool, position: ListPosition
+  ) -> Bool {
+    phase == .idle && isAtBottom && (touched || position == .reader)
   }
 
   static func awaitsReturnToNewest(showsNothing: Bool, phase: ScrollPhase) -> Bool {
@@ -367,7 +416,7 @@ struct TimelineScroll: View {
     guard !followsBottom,
       let place = visibleRows.readingPlace(messages: messageRowIds, old: old, new: new)
     else { return }
-    scroll(to: place.rowId, anchorY: place.anchorY)
+    move(.keepPlace) { scroll(to: place.rowId, anchorY: place.anchorY) }
   }
 
   private func scroll(to rowId: String, anchorY: CGFloat) {
@@ -397,9 +446,10 @@ struct TimelineScroll: View {
 private struct ReturnsToNewestWhenEmpty: ViewModifier {
   private static let restBeforeReturn = Duration.milliseconds(500)
 
-  @Binding var position: ScrollPosition
+  let goBack: @MainActor (EmptyScreenReturn) -> Void
   @State private var phase = ScrollPhase.idle
   @State private var isShowingNothing = false
+  @State private var latest = LatestScrollExtent()
 
   private var awaitsReturn: Bool {
     TimelineScroll.awaitsReturnToNewest(showsNothing: isShowingNothing, phase: phase)
@@ -408,43 +458,22 @@ private struct ReturnsToNewestWhenEmpty: ViewModifier {
   func body(content: Content) -> some View {
     content
       .onScrollPhaseChange { _, phase in self.phase = phase }
-      .onScrollGeometryChange(for: Bool.self) { geometry in
-        TimelineScroll.showsNothing(
-          visible: geometry.visibleRect, contentHeight: geometry.contentSize.height)
-      } action: { _, showsNothing in
-        isShowingNothing = showsNothing
+      .onScrollGeometryChange(for: ScrollExtent.self) { geometry in
+        ScrollExtent(visible: geometry.visibleRect, contentHeight: geometry.contentSize.height)
+      } action: { _, extent in
+        latest.value = extent
+        if !extent.showsNothing { latest.tries = 0 }
+        if extent.showsNothing != isShowingNothing { isShowingNothing = extent.showsNothing }
       }
       .task(id: awaitsReturn) {
-        guard awaitsReturn else { return }
-        try? await Task.sleep(for: Self.restBeforeReturn)
-        guard !Task.isCancelled else { return }
-        position.scrollTo(edge: .bottom)
-      }
-  }
-}
-
-private struct ScrollsAgainToMissedRow: ViewModifier {
-  private static let settle = Duration.milliseconds(500)
-
-  @Binding var missed: MissedScroll?
-  let visibleRows: VisibleRows
-  let scroll: (MissedScroll) -> Void
-  @State private var isAtRest = true
-
-  private var pending: MissedScroll? { isAtRest ? missed : nil }
-
-  func body(content: Content) -> some View {
-    content
-      .onScrollPhaseChange { _, phase in
-        isAtRest = phase == .idle
-        if phase == .interacting { missed = nil }
-      }
-      .task(id: pending) {
-        guard let waiting = pending else { return }
-        try? await Task.sleep(for: Self.settle)
-        guard !Task.isCancelled else { return }
-        if waiting.fires(shown: visibleRows.ids) { scroll(waiting) }
-        missed = nil
+        while awaitsReturn {
+          try? await Task.sleep(for: Self.restBeforeReturn)
+          guard !Task.isCancelled, latest.value.showsNothing,
+            let step = EmptyScreenReturn.step(onTry: latest.tries + 1)
+          else { return }
+          latest.tries += 1
+          goBack(step)
+        }
       }
   }
 }
@@ -453,14 +482,25 @@ private struct TracksFrame: ViewModifier {
   let rowId: String
   let space: String
   let visibleRows: VisibleRows
+  let changed: @MainActor () -> Void
+  @State private var appearance = 0
+
+  private struct Report: Equatable {
+    let appearance: Int
+    let frame: CGRect
+  }
 
   func body(content: Content) -> some View {
     let space = space
-    content.onGeometryChange(for: CGRect.self) { proxy in
-      proxy.frame(in: .named(space))
-    } action: { frame in
-      visibleRows.frames[rowId] = frame
+    let appearance = appearance
+    content.onGeometryChange(for: Report.self) { proxy in
+      Report(appearance: appearance, frame: proxy.frame(in: .named(space)))
+    } action: { report in
+      visibleRows.frames[rowId] = report.frame
+      changed()
     }
+    .onAppear { self.appearance += 1 }
+    .onDisappear { visibleRows.disappeared(rowId) }
   }
 }
 

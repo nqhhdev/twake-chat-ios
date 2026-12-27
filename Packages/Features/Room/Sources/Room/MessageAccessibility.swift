@@ -28,7 +28,10 @@ extension RoomViewModel {
   var composerText: String {
     get { draft }
     set {
-      if newValue != draft { typedEdits += 1 }
+      if newValue != draft {
+        typedEdits += 1
+        readerEngaged()
+      }
       draft = newValue
     }
   }

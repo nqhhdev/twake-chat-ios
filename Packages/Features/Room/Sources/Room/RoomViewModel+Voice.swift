@@ -27,6 +27,7 @@ extension RoomViewModel {
     mediaGate.hideRevealed()
     discardUnsentVoice()
     openedThread?.discardUnsentVoice()
+    forgetPlaceOfLeftList()
   }
 
   func closeThread() {

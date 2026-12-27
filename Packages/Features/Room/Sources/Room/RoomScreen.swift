@@ -275,6 +275,7 @@ public struct RoomScreen: View {
     .onAppear { viewModel.isOnScreen = true }
     .onDisappear {
       viewModel.isOnScreen = false
+      viewModel.chatWasCovered()
       viewModel.cancelPictureCopy()
       Task { await viewModel.composerDidLeave() }
     }

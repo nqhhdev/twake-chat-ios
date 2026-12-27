@@ -188,6 +188,29 @@ struct TimelineRefillTests {
     await close(repository, task)
   }
 
+  @Test func aRowThatLeftTheScreenAndCameBackIsSeenAgain() async throws {
+    let visibleRows = VisibleRows()
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomViewModel(
+      roomId: "!room:example.org", roomName: "Team", repository: repository,
+      media: FakeMediaRepository())
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    repository.publish(messages(200))
+    await waitUntil { viewModel.state == .loaded(messages(200)) }
+    show(viewModel, inNavigation: true, visibleRows: visibleRows)
+    await waitUntil { visibleRows.isOnScreen("200") }
+    let navigation = try #require(window.rootViewController as? UINavigationController)
+
+    navigation.pushViewController(UIViewController(), animated: false)
+    await waitUntil { !visibleRows.isOnScreen("200") }
+    navigation.popViewController(animated: false)
+    await waitUntil { visibleRows.isOnScreen("200") }
+
+    #expect(visibleRows.isOnScreen("200"))
+    await close(repository, task)
+  }
+
   @Test func openingALongRoomAsksForNoPage() async {
     let (_, repository, task) = await open(messages(30))
 

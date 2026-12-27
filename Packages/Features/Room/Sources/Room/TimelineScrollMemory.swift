@@ -11,6 +11,7 @@ public final class TimelineScrollMemory {
   private let save: @MainActor (Position, String) -> Void
   private let erase: @MainActor () -> Void
   private var isForgotten = false
+  private var timedOut: [String: String] = [:]
 
   public init(
     positions: [String: Position] = [:],
@@ -29,11 +30,25 @@ public final class TimelineScrollMemory {
   public func remember(_ position: Position, ofRoom roomId: String) {
     guard !isForgotten else { return }
     positions[roomId] = position
+    timedOut[roomId] = nil
     save(position, roomId)
+  }
+
+  func noteTimedOut(_ eventId: String, ofRoom roomId: String) {
+    timedOut[roomId] = eventId
+  }
+
+  func clearTimedOut(ofRoom roomId: String) {
+    timedOut[roomId] = nil
+  }
+
+  func hasTimedOut(_ eventId: String, ofRoom roomId: String) -> Bool {
+    timedOut[roomId] == eventId
   }
 
   public func forget() {
     isForgotten = true
+    timedOut = [:]
     positions = [:]
     erase()
   }

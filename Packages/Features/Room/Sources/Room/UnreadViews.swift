@@ -2,9 +2,33 @@ import DesignSystem
 import SwiftUI
 
 final class VisibleRows {
-  var ids: Set<String> = []
   var frames: [String: CGRect] = [:]
   var viewport = CGRect.zero
+  var order: [String: Int] = [:]
+  private var lastShownId: String?
+
+  func disappeared(_ rowId: String) {
+    frames[rowId] = nil
+  }
+
+  func shownRows() -> [String] {
+    frames.filter { isOnScreen($0.key) }.sorted { $0.value.minY < $1.value.minY }.map(\.key)
+  }
+
+  func isAbove(_ rowId: String, _ shown: [String]) -> Bool {
+    guard let index = order[rowId], let top = shown.compactMap({ order[$0] }).min() else {
+      return false
+    }
+    return index < top
+  }
+
+  func noteShown(_ shown: [String]) {
+    lastShownId = shown.first ?? lastShownId
+  }
+
+  func rowToReturnTo(rows: [String]) -> String? {
+    lastShownId.flatMap { rows.contains($0) ? $0 : nil } ?? rows.first
+  }
 }
 
 struct UnreadDivider: View {

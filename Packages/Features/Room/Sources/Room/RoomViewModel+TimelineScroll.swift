@@ -144,7 +144,7 @@ extension RoomViewModel {
       pendingEventId = eventId
       return
     }
-    didRestoreScroll = true
+    readerChose()
     releaseUnreadHold()
     jumpSequence += 1
     isOpeningPlace = false
@@ -200,7 +200,7 @@ extension RoomViewModel {
   @discardableResult
   func flash(_ eventId: String) -> Bool {
     guard let id = rowId(containingEvent: eventId) else { return false }
-    scrollTarget = id
+    go(to: id, .jump)
     highlightedEventId = eventId
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(1.6))
@@ -212,6 +212,7 @@ extension RoomViewModel {
   /// Scrolls to the first message sent on `date`'s day or later, loading older pages until the timeline reaches that
   /// day (at most `maxPages`). Works in encrypted chats, since it reads the decrypted timeline.
   public func jump(toDate date: Date, calendar: Calendar = .current, maxPages: Int = 200) async {
+    readerChose()
     await returnToLive()
     let day = calendar.startOfDay(for: date)
     var pages = 0
@@ -260,7 +261,9 @@ extension RoomViewModel {
   /// Keeps where the chat is left: on the newest message, or the message at the top of the screen (the first one at
   /// or after `topRowId`, which may be a day divider). Nothing is kept for a thread.
   public func rememberScroll(isAtBottom: Bool, topRowId: String?, offset: Double = 0) {
-    guard let scrollMemory, place == nil, case .loaded = state else { return }
+    guard let scrollMemory, place == nil, case .loaded = state, !isHoldingForUnread,
+      listPosition.savesPlace
+    else { return }
     let position: TimelineScrollMemory.Position =
       if !isAtBottom, let topRowId, let eventId = firstEventId(atOrAfterRow: topRowId) {
         .message(eventId: eventId, offset: offset)
@@ -274,18 +277,22 @@ extension RoomViewModel {
   /// a message opens there instead, and a message no longer loaded leaves the chat on its newest message, as on the
   /// web.
   func restoreScroll(in list: [TimelineItem]) {
-    guard !didRestoreScroll, !list.isEmpty else { return }
-    didRestoreScroll = true
-    guard pendingEventId == nil else { return }
+    guard isUnplaced, !list.isEmpty else { return }
+    guard pendingEventId == nil else { return moveList(.placed(keepsStored: false)) }
     if let saved = unread.savedEventId, let row = rowId(containingEvent: saved) {
-      restoreOffset = unread.savedOffset
-      restoreTarget = row
+      scrollMemory?.clearTimedOut(ofRoom: roomId)
+      go(to: row, .restore, offset: unread.savedOffset)
       holdReadReceiptForNewMessages()
-    } else if unread.position?.isAllRead != true,
+      return
+    }
+    if unread.savedEventId != nil, reachedStart { forgetStoredPlace() }
+    let keepsStored = unread.savedEventId != nil
+    if unread.position?.isAllRead != true,
       rows.contains(where: { $0.id == Self.unreadDividerId })
     {
-      restoreOffset = 0
-      restoreTarget = Self.unreadDividerId
+      go(to: Self.unreadDividerId, .restore, keepsStored: keepsStored)
+    } else {
+      moveList(.placed(keepsStored: keepsStored))
     }
   }
 
@@ -305,7 +312,7 @@ extension RoomViewModel {
   }
 
   /// The row that shows `eventId`: its own, or the album it belongs to.
-  private func rowId(containingEvent eventId: String) -> String? {
+  func rowId(containingEvent eventId: String) -> String? {
     for row in rows {
       switch row {
       case .message(let model) where model.message.eventId == eventId: return row.id
