@@ -28,6 +28,9 @@ public final class SettingsViewModel {
   public private(set) var newRecoveryKey: String?
   public private(set) var didRecover = false
   public private(set) var isLoggingOut = false
+  public var asksToLogOutWithoutKeys = false
+  @ObservationIgnored public var saveMessageKeys: @MainActor () async -> Bool = { true }
+  @ObservationIgnored public var logOutWithoutSavingKeys: (@MainActor () async -> Bool)?
   public private(set) var logOutProgress: String?
   /// How chats show room events (Flutter Chat settings); every change is saved on this device at once.
   public var chatDisplay: ChatDisplaySettings {
@@ -685,6 +688,14 @@ public final class SettingsViewModel {
   }
 
   public func logOut() async {
+    await runLogOut(savingKeys: true)
+  }
+
+  public func logOutWithoutKeys() async {
+    await runLogOut(savingKeys: false)
+  }
+
+  private func runLogOut(savingKeys: Bool) async {
     guard !isLoggingOut else { return }
     isLoggingOut = true
     defer {
@@ -692,10 +703,20 @@ public final class SettingsViewModel {
       logOutProgress = nil
     }
     errorMessage = nil
-    logOutProgress =
-      await repository.savesKeysOnLogOut()
-      ? localized("Saving your message keys…") : localized("Logging out…")
-    if await !logOutAction() { errorMessage = localized("Could not log out. Please try again.") }
+    var action = logOutAction
+    if savingKeys {
+      logOutProgress =
+        await repository.savesKeysOnLogOut()
+        ? localized("Saving your message keys…") : localized("Logging out…")
+      guard await saveMessageKeys() else {
+        asksToLogOutWithoutKeys = true
+        return
+      }
+    } else {
+      logOutProgress = localized("Logging out…")
+      action = logOutWithoutSavingKeys ?? logOutAction
+    }
+    if await !action() { errorMessage = localized("Could not log out. Please try again.") }
   }
 
   public static func title(of mode: NotificationMode) -> String {

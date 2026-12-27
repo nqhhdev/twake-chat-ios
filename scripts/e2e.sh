@@ -213,7 +213,10 @@ seed() {
   # Without an identity of the account a new device never counts as unverified, and the session prompt never shows.
   python3 "$ROOT/e2e/cross_signing.py" "$HS" "$alice" "@ios-alice:localhost"
   log "seeding rooms"
-  local chat history
+  local chat history encrypted
+  # Key backup is off for this account, so signing out asks about the keys whatever tests ran before.
+  encrypted=$(seed_room "$alice" "E2E Encrypted")
+  api "$alice" PUT "/rooms/$encrypted/state/m.room.encryption" '{"algorithm":"m.megolm.v1.aes-sha2"}' >/dev/null
   chat=$(seed_room "$alice" "E2E Chat")
   history=$(seed_room "$alice" "E2E History")
   for room in "$chat" "$history"; do

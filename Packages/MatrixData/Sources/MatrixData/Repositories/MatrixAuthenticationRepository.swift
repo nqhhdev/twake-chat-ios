@@ -430,7 +430,28 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     try await logout(stopLimit: ClientProxy.syncStopLimit, delayingStop: {})
   }
 
+  public func logoutWithoutSavingKeys() async throws(AuthenticationError) {
+    try await logout(
+      savingKeys: false, stopLimit: ClientProxy.syncStopLimit, delayingStop: {})
+  }
+
+  public func saveMessageKeys() async -> Bool {
+    if proxy == nil {
+      do {
+        guard try sessionStore.load() != nil, StorePresence.of(storeDirectory) != .missing else {
+          return true
+        }
+        _ = try await restoreSession()
+      } catch {
+        DebugLog.failure("saveMessageKeys", error)
+        return false
+      }
+    }
+    return await proxy?.saveRoomKeys() ?? true
+  }
+
   func logout(
+    savingKeys: Bool = true,
     stopLimit: Duration,
     finalStopLimit: Duration = ClientProxy.syncStopLimit,
     delayingStop: @escaping @Sendable () async -> Void
@@ -444,7 +465,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     var serverError: (any Error)?
     do {
       try await logOutOfServer(
-        stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+        savingKeys: savingKeys, stopLimit: stopLimit, finalStopLimit: finalStopLimit,
+        delayingStop: delayingStop)
     } catch {
       serverError = error
     }
@@ -477,7 +499,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   }
 
   private func logOutOfServer(
-    stopLimit: Duration, finalStopLimit: Duration,
+    savingKeys: Bool, stopLimit: Duration, finalStopLimit: Duration,
     delayingStop: @escaping @Sendable () async -> Void
   ) async throws {
     var client = proxy
@@ -489,7 +511,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       client = try await restoredClient(for: stored)
     }
     try await client?.logout(
-      stopLimit: stopLimit, finalStopLimit: finalStopLimit, answerLimit: logoutAnswerLimit,
+      savingKeys: savingKeys, stopLimit: stopLimit, finalStopLimit: finalStopLimit,
+      answerLimit: logoutAnswerLimit,
       answerClock: retireClock, delayingStop: delayingStop)
   }
 

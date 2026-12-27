@@ -154,6 +154,35 @@ struct SettingsViewModelTests {
     #expect(viewModel.errorMessage == "Could not log out. Please try again.")
   }
 
+  @Test func unsavedKeysAskAndDoNotLogOut() async {
+    var logOuts = 0
+    let viewModel = SettingsViewModel(
+      userId: "@alice:example.org", repository: FakeAccountSettingsRepository()
+    ) {
+      logOuts += 1
+      return true
+    }
+    var withoutKeys = 0
+    viewModel.saveMessageKeys = { false }
+    viewModel.logOutWithoutSavingKeys = {
+      withoutKeys += 1
+      return true
+    }
+
+    await viewModel.logOut()
+
+    #expect(viewModel.asksToLogOutWithoutKeys)
+    #expect(viewModel.logOutProgress == nil)
+    #expect(logOuts == 0)
+    #expect(withoutKeys == 0)
+
+    viewModel.asksToLogOutWithoutKeys = false
+    await viewModel.logOutWithoutKeys()
+
+    #expect(logOuts == 0)
+    #expect(withoutKeys == 1)
+  }
+
   @Test(arguments: [(true, "Saving your message keys…"), (false, "Logging out…")])
   func loggingOutSaysWhatItIsDoing(savesKeys: Bool, text: String) async {
     let repository = FakeAccountSettingsRepository()

@@ -208,6 +208,18 @@ public struct SettingsScreen: View {
       Button(localized("Logout"), role: .destructive) { Task { await viewModel.logOut() } }
         .accessibilityIdentifier(A11yIdentifiers.settings.confirmLogout)
     }
+    .alert(
+      localized(
+        "Some message keys were not saved, so older encrypted messages may become unreadable."),
+      isPresented: Binding(
+        get: { viewModel.asksToLogOutWithoutKeys },
+        set: { viewModel.asksToLogOutWithoutKeys = $0 })
+    ) {
+      Button(localized("Cancel"), role: .cancel) {}
+      Button(localized("Log out anyway"), role: .destructive) {
+        Task { await viewModel.logOutWithoutKeys() }
+      }
+    }
   }
 
   /// A dot on Privacy & Security while older messages cannot be read yet.

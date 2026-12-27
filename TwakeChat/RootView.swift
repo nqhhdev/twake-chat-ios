@@ -40,13 +40,29 @@ struct RootView: View {
       }
   }
 
+  private var asksToLogOutWithoutKeys: Binding<Bool> {
+    Binding(
+      get: { coordinator.asksToLogOutWithoutKeys },
+      set: { coordinator.asksToLogOutWithoutKeys = $0 })
+  }
+
   /// The screens come from the Authentication and ChatList feature packages.
   @ViewBuilder private var content: some View {
     if coordinator.state == .restoreFailed {
       RestoreFailedScreen(
         errorMessage: coordinator.logOutErrorMessage,
         retry: { Task { await coordinator.start() } },
-        logOut: { Task { await coordinator.logOutAfterFailedRestore() } })
+        logOut: { Task { await coordinator.logOutAfterFailedRestore() } }
+      )
+      .alert(
+        "Some message keys were not saved, so older encrypted messages may become unreadable.",
+        isPresented: asksToLogOutWithoutKeys
+      ) {
+        Button("Cancel", role: .cancel) {}
+        Button("Log out anyway", role: .destructive) {
+          Task { await coordinator.logOutAfterFailedRestore(savingKeys: false) }
+        }
+      }
     } else if let authentication = coordinator.authentication {
       AuthenticationCoordinatorView(coordinator: authentication) { signedIn in
         if let chatList = coordinator.chatList(for: signedIn) {

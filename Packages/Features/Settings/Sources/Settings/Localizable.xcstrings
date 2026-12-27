@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Log out anyway": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Se déconnecter quand même"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Vẫn đăng xuất"}}
+      }
+    },
+    "Some message keys were not saved, so older encrypted messages may become unreadable.": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Certaines clés de messages n’ont pas été enregistrées : d’anciens messages chiffrés pourraient devenir illisibles."}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Một số khóa tin nhắn chưa được lưu, nên các tin nhắn đã mã hóa cũ có thể không đọc được nữa."}}
+      }
+    },
     "Saving your message keys…": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Enregistrement de vos clés de messages…"}},

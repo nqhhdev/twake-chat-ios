@@ -42,6 +42,8 @@ struct AuthenticationRepositoryTests {
 
     func restoreSession() async throws(AuthenticationError) -> UserSession? { saved }
 
+    func saveMessageKeys() async -> Bool { true }
+
     func logout() async throws(AuthenticationError) { saved = nil }
   }
 
