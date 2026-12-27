@@ -9,6 +9,7 @@ public struct UnreadState: Equatable, Sendable {
   public internal(set) var count = 0
   public internal(set) var isUnreached = false
   var savedEventId: String?
+  var savedOffset: Double = 0
 }
 
 extension RoomViewModel {
@@ -27,8 +28,9 @@ extension RoomViewModel {
     }
     sentReceipts = false
     unread = UnreadState(position: position, openedAt: now())
-    if case .message(let eventId) = scrollMemory?.position(ofRoom: roomId) {
+    if case .message(let eventId, let offset) = scrollMemory?.position(ofRoom: roomId) {
       unread.savedEventId = eventId
+      unread.savedOffset = offset
     }
     let isRestoring = unread.savedEventId != nil
     let isBehind = position?.isAllRead == false

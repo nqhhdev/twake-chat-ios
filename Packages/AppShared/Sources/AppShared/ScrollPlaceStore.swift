@@ -3,10 +3,12 @@ import Foundation
 public struct ScrollPlace: Equatable, Sendable {
   public let roomId: String
   public let eventId: String?
+  public let offset: Double
 
-  public init(roomId: String, eventId: String?) {
+  public init(roomId: String, eventId: String?, offset: Double = 0) {
     self.roomId = roomId
     self.eventId = eventId
+    self.offset = eventId == nil || !offset.isFinite ? 0 : offset
   }
 }
 
@@ -32,8 +34,10 @@ public struct ScrollPlaceStore: Sendable {
   public func places(for slot: AccountSlot) -> [ScrollPlace] {
     let stored = defaults?.object(forKey: Self.key(slot)) as? [[String]] ?? []
     return stored.compactMap { entry in
-      guard let roomId = entry.first, entry.count <= 2 else { return nil }
-      return ScrollPlace(roomId: roomId, eventId: entry.count == 2 ? entry[1] : nil)
+      guard let roomId = entry.first, entry.count <= 3 else { return nil }
+      return ScrollPlace(
+        roomId: roomId, eventId: entry.count >= 2 ? entry[1] : nil,
+        offset: entry.count == 3 ? Double(entry[2]) ?? 0 : 0)
     }
   }
 
@@ -42,7 +46,10 @@ public struct ScrollPlaceStore: Sendable {
     guard places.last != place else { return }
     places.removeAll { $0.roomId == place.roomId }
     places.append(place)
-    let stored = places.suffix(Self.limit).map { [$0.roomId] + [$0.eventId].compactMap { $0 } }
+    let stored = places.suffix(Self.limit).map { place in
+      let offset = place.offset == 0 ? nil : String(place.offset)
+      return [place.roomId] + [place.eventId, offset].compactMap { $0 }
+    }
     defaults?.set(stored, forKey: Self.key(slot))
   }
 

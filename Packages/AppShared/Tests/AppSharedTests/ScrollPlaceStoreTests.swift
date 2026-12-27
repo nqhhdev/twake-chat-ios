@@ -22,6 +22,29 @@ struct ScrollPlaceStoreTests {
     store.forget(slot)
   }
 
+  @Test func theDistanceComesBackAndAPlaceStoredWithoutOneStillReads() throws {
+    let store = try makeStore()
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defaults.set([["!old", "$1"], ["!bottom"]], forKey: ScrollPlaceStore.key(slot))
+    store.record(ScrollPlace(roomId: "!new", eventId: "$2", offset: 42), for: slot)
+    #expect(
+      try makeStore().places(for: slot) == [
+        ScrollPlace(roomId: "!old", eventId: "$1"), ScrollPlace(roomId: "!bottom", eventId: nil),
+        ScrollPlace(roomId: "!new", eventId: "$2", offset: 42),
+      ])
+    store.forget(slot)
+  }
+
+  @Test(arguments: ["nan", "inf", "-inf", "far"])
+  func aStoredDistanceThatIsNotAFiniteNumberReadsAsZero(stored: String) throws {
+    let store = try makeStore()
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defaults.set([["!a", "$1", stored]], forKey: ScrollPlaceStore.key(slot))
+    #expect(store.places(for: slot) == [ScrollPlace(roomId: "!a", eventId: "$1")])
+    #expect(store.places(for: slot).first?.offset == 0)
+    store.forget(slot)
+  }
+
   @Test func theOldestRoomIsDroppedPastTheLimit() throws {
     let store = try makeStore()
     for number in 0..<ScrollPlaceStore.limit {

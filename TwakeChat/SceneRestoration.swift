@@ -96,14 +96,17 @@ final class SceneRestoration {
 extension TimelineScrollMemory {
   static func stored(in store: ScrollPlaceStore?, for slot: AccountSlot) -> TimelineScrollMemory {
     let saved = (store?.places(for: slot) ?? []).map {
-      ($0.roomId, $0.eventId.map { Position.message(eventId: $0) } ?? .bottom)
+      place -> (String, Position) in
+      let position = place.eventId.map { Position.message(eventId: $0, offset: place.offset) }
+      return (place.roomId, position ?? .bottom)
     }
     return TimelineScrollMemory(
       positions: Dictionary(saved, uniquingKeysWith: { _, last in last }),
       save: { position, roomId in
         var eventId: String?
-        if case .message(let id) = position { eventId = id }
-        store?.record(ScrollPlace(roomId: roomId, eventId: eventId), for: slot)
+        var offset = 0.0
+        if case .message(let id, let distance) = position { (eventId, offset) = (id, distance) }
+        store?.record(ScrollPlace(roomId: roomId, eventId: eventId, offset: offset), for: slot)
       },
       erase: { store?.forget(slot) })
   }
