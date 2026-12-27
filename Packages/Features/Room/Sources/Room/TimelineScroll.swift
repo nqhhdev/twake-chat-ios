@@ -203,7 +203,6 @@ struct TimelineScroll: View {
     }
     .onChange(of: viewModel.rows.map(\.id)) { old, new in
       keepReadingPlace(from: old, to: new)
-      if new.count > old.count, let target = viewModel.listPosition.target { scroll(to: target) }
       updateDividerPosition()
     }
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
