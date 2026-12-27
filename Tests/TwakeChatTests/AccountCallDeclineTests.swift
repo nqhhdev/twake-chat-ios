@@ -39,12 +39,14 @@ struct AccountCallDeclineTests {
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
   }
 
-  private func decliner(released: WeakClient = WeakClient()) -> AccountCallDecliner {
+  private func decliner(
+    released: WeakClient = WeakClient(), roomTimeout: Duration = .seconds(86400)
+  ) -> AccountCallDecliner {
     AccountCallDecliner(
       locate: { [sessionStore, storeDirectory] _ in
         AccountCallDecliner.SessionLocation(
           storeDirectory: storeDirectory, sessionStore: sessionStore)
-      }, released: { released.keep($0) }, requestTimeout: 86400, roomTimeout: .seconds(86400))
+      }, released: { released.keep($0) }, requestTimeout: 86400, roomTimeout: roomTimeout)
   }
 
   private var sync: String {
@@ -88,6 +90,21 @@ struct AccountCallDeclineTests {
     await waitUntil { !released.isAlive }
     #expect(released.wasKept)
     #expect(!released.isAlive)
+  }
+
+  @Test
+  func aRingForARoomThatNoSyncBringsStopsWaiting() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver(responses: ["/sync": (status: "200 OK", body: sync)])
+    defer { server.stop() }
+    try signIn(to: server)
+    let released = WeakClient()
+
+    await decliner(released: released, roomTimeout: .seconds(1)).decline(
+      roomId: "!elsewhere:example.org", eventId: eventId, accountSlot: "b")
+
+    #expect(!server.requests.contains { $0.contains("/send/") }, "requests: \(server.requests)")
+    #expect(released.wasKept)
   }
 
   @Test
