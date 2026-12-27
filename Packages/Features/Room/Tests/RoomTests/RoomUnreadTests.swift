@@ -222,7 +222,7 @@ struct RoomUnreadTests {
     viewModel.firstUnreadShown()
     await waitUntil { repository.calls.contains(.markAsRead) }
 
-    viewModel.unreadTarget = nil
+    viewModel.restoreSettled(isAtBottom: false)
     repository.publish([item("$1"), item("$2"), item("$9"), item("$10")])
     await waitUntil { ids(viewModel).contains("$10") }
     #expect(viewModel.unreadTarget == nil)
@@ -247,7 +247,7 @@ struct RoomUnreadTests {
     #expect(!repository.calls.contains(.markAsRead))
 
     giveUp.yield()
-    await waitUntil { !viewModel.isSeekingPlace }
+    await waitUntil { viewModel.listPosition != .seeking }
     repository.publish([item("$1"), item("$2"), item("$9")])
     await waitUntil { ids(viewModel).contains(divider) }
 
@@ -278,7 +278,7 @@ struct RoomUnreadTests {
     case .sendWhileHeld: break
     case .jump: await viewModel.jump(toEvent: "$9")
     }
-    #expect(!viewModel.isSeekingPlace)
+    #expect(viewModel.listPosition != .seeking)
     repository.publish([item("$1"), item("$2"), item("$9")])
     await waitUntil { ids(viewModel).contains(divider) }
 
@@ -341,7 +341,7 @@ struct RoomUnreadTests {
     for _ in 0..<20 { await Task.yield() }
     #expect(!repository.calls.contains(.markAsRead))
 
-    viewModel.restoreTarget = nil
+    viewModel.restoreSettled(isAtBottom: false)
     repository.publish([item("$0"), item("$1"), item("$2"), item("$9"), item("$10")])
     await waitUntil { ids(viewModel).contains("$10") }
     #expect(viewModel.restoreTarget == nil)
@@ -375,7 +375,7 @@ struct RoomUnreadTests {
     await waitUntil { viewModel.seekDeadline != nil }
 
     giveUp.yield()
-    await waitUntil { !viewModel.isSeekingPlace }
+    await waitUntil { viewModel.listPosition != .seeking }
     repository.publish([item("$0"), item("$9")])
     await waitUntil { ids(viewModel).contains("$0") }
     viewModel.rememberScroll(isAtBottom: true, topRowId: nil)
@@ -457,7 +457,7 @@ struct RoomUnreadTests {
         isRead: false, album: nil, frame: .zero)
     case .keyboardOrCover: viewModel.readerEngaged()
     }
-    #expect(!viewModel.isSeekingPlace)
+    #expect(viewModel.listPosition != .seeking)
     repository.publish([item("$0"), item("$1"), item("$2"), item("$9")])
     await waitUntil { ids(viewModel).contains("$0") }
     viewModel.rememberScroll(isAtBottom: true, topRowId: nil)
@@ -496,15 +496,12 @@ struct RoomUnreadTests {
   }
 
   @Test(arguments: Action.allCases)
-  func anActionOfTheReaderDropsThePendingSecondScroll(_ action: Action) async {
+  func anActionOfTheReaderDropsTheTarget(_ action: Action) async {
     let repository = unread()
     let viewModel = viewModel(repository)
     let task = await open(viewModel, repository)
     repository.publish([item("$1"), item("$2")])
     await waitUntil { viewModel.restoreTarget != nil }
-    let pending = PendingScroll(
-      step: .restore(rowId: divider, offset: 0), actions: viewModel.readerActions)
-    #expect(pending.isCurrent(viewModel.readerActions))
 
     switch action {
     case .send: viewModel.sendCount += 1
@@ -514,7 +511,7 @@ struct RoomUnreadTests {
     case .jump: await viewModel.jump(toEvent: "$2")
     }
 
-    #expect(!pending.isCurrent(viewModel.readerActions))
+    #expect(viewModel.restoreTarget == nil)
     await close(repository, task)
   }
 
@@ -526,7 +523,7 @@ struct RoomUnreadTests {
     await waitUntil { viewModel.seekDeadline != nil }
 
     let jump = Task { await viewModel.jump(toDate: .distantPast) }
-    await waitUntil { !viewModel.isSeekingPlace }
+    await waitUntil { viewModel.listPosition != .seeking }
     repository.publish([item("$0"), item("$9")])
     await waitUntil { ids(viewModel).contains("$0") }
 
@@ -551,7 +548,7 @@ struct RoomUnreadTests {
     await waitUntil { memory.position(ofRoom: roomId) == .bottom }
 
     #expect(viewModel.restoreTarget == nil)
-    #expect(!viewModel.isSeekingPlace)
+    #expect(viewModel.listPosition != .seeking)
     await close(repository, task)
   }
 
@@ -568,7 +565,7 @@ struct RoomUnreadTests {
     expireFirst.yield()
     await waitUntil { opened.seekDeadline != nil }
     giveUp.yield()
-    await waitUntil { !opened.isSeekingPlace }
+    await waitUntil { opened.listPosition != .seeking }
     await close(first, firstTask)
     #expect(memory.position(ofRoom: roomId) == saved)
 
@@ -581,7 +578,7 @@ struct RoomUnreadTests {
     await waitUntil { reopened.restoreTarget != nil }
 
     #expect(reopened.restoreTarget == divider)
-    #expect(!reopened.isSeekingPlace)
+    #expect(reopened.listPosition != .seeking)
     #expect(memory.hasTimedOut("$0", ofRoom: roomId))
     reopened.readerMoved()
     reopened.rememberScroll(isAtBottom: true, topRowId: nil)
@@ -616,7 +613,7 @@ struct RoomUnreadTests {
       viewModel.isSceneActive = true
     case .timeout:
       giveUp.yield()
-      await waitUntil { !viewModel.isSeekingPlace }
+      await waitUntil { viewModel.listPosition != .seeking }
     case .action: viewModel.readerEngaged()
     case .reaction: await viewModel.toggleReaction("👍", on: message("$9"))
     case .send: viewModel.sendCount += 1

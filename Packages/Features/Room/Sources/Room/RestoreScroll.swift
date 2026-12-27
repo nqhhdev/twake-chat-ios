@@ -1,6 +1,6 @@
 struct RestoreScroll {
   enum Action: Equatable {
-    case wait, scrollAgain, place, giveUp, abandon
+    case wait, scrollAgain, place, giveUp
   }
 
   static let interval = Duration.milliseconds(100)
@@ -9,8 +9,7 @@ struct RestoreScroll {
 
   private var checks = 0
 
-  mutating func next(isShown: Bool, isDragging: Bool) -> Action {
-    if isDragging { return .abandon }
+  mutating func next(isShown: Bool) -> Action {
     if isShown { return .place }
     checks += 1
     if checks == Self.checksBeforeRetry { return .scrollAgain }

@@ -1,0 +1,95 @@
+import Testing
+
+@testable import Room
+
+struct ListPositionTests {
+  static let restore = ListTarget(id: 1, kind: .restore, rowId: "row")
+  static let unread = ListTarget(id: 2, kind: .unread, rowId: "row")
+  static let givenUp = ListTarget(id: 3, kind: .unread, rowId: "row", keepsStored: true)
+  static let jump = ListTarget(id: 4, kind: .jump, rowId: "row")
+
+  static let states: [ListPosition] = [
+    .unplaced(mayWait: true), .unplaced(mayWait: false), .seeking, .target(restore),
+    .target(unread), .target(givenUp), .newest(keepsStored: false), .newest(keepsStored: true),
+    .reader,
+  ]
+
+  static let newest = ListPosition.newest(keepsStored: false)
+  static let kept = ListPosition.newest(keepsStored: true)
+  static let fresh = ListPosition.unplaced(mayWait: true)
+  static let acted = ListPosition.unplaced(mayWait: false)
+
+  static let table: [(ListEvent, [ListPosition])] = [
+    (.opened, Array(repeating: fresh, count: 9)),
+    (.target(jump), Array(repeating: .target(jump), count: 9)),
+    (.newestChosen, Array(repeating: newest, count: 9)),
+    (.dragged, Array(repeating: .reader, count: 9)),
+    (.seek, [.seeking] + states.dropFirst()),
+    (.placed(keepsStored: true), [kept, kept, kept] + states.dropFirst(3)),
+    (
+      .arrived(atBottom: false),
+      [fresh, acted, .seeking, .reader, .reader, kept, newest, kept, .reader]
+    ),
+    (
+      .arrived(atBottom: true),
+      [fresh, acted, .seeking, newest, newest, kept, newest, kept, .reader]
+    ),
+    (
+      .missed(hasSavedPlace: true),
+      [fresh, acted, .seeking, kept, newest, kept, newest, kept, .reader]
+    ),
+    (
+      .restedAtBottom,
+      [fresh, acted, .seeking, .target(restore), .target(unread), .target(givenUp), newest, kept]
+        + [newest]
+    ),
+    (
+      .engaged(hasSavedPlace: true),
+      [acted, acted, kept, kept, .reader, kept, newest, kept, .reader]
+    ),
+    (
+      .engaged(hasSavedPlace: false),
+      [acted, acted, newest, .reader, .reader, kept, newest, kept, .reader]
+    ),
+  ]
+
+  @Test func everyEventInEveryState() {
+    for (event, expected) in Self.table {
+      for (state, next) in zip(Self.states, expected) {
+        #expect(state.after(event) == next, "\(event) in \(state)")
+      }
+      #expect(expected.count == Self.states.count, "\(event)")
+    }
+  }
+
+  @Test func onlyTheNewestFollowsTheNewest() {
+    for state in Self.states {
+      let follows =
+        switch state {
+        case .unplaced, .seeking, .newest: true
+        case .target, .reader: false
+        }
+      #expect(state.allows(.followNewest, isAtBottom: true) == follows)
+      #expect(!state.allows(.followNewest, isAtBottom: false))
+      #expect(state.allows(.keepPlace, isAtBottom: true) == (state.target == nil))
+      #expect(state.allows(.returnWhenEmpty, isAtBottom: false) == (state.target == nil))
+      #expect(state.allows(.target, isAtBottom: true) == (state.target != nil))
+      #expect(state.allows(.readerAsked, isAtBottom: false))
+    }
+  }
+
+  @Test func aDividerThatComesLateWithANewFirstRowIsNotLeftForTheNewest() {
+    let jumped = ListPosition.seeking.after(.target(Self.unread))
+
+    #expect(!jumped.allows(.followNewest, isAtBottom: true))
+    #expect(!jumped.after(.arrived(atBottom: false)).allows(.followNewest, isAtBottom: true))
+  }
+
+  @Test func nothingIsSavedBeforeAReopenedChatPlacedItsList() {
+    let reopened = Self.newest.after(.opened)
+
+    #expect(!reopened.savesPlace)
+    #expect(!reopened.after(.target(Self.restore)).savesPlace)
+    #expect(reopened.after(.placed(keepsStored: false)).savesPlace)
+  }
+}

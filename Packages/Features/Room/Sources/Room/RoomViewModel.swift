@@ -255,7 +255,6 @@ public final class RoomViewModel {
   public internal(set) var isOpeningPlace = false
 
   public internal(set) var unread = UnreadState()
-  var unreadTarget: String?
   var isFindingUnread = false
   @ObservationIgnored var capturesReadPosition = true
   @ObservationIgnored var sentReceipts = false
@@ -264,7 +263,6 @@ public final class RoomViewModel {
   @ObservationIgnored var isOnScreen = false
   @ObservationIgnored var unreadVisit = 0
   @ObservationIgnored var now: () -> Date = { Date() }
-  @ObservationIgnored var isHoldingForUnread = false
   @ObservationIgnored var heldItems: [TimelineItem]?
   @ObservationIgnored var unreadDeadline: Task<Void, Never>?
   @ObservationIgnored var unreadPaging: Task<Void, Never>?
@@ -272,17 +270,14 @@ public final class RoomViewModel {
   @ObservationIgnored var waitForUnreadLimit: (Duration) async -> Void = { limit in
     try? await Task.sleep(for: limit)
   }
-  @ObservationIgnored var isSeekingPlace = false
-  @ObservationIgnored var readerActions = 0
-  @ObservationIgnored var actionsAtHold = 0
+  var listPosition = ListPosition.unplaced(mayWait: true)
+  @ObservationIgnored var targetCount = 0
   @ObservationIgnored var awaitsFirstUnread = false
   @ObservationIgnored var leftWhileSeeking = false
   @ObservationIgnored var isVoiceOverRunning: @MainActor () -> Bool = {
     UIAccessibility.isVoiceOverRunning
   }
   @ObservationIgnored var seekDeadline: Task<Void, Never>?
-  @ObservationIgnored var keepsStoredPlace = false
-  @ObservationIgnored var isPlacingRestore = false
   var seekLimit: Duration = .seconds(5)
   @ObservationIgnored var waitForSeekLimit: (Duration) async -> Void = { limit in
     try? await Task.sleep(for: limit)
@@ -500,6 +495,7 @@ public final class RoomViewModel {
   public func start() async {
     startCount += 1
     let thisStart = startCount
+    let remembered = beginOpening()
     var keepsShownRows = false
     if case .loaded(let shown) = state, !shown.isEmpty {
       keepsShownRows = true
@@ -523,7 +519,7 @@ public final class RoomViewModel {
     defer { network.cancel() }
     isTimelineClosed = false
     stopUnreadHold()
-    await prepareUnread()
+    await prepareUnread(remembered: remembered)
     guard thisStart == startCount else { return }
     if case .loading = state { keepsShownRows = false }
     await retryDecryption()
@@ -765,7 +761,7 @@ public final class RoomViewModel {
 
   func scheduleMarkRead() {
     guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached,
-      !isSeekingPlace, !holdsReceiptsForUnseenUnread
+      listPosition != .seeking, !holdsReceiptsForUnseenUnread
     else {
       return
     }
@@ -796,7 +792,7 @@ public final class RoomViewModel {
     markReadTask = nil
     await pending?.value
     guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached,
-      !isSeekingPlace, !holdsReceiptsForUnseenUnread
+      listPosition != .seeking, !holdsReceiptsForUnseenUnread
     else {
       return
     }
@@ -808,16 +804,8 @@ public final class RoomViewModel {
   public internal(set) var sendCount = 0 {
     didSet { readerChose() }
   }
-
-  /// The message the timeline scrolls to (a replied-to message, a pin), then clears.
-  var scrollTarget: String?
-  /// The row put back at the top of the screen when the chat reopens where it was left, then clears.
-  var restoreTarget: String?
-  @ObservationIgnored var restoreOffset: Double = 0
   /// Where this room's chats were left; `nil` for a thread, which always opens on its newest message.
   @ObservationIgnored let scrollMemory: TimelineScrollMemory?
-  /// The saved position is applied once, to the first messages that show.
-  @ObservationIgnored var didRestoreScroll = false
   /// The row that briefly flashes after a jump, so the eye finds it.
   public internal(set) var highlightedEventId: String?
   /// The sheet listing who reacted to, or has seen, a message.

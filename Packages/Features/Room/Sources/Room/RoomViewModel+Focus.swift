@@ -70,6 +70,7 @@ extension RoomViewModel {
   }
 
   public func readerSettledAtBottom() async {
+    moveList(.restedAtBottom)
     if place?.reachedEnd == true { await returnToLive() }
     if place == nil { reachedLatest() }
   }
@@ -238,7 +239,7 @@ extension RoomViewModel {
     isLoadingNewer = false
     readerTouched = false
     highlightedEventId = nil
-    scrollTarget = nil
+    if listPosition.target != nil { moveList(.newestChosen) }
     endSelecting()
   }
 }

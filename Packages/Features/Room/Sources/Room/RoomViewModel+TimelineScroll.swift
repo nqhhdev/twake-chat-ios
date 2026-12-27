@@ -144,9 +144,8 @@ extension RoomViewModel {
       pendingEventId = eventId
       return
     }
-    didRestoreScroll = true
-    releaseUnreadHold()
     readerChose()
+    releaseUnreadHold()
     jumpSequence += 1
     isOpeningPlace = false
     let jump = jumpSequence
@@ -201,7 +200,7 @@ extension RoomViewModel {
   @discardableResult
   func flash(_ eventId: String) -> Bool {
     guard let id = rowId(containingEvent: eventId) else { return false }
-    scrollTarget = id
+    go(to: id, .jump)
     highlightedEventId = eventId
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(1.6))
@@ -263,7 +262,7 @@ extension RoomViewModel {
   /// or after `topRowId`, which may be a day divider). Nothing is kept for a thread.
   public func rememberScroll(isAtBottom: Bool, topRowId: String?, offset: Double = 0) {
     guard let scrollMemory, place == nil, case .loaded = state, !isHoldingForUnread,
-      !isSeekingPlace, !keepsStoredPlace, !isPlacingRestore
+      listPosition.savesPlace
     else { return }
     let position: TimelineScrollMemory.Position =
       if !isAtBottom, let topRowId, let eventId = firstEventId(atOrAfterRow: topRowId) {
@@ -278,30 +277,23 @@ extension RoomViewModel {
   /// a message opens there instead, and a message no longer loaded leaves the chat on its newest message, as on the
   /// web.
   func restoreScroll(in list: [TimelineItem]) {
-    guard !didRestoreScroll, !isSeekingPlace, !list.isEmpty else { return }
-    didRestoreScroll = true
-    guard pendingEventId == nil else { return }
+    guard isUnplaced, !list.isEmpty else { return }
+    guard pendingEventId == nil else { return moveList(.placed(keepsStored: false)) }
     if let saved = unread.savedEventId, let row = rowId(containingEvent: saved) {
       scrollMemory?.clearTimedOut(ofRoom: roomId)
-      restore(row, offset: unread.savedOffset)
+      go(to: row, .restore, offset: unread.savedOffset)
       holdReadReceiptForNewMessages()
       return
     }
-    if unread.savedEventId != nil {
-      if reachedStart { forgetStoredPlace() } else { keepsStoredPlace = true }
-    }
+    if unread.savedEventId != nil, reachedStart { forgetStoredPlace() }
+    let keepsStored = unread.savedEventId != nil
     if unread.position?.isAllRead != true,
       rows.contains(where: { $0.id == Self.unreadDividerId })
     {
-      restore(Self.unreadDividerId, offset: 0)
+      go(to: Self.unreadDividerId, .restore, keepsStored: keepsStored)
+    } else {
+      moveList(.placed(keepsStored: keepsStored))
     }
-  }
-
-  func restore(_ rowId: String, offset: Double) {
-    didRestoreScroll = true
-    isPlacingRestore = true
-    restoreOffset = offset
-    restoreTarget = rowId
   }
 
   /// The event id of the first message shown in or after the row `rowId`.

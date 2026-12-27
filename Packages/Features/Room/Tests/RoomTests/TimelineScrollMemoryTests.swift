@@ -115,7 +115,7 @@ struct TimelineScrollMemoryTests {
     memory.remember(.message(eventId: "$1"), ofRoom: roomId)
     let chat = await open([item("b1", event: "$1")], memory: memory)
     #expect(chat.0.restoreTarget == "b1")
-    chat.0.restoreTarget = nil
+    chat.0.restoreSettled(isAtBottom: false)
     let more = [item("b1", event: "$1"), item("b2", event: "$2")]
     chat.1.publish(more)
     await waitUntil { chat.0.state == .loaded(more) }

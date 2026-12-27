@@ -32,7 +32,7 @@ struct TimelineScroll: View {
   @State private var visibleRows: VisibleRows
   @State private var isDividerAbove = false
   @State private var didInteract = false
-  @State private var pendingScroll: PendingScroll?
+  @State private var isAtRest = true
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -46,7 +46,9 @@ struct TimelineScroll: View {
     _visibleRows = State(initialValue: visibleRows)
   }
 
-  private var followsBottom: Bool { isAtBottom && !viewModel.isFocused }
+  private var followsBottom: Bool {
+    isAtBottom && !viewModel.isFocused && viewModel.listPosition.followsNewest
+  }
 
   private var topRequest: Int? {
     viewModel.readerTouched && isNearTop && !isShort && viewModel.isSceneActive ? pulls : nil
@@ -124,29 +126,12 @@ struct TimelineScroll: View {
     }
     .scrollPosition($position, anchor: RoomMetrics.topAnchor)
     .onChange(of: rows.last?.id, initial: true) { _, lastId in shownLastRowId = lastId }
-    .onChange(of: viewModel.scrollTarget, initial: true) { old, target in
-      guard let target else { return }
-      withAnimation(
-        old == target || reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)
-      ) {
-        position.scrollTo(id: target, anchor: RoomMetrics.middleAnchor)
-      }
-      scrollAgain(to: target, anchorY: RoomMetrics.middleAnchor.y)
-      viewModel.scrollTarget = nil
+    // `initial` because a target can be set with the first messages, before this view shows.
+    .onChange(of: viewModel.listPosition.target, initial: true) { _, target in
+      if let target { scroll(to: target) }
     }
-    // Reopened where it was left (issue #138): the same message at the top, without animation. `initial` because the
-    // target is set with the first messages, before this view shows.
-    .onChange(of: viewModel.restoreTarget, initial: true) { _, target in
-      guard let target else { return }
-      var transaction = Transaction()
-      transaction.disablesAnimations = true
-      withTransaction(transaction) {
-        position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
-      }
-      pendingScroll = PendingScroll(
-        step: .restore(rowId: target, offset: viewModel.restoreOffset),
-        actions: viewModel.readerActions)
-      viewModel.restoreTarget = nil
+    .task(id: viewModel.listPosition.target) {
+      if let target = viewModel.listPosition.target { await settle(on: target) }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
       visibleRows.ids = Set(ids)
@@ -154,6 +139,7 @@ struct TimelineScroll: View {
       updateDividerPosition()
     }
     .onScrollPhaseChange { _, phase in
+      isAtRest = phase == .idle
       if phase == .interacting {
         didInteract = true
         viewModel.readerMoved()
@@ -163,16 +149,6 @@ struct TimelineScroll: View {
         didInteract = false
         rememberPlace()
       }
-    }
-    .onChange(of: viewModel.unreadTarget, initial: true) { old, target in
-      guard let target else { return }
-      withAnimation(
-        old == target || reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)
-      ) {
-        position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
-      }
-      scrollAgain(to: target, anchorY: RoomMetrics.topAnchor.y)
-      viewModel.unreadTarget = nil
     }
     .onDisappear { rememberPlace() }
     .onChange(of: scenePhase) { _, phase in
@@ -221,20 +197,19 @@ struct TimelineScroll: View {
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
     // the scroll offset outside the new content, which shows as an empty screen until the user drags. Come back to
     // the newest message when nothing of the content is in view.
-    .modifier(ReturnsToNewestWhenEmpty(position: $position))
     .modifier(
-      RunsPendingScroll(pending: pendingScroll) { await run($0) }
+      ReturnsToNewestWhenEmpty {
+        move(.returnWhenEmpty) { position.scrollTo(edge: .bottom) }
+      }
     )
     // Sending brings the reader back to the newest message, as the Flutter chat does: the message they just wrote
     // shows even when they were reading older ones.
     .onChange(of: viewModel.sendCount) {
-      withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-        position.scrollTo(edge: .bottom)
-      }
+      move(.readerAsked) { scrollToNewest() }
     }
     // A list replaced as a whole while the user is on the newest message stays on the newest message.
     .onChange(of: rows.first?.id) {
-      if isAtBottom, !viewModel.isFocused { position.scrollTo(edge: .bottom) }
+      if !viewModel.isFocused { move(.followNewest) { position.scrollTo(edge: .bottom) } }
     }
     .overlay(alignment: .top) {
       let shows = viewModel.showsUnreadPill(isDividerAbove: isDividerAbove)
@@ -282,9 +257,7 @@ struct TimelineScroll: View {
         Button {
           viewModel.readerChose()
           viewModel.reachedLatest()
-          withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-            position.scrollTo(edge: .bottom)
-          }
+          move(.readerAsked) { scrollToNewest() }
         } label: {
           Image(systemName: "chevron.down")
             .font(.system(size: 16, weight: .semibold))
@@ -318,50 +291,55 @@ struct TimelineScroll: View {
     }
   }
 
-  private func scrollAgain(to rowId: String, anchorY: CGFloat) {
-    pendingScroll = MissedScroll.arming(rowId: rowId, anchorY: anchorY, isDragging: didInteract)
-      .map { PendingScroll(step: .missed($0), actions: viewModel.readerActions) }
+  private func move(_ move: ListMove, _ scroll: () -> Void) {
+    if viewModel.listPosition.allows(move, isAtBottom: isAtBottom) { scroll() }
   }
 
-  private func run(_ waiting: PendingScroll) async {
-    switch waiting.step {
-    case .missed(let missed):
-      try? await Task.sleep(for: PendingScroll.settle)
-      guard !Task.isCancelled, waiting.isCurrent(viewModel.readerActions) else { return }
-      if missed.fires(shown: visibleRows.ids) {
-        scroll(to: missed.rowId, anchorY: missed.anchorY)
-      }
-    case .restore(let target, let offset):
-      await settle(waiting, on: target, offset: offset)
+  private func scrollToNewest() {
+    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+      position.scrollTo(edge: .bottom)
     }
-    if !Task.isCancelled { pendingScroll = nil }
   }
 
-  private func settle(_ waiting: PendingScroll, on target: String, offset: Double) async {
+  private func scroll(to target: ListTarget) {
+    move(.target) {
+      switch target.kind {
+      case .restore:
+        scroll(to: target.rowId, anchorY: RoomMetrics.topAnchor.y)
+      case .unread, .jump:
+        let anchor = target.kind == .jump ? RoomMetrics.middleAnchor : RoomMetrics.topAnchor
+        withAnimation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85)) {
+          position.scrollTo(id: target.rowId, anchor: anchor)
+        }
+      }
+    }
+  }
+
+  private func settle(on target: ListTarget) async {
     var restore = RestoreScroll()
     while true {
       try? await Task.sleep(for: RestoreScroll.interval)
-      guard !Task.isCancelled, waiting.isCurrent(viewModel.readerActions) else { return }
-      let frame = visibleRows.ids.contains(target) ? visibleRows.frames[target] : nil
-      switch restore.next(isShown: frame != nil, isDragging: didInteract) {
+      guard !Task.isCancelled, viewModel.listPosition.target == target else { return }
+      let frame = visibleRows.ids.contains(target.rowId) ? visibleRows.frames[target.rowId] : nil
+      switch restore.next(isShown: frame != nil && isAtRest) {
       case .wait:
         continue
       case .scrollAgain:
-        scroll(to: target, anchorY: RoomMetrics.topAnchor.y)
+        scroll(to: target)
       case .place:
-        if offset != 0, let frame {
-          scroll(
-            to: target,
-            anchorY: VisibleRows.restoreAnchorY(
-              distance: offset, rowHeight: frame.height,
-              viewportHeight: visibleRows.viewport.height))
+        if target.offset != 0, let frame {
+          move(.target) {
+            scroll(
+              to: target.rowId,
+              anchorY: VisibleRows.restoreAnchorY(
+                distance: target.offset, rowHeight: frame.height,
+                viewportHeight: visibleRows.viewport.height))
+          }
         }
         return viewModel.restoreSettled(isAtBottom: isAtBottom)
       case .giveUp:
-        if visibleRows.ids.isEmpty { position.scrollTo(edge: .bottom) }
+        if visibleRows.ids.isEmpty { move(.target) { position.scrollTo(edge: .bottom) } }
         return viewModel.restoreMissed()
-      case .abandon:
-        return viewModel.restoreSettled(isAtBottom: isAtBottom)
       }
     }
   }
@@ -400,7 +378,7 @@ struct TimelineScroll: View {
     guard !followsBottom,
       let place = visibleRows.readingPlace(messages: messageRowIds, old: old, new: new)
     else { return }
-    scroll(to: place.rowId, anchorY: place.anchorY)
+    move(.keepPlace) { scroll(to: place.rowId, anchorY: place.anchorY) }
   }
 
   private func scroll(to rowId: String, anchorY: CGFloat) {
@@ -430,7 +408,7 @@ struct TimelineScroll: View {
 private struct ReturnsToNewestWhenEmpty: ViewModifier {
   private static let restBeforeReturn = Duration.milliseconds(500)
 
-  @Binding var position: ScrollPosition
+  let goToNewest: @MainActor () -> Void
   @State private var phase = ScrollPhase.idle
   @State private var isShowingNothing = false
 
@@ -451,26 +429,7 @@ private struct ReturnsToNewestWhenEmpty: ViewModifier {
         guard awaitsReturn else { return }
         try? await Task.sleep(for: Self.restBeforeReturn)
         guard !Task.isCancelled else { return }
-        position.scrollTo(edge: .bottom)
-      }
-  }
-}
-
-private struct RunsPendingScroll: ViewModifier {
-  let pending: PendingScroll?
-  let run: @MainActor (PendingScroll) async -> Void
-  @State private var isAtRest = true
-
-  private var ready: PendingScroll? {
-    if case .missed = pending?.step, !isAtRest { return nil }
-    return pending
-  }
-
-  func body(content: Content) -> some View {
-    content
-      .onScrollPhaseChange { _, phase in isAtRest = phase == .idle }
-      .task(id: ready) {
-        if let ready { await run(ready) }
+        goToNewest()
       }
   }
 }
