@@ -85,7 +85,7 @@ struct ElementCallReleaseTests {
       StoredSession(
         userId: Self.me, deviceId: "DEVICE", homeserverURL: server.url,
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
     _ = try #require(try await repository.restoreSession())
     let client = try #require(await repository.clientProxy)

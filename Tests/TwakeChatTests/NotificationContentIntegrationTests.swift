@@ -29,7 +29,7 @@ struct NotificationContentIntegrationTests {
     let sessionStore = KeychainSessionStore(
       service: "app.twake.ios.chat.tests.notification", accessGroup: accessGroup)
     try sessionStore.delete()
-    let app = MatrixAuthenticationRepository(
+    let app = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
     let roomList = RoomListProxy(authentication: app)
     try await StagingTurn.run {
@@ -81,7 +81,7 @@ struct NotificationContentIntegrationTests {
         await opened.close()
         await roomList.stop()
         let extensionSide = NotificationContentProxy(
-          authentication: MatrixAuthenticationRepository(
+          authentication: MatrixAuthenticationRepository.forTests(
             storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse"))
         let started = Date()
         let outcome = await extensionSide.content(roomId: room, eventId: event)

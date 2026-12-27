@@ -42,7 +42,7 @@ struct RootLaunchLifecycleTests {
 
   /// One app launch: a fresh repository and root coordinator on the shared store, started as `RootView.task` does.
   private func launch(_ name: String, homeserver: URL) async -> RootCoordinator {
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: name)
     let root = RootCoordinator(repository: repository, defaultHomeserver: homeserver)
     await root.start()

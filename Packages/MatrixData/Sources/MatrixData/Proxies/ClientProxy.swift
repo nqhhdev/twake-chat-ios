@@ -68,13 +68,14 @@ public final class ClientProxy: Sendable {
   /// a homeserver without SSO. The username goes to the server unchanged: a plain localpart or a full `@user:server`.
   static func login(
     homeserver: URL, username: String, password: String, initialDeviceName: String,
-    storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String
+    storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String,
+    requestTimeout: Duration? = nil
   ) async throws -> (ClientProxy, Session) {
     let builder = ClientBuilder()
       .serverNameOrHomeserverUrl(serverNameOrUrl: homeserver.absoluteString)
     let client = try await makeClient(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-      lockHolderName: lockHolderName, signingIn: true)
+      lockHolderName: lockHolderName, signingIn: true, requestTimeout: requestTimeout)
     try await client.login(
       username: username, password: password, initialDeviceName: initialDeviceName, deviceId: nil)
     return (ClientProxy(client: client, watchesSendQueue: true), try client.session())
@@ -84,13 +85,13 @@ public final class ClientProxy: Sendable {
   /// `finishSSO` turns it into a proxy.
   static func startSSO(
     homeserver: URL, identityProviderId: String?, redirectURL: URL, storeDirectory: URL,
-    sessionStore: KeychainSessionStore, lockHolderName: String
+    sessionStore: KeychainSessionStore, lockHolderName: String, requestTimeout: Duration? = nil
   ) async throws -> PendingSSOLogin {
     let builder = ClientBuilder()
       .serverNameOrHomeserverUrl(serverNameOrUrl: homeserver.absoluteString)
     let client = try await makeClient(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-      lockHolderName: lockHolderName, signingIn: true)
+      lockHolderName: lockHolderName, signingIn: true, requestTimeout: requestTimeout)
     let handler = try await client.startSsoLogin(
       redirectUrl: redirectURL.absoluteString, idpId: identityProviderId)
     return PendingSSOLogin(client: client, handler: handler)
@@ -110,13 +111,14 @@ public final class ClientProxy: Sendable {
   /// Opens the store again and restores a saved session in a new client.
   static func restore(
     session: Session, storeDirectory: URL, sessionStore: KeychainSessionStore,
-    lockHolderName: String
+    lockHolderName: String, requestTimeout: Duration? = nil
   ) async throws -> ClientProxy {
     let builder = ClientBuilder().homeserverUrl(url: session.homeserverUrl)
     let client = try await makeClient(
       builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
       lockHolderName: lockHolderName, signingIn: false,
-      storedIsNative: session.slidingSyncVersion != .none, deviceId: session.deviceId)
+      storedIsNative: session.slidingSyncVersion != .none, deviceId: session.deviceId,
+      requestTimeout: requestTimeout)
     try await client.restoreSession(session: session)
     let sends = sendsQueuedMessages(lockHolderName)
     if !sends { await client.enableAllSendQueues(enable: false) }
@@ -288,6 +290,7 @@ public final class ClientProxy: Sendable {
     stopLimit: Duration = ClientProxy.syncStopLimit,
     finalStopLimit: Duration = ClientProxy.syncStopLimit,
     answerLimit: Duration = ClientProxy.logoutAnswerLimit,
+    answerClock: any Clock<Duration> = ContinuousClock(),
     delayingStop: @escaping @Sendable () async -> Void = {}
   ) async throws {
     uploads.close()
@@ -297,7 +300,9 @@ public final class ClientProxy: Sendable {
     let stopped = await sync.close(within: stopLimit, delayedBy: delayingStop)
     var failure: (any Error)?
     do {
-      try await ServerAnswer.wait(within: answerLimit) { [client] in try await client.logout() }
+      try await ServerAnswer.wait(within: answerLimit, clock: answerClock) { [client] in
+        try await client.logout()
+      }
     } catch {
       failure = error
     }
@@ -335,37 +340,40 @@ public final class ClientProxy: Sendable {
 
   private static func makeClient(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
-    lockHolderName: String, signingIn: Bool, storedIsNative: Bool = true, deviceId: String? = nil
+    lockHolderName: String, signingIn: Bool, storedIsNative: Bool = true, deviceId: String? = nil,
+    requestTimeout: Duration?
   ) async throws -> Client {
     switch ClientBuildFlagsFactory.route(lockHolderName: lockHolderName, signingIn: signingIn) {
     case .signInBuild:
       return try await build(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
         lockHolderName: lockHolderName, mode: .signIn, storedIsNative: storedIsNative,
-        deviceId: deviceId)
+        deviceId: deviceId, requestTimeout: requestTimeout)
     case .appRestoreBuild:
       return try await build(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
         lockHolderName: lockHolderName, mode: .restore(.app), storedIsNative: storedIsNative,
-        deviceId: deviceId)
+        deviceId: deviceId, requestTimeout: requestTimeout)
     case .boundedRestoreBuild:
       return try await build(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
         lockHolderName: lockHolderName, mode: .restore(.decline), storedIsNative: storedIsNative,
-        deviceId: deviceId)
+        deviceId: deviceId, requestTimeout: requestTimeout)
     case .notificationConstrainedBuild:
       return try await buildNotification(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
-        lockHolderName: lockHolderName, storedIsNative: storedIsNative, deviceId: deviceId)
+        lockHolderName: lockHolderName, storedIsNative: storedIsNative, deviceId: deviceId,
+        requestTimeout: requestTimeout)
     }
   }
 
   private static func build(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
     lockHolderName: String, mode: ClientSessionMode,
-    storedIsNative: Bool = true, deviceId: String?
+    storedIsNative: Bool = true, deviceId: String?, requestTimeout: Duration?
   ) async throws -> Client {
-    let flags = ClientBuildFlagsFactory.flags(mode: mode, storedIsNative: storedIsNative)
+    let flags = ClientBuildFlagsFactory.flags(
+      mode: mode, storedIsNative: storedIsNative, requestTimeout: requestTimeout)
     return try await finish(
       try rooted(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,
@@ -375,10 +383,11 @@ public final class ClientProxy: Sendable {
 
   private static func buildNotification(
     _ builder: ClientBuilder, storeDirectory: URL, sessionStore: KeychainSessionStore,
-    lockHolderName: String, storedIsNative: Bool, deviceId: String?
+    lockHolderName: String, storedIsNative: Bool, deviceId: String?, requestTimeout: Duration?
   ) async throws -> Client {
     let flags = ClientBuildFlagsFactory.flags(
-      mode: .restore(.notificationExtension), storedIsNative: storedIsNative)
+      mode: .restore(.notificationExtension), storedIsNative: storedIsNative,
+      requestTimeout: requestTimeout)
     return try await finish(
       try rooted(
         builder, storeDirectory: storeDirectory, sessionStore: sessionStore,

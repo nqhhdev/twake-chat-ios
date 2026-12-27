@@ -66,9 +66,9 @@ struct RetiredSendTests {
     limit: Duration = .seconds(3600), clock: any Clock<Duration> = ContinuousClock(),
     holder: String = "tests"
   ) -> MatrixAuthenticationRepository {
-    MatrixAuthenticationRepository(
+    MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: holder,
-      retireLimit: limit, retireClock: clock, restoreClient: nil)
+      retireLimit: limit, retireClock: clock)
   }
 
   private func signIn(_ repository: MatrixAuthenticationRepository) async throws -> Retiring {

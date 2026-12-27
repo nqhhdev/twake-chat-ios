@@ -27,7 +27,7 @@ struct RoomListProxyTests {
   }
 
   private func repository() -> MatrixAuthenticationRepository {
-    MatrixAuthenticationRepository(
+    MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
   }
 

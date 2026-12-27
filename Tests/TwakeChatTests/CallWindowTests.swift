@@ -25,6 +25,7 @@ struct CallWindowTests {
   @Observable
   final class Prompts {
     var shown = [false, false]
+    var rendered: [Bool]?
   }
 
   private struct Screen: View {
@@ -32,7 +33,9 @@ struct CallWindowTests {
     let prompts: Prompts
 
     var body: some View {
-      Color.clear.minimizesCall(center, when: prompts.shown)
+      Color.clear
+        .minimizesCall(center, when: prompts.shown)
+        .onChange(of: prompts.shown, initial: true) { _, shown in prompts.rendered = shown }
     }
   }
 
@@ -118,7 +121,7 @@ struct CallWindowTests {
     await center.start(
       ActiveCall(session: BlankSession(), title: "Room"), roomId: "!r", system: nil)
     app.layoutIfNeeded()
-    try await Task.sleep(for: .milliseconds(50))
+    await waitUntil { prompts.rendered == [false, false] }
     #expect(!center.isMinimized)
 
     prompts.shown = [true, false]
@@ -126,7 +129,7 @@ struct CallWindowTests {
 
     center.restore()
     prompts.shown = [false, false]
-    try await Task.sleep(for: .milliseconds(50))
+    await waitUntil { prompts.rendered == [false, false] }
     #expect(!center.isMinimized)
 
     prompts.shown = [false, true]
