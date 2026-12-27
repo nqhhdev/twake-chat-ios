@@ -139,6 +139,7 @@ struct TimelineScroll: View {
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
       visibleRows.ids = Set(ids)
+      visibleRows.rowIds = viewModel.rows.map(\.id)
       if ids.contains(RoomViewModel.unreadDividerId) { viewModel.firstUnreadShown() }
       updateDividerPosition()
     }
@@ -179,9 +180,7 @@ struct TimelineScroll: View {
           && geometry.contentSize.height <= geometry.visibleRect.height + 8)
     } action: { _, geometry in
       lastSeenRowId = geometry.isAtBottom ? nil : viewModel.rows.last?.id
-      let cameToBottom = geometry.isAtBottom && !isAtBottom
       viewModel.isListAtBottom = geometry.isAtBottom
-      if cameToBottom, isAtRest { settleAtBottom() }
       withAnimation(.easeOut(duration: 0.2)) { isAtBottom = geometry.isAtBottom }
       viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
       isNearBottom = geometry.isNearBottom
@@ -212,6 +211,7 @@ struct TimelineScroll: View {
     .modifier(
       ReturnsToNewestWhenEmpty {
         move(.returnWhenEmpty) { position.scrollTo(edge: .bottom) }
+        move(.returnToMessages) { showMessagesAgain() }
       }
     )
     // Sending brings the reader back to the newest message, as the Flutter chat does: the message they just wrote
@@ -302,6 +302,13 @@ struct TimelineScroll: View {
     }
   }
 
+  private func showMessagesAgain() {
+    guard let row = viewModel.shownPlaceRow ?? viewModel.rows.first(where: \.isMessage)?.id else {
+      return
+    }
+    scroll(to: row, anchorY: RoomMetrics.topAnchor.y)
+  }
+
   private func settleAtBottom() {
     guard viewModel.listPosition.settlesAtBottom(touched: didInteract) else { return }
     Task { await viewModel.readerSettledAtBottom() }
@@ -361,6 +368,7 @@ struct TimelineScroll: View {
   }
 
   private func rememberPlace() {
+    guard visibleRows.matches(viewModel.rows.map(\.id)) else { return }
     let place = visibleRows.placeToSave(messages: messageRowIds)
     viewModel.rememberScroll(
       isAtBottom: isAtBottom, topRowId: place?.rowId, offset: place?.offset ?? 0)

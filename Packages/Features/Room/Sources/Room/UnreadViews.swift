@@ -5,6 +5,11 @@ final class VisibleRows {
   var ids: Set<String> = []
   var frames: [String: CGRect] = [:]
   var viewport = CGRect.zero
+  var rowIds: [String] = []
+
+  func matches(_ current: [String]) -> Bool {
+    !rowIds.isEmpty && current.starts(with: rowIds)
+  }
 }
 
 struct UnreadDivider: View {

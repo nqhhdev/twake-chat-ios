@@ -55,6 +55,11 @@ struct ListPositionTests {
       .engaged(hasSavedPlace: false, isAtBottom: true),
       [acted, acted, newest, newest, newest, kept, newest, kept, .reader]
     ),
+    (
+      .lostPlace,
+      [fresh, acted, .seeking, .seeking, .target(unread), .target(givenUp), newest, .seeking]
+        + [.seeking]
+    ),
   ]
 
   @Test func everyEventInEveryState() {
@@ -74,7 +79,11 @@ struct ListPositionTests {
       #expect(state.allows(.followNewest, isAtBottom: true) == follows)
       #expect(!state.allows(.followNewest, isAtBottom: false))
       #expect(state.allows(.keepPlace, isAtBottom: true) == (state.target == nil))
-      #expect(state.allows(.returnWhenEmpty, isAtBottom: false) == (state.target == nil))
+      let returns = follows && state != .seeking
+      #expect(state.allows(.returnWhenEmpty, isAtBottom: false) == returns)
+      #expect(
+        state.allows(.returnToMessages, isAtBottom: false)
+          == (state == .reader || state == .seeking))
       #expect(state.allows(.target, isAtBottom: true) == (state.target != nil))
       #expect(state.allows(.readerAsked, isAtBottom: false))
     }
@@ -94,6 +103,16 @@ struct ListPositionTests {
       #expect(state.settlesAtBottom(touched: true))
       #expect(state.settlesAtBottom(touched: false) == (state == .reader))
     }
+  }
+
+  @Test func aListThatGainedRowsOnlyAtItsEndCanStillBeSaved() {
+    let rows = VisibleRows()
+    #expect(!rows.matches(["a", "b"]))
+    rows.rowIds = ["a", "b"]
+
+    #expect(rows.matches(["a", "b", "c"]))
+    #expect(!rows.matches(["b"]))
+    #expect(!rows.matches(["z", "a", "b"]))
   }
 
   @Test func nothingIsSavedBeforeAReopenedChatPlacedItsList() {

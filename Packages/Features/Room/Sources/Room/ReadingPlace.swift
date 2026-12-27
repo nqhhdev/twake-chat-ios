@@ -30,7 +30,7 @@ extension VisibleRows {
     let candidates = shown.filter { $0 != oldest } + shown.filter { $0 == oldest }
     guard let id = candidates.first(where: keepsItsDistance) ?? candidates.first,
       let frame = frames[id], let oldIndex = old.firstIndex(of: id),
-      let newIndex = new.firstIndex(of: id), newIndex > oldIndex
+      let newIndex = new.firstIndex(of: id), newIndex != oldIndex
     else { return nil }
     let anchorY = Self.anchorY(
       distance: frame.minY - viewport.minY, rowHeight: frame.height,

@@ -42,7 +42,13 @@ enum ListPosition: Equatable {
   func allows(_ move: ListMove, isAtBottom: Bool) -> Bool {
     switch move {
     case .followNewest: followsNewest && isAtBottom
-    case .keepPlace, .returnWhenEmpty: target == nil
+    case .keepPlace: target == nil
+    case .returnWhenEmpty:
+      switch self {
+      case .unplaced, .newest: true
+      case .seeking, .target, .reader: false
+      }
+    case .returnToMessages: self == .reader || self == .seeking
     case .target: target != nil
     case .searchEnded: self == .newest(keepsStored: false) || self == .newest(keepsStored: true)
     case .readerAsked: true
@@ -60,6 +66,8 @@ enum ListPosition: Equatable {
     case (.newestChosen, _): .newest(keepsStored: false)
     case (.dragged, _): .reader
     case (.seek, .unplaced(mayWait: true)): .seeking
+    case (.lostPlace, .reader), (.lostPlace, .newest(keepsStored: true)): .seeking
+    case (.lostPlace, .target(let target)) where target.kind == .restore: .seeking
     case (.placed(let keepsStored), .unplaced), (.placed(let keepsStored), .seeking):
       .newest(keepsStored: keepsStored)
     case (.arrived(let atBottom), .target(let target)):
@@ -75,8 +83,8 @@ enum ListPosition: Equatable {
       } else {
         isAtBottom ? .newest(keepsStored: false) : .reader
       }
-    case (.seek, _), (.placed, _), (.arrived, _), (.missed, _), (.restedAtBottom, _),
-      (.engaged, _):
+    case (.seek, _), (.lostPlace, _), (.placed, _), (.arrived, _), (.missed, _),
+      (.restedAtBottom, _), (.engaged, _):
       self
     }
   }
@@ -85,6 +93,7 @@ enum ListPosition: Equatable {
 enum ListEvent: Equatable {
   case opened
   case seek
+  case lostPlace
   case placed(keepsStored: Bool)
   case target(ListTarget)
   case arrived(atBottom: Bool)
@@ -96,5 +105,6 @@ enum ListEvent: Equatable {
 }
 
 enum ListMove: CaseIterable {
-  case followNewest, keepPlace, returnWhenEmpty, target, searchEnded, readerAsked
+  case followNewest, keepPlace, returnWhenEmpty, returnToMessages, target, searchEnded,
+    readerAsked
 }
