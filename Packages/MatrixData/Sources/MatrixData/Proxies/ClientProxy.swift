@@ -285,20 +285,24 @@ public final class ClientProxy: Sendable {
     if let failure { throw failure }
   }
 
-  /// How long a logout waits for the keys of recent messages to reach the chat backup.
-  static let backupUploadTimeout: Duration = .seconds(10)
+  static let backupStallLimit: Duration = .seconds(10)
+
+  static let backupUploadLimit: Duration = .seconds(300)
 
   static let logoutAnswerLimit: Duration = .seconds(10)
 
-  /// Gives room keys that are not in the chat backup yet the time to get there, so the next device that restores the
-  /// backup reads the last messages too (twake-on-matrix PR #2227). It waits only while a backup is on, and never
-  /// longer than `backupUploadTimeout`: offline, the logout goes on without them.
   private func uploadPendingRoomKeys() async {
     let encryption = client.encryption()
     guard encryption.backupState() == .enabled else { return }
+    let sync = sync
+    let isOffline: @Sendable () async -> Bool = { await sync.isOffline }
     do {
-      try await withTimeout(Self.backupUploadTimeout) {
-        try await encryption.waitForBackupUploadSteadyState(progressListener: nil)
+      try await withStallTimeout(
+        stall: Self.backupStallLimit, total: Self.backupUploadLimit,
+        isOffline: isOffline
+      ) { report in
+        try await encryption.waitForBackupUploadSteadyState(
+          progressListener: BackupProgress(report))
       }
     } catch {
       DebugLog.failure("waitForBackupUploadSteadyState", error)
@@ -451,6 +455,18 @@ private final class UnsentCounter: SendQueueRoomUpdateListener {
   func onUpdate(roomId: String, update: RoomSendQueueUpdate) {
     guard case .newLocalEvent = update else { return }
     unsent.withLock { $0 += 1 }
+  }
+}
+
+private final class BackupProgress: BackupSteadyStateListener, Sendable {
+  private let report: @Sendable (Int) -> Void
+
+  init(_ report: @escaping @Sendable (Int) -> Void) {
+    self.report = report
+  }
+
+  func onUpdate(status: BackupUploadState) {
+    if case .uploading(let backedUpCount, _) = status { report(Int(backedUpCount)) }
   }
 }
 

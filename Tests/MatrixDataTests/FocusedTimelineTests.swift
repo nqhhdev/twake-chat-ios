@@ -74,16 +74,27 @@ struct FocusedTimelineTests {
     #expect(keys.claim(for: "$target") == "$target")
   }
 
-  @Test func aCancelledOpenKeepsItsEventBecauseItsBuildMayStillRun() async {
+  @Test(.timeLimit(.minutes(1))) func aCancelledOpenFreesItsEventOnceItsBuildHasEnded() async {
     let keys = FocusKeys()
-
-    await #expect(throws: CancellationError.self) {
+    let (begun, begin) = AsyncStream<Void>.makeStream()
+    let (ended, end) = AsyncStream<Void>.makeStream()
+    let stops = Stops()
+    let opening = Task {
       _ = try await ProxyFocusedTimeline.open(on: "$target", keys: keys) { _ in
-        throw CancellationError()
+        begin.yield()
+        await Task.detached { for await _ in ended { return } }.value
+        return FakeFocusSource(stops: stops)
       }
     }
+    for await _ in begun { break }
 
+    opening.cancel()
+    await #expect(throws: CancellationError.self) { try await opening.value }
     #expect(keys.claim(for: "$target") == nil)
+
+    end.yield()
+    while keys.claim(for: "$target") == nil { await Task.yield() }
+    #expect(stops.count == 1)
   }
 
   @Test func aNeighbourThatWasAKeyCanStillBeOpened() async throws {
