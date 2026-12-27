@@ -134,28 +134,18 @@ public final class ClientProxy: Sendable {
     try await sync.start(client: client, beforeRunning: beforeRunning).roomListService()
   }
 
-  /// The SDK room `id`, waiting when it is not in the store yet (a cold start from a notification, issue #84).
-  ///
-  /// Tries the store first, then starts sync, waits until the room list has loaded, and if the room is still missing
-  /// waits for a remote echo, all within `timeout`. Returns `nil` when the room is still unknown after that.
   func room(id: String, timeout: Duration = .seconds(10)) async throws -> Room? {
     if let room = try client.getRoom(roomId: id) { return room }
     let deadline = ContinuousClock.now + timeout
-    let service = try await startSync()
-    let list = try await service.allRooms()
-    await waitUntilRoomListLoaded(list, until: deadline)
-    if let room = try client.getRoom(roomId: id) { return room }
-    let remaining = deadline - ContinuousClock.now
-    guard remaining > .zero else { return try client.getRoom(roomId: id) }
-    do {
-      return try await withTimeout(remaining) {
-        try await self.client.awaitRoomRemoteEcho(roomId: id)
-      }
-    } catch {
-      DebugLog.failure("awaitRoomRemoteEcho", error)
-      return try client.getRoom(roomId: id)
+    _ = try await startSync()
+    while true {
+      if let room = try client.getRoom(roomId: id) { return room }
+      guard ContinuousClock.now < deadline else { return nil }
+      try await Task.sleep(for: Self.roomPollPause)
     }
   }
+
+  private static let roomPollPause: Duration = .milliseconds(100)
 
   func hasJoinedRoom(id: String, timeout: Duration) async throws -> Bool {
     try await room(id: id, timeout: timeout)?.membership() == .joined
@@ -164,7 +154,7 @@ public final class ClientProxy: Sendable {
   func roomIdsOnceLoaded() async -> Set<String>? {
     guard let service = await sync.current(),
       let list = try? await service.roomListService().allRooms(),
-      let loading = try? list.loadingState(listener: RoomListLoadingWaiter())
+      let loading = try? list.loadingState(listener: IgnoredRoomListLoading())
     else { return nil }
     loading.stateStream.cancel()
     guard case .loaded = loading.state,
@@ -173,28 +163,6 @@ public final class ClientProxy: Sendable {
     else { return nil }
     return MessageIndex.knownRooms(
       local: client.rooms().map { $0.id() }, status: answer.0, body: answer.1)
-  }
-
-  /// Returns when the room list reports it has loaded, when `deadline` is reached, or when the listener ends.
-  private func waitUntilRoomListLoaded(
-    _ roomList: RoomList, until deadline: ContinuousClock.Instant
-  )
-    async
-  {
-    let waiter = RoomListLoadingWaiter()
-    do {
-      let result = try roomList.loadingState(listener: waiter)
-      if case .loaded = result.state {
-        result.stateStream.cancel()
-        return
-      }
-      defer { result.stateStream.cancel() }
-      let remaining = deadline - ContinuousClock.now
-      guard remaining > .zero else { return }
-      await waiter.wait(for: remaining)
-    } catch {
-      DebugLog.failure("waitForRoomList", error)
-    }
   }
 
   /// Keeps SDK objects that feed on the running sync (a room list, its controller and its entries `TaskHandle`) until
@@ -738,31 +706,8 @@ final class KeychainClientSessionDelegate: ClientSessionDelegate {
   }
 }
 
-/// Forwards the room list's loading-state updates so `ClientProxy` can wait until the first sync has filled the list.
-final class RoomListLoadingWaiter: RoomListLoadingStateListener {
-  private let stream: AsyncStream<RoomListLoadingState>
-  private let continuation: AsyncStream<RoomListLoadingState>.Continuation
-
-  init() {
-    let (stream, continuation) = AsyncStream<RoomListLoadingState>.makeStream()
-    self.stream = stream
-    self.continuation = continuation
-  }
-
-  func onUpdate(state: RoomListLoadingState) {
-    continuation.yield(state)
-    if case .loaded = state { continuation.finish() }
-  }
-
-  func wait<C: Clock>(for timeout: Duration, clock: C = ContinuousClock()) async
-  where C.Duration == Duration {
-    let stream = stream
-    try? await withTimeout(timeout, clock: clock) {
-      for await state in stream {
-        if case .loaded = state { return }
-      }
-    }
-  }
+final class IgnoredRoomListLoading: RoomListLoadingStateListener {
+  func onUpdate(state: RoomListLoadingState) {}
 }
 
 /// Passes the SDK's unknown-token report on. Only a hard logout counts: after a soft one the device still exists on
