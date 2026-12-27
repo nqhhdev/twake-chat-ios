@@ -180,7 +180,7 @@ struct PinnedFollowTests {
   private func proxy(
     _ server: FakePinServer, limit: Duration = .seconds(30)
   ) async -> TimelineProxy {
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: FileManager.default.temporaryDirectory.appending(path: "store-\(UUID())"),
       sessionStore: KeychainSessionStore(
         service: "app.twake.ios.chat.tests.pinned", accessGroup: "tests",
@@ -248,7 +248,7 @@ struct PinnedFollowTests {
   }
 
   @Test func closingTheProxyEndsItsStreams() async throws {
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: FileManager.default.temporaryDirectory.appending(path: "store-\(UUID())"),
       sessionStore: KeychainSessionStore(
         service: "app.twake.ios.chat.tests.pinned", accessGroup: "tests",

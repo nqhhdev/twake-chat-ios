@@ -9,7 +9,7 @@ struct RoomListPagingTests {
   @Test func loadMoreAsksTheSDKControllerForOneMorePage() async {
     let controller = PageCountingController()
     let roomList = RoomListProxy(
-      authentication: MatrixAuthenticationRepository(
+      authentication: MatrixAuthenticationRepository.forTests(
         storeDirectory: FileManager.default.temporaryDirectory
           .appending(path: "RoomListPagingTests-\(UUID().uuidString)"),
         sessionStore: KeychainSessionStore(

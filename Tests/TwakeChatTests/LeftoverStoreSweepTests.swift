@@ -204,7 +204,7 @@ struct LeftoverStoreSweepTests {
     let sweeping = Task { await sweep.run() }
     await waitUntil { removal.isHolding }
 
-    let signingIn = MatrixAuthenticationRepository(
+    let signingIn = MatrixAuthenticationRepository.forTests(
       storeDirectory: registry.storeDirectory(for: first),
       sessionStore: sessionStore(first, items: WatchedKeychainItems(events: events)),
       lockHolderName: "tests")

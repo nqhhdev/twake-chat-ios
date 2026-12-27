@@ -48,10 +48,9 @@ struct SignOutStoreRemovalTests {
     lockHolderName: String = "tests", sessionStore: KeychainSessionStore? = nil,
     removal: Removal
   ) -> MatrixAuthenticationRepository {
-    MatrixAuthenticationRepository(
+    MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore ?? self.sessionStore,
-      lockHolderName: lockHolderName, removeStore: { try removal.remove($0) },
-      restoreClient: nil)
+      lockHolderName: lockHolderName, removeStore: { try removal.remove($0) })
   }
 
   @Test
@@ -64,7 +63,7 @@ struct SignOutStoreRemovalTests {
     let aliveAtRemoval = OSAllocatedUnfairLock<Bool?>(initialState: nil)
     let store = storeDirectory
     let sessionStore = sessionStore
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: store, sessionStore: sessionStore, lockHolderName: "tests",
       removeStore: { directory in
         let isAlive = watched.isAlive
@@ -74,7 +73,8 @@ struct SignOutStoreRemovalTests {
       restoreClient: { stored in
         let client = try await ClientProxy.restore(
           session: UserSessionMapper.sdkSession(from: stored), storeDirectory: store,
-          sessionStore: sessionStore, lockHolderName: "tests")
+          sessionStore: sessionStore, lockHolderName: "tests",
+          requestTimeout: TestLimits.slowRunner)
         watched.watch(client)
         return client
       })

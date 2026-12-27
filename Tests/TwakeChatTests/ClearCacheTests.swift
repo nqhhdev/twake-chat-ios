@@ -92,7 +92,7 @@ struct ClearCacheTests {
 
   private func repository() -> MatrixAuthenticationRepository {
     let changes = changes
-    return MatrixAuthenticationRepository(
+    return MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       onSessionChange: { changes.append($0) })
   }
@@ -129,6 +129,24 @@ struct ClearCacheTests {
 
   private func messagesSent(_ server: FakeHomeserver) -> Int {
     server.requests.filter { $0.contains("/send/m.room.message/") }.count
+  }
+
+  @Test func aCancelledOpenOfATimelineIsNotOneToRetry() async throws {
+    let server = try homeserver()
+    defer {
+      server.stop()
+      cleanUp()
+    }
+    let repository = repository()
+    try await signIn(repository)
+    let timeline = TimelineProxy(roomId: Self.roomId, authentication: repository)
+
+    let opening = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      _ = try await timeline.open()
+    }
+
+    await #expect(throws: TimelineError.requestFailed) { try await opening.value }
   }
 
   @Test

@@ -44,7 +44,6 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private var missingStoreSignOut: Task<Void, Never>?
   private var hasReportedSignOut = false
   private let signOutMarks: SignOutMarks
-  private static let serverLogoutLimit = Duration.seconds(5)
   private var pendingSSO: PendingSSOLogin?
   private var isSigningIn = false
   private let onSessionChange: @Sendable (SessionChange) -> Void
@@ -58,6 +57,9 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private let background: (any BackgroundAssertions)?
   private let retireLimit: Duration
   private let retireClock: any Clock<Duration>
+  private let logoutAnswerLimit: Duration
+  private let serverLogoutLimit: Duration
+  nonisolated let requestTimeout: Duration?
   private let removeStore: @Sendable (URL) throws -> Void
   private static let storeRemovalAttempts = 3
   private static let storeRemovalPause = Duration.milliseconds(200)
@@ -103,6 +105,9 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     listedUserId: @escaping @Sendable () -> String? = { nil },
     applyMediaPolicy: @escaping MediaPolicyApplier = MatrixAuthenticationRepository.applyToClient,
     retireClock: any Clock<Duration> = ContinuousClock(),
+    logoutAnswerLimit: Duration = ClientProxy.logoutAnswerLimit,
+    serverLogoutLimit: Duration = .seconds(5),
+    requestTimeout: Duration? = nil,
     removeStore: @escaping @Sendable (URL) throws -> Void = {
       try FileManager.default.removeItem(at: $0)
     },
@@ -122,6 +127,9 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.background = background
     self.retireLimit = retireLimit
     self.retireClock = retireClock
+    self.logoutAnswerLimit = logoutAnswerLimit
+    self.serverLogoutLimit = serverLogoutLimit
+    self.requestTimeout = requestTimeout
     self.removeStore = removeStore
     retentionSettings = MediaRetentionSettings(defaults: preferences)
     signOutMarks = SignOutMarks(defaults: preferences, slot: sessionStore.account)
@@ -135,7 +143,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
         try await ClientProxy.restore(
           session: UserSessionMapper.sdkSession(from: rediscovery.applied(to: stored)),
           storeDirectory: storeDirectory,
-          sessionStore: sessionStore, lockHolderName: lockHolderName)
+          sessionStore: sessionStore, lockHolderName: lockHolderName,
+          requestTimeout: requestTimeout)
       }
   }
 
@@ -167,7 +176,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       let (proxy, session) = try await ClientProxy.login(
         homeserver: homeserver, username: username, password: password,
         initialDeviceName: initialDeviceName, storeDirectory: storeDirectory,
-        sessionStore: sessionStore, lockHolderName: lockHolderName)
+        sessionStore: sessionStore, lockHolderName: lockHolderName,
+        requestTimeout: requestTimeout)
       let signedIn = try finishSignIn(proxy: proxy, session: session)
       await applyStoredMediaRetention(to: proxy)
       return signedIn
@@ -186,7 +196,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     do {
       let pending = try await ClientProxy.startSSO(
         homeserver: homeserver, identityProviderId: identityProviderId, redirectURL: redirectURL,
-        storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName)
+        storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
+        requestTimeout: requestTimeout)
       guard let url = pending.url else { throw AuthenticationError.unknown }
       pendingSSO = pending
       return url
@@ -422,7 +433,6 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   func logout(
     stopLimit: Duration,
     finalStopLimit: Duration = ClientProxy.syncStopLimit,
-    answerLimit: Duration = ClientProxy.logoutAnswerLimit,
     delayingStop: @escaping @Sendable () async -> Void
   ) async throws(AuthenticationError) {
     isLoggingOut = true
@@ -434,8 +444,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     var serverError: (any Error)?
     do {
       try await logOutOfServer(
-        stopLimit: stopLimit, finalStopLimit: finalStopLimit, answerLimit: answerLimit,
-        delayingStop: delayingStop)
+        stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
     } catch {
       serverError = error
     }
@@ -468,7 +477,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   }
 
   private func logOutOfServer(
-    stopLimit: Duration, finalStopLimit: Duration, answerLimit: Duration,
+    stopLimit: Duration, finalStopLimit: Duration,
     delayingStop: @escaping @Sendable () async -> Void
   ) async throws {
     var client = proxy
@@ -480,8 +489,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       client = try await restoredClient(for: stored)
     }
     try await client?.logout(
-      stopLimit: stopLimit, finalStopLimit: finalStopLimit, answerLimit: answerLimit,
-      delayingStop: delayingStop)
+      stopLimit: stopLimit, finalStopLimit: finalStopLimit, answerLimit: logoutAnswerLimit,
+      answerClock: retireClock, delayingStop: delayingStop)
   }
 
   private func logOutInScratchStore(
@@ -490,15 +499,20 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   ) async {
     let sessionStore = sessionStore
     let lockHolderName = lockHolderName
+    let answerLimit = logoutAnswerLimit
+    let answerClock = retireClock
+    let requestTimeout = requestTimeout
     let isDone = OSAllocatedUnfairLock(initialState: false)
     Task {
       let scratch = ScratchStores.claim()
       do {
         let client = try await ClientProxy.restore(
           session: UserSessionMapper.sdkSession(from: stored), storeDirectory: scratch,
-          sessionStore: sessionStore, lockHolderName: lockHolderName)
+          sessionStore: sessionStore, lockHolderName: lockHolderName,
+          requestTimeout: requestTimeout)
         try await client.logout(
-          stopLimit: stopLimit, finalStopLimit: finalStopLimit, delayingStop: delayingStop)
+          stopLimit: stopLimit, finalStopLimit: finalStopLimit, answerLimit: answerLimit,
+          answerClock: answerClock, delayingStop: delayingStop)
         await client.close()
       } catch {
         DebugLog.failure("logOutWithoutStore", error)
@@ -506,7 +520,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       ScratchStores.release(scratch)
       isDone.withLock { $0 = true }
     }
-    _ = await retireClock.whenReady(within: Self.serverLogoutLimit) {
+    _ = await retireClock.whenReady(within: serverLogoutLimit) {
       isDone.withLock { $0 } ? true : nil
     }
   }

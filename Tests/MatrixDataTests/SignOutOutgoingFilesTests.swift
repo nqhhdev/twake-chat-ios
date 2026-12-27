@@ -10,7 +10,7 @@ struct SignOutOutgoingFilesTests {
     let account = OutgoingFiles.directory(for: "signout-\(UUID().uuidString)")
     let folder = try OutgoingFiles.newFolder(in: account)
     try Data([1]).write(to: folder.appending(path: "picked.jpg"))
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: FileManager.default.temporaryDirectory.appending(path: "store-\(UUID())"),
       sessionStore: KeychainSessionStore(
         service: "app.twake.ios.chat.tests.signout", accessGroup: "tests",

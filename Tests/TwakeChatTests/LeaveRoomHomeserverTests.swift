@@ -84,7 +84,7 @@ struct LeaveRoomHomeserverTests {
   }
 
   private func openedRoom() async throws -> (MatrixAuthenticationRepository, TimelineProxy) {
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
     _ = try #require(try await repository.restoreSession())
     let client = try #require(await repository.clientProxy)

@@ -199,7 +199,7 @@ struct MessageIndexStorageTests {
     let index = makeIndex(at: url, leftRooms: rooms)
     await index.record([entry("$s", secret, room: "!gone")])
     rooms.leave("!gone")
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: try folder(),
       sessionStore: KeychainSessionStore(
         service: "app.twake.ios.chat.tests.index", accessGroup: "tests",
@@ -212,7 +212,7 @@ struct MessageIndexStorageTests {
     let url = try database()
     let index = makeIndex(at: url)
     await index.record([entry("$s", secret, room: "!back")])
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: try folder(),
       sessionStore: KeychainSessionStore(
         service: "app.twake.ios.chat.tests.index", accessGroup: "tests",

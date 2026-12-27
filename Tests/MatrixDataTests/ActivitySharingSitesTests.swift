@@ -9,7 +9,7 @@ struct ActivitySharingSitesTests {
   private func repository(sharing: Bool) throws -> MatrixAuthenticationRepository {
     let store = FileManager.default.temporaryDirectory.appending(path: "store-\(UUID())")
     try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: store,
       sessionStore: KeychainSessionStore(
         service: "app.twake.ios.chat.tests.sharing", accessGroup: "tests",

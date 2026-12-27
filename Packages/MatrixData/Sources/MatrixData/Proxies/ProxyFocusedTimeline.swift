@@ -53,6 +53,7 @@ final class FocusKeys: Sendable {
 
 final class ProxyFocusedTimeline: Domain.FocusedTimeline {
   static let attempts = 3
+  static let buildLimit: Duration = .seconds(15)
   static let firstListLimit: Duration = .seconds(5)
 
   let items: AsyncStream<[Domain.TimelineItem]>
@@ -78,15 +79,21 @@ final class ProxyFocusedTimeline: Domain.FocusedTimeline {
 
   static func open(
     on target: String, keys: FocusKeys,
-    build: @Sendable (_ key: String) async throws -> any FocusSource
+    build: @escaping @Sendable (_ key: String) async throws -> any FocusSource
   ) async throws -> ProxyFocusedTimeline? {
     for _ in 0..<attempts {
+      try Task.checkCancellation()
       guard let key = keys.claim(for: target) else { return nil }
+      let building = Task { try await build(key) }
       let source: any FocusSource
       do {
-        source = try await build(key)
+        source = try await withTimeout(buildLimit) { try await building.value }
       } catch {
-        if !(error is WaitTimeout) { keys.giveBack(key) }
+        if Task.isCancelled {
+          giveBack(key, to: keys, after: building)
+        } else if !(error is WaitTimeout) {
+          keys.giveBack(key)
+        }
         throw error
       }
       let rest: AsyncStream<[Domain.TimelineItem]>
@@ -100,6 +107,7 @@ final class ProxyFocusedTimeline: Domain.FocusedTimeline {
         rest = lists
       } catch {
         await source.stop()
+        if Task.isCancelled { keys.giveBack(key) }
         throw error
       }
       keys.note(first)
@@ -110,6 +118,15 @@ final class ProxyFocusedTimeline: Domain.FocusedTimeline {
       if key == target { return nil }
     }
     return nil
+  }
+
+  private static func giveBack(
+    _ key: String, to keys: FocusKeys, after building: Task<any FocusSource, any Error>
+  ) {
+    Task {
+      if let late = try? await building.value { await late.stop() }
+      keys.giveBack(key)
+    }
   }
 
   func loadOlder() async throws(TimelineError) -> Bool {
