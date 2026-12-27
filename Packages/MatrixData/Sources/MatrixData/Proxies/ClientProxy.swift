@@ -135,14 +135,19 @@ public final class ClientProxy: Sendable {
   }
 
   func room(id: String, timeout: Duration = .seconds(10)) async throws -> Room? {
-    if let room = try client.getRoom(roomId: id) { return room }
+    if let room = try processedRoom(id: id) { return room }
     let deadline = ContinuousClock.now + timeout
     _ = try await startSync()
-    while true {
-      if let room = try client.getRoom(roomId: id) { return room }
-      guard ContinuousClock.now < deadline else { return nil }
+    while ContinuousClock.now < deadline {
+      if let room = try processedRoom(id: id) { return room }
       try await Task.sleep(for: Self.roomPollPause)
     }
+    return try client.getRoom(roomId: id)
+  }
+
+  private func processedRoom(id: String) throws -> Room? {
+    guard let room = try client.getRoom(roomId: id), room.displayName() != nil else { return nil }
+    return room
   }
 
   private static let roomPollPause: Duration = .milliseconds(100)
