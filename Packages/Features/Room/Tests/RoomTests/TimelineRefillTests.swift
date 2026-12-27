@@ -199,12 +199,17 @@ struct TimelineRefillTests {
     repository.publish(messages(200))
     await waitUntil { viewModel.state == .loaded(messages(200)) }
     show(viewModel, visibleRows: visibleRows)
-    await waitUntil(within: .seconds(20)) { visibleRows.isOnScreen("200") }
+    await waitUntil { visibleRows.isOnScreen("200") }
     let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
 
-    scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
-    await waitUntil(within: .seconds(20)) { !visibleRows.isOnScreen("200") }
-    await waitUntil(within: .seconds(20)) {
+    await waitUntil {
+      scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
+      return !visibleRows.isOnScreen("200")
+    }
+    #expect(
+      !visibleRows.isOnScreen("200"),
+      "offset \(scroll.contentOffset.y) frame \(String(describing: visibleRows.frames["200"]))")
+    await waitUntil {
       let bottom =
         scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
       scroll.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
