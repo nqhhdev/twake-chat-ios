@@ -64,11 +64,7 @@ struct ListPositionTests {
 
   @Test func onlyTheNewestFollowsTheNewest() {
     for state in Self.states {
-      let follows =
-        switch state {
-        case .unplaced, .seeking, .newest: true
-        case .target, .reader: false
-        }
+      let follows = state == Self.newest || state == Self.kept
       #expect(state.allows(.followNewest, isAtBottom: true) == follows)
       #expect(!state.allows(.followNewest, isAtBottom: false))
       #expect(state.allows(.keepPlace, isAtBottom: true) == (state.target == nil))
@@ -81,6 +77,9 @@ struct ListPositionTests {
   @Test func aDividerThatComesLateWithANewFirstRowIsNotLeftForTheNewest() {
     let jumped = ListPosition.seeking.after(.target(Self.unread))
 
+    #expect(!ListPosition.seeking.allows(.followNewest, isAtBottom: true))
+    #expect(!Self.fresh.allows(.followNewest, isAtBottom: true))
+    #expect(!jumped.allows(.returnWhenEmpty, isAtBottom: false))
     #expect(!jumped.allows(.followNewest, isAtBottom: true))
     #expect(!jumped.after(.arrived(atBottom: false)).allows(.followNewest, isAtBottom: true))
   }

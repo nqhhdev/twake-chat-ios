@@ -26,10 +26,7 @@ enum ListPosition: Equatable {
   }
 
   var followsNewest: Bool {
-    switch self {
-    case .unplaced, .seeking, .newest: true
-    case .target, .reader: false
-    }
+    if case .newest = self { true } else { false }
   }
 
   var savesPlace: Bool {
