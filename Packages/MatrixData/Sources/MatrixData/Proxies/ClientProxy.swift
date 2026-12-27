@@ -137,7 +137,7 @@ public final class ClientProxy: Sendable {
   func room(id: String, timeout: Duration = .seconds(10)) async throws -> Room? {
     if let room = try client.getRoom(roomId: id) { return room }
     let deadline = ContinuousClock.now + timeout
-    try await withTimeout(timeout) { _ = try await self.startSync() }
+    _ = try await startSync()
     while true {
       if let room = try client.getRoom(roomId: id) { return room }
       guard ContinuousClock.now < deadline else { return nil }
