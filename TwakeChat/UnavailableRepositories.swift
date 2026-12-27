@@ -65,6 +65,7 @@ struct UnavailableAccountSettings: AccountSettingsRepository {
   func blockedUsers() async throws(SettingsError) -> [BlockedUser] { [] }
   func unblock(userId: String) async throws(SettingsError) { throw .notSignedIn }
   func recoveryStatus() async -> RecoveryStatus { .unknown }
+  func savesKeysOnLogOut() async -> Bool { false }
   func recover(recoveryKey: String) async throws(SettingsError) { throw .notSignedIn }
   func isDeviceVerified() async -> Bool { false }
   func enableRecovery() async throws(SettingsError) -> String { throw .notSignedIn }

@@ -137,6 +137,22 @@ struct CallWindowTests {
     await center.end()
   }
 
+  @Test func aPromptShownAtTheFirstRenderMinimizesTheCall() async throws {
+    let (app, anchor) = try appWindow()
+    defer { app.isHidden = true }
+    let center = CallCenter()
+    await center.start(
+      ActiveCall(session: BlankSession(), title: "Room"), roomId: "!r", system: nil)
+    let prompts = Prompts()
+    prompts.shown = [false, true]
+    app.rootViewController = UIHostingController(
+      rootView: Screen(center: center, prompts: prompts))
+    app.rootViewController?.view.addSubview(anchor)
+    app.layoutIfNeeded()
+    await waitUntil { center.isMinimized }
+    await center.end()
+  }
+
   @Test func theCallCenterIsReleasedAfterItsCall() async throws {
     let (app, anchor) = try appWindow()
     defer { app.isHidden = true }

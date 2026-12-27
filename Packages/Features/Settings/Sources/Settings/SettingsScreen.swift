@@ -138,10 +138,21 @@ public struct SettingsScreen: View {
         Button(role: .destructive) {
           isConfirmingLogout = true
         } label: {
-          Label(localized("Logout"), systemImage: "rectangle.portrait.and.arrow.right")
-            .foregroundStyle(SysColors.error)
+          if let progress = viewModel.logOutProgress {
+            Label {
+              Text(progress).foregroundStyle(SysColors.textSecondary)
+            } icon: {
+              ProgressView()
+            }
+          } else {
+            Label(localized("Logout"), systemImage: "rectangle.portrait.and.arrow.right")
+              .foregroundStyle(SysColors.error)
+          }
         }
         .disabled(viewModel.isLoggingOut)
+        .onChange(of: viewModel.logOutProgress) { _, progress in
+          if let progress { AccessibilityNotification.Announcement(progress).post() }
+        }
         .accessibilityIdentifier(A11yIdentifiers.settings.logout)
         if let message = viewModel.errorMessage {
           Text(message).foregroundStyle(SysColors.error)

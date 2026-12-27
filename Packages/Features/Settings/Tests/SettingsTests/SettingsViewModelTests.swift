@@ -154,6 +154,26 @@ struct SettingsViewModelTests {
     #expect(viewModel.errorMessage == "Could not log out. Please try again.")
   }
 
+  @Test(arguments: [(true, "Saving your message keys…"), (false, "Logging out…")])
+  func loggingOutSaysWhatItIsDoing(savesKeys: Bool, text: String) async {
+    let repository = FakeAccountSettingsRepository()
+    repository.savesKeys = savesKeys
+    let started = AsyncStream<Void>.makeStream()
+    let finish = AsyncStream<Void>.makeStream()
+    let viewModel = SettingsViewModel(userId: "@alice:example.org", repository: repository) {
+      started.continuation.yield()
+      for await _ in finish.stream { break }
+      return true
+    }
+    let logOut = Task { await viewModel.logOut() }
+    for await _ in started.stream { break }
+    #expect(viewModel.logOutProgress == text)
+
+    finish.continuation.yield()
+    await logOut.value
+    #expect(viewModel.logOutProgress == nil)
+  }
+
   @Test func renamingChangesTheDisplayName() async {
     let repository = FakeAccountSettingsRepository()
     let viewModel = viewModel(repository)

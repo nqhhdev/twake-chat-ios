@@ -246,6 +246,15 @@ public final class FakeAccountSettingsRepository: AccountSettingsRepository, @un
   }
   public func recoveryStatus() async -> RecoveryStatus { status }
 
+  private var _savesKeys = false
+
+  public var savesKeys: Bool {
+    get { lock.withLock { _savesKeys } }
+    set { lock.withLock { _savesKeys = newValue } }
+  }
+
+  public func savesKeysOnLogOut() async -> Bool { savesKeys }
+
   private var _isVerified = true
 
   public var isVerified: Bool {

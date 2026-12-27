@@ -646,8 +646,9 @@ private struct StopsVoiceOnLeavingRoom: ViewModifier {
 
 extension View {
   func minimizesCall(_ center: CallCenter, when prompts: [Bool]) -> some View {
-    onChange(of: prompts) { old, new in
-      if zip(old, new).contains(where: { !$0 && $1 }) { center.minimize() }
+    onChange(of: prompts, initial: true) { old, new in
+      let isFirst = old == new
+      if zip(old, new).contains(where: { $1 && (isFirst || !$0) }) { center.minimize() }
     }
   }
 }
