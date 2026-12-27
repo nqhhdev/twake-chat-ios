@@ -56,6 +56,8 @@ public protocol AccountSettingsRepository: Sendable {
 
   func recoveryStatus() async -> RecoveryStatus
 
+  func savesKeysOnLogOut() async -> Bool
+
   /// Restores the keys from the backup with the recovery key, so older encrypted messages can be read.
   func recover(recoveryKey: String) async throws(SettingsError)
 

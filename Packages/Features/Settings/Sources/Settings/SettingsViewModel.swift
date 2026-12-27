@@ -28,6 +28,7 @@ public final class SettingsViewModel {
   public private(set) var newRecoveryKey: String?
   public private(set) var didRecover = false
   public private(set) var isLoggingOut = false
+  public private(set) var logOutProgress: String?
   /// How chats show room events (Flutter Chat settings); every change is saved on this device at once.
   public var chatDisplay: ChatDisplaySettings {
     didSet { if chatDisplay != oldValue { chatDisplayStore?.save(chatDisplay) } }
@@ -686,8 +687,14 @@ public final class SettingsViewModel {
   public func logOut() async {
     guard !isLoggingOut else { return }
     isLoggingOut = true
-    defer { isLoggingOut = false }
+    defer {
+      isLoggingOut = false
+      logOutProgress = nil
+    }
     errorMessage = nil
+    logOutProgress =
+      await repository.savesKeysOnLogOut()
+      ? localized("Saving your message keys…") : localized("Logging out…")
     if await !logOutAction() { errorMessage = localized("Could not log out. Please try again.") }
   }
 

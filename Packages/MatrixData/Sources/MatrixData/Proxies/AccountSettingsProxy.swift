@@ -97,6 +97,10 @@ public actor AccountSettingsProxy: AccountSettingsRepository {
     }
   }
 
+  public func savesKeysOnLogOut() async -> Bool {
+    await clientProxy()?.client.encryption().backupState() == .enabled
+  }
+
   public func recover(recoveryKey: String) async throws(SettingsError) {
     guard let client = await clientProxy() else { throw .notSignedIn }
     do {

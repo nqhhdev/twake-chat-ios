@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Saving your message keys…": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Enregistrement de vos clés de messages…"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang lưu khóa tin nhắn của bạn…"}}
+      }
+    },
+    "Logging out…": {
+      "localizations": {
+        "fr": {"stringUnit": {"state": "translated", "value": "Déconnexion…"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đang đăng xuất…"}}
+      }
+    },
     "Record logs": {
       "localizations": {
         "fr": {"stringUnit": {"state": "translated", "value": "Enregistrer les journaux"}},
