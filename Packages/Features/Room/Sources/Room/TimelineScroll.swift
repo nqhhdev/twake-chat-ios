@@ -471,7 +471,7 @@ private struct TracksFrame: ViewModifier {
   let rowId: String
   let space: String
   let visibleRows: VisibleRows
-  let changed: () -> Void
+  let changed: @MainActor () -> Void
 
   func body(content: Content) -> some View {
     let space = space
