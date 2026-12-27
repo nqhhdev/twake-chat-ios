@@ -110,7 +110,9 @@ struct TimelineScroll: View {
             .frame(width: columnWidth, alignment: .leading)
             .simultaneousGesture(TapGesture().onEnded { viewModel.readerEngaged() })
             .modifier(
-              TracksFrame(rowId: row.id, space: Self.contentSpace, visibleRows: visibleRows)
+              TracksFrame(
+                rowId: row.id, space: Self.contentSpace, visibleRows: visibleRows,
+                changed: lookAgain)
             )
             .transition(animatesAppend ? Self.insertion(for: row) : .identity)
         }
@@ -137,12 +139,6 @@ struct TimelineScroll: View {
     .task(id: viewModel.listPosition.target) {
       if let target = viewModel.listPosition.target { await settle(on: target) }
     }
-    .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
-      visibleRows.ids = Set(ids)
-      visibleRows.noteShown(messageRowIds)
-      if ids.contains(RoomViewModel.unreadDividerId) { viewModel.firstUnreadShown() }
-      updateDividerPosition()
-    }
     .onScrollPhaseChange { _, phase in
       isAtRest = phase == .idle
       if isAtRest { viewModel.listCameToRest() }
@@ -152,6 +148,7 @@ struct TimelineScroll: View {
         if isNearTop || isNearBottom { pulls += 1 }
       } else if phase == .idle {
         if isAtBottom { settleAtBottom() }
+        lookAgain()
         didInteract = false
         rememberPlace()
       }
@@ -191,6 +188,7 @@ struct TimelineScroll: View {
       geometry.visibleRect
     } action: { _, visible in
       visibleRows.viewport = visible
+      lookAgain()
     }
     .task(id: topRequest) {
       if topRequest != nil { await viewModel.loadOlderAtTop() }
@@ -210,6 +208,7 @@ struct TimelineScroll: View {
     // the newest message when nothing of the content is in view.
     .modifier(
       ReturnsToNewestWhenEmpty {
+        guard visibleRows.onScreen(messageRowIds).isEmpty else { return }
         move(.returnWhenEmpty) { position.scrollTo(edge: .bottom) }
         move(.returnToMessages) { showMessagesAgain() }
       }
@@ -302,6 +301,14 @@ struct TimelineScroll: View {
     }
   }
 
+  private func lookAgain() {
+    if isAtRest || didInteract, visibleRows.isOnScreen(RoomViewModel.unreadDividerId) {
+      viewModel.firstUnreadShown()
+    }
+    visibleRows.noteShown(messageRowIds)
+    updateDividerPosition()
+  }
+
   private func showMessagesAgain() {
     guard let row = visibleRows.rowToReturnTo(messages: messageRowIds) else { return }
     scroll(to: row, anchorY: RoomMetrics.topAnchor.y)
@@ -341,7 +348,7 @@ struct TimelineScroll: View {
     while true {
       try? await Task.sleep(for: RestoreScroll.interval)
       guard !Task.isCancelled, viewModel.listPosition.target == target else { return }
-      let frame = visibleRows.ids.contains(target.rowId) ? visibleRows.frames[target.rowId] : nil
+      let frame = visibleRows.isOnScreen(target.rowId) ? visibleRows.frames[target.rowId] : nil
       switch restore.next(isShown: frame != nil && isAtRest) {
       case .wait:
         continue
@@ -357,9 +364,12 @@ struct TimelineScroll: View {
                 viewportHeight: visibleRows.viewport.height))
           }
         }
-        return viewModel.restoreSettled(isAtBottom: isAtBottom)
+        viewModel.restoreSettled(isAtBottom: isAtBottom)
+        return lookAgain()
       case .giveUp:
-        if visibleRows.ids.isEmpty { move(.target) { position.scrollTo(edge: .bottom) } }
+        if visibleRows.onScreen(messageRowIds).isEmpty {
+          move(.target) { position.scrollTo(edge: .bottom) }
+        }
         return viewModel.restoreMissed()
       }
     }
@@ -378,7 +388,7 @@ struct TimelineScroll: View {
     let rows = viewModel.rows
     let above: Bool
     if let divider = rows.firstIndex(where: { $0.id == RoomViewModel.unreadDividerId }),
-      let top = rows.firstIndex(where: { visibleRows.ids.contains($0.id) })
+      let top = rows.firstIndex(where: { visibleRows.isOnScreen($0.id) })
     {
       above = divider < top
     } else {
@@ -389,7 +399,7 @@ struct TimelineScroll: View {
 
   /// Whether the viewport lies wholly above or below the content, so no row is in view.
   static func showsNothing(visible: CGRect, contentHeight: CGFloat) -> Bool {
-    contentHeight > 0 && (visible.minY >= contentHeight || visible.maxY <= 0)
+    ScrollExtent(visible: visible, contentHeight: contentHeight).showsNothing
   }
 
   static func awaitsReturnToNewest(showsNothing: Bool, phase: ScrollPhase) -> Bool {
@@ -433,6 +443,7 @@ private struct ReturnsToNewestWhenEmpty: ViewModifier {
   let goToNewest: @MainActor () -> Void
   @State private var phase = ScrollPhase.idle
   @State private var isShowingNothing = false
+  @State private var latest = LatestScrollExtent()
 
   private var awaitsReturn: Bool {
     TimelineScroll.awaitsReturnToNewest(showsNothing: isShowingNothing, phase: phase)
@@ -441,16 +452,16 @@ private struct ReturnsToNewestWhenEmpty: ViewModifier {
   func body(content: Content) -> some View {
     content
       .onScrollPhaseChange { _, phase in self.phase = phase }
-      .onScrollGeometryChange(for: Bool.self) { geometry in
-        TimelineScroll.showsNothing(
-          visible: geometry.visibleRect, contentHeight: geometry.contentSize.height)
-      } action: { _, showsNothing in
-        isShowingNothing = showsNothing
+      .onScrollGeometryChange(for: ScrollExtent.self) { geometry in
+        ScrollExtent(visible: geometry.visibleRect, contentHeight: geometry.contentSize.height)
+      } action: { _, extent in
+        latest.value = extent
+        if extent.showsNothing != isShowingNothing { isShowingNothing = extent.showsNothing }
       }
       .task(id: awaitsReturn) {
         guard awaitsReturn else { return }
         try? await Task.sleep(for: Self.restBeforeReturn)
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, latest.value.showsNothing else { return }
         goToNewest()
       }
   }
@@ -460,6 +471,7 @@ private struct TracksFrame: ViewModifier {
   let rowId: String
   let space: String
   let visibleRows: VisibleRows
+  let changed: () -> Void
 
   func body(content: Content) -> some View {
     let space = space
@@ -467,7 +479,13 @@ private struct TracksFrame: ViewModifier {
       proxy.frame(in: .named(space))
     } action: { frame in
       visibleRows.frames[rowId] = frame
+      changed()
     }
+    .onAppear {
+      visibleRows.appeared(rowId)
+      changed()
+    }
+    .onDisappear { visibleRows.disappeared(rowId) }
   }
 }
 

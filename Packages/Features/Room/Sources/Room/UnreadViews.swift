@@ -2,13 +2,23 @@ import DesignSystem
 import SwiftUI
 
 final class VisibleRows {
-  var ids: Set<String> = []
+  private var gone: Set<String> = []
   var frames: [String: CGRect] = [:]
   var viewport = CGRect.zero
   private var lastShownId: String?
 
+  func appeared(_ rowId: String) {
+    gone.remove(rowId)
+  }
+
+  func disappeared(_ rowId: String) {
+    gone.insert(rowId)
+  }
+
+  func isLaidOut(_ rowId: String) -> Bool { !gone.contains(rowId) }
+
   func noteShown(_ messages: [String]) {
-    lastShownId = messages.first(where: ids.contains) ?? lastShownId
+    lastShownId = onScreen(messages).first ?? lastShownId
   }
 
   func rowToReturnTo(messages: [String]) -> String? {

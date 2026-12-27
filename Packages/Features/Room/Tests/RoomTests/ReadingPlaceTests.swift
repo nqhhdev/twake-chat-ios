@@ -10,7 +10,6 @@ struct ReadingPlaceTests {
   private func rows(top: CGFloat, height: CGFloat = 100) -> VisibleRows {
     let rows = VisibleRows()
     rows.viewport = CGRect(x: 0, y: top, width: 400, height: 600)
-    rows.ids = Set(old)
     for (index, id) in old.enumerated() {
       rows.frames[id] = CGRect(x: 0, y: CGFloat(index) * height, width: 400, height: height)
     }
@@ -51,7 +50,7 @@ struct ReadingPlaceTests {
 
   @Test func aRowCutOffAtTheTopWithNoOtherIsAnchoredAtTheTop() {
     let rows = rows(top: 50)
-    rows.ids = ["a"]
+    for id in ["b", "c", "d"] { rows.disappeared(id) }
 
     #expect(place(rows)?.anchorY == 0)
   }
@@ -88,11 +87,53 @@ struct ReadingPlaceTests {
 
   @Test func rowsOffTheScreenAndRowsNoLongerShownAreNotThePlace() {
     let rows = rows(top: 150)
-    rows.ids = ["c", "d"]
+    rows.disappeared("b")
 
     #expect(rows.onScreen(old) == ["c", "d"])
-    rows.ids = Set(old)
+    rows.appeared("b")
     #expect(rows.onScreen(old) == ["b", "c", "d"])
+  }
+
+  @Test func rowsAddedAboveAreSeenByTheirFramesWithoutAnyCallback() {
+    let rows = rows(top: 0)
+    rows.viewport = CGRect(x: 0, y: 3000, width: 400, height: 600)
+    rows.frames["a"] = CGRect(x: 0, y: 3000, width: 400, height: 100)
+    var restore = RestoreScroll()
+
+    #expect(rows.isOnScreen("a"))
+    #expect(restore.next(isShown: rows.isOnScreen("a")) == .place)
+  }
+
+  @Test func anOldFrameOfARowThatIsNotLaidOutDoesNotCount() {
+    let rows = rows(top: 0)
+    rows.disappeared("a")
+
+    #expect(!rows.isOnScreen("a"))
+    #expect(rows.placeToSave(messages: ["a"]) == nil)
+  }
+
+  @Test func aRowTallerThanTheScreenIsOnIt() {
+    let rows = rows(top: 800, height: 2000)
+
+    #expect(rows.onScreen(old) == ["a"])
+  }
+
+  @Test func nothingIsOnAScreenWithoutRows() {
+    let rows = rows(top: 5000)
+
+    #expect(rows.onScreen(old).isEmpty)
+    #expect(VisibleRows().onScreen(old).isEmpty)
+  }
+
+  @Test func theEmptyScreenIsAskedAboutAgainWhenItFires() {
+    let latest = LatestScrollExtent()
+    latest.value = ScrollExtent(
+      visible: CGRect(x: 0, y: 9000, width: 400, height: 600), contentHeight: 8000)
+    #expect(latest.value.showsNothing)
+
+    latest.value.visible.origin.y = 7000
+
+    #expect(!latest.value.showsNothing)
   }
 
   @Test func aMessageThatLeftTheListGivesItsPlaceToTheNextOne() {

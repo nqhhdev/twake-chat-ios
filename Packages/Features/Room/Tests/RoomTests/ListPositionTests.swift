@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 
 @testable import Room
@@ -102,9 +103,10 @@ struct ListPositionTests {
   @Test func anEmptyViewGoesBackToTheRowThatWasShownLast() {
     let rows = VisibleRows()
     #expect(rows.rowToReturnTo(messages: ["a", "b"]) == "a")
-    rows.ids = ["b"]
+    rows.viewport = CGRect(x: 0, y: 100, width: 400, height: 100)
+    rows.frames["b"] = CGRect(x: 0, y: 100, width: 400, height: 100)
     rows.noteShown(["a", "b", "c"])
-    rows.ids = []
+    rows.viewport = CGRect(x: 0, y: 900, width: 400, height: 100)
     rows.noteShown(["a", "b", "c"])
 
     #expect(rows.rowToReturnTo(messages: ["z", "a", "b", "c"]) == "b")

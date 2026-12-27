@@ -1,5 +1,18 @@
 import CoreGraphics
 
+struct ScrollExtent: Equatable {
+  var visible = CGRect.zero
+  var contentHeight: CGFloat = 0
+
+  var showsNothing: Bool {
+    contentHeight > 0 && (visible.minY >= contentHeight || visible.maxY <= 0)
+  }
+}
+
+final class LatestScrollExtent {
+  var value = ScrollExtent()
+}
+
 struct ReadingPlace: Equatable {
   let rowId: String
   let anchorY: CGFloat
@@ -16,11 +29,13 @@ extension VisibleRows {
     return min(max(distance / room, 0), 1)
   }
 
+  func isOnScreen(_ rowId: String) -> Bool {
+    guard isLaidOut(rowId), let frame = frames[rowId] else { return false }
+    return frame.maxY > viewport.minY + Self.readableHeight && frame.minY < viewport.maxY
+  }
+
   func onScreen(_ rowIds: [String]) -> [String] {
-    rowIds.filter { id in
-      guard ids.contains(id), let frame = frames[id] else { return false }
-      return frame.maxY > viewport.minY + Self.readableHeight && frame.minY < viewport.maxY
-    }
+    rowIds.filter(isOnScreen)
   }
 
   func readingPlace(messages: [String], old: [String], new: [String]) -> ReadingPlace? {
