@@ -121,6 +121,7 @@ struct ChatShell: View {
               on: level, isRoomPushed: isRoomPushed, isTwoColumn: layout.isTwoColumn,
               holdsNothingUnsaved: room.holdsNothingUnsaved)
           else { continue }
+          room.leaveChat()
           self.room = nil
         }
       }
@@ -149,12 +150,14 @@ struct ChatShell: View {
         Task { await openWhenKnown(roomId, name: fallbackName, thread: threadId) }
       }
       .onChange(of: isRoomPushed) { _, pushed in
-        if !pushed { room?.leaveChat() }
+        if Self.leavesRoom(isRoomPushed: pushed, isTwoColumn: layout.isTwoColumn) {
+          room?.leaveChat()
+        }
       }
       .onDisappear { room?.leaveChat() }
       .onChange(of: chatList.leftRoomIds) { old, left in
         for roomId in left.subtracting(old) { push.roomLeft?(roomId) }
-        if let room, left.contains(room.roomId) { room.leaveChat() }
+        Self.close($room, pushed: $isRoomPushed, ifIn: left.subtracting(old))
       }
       .onChange(of: scenePhase) { _, phase in
         if phase == .active { Task { await chatList.retryUndecryptedPreviews() } }
@@ -511,6 +514,17 @@ struct ChatShell: View {
     holdsNothingUnsaved: Bool
   ) -> Bool {
     level == .critical && !isRoomPushed && !isTwoColumn && holdsNothingUnsaved
+  }
+
+  static func leavesRoom(isRoomPushed: Bool, isTwoColumn: Bool) -> Bool {
+    !isRoomPushed && !isTwoColumn
+  }
+
+  static func close(
+    _ room: Binding<RoomViewModel?>, pushed: Binding<Bool>, ifIn left: Set<String>
+  ) {
+    guard let roomId = room.wrappedValue?.roomId, left.contains(roomId) else { return }
+    close(room, pushed: pushed)
   }
 
   private static func close(_ room: Binding<RoomViewModel?>, pushed: Binding<Bool>) {

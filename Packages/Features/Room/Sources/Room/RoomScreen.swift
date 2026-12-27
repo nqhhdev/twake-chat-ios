@@ -25,6 +25,7 @@ public struct RoomScreen: View {
   /// The room's Meet calls (#92); `nil` when the app gave no call repository.
   @State private var calls: MeetCallViewModel?
   @State private var roomCall: RoomCallViewModel?
+  @State private var screenId = UUID()
   @Environment(\.scenePhase) private var scenePhase
   private let meetCalls: (any MeetCallRepository)?
   private let callCenter: CallCenter
@@ -272,10 +273,9 @@ public struct RoomScreen: View {
         Task { await viewModel.composerDidLeave() }
       }
     }
-    .onAppear { viewModel.isOnScreen = true }
+    .onAppear { viewModel.screenAppeared(screenId) }
     .onDisappear {
-      viewModel.isOnScreen = false
-      viewModel.chatWasCovered()
+      viewModel.screenDisappeared(screenId)
       viewModel.cancelPictureCopy()
       Task { await viewModel.composerDidLeave() }
     }
@@ -408,11 +408,13 @@ public struct RoomScreen: View {
         Task { await viewModel.jump(toEvent: eventId, maxPages: 50) }
       }
     }
-    .task(id: viewModel.roomId) { await viewModel.start() }
     .onReceive(
       NotificationCenter.default.publisher(
         for: UIApplication.didReceiveMemoryWarningNotification)
-    ) { _ in viewModel.dropEmoteImagesOffScreen() }
+    ) { _ in
+      viewModel.dropEmoteImagesOffScreen()
+      viewModel.releaseCoveredTimeline()
+    }
     // Cancels the 15 s poll when the scene leaves the foreground (issue #111).
     .task(id: presenceTaskID) {
       guard isSceneActive else { return }
@@ -478,7 +480,7 @@ public struct RoomScreen: View {
       } description: {
         Text(localized("The chat may still be syncing. Try again in a moment."))
       } actions: {
-        Button(localized("Retry")) { Task { await viewModel.start() } }
+        Button(localized("Retry")) { viewModel.openOwnTimeline() }
       }
     case .loaded:
       TimelineScroll(
