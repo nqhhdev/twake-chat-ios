@@ -1,4 +1,5 @@
 import CoreGraphics
+import SwiftUI
 import Testing
 
 @testable import Room
@@ -93,24 +94,38 @@ struct ListPositionTests {
     #expect(!jumped.after(.arrived(atBottom: false)).allows(.followNewest, isAtBottom: true))
   }
 
-  @Test func anUntouchedRestCountsOnlyForAReaderWhoWasNotFollowing() {
+  @MainActor
+  @Test func aRestAtTheBottomCountsWithATouchOrForAReaderWhoWasNotFollowing() {
     for state in Self.states {
-      #expect(state.settlesAtBottom(touched: true))
-      #expect(state.settlesAtBottom(touched: false) == (state == .reader))
+      for phase in [ScrollPhase.idle, .interacting, .animating] {
+        for isAtBottom in [true, false] {
+          for touched in [true, false] {
+            let rests = TimelineScroll.restsAtBottom(
+              phase: phase, isAtBottom: isAtBottom, touched: touched, position: state)
+            #expect(rests == (phase == .idle && isAtBottom && (touched || state == .reader)))
+          }
+        }
+      }
     }
+  }
+
+  @Test func anEmptyScreenIsTriedAFewTimesAndTheLastGoesToTheNewest() {
+    #expect(
+      (1...4).map { EmptyScreenReturn.step(onTry: $0) }
+        == [.toThePlace, .toThePlace, .toTheNewest, nil])
   }
 
   @Test func anEmptyViewGoesBackToTheRowThatWasShownLast() {
     let rows = VisibleRows()
-    #expect(rows.rowToReturnTo(messages: ["a", "b"]) == "a")
+    #expect(rows.rowToReturnTo(rows: ["a", "b"]) == "a")
     rows.viewport = CGRect(x: 0, y: 100, width: 400, height: 100)
     rows.frames["b"] = CGRect(x: 0, y: 100, width: 400, height: 100)
-    rows.noteShown(["a", "b", "c"])
+    rows.noteShown(rows.shownRows())
     rows.viewport = CGRect(x: 0, y: 900, width: 400, height: 100)
-    rows.noteShown(["a", "b", "c"])
+    rows.noteShown(rows.shownRows())
 
-    #expect(rows.rowToReturnTo(messages: ["z", "a", "b", "c"]) == "b")
-    #expect(rows.rowToReturnTo(messages: ["y", "z"]) == "y")
+    #expect(rows.rowToReturnTo(rows: ["z", "a", "b", "c"]) == "b")
+    #expect(rows.rowToReturnTo(rows: ["y", "z"]) == "y")
   }
 
   @Test func nothingIsSavedBeforeAReopenedChatPlacedItsList() {

@@ -188,6 +188,33 @@ struct TimelineRefillTests {
     await close(repository, task)
   }
 
+  @Test func aRowThatLeftTheScreenAndCameBackIsSeenAgain() async throws {
+    let visibleRows = VisibleRows()
+    let repository = FakeTimelineRepository()
+    let viewModel = RoomViewModel(
+      roomId: "!room:example.org", roomName: "Team", repository: repository,
+      media: FakeMediaRepository())
+    let task = Task { await viewModel.start() }
+    await waitUntil { repository.calls.contains(.open) }
+    repository.publish(messages(200))
+    await waitUntil { viewModel.state == .loaded(messages(200)) }
+    show(viewModel, visibleRows: visibleRows)
+    await waitUntil(within: .seconds(20)) { visibleRows.isOnScreen("200") }
+    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
+
+    scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
+    await waitUntil(within: .seconds(20)) { !visibleRows.isOnScreen("200") }
+    await waitUntil(within: .seconds(20)) {
+      let bottom =
+        scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+      scroll.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+      return visibleRows.isOnScreen("200")
+    }
+
+    #expect(visibleRows.isOnScreen("200"))
+    await close(repository, task)
+  }
+
   @Test func openingALongRoomAsksForNoPage() async {
     let (_, repository, task) = await open(messages(30))
 

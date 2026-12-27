@@ -49,14 +49,11 @@ enum ListPosition: Equatable {
       case .seeking, .target, .reader: false
       }
     case .returnToMessages: self == .reader || self == .seeking
+    case .lastResort: target == nil
     case .target: target != nil
     case .searchEnded: self == .newest(keepsStored: false) || self == .newest(keepsStored: true)
     case .readerAsked: true
     }
-  }
-
-  func settlesAtBottom(touched: Bool) -> Bool {
-    touched || self == .reader
   }
 
   func after(_ event: ListEvent) -> ListPosition {
@@ -102,6 +99,6 @@ enum ListEvent: Equatable {
 }
 
 enum ListMove: CaseIterable {
-  case followNewest, keepPlace, returnWhenEmpty, returnToMessages, target, searchEnded,
-    readerAsked
+  case followNewest, keepPlace, returnWhenEmpty, returnToMessages, lastResort, target,
+    searchEnded, readerAsked
 }

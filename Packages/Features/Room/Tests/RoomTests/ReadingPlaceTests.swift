@@ -87,11 +87,26 @@ struct ReadingPlaceTests {
 
   @Test func rowsOffTheScreenAndRowsNoLongerShownAreNotThePlace() {
     let rows = rows(top: 150)
+    let frame = rows.frames["b"]
     rows.disappeared("b")
 
     #expect(rows.onScreen(old) == ["c", "d"])
-    rows.appeared("b")
+    rows.frames["b"] = frame
     #expect(rows.onScreen(old) == ["b", "c", "d"])
+  }
+
+  @Test func rowsRemovedAboveAlsoKeepTheReadingPlace() {
+    #expect(
+      place(rows(top: 200), new: ["c", "d"]) == ReadingPlace(rowId: "d", anchorY: 0.2))
+  }
+
+  @Test func theDividerIsAboveOnlyWhenItComesBeforeTheTopRowOnScreen() {
+    let rows = rows(top: 200)
+    rows.order = ["a": 0, "b": 1, "c": 2, "d": 3]
+
+    #expect(rows.shownRows() == ["c", "d"])
+    #expect(rows.isAbove("a", rows.shownRows()))
+    #expect(!rows.isAbove("d", rows.shownRows()))
   }
 
   @Test func rowsAddedAboveAreSeenByTheirFramesWithoutAnyCallback() {
@@ -104,7 +119,7 @@ struct ReadingPlaceTests {
     #expect(restore.next(isShown: rows.isOnScreen("a")) == .place)
   }
 
-  @Test func anOldFrameOfARowThatIsNotLaidOutDoesNotCount() {
+  @Test func aFrameFromBeforeARowLeftNeverCountsAgain() {
     let rows = rows(top: 0)
     rows.disappeared("a")
 

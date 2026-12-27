@@ -141,13 +141,18 @@ struct TimelineScroll: View {
     }
     .onScrollPhaseChange { _, phase in
       isAtRest = phase == .idle
+      if Self.restsAtBottom(
+        phase: phase, isAtBottom: isAtBottom, touched: didInteract,
+        position: viewModel.listPosition)
+      {
+        Task { await viewModel.readerSettledAtBottom() }
+      }
       if isAtRest { viewModel.listCameToRest() }
       if phase == .interacting {
         didInteract = true
         viewModel.readerMoved()
         if isNearTop || isNearBottom { pulls += 1 }
       } else if phase == .idle {
-        if isAtBottom { settleAtBottom() }
         lookAgain()
         didInteract = false
         rememberPlace()
@@ -199,18 +204,25 @@ struct TimelineScroll: View {
     .task(id: needsOlder) {
       if needsOlder { await viewModel.loadOlderWhileVisible() }
     }
-    .onChange(of: viewModel.rows.map(\.id)) { old, new in
+    .onChange(of: viewModel.rows.map(\.id), initial: true) { old, new in
+      visibleRows.order = Dictionary(
+        new.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
       keepReadingPlace(from: old, to: new)
-      updateDividerPosition()
+      lookAgain()
     }
     // The SDK empties and refills a timeline after a gap in sync, and the keyboard resizes the view: either can leave
     // the scroll offset outside the new content, which shows as an empty screen until the user drags. Come back to
     // the newest message when nothing of the content is in view.
     .modifier(
-      ReturnsToNewestWhenEmpty {
+      ReturnsToNewestWhenEmpty { step in
         guard visibleRows.onScreen(messageRowIds).isEmpty else { return }
-        move(.returnWhenEmpty) { position.scrollTo(edge: .bottom) }
-        move(.returnToMessages) { showMessagesAgain() }
+        switch step {
+        case .toThePlace:
+          move(.returnWhenEmpty) { position.scrollTo(edge: .bottom) }
+          move(.returnToMessages) { showMessagesAgain() }
+        case .toTheNewest:
+          move(.lastResort) { position.scrollTo(edge: .bottom) }
+        }
       }
     )
     // Sending brings the reader back to the newest message, as the Flutter chat does: the message they just wrote
@@ -302,21 +314,17 @@ struct TimelineScroll: View {
   }
 
   private func lookAgain() {
-    if isAtRest || didInteract, visibleRows.isOnScreen(RoomViewModel.unreadDividerId) {
+    let shown = visibleRows.shownRows()
+    if isAtRest || didInteract, shown.contains(RoomViewModel.unreadDividerId) {
       viewModel.firstUnreadShown()
     }
-    visibleRows.noteShown(messageRowIds)
-    updateDividerPosition()
+    visibleRows.noteShown(shown)
+    updateDividerPosition(shown)
   }
 
   private func showMessagesAgain() {
-    guard let row = visibleRows.rowToReturnTo(messages: messageRowIds) else { return }
+    guard let row = visibleRows.rowToReturnTo(rows: viewModel.rows.map(\.id)) else { return }
     scroll(to: row, anchorY: RoomMetrics.topAnchor.y)
-  }
-
-  private func settleAtBottom() {
-    guard viewModel.listPosition.settlesAtBottom(touched: didInteract) else { return }
-    Task { await viewModel.readerSettledAtBottom() }
   }
 
   private func move(_ move: ListMove, _ scroll: () -> Void) {
@@ -384,22 +392,20 @@ struct TimelineScroll: View {
 
   private var messageRowIds: [String] { viewModel.rows.filter(\.isMessage).map(\.id) }
 
-  private func updateDividerPosition() {
-    let rows = viewModel.rows
-    let above: Bool
-    if let divider = rows.firstIndex(where: { $0.id == RoomViewModel.unreadDividerId }),
-      let top = rows.firstIndex(where: { visibleRows.isOnScreen($0.id) })
-    {
-      above = divider < top
-    } else {
-      above = false
-    }
+  private func updateDividerPosition(_ shown: [String]) {
+    let above = visibleRows.isAbove(RoomViewModel.unreadDividerId, shown)
     if above != isDividerAbove { isDividerAbove = above }
   }
 
   /// Whether the viewport lies wholly above or below the content, so no row is in view.
   static func showsNothing(visible: CGRect, contentHeight: CGFloat) -> Bool {
     ScrollExtent(visible: visible, contentHeight: contentHeight).showsNothing
+  }
+
+  static func restsAtBottom(
+    phase: ScrollPhase, isAtBottom: Bool, touched: Bool, position: ListPosition
+  ) -> Bool {
+    phase == .idle && isAtBottom && (touched || position == .reader)
   }
 
   static func awaitsReturnToNewest(showsNothing: Bool, phase: ScrollPhase) -> Bool {
@@ -440,7 +446,7 @@ struct TimelineScroll: View {
 private struct ReturnsToNewestWhenEmpty: ViewModifier {
   private static let restBeforeReturn = Duration.milliseconds(500)
 
-  let goToNewest: @MainActor () -> Void
+  let goBack: @MainActor (EmptyScreenReturn) -> Void
   @State private var phase = ScrollPhase.idle
   @State private var isShowingNothing = false
   @State private var latest = LatestScrollExtent()
@@ -456,13 +462,18 @@ private struct ReturnsToNewestWhenEmpty: ViewModifier {
         ScrollExtent(visible: geometry.visibleRect, contentHeight: geometry.contentSize.height)
       } action: { _, extent in
         latest.value = extent
+        if !extent.showsNothing { latest.tries = 0 }
         if extent.showsNothing != isShowingNothing { isShowingNothing = extent.showsNothing }
       }
       .task(id: awaitsReturn) {
-        guard awaitsReturn else { return }
-        try? await Task.sleep(for: Self.restBeforeReturn)
-        guard !Task.isCancelled, latest.value.showsNothing else { return }
-        goToNewest()
+        while awaitsReturn {
+          try? await Task.sleep(for: Self.restBeforeReturn)
+          guard !Task.isCancelled, latest.value.showsNothing,
+            let step = EmptyScreenReturn.step(onTry: latest.tries + 1)
+          else { return }
+          latest.tries += 1
+          goBack(step)
+        }
       }
   }
 }
@@ -472,19 +483,23 @@ private struct TracksFrame: ViewModifier {
   let space: String
   let visibleRows: VisibleRows
   let changed: @MainActor () -> Void
+  @State private var appearance = 0
+
+  private struct Report: Equatable {
+    let appearance: Int
+    let frame: CGRect
+  }
 
   func body(content: Content) -> some View {
     let space = space
-    content.onGeometryChange(for: CGRect.self) { proxy in
-      proxy.frame(in: .named(space))
-    } action: { frame in
-      visibleRows.frames[rowId] = frame
+    let appearance = appearance
+    content.onGeometryChange(for: Report.self) { proxy in
+      Report(appearance: appearance, frame: proxy.frame(in: .named(space)))
+    } action: { report in
+      visibleRows.frames[rowId] = report.frame
       changed()
     }
-    .onAppear {
-      visibleRows.appeared(rowId)
-      changed()
-    }
+    .onAppear { self.appearance += 1 }
     .onDisappear { visibleRows.disappeared(rowId) }
   }
 }

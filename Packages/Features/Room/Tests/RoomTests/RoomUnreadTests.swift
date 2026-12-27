@@ -709,7 +709,11 @@ struct RoomUnreadTests {
     viewModel.readerEngaged()
     #expect(!viewModel.listPosition.allows(.followNewest, isAtBottom: true))
 
-    await viewModel.readerSettledAtBottom()
+    if TimelineScroll.restsAtBottom(
+      phase: .idle, isAtBottom: true, touched: false, position: viewModel.listPosition)
+    {
+      await viewModel.readerSettledAtBottom()
+    }
 
     #expect(viewModel.listPosition.allows(.followNewest, isAtBottom: true))
     await close(repository, task)

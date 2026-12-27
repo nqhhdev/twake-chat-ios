@@ -11,6 +11,18 @@ struct ScrollExtent: Equatable {
 
 final class LatestScrollExtent {
   var value = ScrollExtent()
+  var tries = 0
+}
+
+enum EmptyScreenReturn: Equatable {
+  case toThePlace, toTheNewest
+
+  static let lastTry = 3
+
+  static func step(onTry number: Int) -> EmptyScreenReturn? {
+    guard number <= lastTry else { return nil }
+    return number < lastTry ? .toThePlace : .toTheNewest
+  }
 }
 
 struct ReadingPlace: Equatable {
@@ -30,7 +42,7 @@ extension VisibleRows {
   }
 
   func isOnScreen(_ rowId: String) -> Bool {
-    guard isLaidOut(rowId), let frame = frames[rowId] else { return false }
+    guard let frame = frames[rowId] else { return false }
     return frame.maxY > viewport.minY + Self.readableHeight && frame.minY < viewport.maxY
   }
 
