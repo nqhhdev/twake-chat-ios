@@ -205,4 +205,39 @@ struct MustEncryptHomeserverTests {
 
     #expect(!FileManager.default.fileExists(atPath: markFile.path(percentEncoded: false)))
   }
+
+  @Test
+  func logOutWithKeysThatAreNotBackedUpKeepsTheStoreAndSync() async throws {
+    defer { cleanUp() }
+    let server = try homeserver(encrypted: true)
+    defer { server.stop() }
+    let repository = try await signedIn()
+    try await synced(repository)
+
+    #expect(await repository.saveMessageKeys() == false)
+
+    let syncs = server.requests.filter { $0.contains("/sync") }.count
+    await server.waitUntil { $0.filter { $0.contains("/sync") }.count > syncs }
+    #expect(!server.requests.contains { $0.hasSuffix("/logout") })
+    #expect(FileManager.default.fileExists(atPath: storeDirectory.path))
+    #expect(try sessionStore.load() != nil)
+
+    try await repository.logoutWithoutSavingKeys()
+
+    #expect(server.requests.contains { $0.hasSuffix("/logout") })
+    #expect(!FileManager.default.fileExists(atPath: storeDirectory.path))
+    #expect(try sessionStore.load() == nil)
+  }
+
+  @Test
+  func logOutWithoutEncryptedRoomsHasNoKeysToAskAbout() async throws {
+    defer { cleanUp() }
+    let server = try homeserver(encrypted: false)
+    defer { server.stop() }
+    let repository = try await signedIn()
+    try await synced(repository)
+
+    #expect(await repository.saveMessageKeys())
+    try await repository.logout()
+  }
 }

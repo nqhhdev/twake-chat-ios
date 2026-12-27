@@ -43,6 +43,9 @@ public final class FakeAuthenticationRepository: AuthenticationRepository, @unch
   private var _loginCalls: [LoginCall] = []
   private var _restoreCallCount = 0
   private var _logoutCallCount = 0
+  private var _savesKeys = true
+  private var _saveKeysCallCount = 0
+  private var _logoutWithoutSavingKeysCallCount = 0
   private var _loginGate: CheckedContinuation<Void, Never>?
   private var _holdsLogin = false
   private var _logoutGate: CheckedContinuation<Void, Never>?
@@ -118,6 +121,16 @@ public final class FakeAuthenticationRepository: AuthenticationRepository, @unch
   public var loginCalls: [LoginCall] { lock.withLock { _loginCalls } }
   public var restoreCallCount: Int { lock.withLock { _restoreCallCount } }
   public var logoutCallCount: Int { lock.withLock { _logoutCallCount } }
+
+  public var savesKeys: Bool {
+    get { lock.withLock { _savesKeys } }
+    set { lock.withLock { _savesKeys = newValue } }
+  }
+
+  public var saveKeysCallCount: Int { lock.withLock { _saveKeysCallCount } }
+  public var logoutWithoutSavingKeysCallCount: Int {
+    lock.withLock { _logoutWithoutSavingKeysCallCount }
+  }
 
   /// When true, `login` waits after recording its call until `releaseLogin()` is called, so a test can act while a
   /// sign-in is running.
@@ -238,6 +251,18 @@ public final class FakeAuthenticationRepository: AuthenticationRepository, @unch
 
   public func peekStoredSession() async -> UserSession? {
     savedSession
+  }
+
+  public func saveMessageKeys() async -> Bool {
+    lock.withLock {
+      _saveKeysCallCount += 1
+      return _savesKeys
+    }
+  }
+
+  public func logoutWithoutSavingKeys() async throws(AuthenticationError) {
+    lock.withLock { _logoutWithoutSavingKeysCallCount += 1 }
+    try await logout()
   }
 
   public func logout() async throws(AuthenticationError) {

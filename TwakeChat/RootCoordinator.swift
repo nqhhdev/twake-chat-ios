@@ -23,6 +23,7 @@ final class RootCoordinator {
 
   private(set) var state: State = .restoring
   private(set) var logOutErrorMessage: String?
+  var asksToLogOutWithoutKeys = false
   @ObservationIgnored var onServerNotInformed: @MainActor () -> Void = {}
 
   private(set) var authentication: AuthenticationCoordinator?
@@ -482,14 +483,10 @@ final class RootCoordinator {
       userId: signedIn.userId, repository: accountSettings ?? UnavailableAccountSettings(),
       media: media, verification: verificationRepository.map(VerificationViewModel.init),
       devices: devicesRepository.map(DevicesViewModel.init), chatDisplay: chatDisplay,
-      appLock: appLock, dataSaver: dataSaver
-    ) { [weak signedIn, push, shareSuggestions] in
-      guard let signedIn else { return false }
-      await push.stop()
-      shareSuggestions.forgetAll()
-      await signedIn.logOut()
-      return signedIn.errorMessage == nil
-    }
+      appLock: appLock, dataSaver: dataSaver,
+      logOut: logOutAction(of: signedIn, savingKeys: true))
+    viewModel.saveMessageKeys = { [repository] in await repository.saveMessageKeys() }
+    viewModel.logOutWithoutSavingKeys = logOutAction(of: signedIn, savingKeys: false)
     viewModel.mediaPreviews = mediaPreviews
     viewModel.widgets = widgetSettings
     viewModel.activitySharing = activitySharing
@@ -594,6 +591,18 @@ final class RootCoordinator {
     CommonSettingsLanguage().apply(language)
   }
 
+  private func logOutAction(
+    of signedIn: SignedInViewModel, savingKeys: Bool
+  ) -> @MainActor () async -> Bool {
+    { [weak signedIn, push, shareSuggestions] in
+      guard let signedIn else { return false }
+      await push.stop()
+      shareSuggestions.forgetAll()
+      await signedIn.logOut(savingKeys: savingKeys)
+      return signedIn.errorMessage == nil
+    }
+  }
+
   func accountDeleted() async {
     guard case .restored = state, case .signedIn? = authentication?.screen else { return }
     await push.stop()
@@ -627,12 +636,21 @@ final class RootCoordinator {
     try? await repository.logout()
   }
 
-  func logOutAfterFailedRestore() async {
+  func logOutAfterFailedRestore(savingKeys: Bool = true) async {
     guard state == .restoreFailed, !started else { return }
     started = true
     logOutErrorMessage = nil
+    if savingKeys, await !repository.saveMessageKeys() {
+      asksToLogOutWithoutKeys = true
+      started = false
+      return
+    }
     do {
-      try await repository.logout()
+      if savingKeys {
+        try await repository.logout()
+      } else {
+        try await repository.logoutWithoutSavingKeys()
+      }
     } catch AuthenticationError.serverNotInformed {
       onServerNotInformed()
     } catch {

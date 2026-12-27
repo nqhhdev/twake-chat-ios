@@ -42,14 +42,18 @@ public final class SignedInViewModel {
 
   /// Logs out of Matrix, then, after a token (SSO) sign-in, opens the SSO logout page as the Flutter app's
   /// `tryLogoutSso` does. The page's result does not matter: closing it or a failure still ends on TwakeWelcome.
-  public func logOut() async {
+  public func logOut(savingKeys: Bool = true) async {
     guard !isLoggingOut else { return }
     isLoggingOut = true
     defer { isLoggingOut = false }
     errorMessage = nil
     var isServerInformed = true
     do {
-      try await repository.logout()
+      if savingKeys {
+        try await repository.logout()
+      } else {
+        try await repository.logoutWithoutSavingKeys()
+      }
     } catch AuthenticationError.serverNotInformed {
       isServerInformed = false
     } catch {

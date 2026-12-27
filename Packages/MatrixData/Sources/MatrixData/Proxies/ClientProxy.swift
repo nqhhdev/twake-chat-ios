@@ -287,6 +287,7 @@ public final class ClientProxy: Sendable {
   }
 
   func logout(
+    savingKeys: Bool = true,
     stopLimit: Duration = ClientProxy.syncStopLimit,
     finalStopLimit: Duration = ClientProxy.syncStopLimit,
     answerLimit: Duration = ClientProxy.logoutAnswerLimit,
@@ -296,7 +297,7 @@ public final class ClientProxy: Sendable {
     uploads.close()
     sendQueues?.stop()
     await client.enableAllSendQueues(enable: false)
-    await uploadPendingRoomKeys()
+    if savingKeys { _ = await uploadPendingRoomKeys() }
     let stopped = await sync.close(within: stopLimit, delayedBy: delayingStop)
     var failure: (any Error)?
     do {
@@ -318,9 +319,16 @@ public final class ClientProxy: Sendable {
 
   static let logoutAnswerLimit: Duration = .seconds(10)
 
-  private func uploadPendingRoomKeys() async {
+  func saveRoomKeys() async -> Bool {
+    guard client.encryption().backupState() == .enabled else {
+      return !client.rooms().contains { $0.encryptionState() == .encrypted }
+    }
+    return await uploadPendingRoomKeys()
+  }
+
+  private func uploadPendingRoomKeys() async -> Bool {
     let encryption = client.encryption()
-    guard encryption.backupState() == .enabled else { return }
+    guard encryption.backupState() == .enabled else { return true }
     let sync = sync
     let isOffline: @Sendable () async -> Bool = { await sync.isOffline }
     do {
@@ -332,8 +340,10 @@ public final class ClientProxy: Sendable {
         try await encryption.waitForBackupUploadSteadyState(
           progressListener: BackupProgress(report))
       }
+      return true
     } catch {
       DebugLog.failure("waitForBackupUploadSteadyState", error)
+      return false
     }
   }
 
