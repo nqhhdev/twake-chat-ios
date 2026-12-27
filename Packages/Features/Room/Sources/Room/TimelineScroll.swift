@@ -143,6 +143,7 @@ struct TimelineScroll: View {
     }
     .onScrollPhaseChange { _, phase in
       isAtRest = phase == .idle
+      if isAtRest { viewModel.listCameToRest() }
       if phase == .interacting {
         didInteract = true
         viewModel.readerMoved()

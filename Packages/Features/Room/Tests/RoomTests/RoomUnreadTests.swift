@@ -273,7 +273,9 @@ struct RoomUnreadTests {
     await waitUntil { viewModel.state != .loading }
 
     switch interruption {
-    case .touch: viewModel.readerMoved()
+    case .touch:
+      viewModel.readerMoved()
+      viewModel.listCameToRest()
     case .send: viewModel.sendCount += 1
     case .sendWhileHeld: break
     case .jump: await viewModel.jump(toEvent: "$9")
@@ -418,6 +420,9 @@ struct RoomUnreadTests {
     viewModel.rememberScroll(isAtBottom: true, topRowId: nil)
     #expect(memory.position(ofRoom: roomId) == .bottom)
     repository.publish([item("$0"), item("$9")])
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!ids(viewModel).contains("$0"))
+    viewModel.listCameToRest()
     await waitUntil { ids(viewModel).contains("$0") }
 
     #expect(viewModel.restoreTarget == nil)
@@ -617,7 +622,9 @@ struct RoomUnreadTests {
     case .action: viewModel.readerEngaged()
     case .reaction: await viewModel.toggleReaction("👍", on: message("$9"))
     case .send: viewModel.sendCount += 1
-    case .drag: viewModel.readerMoved()
+    case .drag:
+      viewModel.readerMoved()
+      viewModel.listCameToRest()
     }
     if end != .leave {
       repository.publish([item("$1"), item("$2"), item("$9")])

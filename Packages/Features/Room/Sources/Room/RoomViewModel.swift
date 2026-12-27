@@ -273,6 +273,8 @@ public final class RoomViewModel {
   var listPosition = ListPosition.unplaced(mayWait: true)
   @ObservationIgnored var targetCount = 0
   @ObservationIgnored var listsOnScreen = 0
+  @ObservationIgnored var holdsRowsUntilRest = false
+  @ObservationIgnored var rowsHeldUntilRest: [TimelineItem]?
   @ObservationIgnored var awaitsFirstUnread = false
   @ObservationIgnored var leftWhileSeeking = false
   @ObservationIgnored var isVoiceOverRunning: @MainActor () -> Bool = {

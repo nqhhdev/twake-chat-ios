@@ -84,6 +84,7 @@ extension RoomViewModel {
     let wasSeeking = listPosition == .seeking
     let next = listPosition.after(event)
     if next != listPosition { listPosition = next }
+    if wasSeeking, event == .dragged { holdsRowsUntilRest = true }
     guard wasSeeking, next != .seeking else { return }
     seekDeadline?.cancel()
     seekDeadline = nil
@@ -119,6 +120,11 @@ extension RoomViewModel {
       takePendingJump(in: list)
       return
     }
+    if holdsRowsUntilRest, listPosition == .reader {
+      rowsHeldUntilRest = list
+      return
+    }
+    rowsHeldUntilRest = nil
     noteStart(in: list)
     holdForSavedPlace(in: list)
     guard isHoldingForUnread else {
@@ -134,6 +140,13 @@ extension RoomViewModel {
     } else if !list.isEmpty {
       startPaging()
     }
+  }
+
+  func listCameToRest() {
+    holdsRowsUntilRest = false
+    guard let list = rowsHeldUntilRest else { return }
+    rowsHeldUntilRest = nil
+    receive(list)
   }
 
   private func startPaging() {
@@ -201,6 +214,8 @@ extension RoomViewModel {
   }
 
   func stopUnreadHold() {
+    holdsRowsUntilRest = false
+    rowsHeldUntilRest = nil
     endHold()
     unreadPaging?.cancel()
     unreadPaging = nil
