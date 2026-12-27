@@ -126,6 +126,9 @@ struct TimelineScroll: View {
     }
     .scrollPosition($position, anchor: RoomMetrics.topAnchor)
     .onChange(of: rows.last?.id, initial: true) { _, lastId in shownLastRowId = lastId }
+    .onChange(of: viewModel.listPosition) { old, _ in
+      if old == .seeking { move(.searchEnded) { position.scrollTo(edge: .bottom) } }
+    }
     // `initial` because a target can be set with the first messages, before this view shows.
     .onChange(of: viewModel.listPosition.target, initial: true) { _, target in
       if let target { scroll(to: target) }

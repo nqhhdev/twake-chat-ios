@@ -64,7 +64,9 @@ struct ListPositionTests {
 
   @Test func onlyTheNewestFollowsTheNewest() {
     for state in Self.states {
-      let follows = state == Self.newest || state == Self.kept
+      let isNewest = state == Self.newest || state == Self.kept
+      let follows = isNewest || state == Self.fresh || state == Self.acted
+      #expect(state.allows(.searchEnded, isAtBottom: false) == isNewest)
       #expect(state.allows(.followNewest, isAtBottom: true) == follows)
       #expect(!state.allows(.followNewest, isAtBottom: false))
       #expect(state.allows(.keepPlace, isAtBottom: true) == (state.target == nil))
@@ -78,7 +80,6 @@ struct ListPositionTests {
     let jumped = ListPosition.seeking.after(.target(Self.unread))
 
     #expect(!ListPosition.seeking.allows(.followNewest, isAtBottom: true))
-    #expect(!Self.fresh.allows(.followNewest, isAtBottom: true))
     #expect(!jumped.allows(.returnWhenEmpty, isAtBottom: false))
     #expect(!jumped.allows(.followNewest, isAtBottom: true))
     #expect(!jumped.after(.arrived(atBottom: false)).allows(.followNewest, isAtBottom: true))

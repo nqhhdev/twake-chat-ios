@@ -26,7 +26,10 @@ enum ListPosition: Equatable {
   }
 
   var followsNewest: Bool {
-    if case .newest = self { true } else { false }
+    switch self {
+    case .unplaced, .newest: true
+    case .seeking, .target, .reader: false
+    }
   }
 
   var savesPlace: Bool {
@@ -41,6 +44,7 @@ enum ListPosition: Equatable {
     case .followNewest: followsNewest && isAtBottom
     case .keepPlace, .returnWhenEmpty: target == nil
     case .target: target != nil
+    case .searchEnded: self == .newest(keepsStored: false) || self == .newest(keepsStored: true)
     case .readerAsked: true
     }
   }
@@ -84,5 +88,5 @@ enum ListEvent: Equatable {
 }
 
 enum ListMove: CaseIterable {
-  case followNewest, keepPlace, returnWhenEmpty, target, readerAsked
+  case followNewest, keepPlace, returnWhenEmpty, target, searchEnded, readerAsked
 }
