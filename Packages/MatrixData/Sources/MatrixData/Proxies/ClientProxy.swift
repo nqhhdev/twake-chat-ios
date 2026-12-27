@@ -288,6 +288,7 @@ public final class ClientProxy: Sendable {
     stopLimit: Duration = ClientProxy.syncStopLimit,
     finalStopLimit: Duration = ClientProxy.syncStopLimit,
     answerLimit: Duration = ClientProxy.logoutAnswerLimit,
+    answerClock: any Clock<Duration> = ContinuousClock(),
     delayingStop: @escaping @Sendable () async -> Void = {}
   ) async throws {
     uploads.close()
@@ -297,7 +298,9 @@ public final class ClientProxy: Sendable {
     let stopped = await sync.close(within: stopLimit, delayedBy: delayingStop)
     var failure: (any Error)?
     do {
-      try await ServerAnswer.wait(within: answerLimit) { [client] in try await client.logout() }
+      try await ServerAnswer.wait(within: answerLimit, clock: answerClock) { [client] in
+        try await client.logout()
+      }
     } catch {
       failure = error
     }

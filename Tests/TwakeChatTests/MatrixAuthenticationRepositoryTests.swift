@@ -29,7 +29,7 @@ struct MatrixAuthenticationRepositoryTests {
   }
 
   private func repository() -> MatrixAuthenticationRepository {
-    MatrixAuthenticationRepository(
+    MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
   }
 
@@ -60,7 +60,7 @@ struct MatrixAuthenticationRepositoryTests {
         userId: userId, deviceId: saved.deviceId, homeserverURL: saved.homeserverURL,
         accessToken: saved.accessToken, refreshToken: saved.refreshToken,
         slidingSyncVersion: saved.slidingSyncVersion))
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       temporaryFiles: TemporaryFiles(root: storeDirectory.appending(path: "tmp")),
       outgoingDirectory: leaving)
@@ -137,7 +137,7 @@ struct MatrixAuthenticationRepositoryTests {
     let other = try files.file(slot: "@bob:example.org", name: "other.bin")
     try Data("other".utf8).write(to: other)
     try sessionStore.save(savedSession())
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       temporaryFiles: files)
     await #expect(throws: AuthenticationError.serverNotInformed) {
@@ -317,6 +317,29 @@ struct MatrixAuthenticationRepositoryTests {
     }
   }
 
+  @Test
+  func aLogoutAnsweredAfterTheAppsLimitSucceedsWithTheTestLimits() async throws {
+    defer { cleanUp() }
+    let server = try FakeHomeserver()
+    defer { server.stop() }
+    server.leaveUnanswered(pathEndingWith: "/logout")
+    try sessionStore.save(
+      StoredSession(
+        userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
+        accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
+    let clock = LateAnswerClock(after: ClientProxy.logoutAnswerLimit + .seconds(1)) {
+      await server.waitUntil { $0.contains { $0.hasSuffix("/logout") } }
+      server.answer(pathEndingWith: "/logout", with: "{}")
+    }
+    let repository = MatrixAuthenticationRepository.forTests(
+      storeDirectory: storeDirectory, sessionStore: sessionStore, retireClock: clock)
+
+    try await repository.logout()
+
+    #expect(clock.hasAnswered)
+    #expect(try sessionStore.load() == nil)
+  }
+
   @Test(arguments: [true, false])
   func aLogoutWithoutAnAnswerEndsAndItsLateAnswerLeavesTheNextSignInAlone(
     isSilent: Bool
@@ -333,15 +356,20 @@ struct MatrixAuthenticationRepositoryTests {
         userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
     let changes = OSAllocatedUnfairLock<[SessionChange]>(initialState: [])
+    let clock = SteppingClock {
+      await server.waitUntil { $0.contains { $0.hasSuffix("/logout") } }
+    }
     let repository = MatrixAuthenticationRepository(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
-      onSessionChange: { change in changes.withLock { $0.append(change) } })
+      onSessionChange: { change in changes.withLock { $0.append(change) } },
+      retireClock: clock, restoreClient: nil)
 
     await #expect(throws: AuthenticationError.serverNotInformed) {
-      try await repository.logout(
-        stopLimit: TestLimits.slowRunner, answerLimit: .seconds(2), delayingStop: {})
+      try await repository.logout(stopLimit: TestLimits.slowRunner, delayingStop: {})
     }
 
+    let step = ClientProxy.logoutAnswerLimit / ServerAnswer.steps
+    #expect(clock.sleeps == Array(repeating: step, count: ServerAnswer.steps))
     #expect(!storeDirectoryExists)
     #expect(try sessionStore.load() == nil)
     _ = try await repository.login(homeserver: server.url, username: "alice", password: "password")
@@ -370,7 +398,7 @@ struct MatrixAuthenticationRepositoryTests {
     let server = try FakeHomeserver(responses: ["/login": Self.loginAnswer])
     defer { server.stop() }
     let changes = SessionChanges()
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       onSessionChange: { changes.append($0) })
 
@@ -389,7 +417,7 @@ struct MatrixAuthenticationRepositoryTests {
   func aSignOutWithNothingSavedReportsNothing() async throws {
     defer { cleanUp() }
     let changes = SessionChanges()
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       onSessionChange: { changes.append($0) })
     try await repository.logout()
@@ -468,7 +496,7 @@ struct MatrixAuthenticationRepositoryTests {
     let session = try await repository().login(
       homeserver: server.url, username: "alice", password: "fixture-password")
 
-    let restoring = MatrixAuthenticationRepository(
+    let restoring = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests-restore")
     let restored = try #require(try await restoring.restoreSession())
     #expect(restored == session)
@@ -496,7 +524,7 @@ struct MatrixAuthenticationRepositoryTests {
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
     let factory = RestoreFactory(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       restoreClient: { stored in try await factory.restore(stored) })
 
@@ -537,7 +565,7 @@ struct MatrixAuthenticationRepositoryTests {
     let push: @Sendable () async throws -> MatrixAuthenticationRepository = {
       [storeDirectory, sessionStore] in
       let repository = repositories.repository(for: "slot") {
-        MatrixAuthenticationRepository(
+        MatrixAuthenticationRepository.forTests(
           storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse",
           restoreClient: { stored in try await factory.restore(stored) })
       }
@@ -568,7 +596,7 @@ struct MatrixAuthenticationRepositoryTests {
     let factory = RestoreFactory(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app")
     let (asked, continuation) = AsyncStream<URL>.makeStream()
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app",
       applyMediaPolicy: { _, _ in },
       serverVersions: { url in
@@ -599,7 +627,7 @@ struct MatrixAuthenticationRepositoryTests {
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
     let factory = RestoreFactory(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       restoreClient: { stored in try await factory.restore(stored) })
     var states = repository.syncStates.states().makeAsyncIterator()
@@ -629,7 +657,7 @@ struct MatrixAuthenticationRepositoryTests {
     let factory = RestoreFactory(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app")
     let applied = AppliedPolicies()
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "app",
       preferences: try #require(UserDefaults(suiteName: suite)),
       applyMediaPolicy: { _, policy in applied.append(policy.lastAccessExpiry) },
@@ -664,7 +692,7 @@ struct MatrixAuthenticationRepositoryTests {
     let factory = RestoreFactory(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse")
     let applied = AppliedPolicies()
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "nse",
       applyMediaPolicy: { _, policy in applied.append(policy.lastAccessExpiry) },
       restoreClient: { stored in try await factory.restore(stored) })
@@ -1020,5 +1048,34 @@ private final class SessionChanges: @unchecked Sendable {
 
   func append(_ change: SessionChange) {
     lock.withLock { changes.append(change) }
+  }
+}
+
+private final class LateAnswerClock: Clock, Sendable {
+  typealias Instant = SteppingClock.Instant
+
+  private let elapsed = OSAllocatedUnfairLock<Duration>(initialState: .zero)
+  private let answered = OSAllocatedUnfairLock(initialState: false)
+  private let delay: Duration
+  private let answer: @Sendable () async -> Void
+
+  init(after delay: Duration, answer: @escaping @Sendable () async -> Void) {
+    self.delay = delay
+    self.answer = answer
+  }
+
+  var hasAnswered: Bool { answered.withLock { $0 } }
+  var now: Instant { Instant(offset: elapsed.withLock { $0 }) }
+  var minimumResolution: Duration { .zero }
+
+  func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+    let passed = elapsed.withLock { elapsed in
+      elapsed = deadline.offset
+      return elapsed
+    }
+    guard passed >= delay else { return }
+    answered.withLock { $0 = true }
+    await answer()
+    try await Task.sleep(for: .seconds(3600))
   }
 }

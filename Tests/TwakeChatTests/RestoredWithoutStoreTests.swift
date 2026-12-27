@@ -50,7 +50,7 @@ struct RestoredWithoutStoreTests {
     lockHolderName: String = "app", sessionStore: KeychainSessionStore,
     listedUserId: String? = nil, changes: Changes, calls: Calls
   ) -> MatrixAuthenticationRepository {
-    MatrixAuthenticationRepository(
+    MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
       signsOutWithoutStore: lockHolderName == "app",
       onSessionChange: { changes.append($0) },

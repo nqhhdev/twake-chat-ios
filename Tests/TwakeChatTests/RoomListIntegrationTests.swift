@@ -28,7 +28,7 @@ struct RoomListIntegrationTests {
     let sessionStore = KeychainSessionStore(
       service: "app.twake.ios.chat.tests.room-list", accessGroup: accessGroup)
     try sessionStore.delete()
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
     let roomList = RoomListProxy(authentication: repository)
     try await StagingTurn.run {

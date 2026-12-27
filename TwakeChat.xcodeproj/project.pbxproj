@@ -140,6 +140,13 @@
 			);
 			target = A1000000000000000000F207 /* TwakeChatWidgets */;
 		};
+		A1000000000000000000F307 /* Exceptions for "TwakeChatTests" folder in "MatrixDataTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				RepositoryTestSupport.swift,
+			);
+			target = A10000000000000000000077 /* MatrixDataTests */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -159,6 +166,9 @@
 		};
 		A10000000000000000000061 /* TwakeChatTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A1000000000000000000F307 /* Exceptions for "TwakeChatTests" folder in "MatrixDataTests" target */,
+			);
 			name = TwakeChatTests;
 			path = Tests/TwakeChatTests;
 			sourceTree = "<group>";
