@@ -149,7 +149,7 @@ struct TimelineScroll: View {
         viewModel.readerMoved()
         if isNearTop || isNearBottom { pulls += 1 }
       } else if phase == .idle {
-        if didInteract, isAtBottom { Task { await viewModel.readerSettledAtBottom() } }
+        if isAtBottom { settleAtBottom() }
         didInteract = false
         rememberPlace()
       }
@@ -178,6 +178,9 @@ struct TimelineScroll: View {
           && geometry.contentSize.height <= geometry.visibleRect.height + 8)
     } action: { _, geometry in
       lastSeenRowId = geometry.isAtBottom ? nil : viewModel.rows.last?.id
+      let cameToBottom = geometry.isAtBottom && !isAtBottom
+      viewModel.isListAtBottom = geometry.isAtBottom
+      if cameToBottom, isAtRest { settleAtBottom() }
       withAnimation(.easeOut(duration: 0.2)) { isAtBottom = geometry.isAtBottom }
       viewModel.isFollowingLive = geometry.isAtBottom && !viewModel.isFocused
       isNearBottom = geometry.isNearBottom
@@ -245,7 +248,7 @@ struct TimelineScroll: View {
         Button {
           Task {
             await viewModel.returnToLive()
-            viewModel.reachedLatest()
+            viewModel.showNewest()
           }
         } label: {
           Label(localized("Jump to latest"), systemImage: "arrow.down.to.line")
@@ -263,8 +266,7 @@ struct TimelineScroll: View {
     .overlay(alignment: .bottomTrailing) {
       if !isAtBottom, !viewModel.isFocused {
         Button {
-          viewModel.readerChose()
-          viewModel.reachedLatest()
+          viewModel.showNewest()
           move(.readerAsked) { scrollToNewest() }
         } label: {
           Image(systemName: "chevron.down")
@@ -297,6 +299,11 @@ struct TimelineScroll: View {
         .transition(.scale(scale: 0.6).combined(with: .opacity))
       }
     }
+  }
+
+  private func settleAtBottom() {
+    guard viewModel.listPosition.settlesAtBottom(touched: didInteract) else { return }
+    Task { await viewModel.readerSettledAtBottom() }
   }
 
   private func move(_ move: ListMove, _ scroll: () -> Void) {

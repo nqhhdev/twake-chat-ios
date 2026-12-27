@@ -49,6 +49,10 @@ enum ListPosition: Equatable {
     }
   }
 
+  func settlesAtBottom(touched: Bool) -> Bool {
+    touched || self == .reader
+  }
+
   func after(_ event: ListEvent) -> ListPosition {
     switch (event, self) {
     case (.opened, _): .unplaced(mayWait: true)
@@ -64,9 +68,13 @@ enum ListPosition: Equatable {
       .newest(keepsStored: target.keepsStoredPlace(hasSavedPlace: hasSavedPlace))
     case (.restedAtBottom, .reader): .newest(keepsStored: false)
     case (.engaged, .unplaced): .unplaced(mayWait: false)
-    case (.engaged(let hasSavedPlace), .seeking): .newest(keepsStored: hasSavedPlace)
-    case (.engaged(let hasSavedPlace), .target(let target)):
-      target.keepsStoredPlace(hasSavedPlace: hasSavedPlace) ? .newest(keepsStored: true) : .reader
+    case (.engaged(let hasSavedPlace, _), .seeking): .newest(keepsStored: hasSavedPlace)
+    case (.engaged(let hasSavedPlace, let isAtBottom), .target(let target)):
+      if target.keepsStoredPlace(hasSavedPlace: hasSavedPlace) {
+        .newest(keepsStored: true)
+      } else {
+        isAtBottom ? .newest(keepsStored: false) : .reader
+      }
     case (.seek, _), (.placed, _), (.arrived, _), (.missed, _), (.restedAtBottom, _),
       (.engaged, _):
       self
@@ -84,7 +92,7 @@ enum ListEvent: Equatable {
   case dragged
   case restedAtBottom
   case newestChosen
-  case engaged(hasSavedPlace: Bool)
+  case engaged(hasSavedPlace: Bool, isAtBottom: Bool)
 }
 
 enum ListMove: CaseIterable {

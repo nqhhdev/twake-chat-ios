@@ -592,7 +592,7 @@ struct RoomUnreadTests {
   }
 
   enum SearchEnd: CaseIterable {
-    case leave, cover, coverAndReturn, background, timeout, action, reaction, send, drag
+    case leave, cover, coverAndReturn, background, timeout, action, reaction, drag
   }
 
   @Test(arguments: SearchEnd.allCases)
@@ -621,7 +621,6 @@ struct RoomUnreadTests {
       await waitUntil { viewModel.listPosition != .seeking }
     case .action: viewModel.readerEngaged()
     case .reaction: await viewModel.toggleReaction("👍", on: message("$9"))
-    case .send: viewModel.sendCount += 1
     case .drag:
       viewModel.readerMoved()
       viewModel.listCameToRest()
@@ -637,6 +636,83 @@ struct RoomUnreadTests {
     await close(repository, task)
 
     #expect(!repository.calls.contains(.markAsRead))
+  }
+
+  enum OwnWayToTheNewest: CaseIterable {
+    case restAtBottom, downArrow, send
+  }
+
+  @Test(arguments: OwnWayToTheNewest.allCases)
+  func afterTheSearchTheReaderWhoGoesToTheNewestMarksTheChatRead(_ way: OwnWayToTheNewest) async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.waitForMarkRead = { _ in }
+    let (gate, giveUp) = AsyncStream<Void>.makeStream()
+    viewModel.waitForSeekLimit = { _ in for await _ in gate { return } }
+    let (task, expire) = await openWithHold(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    expire.yield()
+    await waitUntil { viewModel.seekDeadline != nil }
+    giveUp.yield()
+    await waitUntil { viewModel.listPosition != .seeking }
+    for _ in 0..<20 { await Task.yield() }
+    #expect(!repository.calls.contains(.markAsRead))
+
+    switch way {
+    case .restAtBottom: await viewModel.readerSettledAtBottom()
+    case .downArrow: viewModel.showNewest()
+    case .send: viewModel.sendCount += 1
+    }
+
+    await waitUntil { repository.calls.contains(.markAsRead) }
+    await close(repository, task)
+  }
+
+  @Test func withVoiceOverThePlacedListHoldsNoReceipt() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    viewModel.waitForMarkRead = { _ in }
+    viewModel.isVoiceOverRunning = { true }
+    let (task, expire) = await openWithHold(viewModel, repository)
+    repository.publish([item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    #expect(!repository.calls.contains(.markAsRead))
+
+    expire.yield()
+
+    await waitUntil { repository.calls.contains(.markAsRead) }
+    await close(repository, task)
+  }
+
+  @Test(arguments: [true, false])
+  func anActionThatEndsATargetKeepsFollowingOnlyAtTheBottom(isAtBottom: Bool) async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    let task = await open(viewModel, repository)
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { viewModel.restoreTarget != nil }
+
+    viewModel.isListAtBottom = isAtBottom
+    viewModel.readerEngaged()
+
+    #expect(viewModel.listPosition.allows(.followNewest, isAtBottom: true) == isAtBottom)
+    await close(repository, task)
+  }
+
+  @Test func aRestAtTheBottomFollowsTheNewestAgain() async {
+    let repository = unread()
+    let viewModel = viewModel(repository)
+    let task = await open(viewModel, repository)
+    repository.publish([item("$1"), item("$2")])
+    await waitUntil { viewModel.restoreTarget != nil }
+    viewModel.readerEngaged()
+    #expect(!viewModel.listPosition.allows(.followNewest, isAtBottom: true))
+
+    await viewModel.readerSettledAtBottom()
+
+    #expect(viewModel.listPosition.allows(.followNewest, isAtBottom: true))
+    await close(repository, task)
   }
 
   @Test func theReceiptLeavesOnceTheFirstUnreadWasOnScreen() async {

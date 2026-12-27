@@ -184,6 +184,7 @@ extension RoomViewModel {
     if isVoiceOver || unread.savedEventId == nil || held?.isEmpty == false, isUnplaced {
       moveList(.placed(keepsStored: unread.savedEventId != nil))
     }
+    if isVoiceOver { releaseUnseenHold() }
   }
 
   private var hasTimedOut: Bool {
@@ -198,6 +199,22 @@ extension RoomViewModel {
 
   func firstUnreadShown() {
     guard awaitsFirstUnread else { return }
+    awaitsFirstUnread = false
+    scheduleMarkRead()
+  }
+
+  func showNewest() {
+    readerChose()
+    readerWentToNewest()
+  }
+
+  func readerWentToNewest() {
+    releaseUnseenHold()
+    reachedLatest()
+  }
+
+  private func releaseUnseenHold() {
+    guard awaitsFirstUnread, !isUnplaced, listPosition != .seeking else { return }
     awaitsFirstUnread = false
     scheduleMarkRead()
   }
@@ -276,7 +293,8 @@ extension RoomViewModel {
   }
 
   func readerEngaged() {
-    moveList(.engaged(hasSavedPlace: unread.savedEventId != nil))
+    moveList(
+      .engaged(hasSavedPlace: unread.savedEventId != nil, isAtBottom: isListAtBottom))
   }
 
   private func pageToUnread() async {

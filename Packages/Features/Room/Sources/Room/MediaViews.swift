@@ -135,6 +135,7 @@ struct MessageMediaView: View {
       // The finger lifting after a long press must not open the picture under the actions layer.
       guard viewModel.focus == nil else { return }
       if case .video = message.body {
+        viewModel.readerEngaged()
         if downloadTask != nil {
           cancelDownload()
         } else {
@@ -206,6 +207,7 @@ struct MessageMediaView: View {
   private var fileRow: some View {
     Button {
       guard viewModel.focus == nil else { return }
+      viewModel.readerEngaged()
       if downloadTask != nil {
         cancelDownload()
       } else {

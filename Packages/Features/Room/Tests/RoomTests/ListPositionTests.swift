@@ -44,12 +44,16 @@ struct ListPositionTests {
         + [newest]
     ),
     (
-      .engaged(hasSavedPlace: true),
+      .engaged(hasSavedPlace: true, isAtBottom: false),
       [acted, acted, kept, kept, .reader, kept, newest, kept, .reader]
     ),
     (
-      .engaged(hasSavedPlace: false),
+      .engaged(hasSavedPlace: false, isAtBottom: false),
       [acted, acted, newest, .reader, .reader, kept, newest, kept, .reader]
+    ),
+    (
+      .engaged(hasSavedPlace: false, isAtBottom: true),
+      [acted, acted, newest, newest, newest, kept, newest, kept, .reader]
     ),
   ]
 
@@ -83,6 +87,13 @@ struct ListPositionTests {
     #expect(!jumped.allows(.returnWhenEmpty, isAtBottom: false))
     #expect(!jumped.allows(.followNewest, isAtBottom: true))
     #expect(!jumped.after(.arrived(atBottom: false)).allows(.followNewest, isAtBottom: true))
+  }
+
+  @Test func anUntouchedRestCountsOnlyForAReaderWhoWasNotFollowing() {
+    for state in Self.states {
+      #expect(state.settlesAtBottom(touched: true))
+      #expect(state.settlesAtBottom(touched: false) == (state == .reader))
+    }
   }
 
   @Test func nothingIsSavedBeforeAReopenedChatPlacedItsList() {

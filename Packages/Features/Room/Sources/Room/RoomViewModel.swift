@@ -272,6 +272,7 @@ public final class RoomViewModel {
   }
   var listPosition = ListPosition.unplaced(mayWait: true)
   @ObservationIgnored var targetCount = 0
+  @ObservationIgnored var isListAtBottom = false
   @ObservationIgnored var listsOnScreen = 0
   @ObservationIgnored var holdsRowsUntilRest = false
   @ObservationIgnored var rowsHeldUntilRest: [TimelineItem]?
@@ -805,7 +806,7 @@ public final class RoomViewModel {
 
   /// Counts sent messages, so the send button and haptics react to each send.
   public internal(set) var sendCount = 0 {
-    didSet { readerChose() }
+    didSet { showNewest() }
   }
   /// Where this room's chats were left; `nil` for a thread, which always opens on its newest message.
   @ObservationIgnored let scrollMemory: TimelineScrollMemory?
