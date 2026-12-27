@@ -346,9 +346,6 @@ struct TimelineScroll: View {
       case .wait:
         continue
       case .scrollAgain:
-        move(.target) { position.scrollTo(edge: .bottom) }
-        try? await Task.sleep(for: RestoreScroll.interval)
-        guard !Task.isCancelled, viewModel.listPosition.target == target else { return }
         scroll(to: target)
       case .place:
         if target.offset != 0, let frame {
