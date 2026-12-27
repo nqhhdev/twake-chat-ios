@@ -86,7 +86,7 @@ final class ProxyFocusedTimeline: Domain.FocusedTimeline {
       do {
         source = try await build(key)
       } catch {
-        if !(error is WaitTimeout) { keys.giveBack(key) }
+        if !(error is WaitTimeout || error is CancellationError) { keys.giveBack(key) }
         throw error
       }
       let rest: AsyncStream<[Domain.TimelineItem]>

@@ -6,13 +6,24 @@ public func withTimeout<T: Sendable, C: Clock>(
   _ timeout: Duration, clock: C = ContinuousClock(),
   _ work: @escaping @Sendable () async throws -> T
 ) async throws -> T where C.Duration == Duration {
-  try await withThrowingTaskGroup(of: T.self) { group in
-    group.addTask { try await work() }
-    group.addTask {
-      try await clock.sleep(for: timeout)
-      throw WaitTimeout()
+  let (answers, answer) = AsyncStream<Result<T, any Error>>.makeStream(
+    bufferingPolicy: .bufferingOldest(1))
+  let attempt = Task {
+    do {
+      answer.yield(.success(try await work()))
+    } catch {
+      answer.yield(.failure(error))
     }
-    defer { group.cancelAll() }
-    return try await group.next()!
   }
+  let expiry = Task {
+    try await clock.sleep(for: timeout)
+    answer.yield(.failure(WaitTimeout()))
+  }
+  defer {
+    answer.finish()
+    expiry.cancel()
+    attempt.cancel()
+  }
+  for await first in answers { return try first.get() }
+  throw CancellationError()
 }
