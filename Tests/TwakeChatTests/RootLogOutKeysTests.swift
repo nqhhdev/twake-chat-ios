@@ -11,7 +11,8 @@ struct RootLogOutKeysTests {
   private let homeserver = URL(string: "https://matrix.example.org")!
   private let session = UserSession(
     userId: "@alice:example.org", deviceId: "DEVICE",
-    homeserverURL: URL(string: "https://matrix.example.org")!)
+    homeserverURL: URL(string: "https://matrix.example.org")!, accessToken: "token",
+    refreshToken: nil)
 
   private func signedIn(
     savesKeys: Bool
