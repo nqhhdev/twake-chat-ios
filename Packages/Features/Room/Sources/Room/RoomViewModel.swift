@@ -261,6 +261,9 @@ public final class RoomViewModel {
   @ObservationIgnored var isTimelineShown = false
   @ObservationIgnored var isLeft = false
   @ObservationIgnored var isOnScreen = false
+  @ObservationIgnored var isCovered = false
+  @ObservationIgnored var screens: Set<UUID> = []
+  @ObservationIgnored var timelineTask: Task<Void, Never>?
   @ObservationIgnored var unreadVisit = 0
   @ObservationIgnored var now: () -> Date = { Date() }
   @ObservationIgnored var heldItems: [TimelineItem]?
@@ -572,23 +575,7 @@ public final class RoomViewModel {
       await restoreSavedDraft(afterSending: false)
     }
     defer { restoring?.cancel() }
-    // What decorates the room loads beside the timeline, so the messages show without waiting for it (one of these
-    // asks the server).
-    let extras = Task { [weak self] in
-      guard let self else { return }
-      async let reactions: Void = loadRecentReactions()
-      async let saved: Void = loadSaved()
-      async let threadPref: Void = loadThreadPref()
-      async let stickers: Void = loadStickerPacks()
-      async let emotes: Void = loadEmotes()
-      async let scheduling: Void = loadScheduleCapability()
-      async let driveAvailability: Void = loadDriveAvailability()
-      let commands = await repository.botCommands()
-      _ = await (
-        reactions, saved, threadPref, stickers, emotes, scheduling, driveAvailability
-      )
-      botCommands = commands
-    }
+    let extras = Task { [weak self] in await self?.loadDecorations() }
     defer { extras.cancel() }
     let reopen = Task { [weak self] in
       await self?.reopenPlace()
@@ -607,9 +594,8 @@ public final class RoomViewModel {
     if thisStart == startCount {
       unreadVisit += 1
       stopUnreadHold()
-      await markReadOnClose()
-      let left = draftToKeep()
-      if !left.isEmpty || sendingParts == 0 { await repository.saveDraft(left) }
+      if !isCovered { await markReadOnClose() }
+      let left = await keepDraft()
       await sendsToFinish()
       guard thisStart == startCount else { return }
       let kept = draftToKeep()
@@ -622,6 +608,26 @@ public final class RoomViewModel {
       hideFocusedRows()
       await repository.close()
     }
+  }
+
+  func loadDecorations() async {
+    async let reactions: Void = loadRecentReactions()
+    async let saved: Void = loadSaved()
+    async let threadPref: Void = loadThreadPref()
+    async let stickers: Void = loadStickerPacks()
+    async let emotes: Void = loadEmotes()
+    async let scheduling: Void = loadScheduleCapability()
+    async let driveAvailability: Void = loadDriveAvailability()
+    let commands = await repository.botCommands()
+    _ = await (reactions, saved, threadPref, stickers, emotes, scheduling, driveAvailability)
+    botCommands = commands
+  }
+
+  @discardableResult
+  func keepDraft() async -> String {
+    let left = draftToKeep()
+    if !left.isEmpty || sendingParts == 0 { await repository.saveDraft(left) }
+    return left
   }
 
   func show(_ list: [TimelineItem]) {
@@ -764,8 +770,8 @@ public final class RoomViewModel {
   }
 
   func scheduleMarkRead() {
-    guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached,
-      listPosition != .seeking, !holdsReceiptsForUnseenUnread
+    guard place == nil, isFollowingLive, isSceneActive, !isCovered, isTimelineShown,
+      !unread.isUnreached, listPosition != .seeking, !holdsReceiptsForUnseenUnread
     else {
       return
     }
@@ -774,7 +780,9 @@ public final class RoomViewModel {
     markReadTask = Task { [weak self] in
       guard let self else { return }
       await self.waitForMarkRead(delay)
-      guard !Task.isCancelled, self.isFollowingLive, self.isSceneActive else { return }
+      guard !Task.isCancelled, self.isFollowingLive, self.isSceneActive, !self.isCovered else {
+        return
+      }
       self.sentReceipts = true
       await self.repository.markAsRead()
     }
@@ -790,7 +798,7 @@ public final class RoomViewModel {
     }
   }
 
-  private func markReadOnClose() async {
+  func markReadOnClose() async {
     let pending = markReadTask
     markReadTask?.cancel()
     markReadTask = nil
