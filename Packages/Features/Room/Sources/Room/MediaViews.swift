@@ -141,6 +141,7 @@ struct MessageMediaView: View {
           playVideo()
         }
       } else if retry.tap() == .open {
+        viewModel.readerEngaged()
         isViewerShown = true
       }
     } label: {
@@ -917,6 +918,7 @@ struct AlbumGrid: View {
           width: width, height: height, media: entry.element, viewModel: viewModel,
           more: moreText(at: entry.offset)
         ) {
+          viewModel.readerEngaged()
           viewerStart = ViewerStart(index: entry.offset)
         } overlay: { hasFailed in
           moreBadge(at: entry.offset, inCorner: hasFailed)
