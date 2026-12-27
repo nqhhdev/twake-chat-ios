@@ -15,7 +15,7 @@ extension MatrixAuthenticationRepository {
     onSessionChange: @escaping @Sendable (SessionChange) -> Void = { _ in },
     temporaryFiles: TemporaryFiles = TemporaryFiles(),
     outgoingDirectory: URL = OutgoingFiles.directory(for: "default"),
-    retireLimit: Duration = TestLimits.slowRunner, preferences: UserDefaults = .standard,
+    retireLimit: Duration = TestLimits.slowRunner, preferences: sending UserDefaults = .standard,
     listedUserId: @escaping @Sendable () -> String? = { nil },
     retireClock: any Clock<Duration> = ContinuousClock(),
     logoutAnswerLimit: Duration = TestLimits.slowRunner,
@@ -40,7 +40,7 @@ extension MatrixAuthenticationRepository {
 
   static func forTests(
     storeDirectory: URL, sessionStore: KeychainSessionStore, lockHolderName: String = "tests",
-    preferences: UserDefaults = .standard,
+    preferences: sending UserDefaults = .standard,
     applyMediaPolicy: @escaping MediaPolicyApplier,
     serverVersions: @escaping @Sendable (URL) async -> Data? = { _ in nil },
     restoreClient: (@Sendable (StoredSession) async throws -> ClientProxy)? = nil
