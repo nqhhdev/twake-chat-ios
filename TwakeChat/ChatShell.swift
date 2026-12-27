@@ -121,6 +121,7 @@ struct ChatShell: View {
               on: level, isRoomPushed: isRoomPushed, isTwoColumn: layout.isTwoColumn,
               holdsNothingUnsaved: room.holdsNothingUnsaved)
           else { continue }
+          room.leaveChat()
           self.room = nil
         }
       }

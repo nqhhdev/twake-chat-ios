@@ -28,11 +28,14 @@ extension RoomViewModel {
     discardUnsentVoice()
     openedThread?.discardUnsentVoice()
     forgetPlaceOfLeftList()
+    closeTimeline()
+    openedThread?.closeTimeline()
   }
 
   func closeThread() {
     isClosedThread = true
     discardUnsentVoice()
+    closeTimeline()
   }
 
   func send(voice recording: VoiceRecorder.Recording) async {
