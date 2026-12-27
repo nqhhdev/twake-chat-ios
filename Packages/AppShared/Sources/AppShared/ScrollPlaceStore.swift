@@ -31,6 +31,20 @@ public struct ScrollPlaceStore: Sendable {
 
   static func key(_ slot: AccountSlot) -> String { keyPrefix + slot.id }
 
+  private static let openKeyPrefix = "openPlace."
+
+  private static func openKey(_ slot: AccountSlot) -> String { openKeyPrefix + slot.id }
+
+  public func takeOpenPlace(for slot: AccountSlot) -> String? {
+    let place = defaults?.string(forKey: Self.openKey(slot))
+    defaults?.removeObject(forKey: Self.openKey(slot))
+    return place
+  }
+
+  public func saveOpenPlace(_ place: String, for slot: AccountSlot) {
+    defaults?.set(place, forKey: Self.openKey(slot))
+  }
+
   public func places(for slot: AccountSlot) -> [ScrollPlace] {
     let stored = defaults?.object(forKey: Self.key(slot)) as? [[String]] ?? []
     return stored.compactMap { entry in
@@ -55,11 +69,13 @@ public struct ScrollPlaceStore: Sendable {
 
   public func forget(_ slot: AccountSlot) {
     defaults?.removeObject(forKey: Self.key(slot))
+    defaults?.removeObject(forKey: Self.openKey(slot))
   }
 
   public func forgetAll() {
     guard let defaults else { return }
-    for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Self.keyPrefix) {
+    for key in defaults.dictionaryRepresentation().keys
+    where key.hasPrefix(Self.keyPrefix) || key.hasPrefix(Self.openKeyPrefix) {
       defaults.removeObject(forKey: key)
     }
   }

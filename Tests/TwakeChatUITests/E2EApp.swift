@@ -142,9 +142,7 @@ extension XCTestCase {
     dismissInterruptions(app)
     let row = app.buttons[A11yIdentifiers.chatList.room(name)]
     if !row.waitForExistence(timeout: 3) {
-      let search = app.searchFields.firstMatch
-      search.tap()
-      search.typeText(name + "\n")
+      typeInto(app.searchFields.firstMatch, name + "\n", "Search field")
     }
     XCTAssertTrue(row.waitForExistence(timeout: Self.timeout), "Room \(name) in the chat list")
     return row
@@ -215,7 +213,18 @@ extension XCTestCase {
     line: UInt = #line
   ) {
     tapWhenReady(element, what, file: file, line: line)
+    if !waitForKeyboardFocus(element) {
+      element.tap()
+      XCTAssertTrue(
+        waitForKeyboardFocus(element), "\(what) has keyboard focus", file: file, line: line)
+    }
     element.typeText(text)
+  }
+
+  @MainActor private func waitForKeyboardFocus(_ element: XCUIElement) -> Bool {
+    let focused = expectation(
+      for: NSPredicate(format: "hasKeyboardFocus == true"), evaluatedWith: element)
+    return XCTWaiter.wait(for: [focused], timeout: Self.timeout) == .completed
   }
 
   @MainActor func waitUntilGone(

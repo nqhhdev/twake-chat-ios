@@ -41,6 +41,7 @@ struct SavedPlace: Codable, Equatable {
 final class SceneRestoration {
   private var pending: SavedPlace?
   @ObservationIgnored private var isSpent = false
+  @ObservationIgnored private(set) var isHoldingOwnPlace = false
 
   var isPending: Bool { pending != nil }
 
@@ -48,15 +49,25 @@ final class SceneRestoration {
     !isLocked && phase == .active
   }
 
-  func begin(_ stored: String, slot: AccountSlot) -> SavedPlace? {
+  func begin(
+    _ stored: String, slot: AccountSlot, takingOwn: () -> String? = { nil }
+  ) -> SavedPlace? {
     guard !isSpent else {
       pending = nil
       return nil
     }
     isSpent = true
-    guard let place = SavedPlace(encoded: stored), place.slot == slot.id else { return nil }
-    if place.roomId != nil { pending = place }
+    let own = takingOwn()
+    guard let place = SavedPlace(encoded: own ?? stored), place.slot == slot.id else { return nil }
+    if place.roomId != nil {
+      pending = place
+      isHoldingOwnPlace = own != nil
+    }
     return place
+  }
+
+  func appReachedBackground() {
+    isHoldingOwnPlace = false
   }
 
   struct Choice: Equatable {

@@ -84,6 +84,25 @@ struct ScrollPlaceStoreTests {
     defaults.removeObject(forKey: "other")
   }
 
+  @Test func theOpenPlaceIsReadOnce() throws {
+    let store = try makeStore()
+    store.saveOpenPlace("first", for: slot)
+    store.saveOpenPlace("last", for: slot)
+    #expect(try makeStore().takeOpenPlace(for: slot) == "last")
+    #expect(store.takeOpenPlace(for: slot) == nil)
+  }
+
+  @Test func forgettingAnAccountOrAllDropsTheOpenPlace() throws {
+    let store = try makeStore()
+    let other = AccountSlot(id: "b")
+    store.saveOpenPlace("a", for: slot)
+    store.saveOpenPlace("b", for: other)
+    store.forget(slot)
+    #expect(store.takeOpenPlace(for: slot) == nil)
+    store.forgetAll()
+    #expect(store.takeOpenPlace(for: other) == nil)
+  }
+
   @Test func unreadableDataIsEmpty() throws {
     let store = try makeStore()
     let defaults = try #require(UserDefaults(suiteName: suiteName))
