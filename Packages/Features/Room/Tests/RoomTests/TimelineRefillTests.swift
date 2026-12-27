@@ -198,23 +198,14 @@ struct TimelineRefillTests {
     await waitUntil { repository.calls.contains(.open) }
     repository.publish(messages(200))
     await waitUntil { viewModel.state == .loaded(messages(200)) }
-    show(viewModel, visibleRows: visibleRows)
+    show(viewModel, inNavigation: true, visibleRows: visibleRows)
     await waitUntil { visibleRows.isOnScreen("200") }
-    let scroll = try #require(window.rootViewController.flatMap { Self.scrollView(in: $0.view) })
+    let navigation = try #require(window.rootViewController as? UINavigationController)
 
-    await waitUntil {
-      scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
-      return !visibleRows.isOnScreen("200")
-    }
-    #expect(
-      !visibleRows.isOnScreen("200"),
-      "offset \(scroll.contentOffset.y) frame \(String(describing: visibleRows.frames["200"]))")
-    await waitUntil {
-      let bottom =
-        scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
-      scroll.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
-      return visibleRows.isOnScreen("200")
-    }
+    navigation.pushViewController(UIViewController(), animated: false)
+    await waitUntil { !visibleRows.isOnScreen("200") }
+    navigation.popViewController(animated: false)
+    await waitUntil { visibleRows.isOnScreen("200") }
 
     #expect(visibleRows.isOnScreen("200"))
     await close(repository, task)
