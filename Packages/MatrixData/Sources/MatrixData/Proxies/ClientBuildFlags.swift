@@ -13,9 +13,9 @@ enum ClientSessionMode: Equatable, Sendable {
 }
 
 struct ClientRequestBounds: Equatable, Sendable {
-  var retryLimit: UInt64
+  var retryLimit: UInt64?
   var timeout: UInt64
-  var maxRetryTime: UInt64
+  var maxRetryTime: UInt64?
   var readTimeout: UInt64
 }
 
@@ -42,18 +42,31 @@ enum ClientBuildFlagsFactory {
   static let notificationRequest = ClientRequestBounds(
     retryLimit: 2, timeout: 10_000, maxRetryTime: 15_000, readTimeout: 10_000)
 
-  static func flags(mode: ClientSessionMode, storedIsNative: Bool = true) -> ClientBuildFlags {
+  static func flags(
+    mode: ClientSessionMode, storedIsNative: Bool = true, requestTimeout: Duration? = nil
+  ) -> ClientBuildFlags {
     switch mode {
     case .signIn:
       return ClientBuildFlags(
-        slidingSync: .discoverNative, memoryConstrained: false, request: nil)
+        slidingSync: .discoverNative, memoryConstrained: false,
+        request: bounds(nil, timeout: requestTimeout))
     case .restore(let kind):
       let extensionProcess = kind == .notificationExtension
       return ClientBuildFlags(
         slidingSync: storedIsNative ? .native : .none,
         memoryConstrained: extensionProcess,
-        request: kind == .app ? nil : notificationRequest)
+        request: bounds(kind == .app ? nil : notificationRequest, timeout: requestTimeout))
     }
+  }
+
+  private static func bounds(
+    _ base: ClientRequestBounds?, timeout: Duration?
+  ) -> ClientRequestBounds? {
+    guard let timeout else { return base }
+    let milliseconds = UInt64(timeout / .milliseconds(1))
+    return ClientRequestBounds(
+      retryLimit: base?.retryLimit, timeout: milliseconds, maxRetryTime: base?.maxRetryTime,
+      readTimeout: milliseconds)
   }
 
   static func route(lockHolderName: String, signingIn: Bool) -> ClientBuildRoute {

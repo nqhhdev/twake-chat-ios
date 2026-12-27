@@ -59,6 +59,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private let retireClock: any Clock<Duration>
   private let logoutAnswerLimit: Duration
   private let serverLogoutLimit: Duration
+  nonisolated let requestTimeout: Duration?
   private let removeStore: @Sendable (URL) throws -> Void
   private static let storeRemovalAttempts = 3
   private static let storeRemovalPause = Duration.milliseconds(200)
@@ -106,6 +107,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     retireClock: any Clock<Duration> = ContinuousClock(),
     logoutAnswerLimit: Duration = ClientProxy.logoutAnswerLimit,
     serverLogoutLimit: Duration = .seconds(5),
+    requestTimeout: Duration? = nil,
     removeStore: @escaping @Sendable (URL) throws -> Void = {
       try FileManager.default.removeItem(at: $0)
     },
@@ -127,6 +129,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.retireClock = retireClock
     self.logoutAnswerLimit = logoutAnswerLimit
     self.serverLogoutLimit = serverLogoutLimit
+    self.requestTimeout = requestTimeout
     self.removeStore = removeStore
     retentionSettings = MediaRetentionSettings(defaults: preferences)
     signOutMarks = SignOutMarks(defaults: preferences, slot: sessionStore.account)
@@ -140,7 +143,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
         try await ClientProxy.restore(
           session: UserSessionMapper.sdkSession(from: rediscovery.applied(to: stored)),
           storeDirectory: storeDirectory,
-          sessionStore: sessionStore, lockHolderName: lockHolderName)
+          sessionStore: sessionStore, lockHolderName: lockHolderName,
+          requestTimeout: requestTimeout)
       }
   }
 
@@ -172,7 +176,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
       let (proxy, session) = try await ClientProxy.login(
         homeserver: homeserver, username: username, password: password,
         initialDeviceName: initialDeviceName, storeDirectory: storeDirectory,
-        sessionStore: sessionStore, lockHolderName: lockHolderName)
+        sessionStore: sessionStore, lockHolderName: lockHolderName,
+        requestTimeout: requestTimeout)
       let signedIn = try finishSignIn(proxy: proxy, session: session)
       await applyStoredMediaRetention(to: proxy)
       return signedIn
@@ -191,7 +196,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     do {
       let pending = try await ClientProxy.startSSO(
         homeserver: homeserver, identityProviderId: identityProviderId, redirectURL: redirectURL,
-        storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName)
+        storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
+        requestTimeout: requestTimeout)
       guard let url = pending.url else { throw AuthenticationError.unknown }
       pendingSSO = pending
       return url
@@ -495,13 +501,15 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     let lockHolderName = lockHolderName
     let answerLimit = logoutAnswerLimit
     let answerClock = retireClock
+    let requestTimeout = requestTimeout
     let isDone = OSAllocatedUnfairLock(initialState: false)
     Task {
       let scratch = ScratchStores.claim()
       do {
         let client = try await ClientProxy.restore(
           session: UserSessionMapper.sdkSession(from: stored), storeDirectory: scratch,
-          sessionStore: sessionStore, lockHolderName: lockHolderName)
+          sessionStore: sessionStore, lockHolderName: lockHolderName,
+          requestTimeout: requestTimeout)
         try await client.logout(
           stopLimit: stopLimit, finalStopLimit: finalStopLimit, answerLimit: answerLimit,
           answerClock: answerClock, delayingStop: delayingStop)

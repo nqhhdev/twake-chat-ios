@@ -38,9 +38,27 @@ struct ClientBuildFlagsTests {
     let request = ClientBuildFlagsFactory.notificationRequest
     #expect(flags.memoryConstrained)
     #expect(flags.request == request)
-    #expect(request.timeout <= 30_000)
-    #expect(request.maxRetryTime <= 30_000)
-    #expect(request.readTimeout <= 30_000)
+    #expect(request.timeout == 10_000)
+    #expect(request.retryLimit == 2)
+    #expect(request.maxRetryTime == 15_000)
+    #expect(request.readTimeout == 10_000)
+  }
+
+  @Test(arguments: [ClientSessionMode.signIn, .restore(.app)])
+  func aRequestTimeoutBoundsOnlyTheTimeoutsOfAClientWithoutBounds(mode: ClientSessionMode) {
+    let flags = ClientBuildFlagsFactory.flags(mode: mode, requestTimeout: TestLimits.slowRunner)
+    #expect(flags.request == ClientRequestBounds(timeout: 120_000, readTimeout: 120_000))
+    #expect(ClientBuildFlagsFactory.flags(mode: mode).request == nil)
+  }
+
+  @Test(arguments: [ClientRestoreKind.notificationExtension, .decline])
+  func aRequestTimeoutKeepsTheRetriesOfABoundedClient(kind: ClientRestoreKind) {
+    let flags = ClientBuildFlagsFactory.flags(
+      mode: .restore(kind), requestTimeout: TestLimits.slowRunner)
+    #expect(
+      flags.request
+        == ClientRequestBounds(
+          retryLimit: 2, timeout: 120_000, maxRetryTime: 15_000, readTimeout: 120_000))
   }
 
   @Test func notificationExtensionDoesNotUseTheSignInBuild() {

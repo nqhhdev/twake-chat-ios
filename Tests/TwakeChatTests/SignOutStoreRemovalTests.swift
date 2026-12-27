@@ -73,7 +73,8 @@ struct SignOutStoreRemovalTests {
       restoreClient: { stored in
         let client = try await ClientProxy.restore(
           session: UserSessionMapper.sdkSession(from: stored), storeDirectory: store,
-          sessionStore: sessionStore, lockHolderName: "tests")
+          sessionStore: sessionStore, lockHolderName: "tests",
+          requestTimeout: TestLimits.slowRunner)
         watched.watch(client)
         return client
       })

@@ -317,6 +317,15 @@ struct MatrixAuthenticationRepositoryTests {
     }
   }
 
+  @Test func onlyTheTestRepositoryBoundsItsClientsRequests() {
+    defer { cleanUp() }
+    let app = MatrixAuthenticationRepository(
+      storeDirectory: storeDirectory, sessionStore: sessionStore)
+
+    #expect(app.requestTimeout == nil)
+    #expect(repository().requestTimeout == TestLimits.slowRunner)
+  }
+
   @Test
   func aLogoutAnsweredAfterTheAppsLimitSucceedsWithTheTestLimits() async throws {
     defer { cleanUp() }
@@ -362,7 +371,7 @@ struct MatrixAuthenticationRepositoryTests {
     let repository = MatrixAuthenticationRepository(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       onSessionChange: { change in changes.withLock { $0.append(change) } },
-      retireClock: clock, restoreClient: nil)
+      retireClock: clock, requestTimeout: TestLimits.slowRunner, restoreClient: nil)
 
     await #expect(throws: AuthenticationError.serverNotInformed) {
       try await repository.logout(stopLimit: TestLimits.slowRunner, delayingStop: {})
@@ -1025,7 +1034,8 @@ private final class RestoreFactory: @unchecked Sendable {
     try await Task.sleep(for: .milliseconds(200))
     return try await ClientProxy.restore(
       session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
-      sessionStore: sessionStore, lockHolderName: lockHolderName)
+      sessionStore: sessionStore, lockHolderName: lockHolderName,
+      requestTimeout: TestLimits.slowRunner)
   }
 }
 

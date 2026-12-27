@@ -20,12 +20,11 @@ extension MatrixAuthenticationRepository {
     retireClock: any Clock<Duration> = ContinuousClock(),
     logoutAnswerLimit: Duration = TestLimits.slowRunner,
     serverLogoutLimit: Duration = TestLimits.slowRunner,
+    requestTimeout: Duration = TestLimits.slowRunner,
     removeStore: @escaping @Sendable (URL) throws -> Void = {
       try FileManager.default.removeItem(at: $0)
     },
-    serverVersions: @escaping @Sendable (URL) async -> Data? = {
-      await SlidingSyncRediscovery.serverVersions($0)
-    },
+    serverVersions: @escaping @Sendable (URL) async -> Data? = { _ in nil },
     restoreClient: (@Sendable (StoredSession) async throws -> ClientProxy)? = nil
   ) -> MatrixAuthenticationRepository {
     MatrixAuthenticationRepository(
@@ -34,7 +33,8 @@ extension MatrixAuthenticationRepository {
       temporaryFiles: temporaryFiles, outgoingDirectory: outgoingDirectory,
       retireLimit: retireLimit, preferences: preferences, listedUserId: listedUserId,
       retireClock: retireClock, logoutAnswerLimit: logoutAnswerLimit,
-      serverLogoutLimit: serverLogoutLimit, removeStore: removeStore,
+      serverLogoutLimit: serverLogoutLimit, requestTimeout: requestTimeout,
+      removeStore: removeStore,
       serverVersions: serverVersions, restoreClient: restoreClient)
   }
 
@@ -49,7 +49,8 @@ extension MatrixAuthenticationRepository {
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
       retireLimit: TestLimits.slowRunner, preferences: preferences,
       applyMediaPolicy: applyMediaPolicy, logoutAnswerLimit: TestLimits.slowRunner,
-      serverLogoutLimit: TestLimits.slowRunner, serverVersions: serverVersions,
+      serverLogoutLimit: TestLimits.slowRunner, requestTimeout: TestLimits.slowRunner,
+      serverVersions: serverVersions,
       restoreClient: restoreClient)
   }
 }
