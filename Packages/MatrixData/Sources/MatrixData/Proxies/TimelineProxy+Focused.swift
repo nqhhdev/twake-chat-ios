@@ -12,10 +12,8 @@ extension TimelineProxy {
     let focus: ProxyFocusedTimeline?
     do {
       focus = try await ProxyFocusedTimeline.open(on: eventId, keys: client.focusKeys) { key in
-        let timeline = try await withTimeout(.seconds(15)) {
-          try await Self.timeline(
-            in: room, configuration: SDKFocusSource.configuration(on: key, showing: eventId))
-        }
+        let timeline = try await Self.timeline(
+          in: room, configuration: SDKFocusSource.configuration(on: key, showing: eventId))
         return SDKFocusSource(room: room, timeline: timeline, client: client)
       }
     } catch {

@@ -71,6 +71,7 @@ public actor TimelineProxy: TimelineRepository {
       let roomId = roomId
       let content = content
       let threadRoot = threadRoot
+      try Task.checkCancellation()
       (room, timeline) = try await withTimeout(openLimit) {
         _ = try await client.startSync()
         guard let found = try await client.room(id: roomId) else {
@@ -83,6 +84,8 @@ public actor TimelineProxy: TimelineRepository {
         let timeline = try await Self.timeline(in: found, configuration: configuration)
         return (found, timeline)
       }
+    } catch is CancellationError {
+      throw .requestFailed
     } catch is WaitTimeout {
       DebugLog.failure("openTimeline", WaitTimeout())
       throw .unavailable
