@@ -379,6 +379,25 @@ struct RoomUnreadTests {
     await close(repository, task)
   }
 
+  @Test func aSavedPlaceGivenUpGoesToTheNewMessages() async {
+    let (viewModel, repository, memory, task, expire) = await openOnSavedPlace()
+    let (gate, giveUp) = AsyncStream<Void>.makeStream()
+    viewModel.waitForSeekLimit = { _ in for await _ in gate { return } }
+    repository.publish([item("$1"), item("$2"), item("$9")])
+    await waitUntil { viewModel.heldItems != nil }
+    expire.yield()
+    await waitUntil { viewModel.seekDeadline != nil }
+    #expect(viewModel.unreadTarget == nil)
+
+    giveUp.yield()
+    await waitUntil { viewModel.unreadTarget != nil }
+    viewModel.rememberScroll(isAtBottom: true, topRowId: nil)
+
+    #expect(viewModel.unreadTarget == divider)
+    #expect(memory.position(ofRoom: roomId) == saved)
+    await close(repository, task)
+  }
+
   @Test func aReaderWhoScrolledIsNotMovedToTheSavedPlace() async {
     let (viewModel, repository, memory, task, expire) = await openOnSavedPlace()
     repository.publish([item("$9")])
@@ -436,7 +455,8 @@ struct RoomUnreadTests {
     await waitUntil { viewModel.restoreTarget != nil }
 
     #expect(viewModel.restoreTarget == divider)
-    #expect(repository.calls.filter { $0 == .loadOlder }.count == 3)
+    #expect(
+      repository.calls.filter { $0 == .loadOlder }.count == RoomViewModel.maxPagesToSavedPlace)
     await close(repository, task)
   }
 
@@ -572,7 +592,7 @@ struct RoomUnreadTests {
 
     if !holdsItAtOnce {
       repository.publish([item("$9")])
-      await waitUntil { viewModel.heldItems != nil }
+      await waitUntil { ids(viewModel).contains("$9") }
     }
     repository.publish([item("$0"), item("$1"), item("$2"), item("$9")])
     await waitUntil { viewModel.restoreTarget != nil }

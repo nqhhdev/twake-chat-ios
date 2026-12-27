@@ -171,7 +171,12 @@ extension RoomViewModel {
     guard wasSeeking else { return }
     unreadPaging?.cancel()
     didRestoreScroll = true
-    if keepingStored, unread.savedEventId != nil { keepsStoredPlace = true }
+    if keepingStored, unread.savedEventId != nil {
+      keepsStoredPlace = true
+      if rows.contains(where: { $0.id == Self.unreadDividerId }) {
+        unreadTarget = Self.unreadDividerId
+      }
+    }
     scheduleMarkRead()
   }
 
@@ -196,6 +201,7 @@ extension RoomViewModel {
       await waitForRows(after: generation, upTo: .milliseconds(500))
     }
     guard !Task.isCancelled else { return }
+    if unread.savedEventId != nil, isHoldingForUnread { placeSeek = .off }
     releaseUnreadHold()
   }
 
