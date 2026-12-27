@@ -55,11 +55,6 @@ struct ListPositionTests {
       .engaged(hasSavedPlace: false, isAtBottom: true),
       [acted, acted, newest, newest, newest, kept, newest, kept, .reader]
     ),
-    (
-      .lostPlace,
-      [fresh, acted, .seeking, .seeking, .target(unread), .target(givenUp), newest, .seeking]
-        + [.seeking]
-    ),
   ]
 
   @Test func everyEventInEveryState() {
@@ -79,8 +74,7 @@ struct ListPositionTests {
       #expect(state.allows(.followNewest, isAtBottom: true) == follows)
       #expect(!state.allows(.followNewest, isAtBottom: false))
       #expect(state.allows(.keepPlace, isAtBottom: true) == (state.target == nil))
-      let returns = follows && state != .seeking
-      #expect(state.allows(.returnWhenEmpty, isAtBottom: false) == returns)
+      #expect(state.allows(.returnWhenEmpty, isAtBottom: false) == (follows && state != .seeking))
       #expect(
         state.allows(.returnToMessages, isAtBottom: false)
           == (state == .reader || state == .seeking))
@@ -105,14 +99,16 @@ struct ListPositionTests {
     }
   }
 
-  @Test func aListThatGainedRowsOnlyAtItsEndCanStillBeSaved() {
+  @Test func anEmptyViewGoesBackToTheRowThatWasShownLast() {
     let rows = VisibleRows()
-    #expect(!rows.matches(["a", "b"]))
-    rows.rowIds = ["a", "b"]
+    #expect(rows.rowToReturnTo(messages: ["a", "b"]) == "a")
+    rows.ids = ["b"]
+    rows.noteShown(["a", "b", "c"])
+    rows.ids = []
+    rows.noteShown(["a", "b", "c"])
 
-    #expect(rows.matches(["a", "b", "c"]))
-    #expect(!rows.matches(["b"]))
-    #expect(!rows.matches(["z", "a", "b"]))
+    #expect(rows.rowToReturnTo(messages: ["z", "a", "b", "c"]) == "b")
+    #expect(rows.rowToReturnTo(messages: ["y", "z"]) == "y")
   }
 
   @Test func nothingIsSavedBeforeAReopenedChatPlacedItsList() {

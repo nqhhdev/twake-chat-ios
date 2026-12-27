@@ -66,8 +66,6 @@ enum ListPosition: Equatable {
     case (.newestChosen, _): .newest(keepsStored: false)
     case (.dragged, _): .reader
     case (.seek, .unplaced(mayWait: true)): .seeking
-    case (.lostPlace, .reader), (.lostPlace, .newest(keepsStored: true)): .seeking
-    case (.lostPlace, .target(let target)) where target.kind == .restore: .seeking
     case (.placed(let keepsStored), .unplaced), (.placed(let keepsStored), .seeking):
       .newest(keepsStored: keepsStored)
     case (.arrived(let atBottom), .target(let target)):
@@ -83,8 +81,8 @@ enum ListPosition: Equatable {
       } else {
         isAtBottom ? .newest(keepsStored: false) : .reader
       }
-    case (.seek, _), (.lostPlace, _), (.placed, _), (.arrived, _), (.missed, _),
-      (.restedAtBottom, _), (.engaged, _):
+    case (.seek, _), (.placed, _), (.arrived, _), (.missed, _), (.restedAtBottom, _),
+      (.engaged, _):
       self
     }
   }
@@ -93,7 +91,6 @@ enum ListPosition: Equatable {
 enum ListEvent: Equatable {
   case opened
   case seek
-  case lostPlace
   case placed(keepsStored: Bool)
   case target(ListTarget)
   case arrived(atBottom: Bool)

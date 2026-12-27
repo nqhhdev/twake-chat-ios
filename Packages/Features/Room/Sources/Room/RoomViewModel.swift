@@ -272,8 +272,6 @@ public final class RoomViewModel {
   }
   var listPosition = ListPosition.unplaced(mayWait: true)
   @ObservationIgnored var targetCount = 0
-  @ObservationIgnored var shownPlace: TimelineScrollMemory.Position?
-  @ObservationIgnored var lostPlaceSeeks = 0
   @ObservationIgnored var isListAtBottom = false
   @ObservationIgnored var listsOnScreen = 0
   @ObservationIgnored var holdsRowsUntilRest = false
@@ -627,11 +625,9 @@ public final class RoomViewModel {
   }
 
   func show(_ list: [TimelineItem]) {
-    let hadShownPlace = shownPlaceRow != nil
     updateUnread(in: list)
     state = .loaded(list)
     if !list.isEmpty { isTimelineShown = true }
-    if hadShownPlace { seekLostPlace(in: list) }
     restoreScroll(in: list)
     seekPlace(in: list)
     scheduleMarkRead()

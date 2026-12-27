@@ -270,7 +270,6 @@ extension RoomViewModel {
       } else {
         .bottom
       }
-    shownPlace = position
     scrollMemory.remember(position, ofRoom: roomId)
   }
 
@@ -282,7 +281,6 @@ extension RoomViewModel {
     guard pendingEventId == nil else { return moveList(.placed(keepsStored: false)) }
     if let saved = unread.savedEventId, let row = rowId(containingEvent: saved) {
       scrollMemory?.clearTimedOut(ofRoom: roomId)
-      shownPlace = .message(eventId: saved, offset: unread.savedOffset)
       go(to: row, .restore, offset: unread.savedOffset)
       holdReadReceiptForNewMessages()
       return

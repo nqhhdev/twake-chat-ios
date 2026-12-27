@@ -139,7 +139,7 @@ struct TimelineScroll: View {
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
       visibleRows.ids = Set(ids)
-      visibleRows.rowIds = viewModel.rows.map(\.id)
+      visibleRows.noteShown(messageRowIds)
       if ids.contains(RoomViewModel.unreadDividerId) { viewModel.firstUnreadShown() }
       updateDividerPosition()
     }
@@ -303,9 +303,7 @@ struct TimelineScroll: View {
   }
 
   private func showMessagesAgain() {
-    guard let row = viewModel.shownPlaceRow ?? viewModel.rows.first(where: \.isMessage)?.id else {
-      return
-    }
+    guard let row = visibleRows.rowToReturnTo(messages: messageRowIds) else { return }
     scroll(to: row, anchorY: RoomMetrics.topAnchor.y)
   }
 
@@ -368,7 +366,7 @@ struct TimelineScroll: View {
   }
 
   private func rememberPlace() {
-    guard visibleRows.matches(viewModel.rows.map(\.id)) else { return }
+    guard !visibleRows.onScreen(messageRowIds).isEmpty else { return }
     let place = visibleRows.placeToSave(messages: messageRowIds)
     viewModel.rememberScroll(
       isAtBottom: isAtBottom, topRowId: place?.rowId, offset: place?.offset ?? 0)

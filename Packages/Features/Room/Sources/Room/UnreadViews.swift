@@ -5,10 +5,14 @@ final class VisibleRows {
   var ids: Set<String> = []
   var frames: [String: CGRect] = [:]
   var viewport = CGRect.zero
-  var rowIds: [String] = []
+  private var lastShownId: String?
 
-  func matches(_ current: [String]) -> Bool {
-    !rowIds.isEmpty && current.starts(with: rowIds)
+  func noteShown(_ messages: [String]) {
+    lastShownId = messages.first(where: ids.contains) ?? lastShownId
+  }
+
+  func rowToReturnTo(messages: [String]) -> String? {
+    lastShownId.flatMap { messages.contains($0) ? $0 : nil } ?? messages.first
   }
 }
 

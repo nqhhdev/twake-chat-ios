@@ -16,7 +16,6 @@ extension RoomViewModel {
   static let unreadDividerId = "new-messages-divider"
   static let maxPagesToFirstUnread = 3
   static let maxPagesToSavedPlace = 20
-  static let maxLostPlaceSeeks = 3
   static let shownUnreadLimit = 99
 
   func beginOpening() -> TimelineScrollMemory.Position? {
@@ -37,7 +36,6 @@ extension RoomViewModel {
     awaitsFirstUnread = false
     leftWhileSeeking = false
     unread = UnreadState(position: position, openedAt: now())
-    forgetShownPlace()
     if case .message(let eventId, let offset) = remembered {
       unread.savedEventId = eventId
       unread.savedOffset = offset
@@ -65,29 +63,6 @@ extension RoomViewModel {
     guard isLeft, listsOnScreen == 0 else { return }
     chatWasCovered()
     moveList(.opened)
-  }
-
-  var shownPlaceRow: String? {
-    guard case .message(let eventId, _) = shownPlace else { return nil }
-    return rowId(containingEvent: eventId)
-  }
-
-  func forgetShownPlace() {
-    shownPlace = nil
-    lostPlaceSeeks = 0
-  }
-
-  func seekLostPlace(in list: [TimelineItem]) {
-    guard case .message(let eventId, let offset) = shownPlace, shownPlaceRow == nil,
-      !Self.holds(list, eventId), lostPlaceSeeks < Self.maxLostPlaceSeeks,
-      listPosition.after(.lostPlace) == .seeking
-    else { return }
-    unread.savedEventId = eventId
-    unread.savedOffset = offset
-    lostPlaceSeeks += 1
-    unreadPaging?.cancel()
-    unreadPaging = nil
-    moveList(.lostPlace)
   }
 
   var isUnplaced: Bool {
@@ -270,12 +245,11 @@ extension RoomViewModel {
     if let saved = unread.savedEventId {
       if let row = rowId(containingEvent: saved) {
         scrollMemory?.clearTimedOut(ofRoom: roomId)
-        shownPlace = .message(eventId: saved, offset: unread.savedOffset)
         go(to: row, .restore, offset: unread.savedOffset)
         holdReadReceiptForNewMessages()
         return
       }
-      if reachedStart, lostPlaceSeeks == 0 {
+      if reachedStart {
         forgetStoredPlace()
         if !goToNewMessages() { moveList(.placed(keepsStored: false)) }
         return
@@ -299,7 +273,7 @@ extension RoomViewModel {
   private func giveUpPlaceSeek() {
     guard listPosition == .seeking else { return }
     guard let saved = unread.savedEventId else { return moveList(.placed(keepsStored: false)) }
-    if lostPlaceSeeks == 0 { scrollMemory?.noteTimedOut(saved, ofRoom: roomId) }
+    scrollMemory?.noteTimedOut(saved, ofRoom: roomId)
     if !goToNewMessages() { moveList(.placed(keepsStored: true)) }
   }
 
@@ -312,7 +286,6 @@ extension RoomViewModel {
   func forgetStoredPlace() {
     scrollMemory?.remember(.bottom, ofRoom: roomId)
     unread.savedEventId = nil
-    shownPlace = nil
   }
 
   func readerChose() {
@@ -466,7 +439,6 @@ extension RoomViewModel {
 
   func readerMoved() {
     unreadVisit += 1
-    forgetShownPlace()
     moveList(.dragged)
     if !readerTouched { readerTouched = true }
   }
