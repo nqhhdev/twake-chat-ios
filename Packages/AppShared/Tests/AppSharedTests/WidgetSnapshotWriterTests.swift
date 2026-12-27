@@ -130,6 +130,7 @@ private struct Fixture {
       await writer.refresh()
       await Task.yield()
     }
+    await writer.refresh()
   }
 
   var total: Int? { store.load()?.accounts.first?.unreadTotal }
