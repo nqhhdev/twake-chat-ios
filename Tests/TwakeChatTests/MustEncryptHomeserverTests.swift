@@ -67,13 +67,24 @@ struct MustEncryptHomeserverTests {
     return #"{"chunk":[\#(joined.joined(separator: ","))]}"#
   }
 
-  private func homeserver(encrypted: Bool) throws -> FakeHomeserver {
+  private func inviteSync() -> String {
+    let events = [
+      #"{"type":"m.room.create","sender":"\#(Self.peer)","state_key":"","content":{"room_version":"11"}}"#,
+      #"{"type":"m.room.member","sender":"\#(Self.peer)","state_key":"\#(Self.me)","content":{"membership":"invite"}}"#,
+    ]
+    return """
+      {"pos":"1","lists":{"all_rooms":{"count":1}},"extensions":{},"rooms":{"\(Self.roomId)":{\
+      "initial":true,"bump_stamp":1,"invite_state":[\(events.joined(separator: ","))]}}}
+      """
+  }
+
+  private func homeserver(encrypted: Bool, syncBody: String? = nil) throws -> FakeHomeserver {
     let state =
       encrypted
       ? (status: "200 OK", body: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
       : (status: "404 Not Found", body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#)
     let server = try FakeHomeserver(responses: [
-      "/sync": (status: "200 OK", body: sync(encrypted: encrypted)),
+      "/sync": (status: "200 OK", body: syncBody ?? sync(encrypted: encrypted)),
       "/createRoom": (status: "200 OK", body: #"{"room_id":"\#(Self.roomId)"}"#),
       "/state/m.room.encryption/": state,
       "/members": (status: "200 OK", body: members()),
@@ -238,6 +249,23 @@ struct MustEncryptHomeserverTests {
     try await synced(repository)
 
     #expect(await repository.saveMessageKeys())
+    try await repository.logout()
+  }
+
+  @Test(.timeLimit(.minutes(3)))
+  func logOutWithOnlyAnInviteHasNoKeysToAskAbout() async throws {
+    defer { cleanUp() }
+    let server = try homeserver(encrypted: false, syncBody: inviteSync())
+    defer { server.stop() }
+    let repository = try await signedIn()
+    let roomList = RoomListProxy(authentication: repository)
+    for await rooms in try await roomList.start() where rooms.contains(where: \.isInvite) {
+      break
+    }
+
+    #expect(await repository.saveMessageKeys())
+
+    await roomList.stop()
     try await repository.logout()
   }
 

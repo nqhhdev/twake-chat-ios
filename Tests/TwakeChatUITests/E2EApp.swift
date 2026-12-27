@@ -120,7 +120,8 @@ extension XCTestCase {
   }
 
   @MainActor func signOut(
-    _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    _ app: XCUIApplication, expectsKeyQuestion: Bool, file: StaticString = #filePath,
+    line: UInt = #line
   ) {
     openSettings(app)
     let logout = app.buttons[A11yIdentifiers.settings.logout]
@@ -133,6 +134,13 @@ extension XCTestCase {
       confirm.waitForExistence(timeout: Self.timeout), "Logout confirmation", file: file, line: line
     )
     confirm.tap()
+    if expectsKeyQuestion {
+      let anyway = app.alerts.buttons["Log out anyway"]
+      XCTAssertTrue(
+        anyway.waitForExistence(timeout: Self.timeout), "Question about unsaved keys", file: file,
+        line: line)
+      anyway.tap()
+    }
     XCTAssertTrue(
       app.buttons[A11yIdentifiers.welcome.companyServer].waitForExistence(timeout: Self.timeout),
       "Back on the welcome screen", file: file, line: line)

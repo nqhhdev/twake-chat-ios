@@ -326,7 +326,11 @@ public final class ClientProxy: Sendable {
 
   func saveRoomKeys() async -> Bool {
     guard roomKeyUpload.isEnabled() else {
-      return client.rooms().allSatisfy { $0.encryptionState() == .notEncrypted }
+      return client.rooms().allSatisfy { room in
+        let membership = room.membership()
+        if membership == .invited || membership == .knocked { return true }
+        return room.encryptionState() == .notEncrypted
+      }
     }
     return await uploadPendingRoomKeys()
   }

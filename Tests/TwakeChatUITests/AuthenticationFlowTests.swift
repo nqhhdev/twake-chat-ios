@@ -9,6 +9,6 @@ final class AuthenticationFlowTests: XCTestCase {
     let app = E2EApp.launch()
     signIn(app)
     XCTAssertTrue(chatRow(app, named: "E2E Chat").exists, "The seeded room is in the chat list")
-    signOut(app)
+    signOut(app, expectsKeyQuestion: true)
   }
 }
