@@ -3,6 +3,7 @@ import Domain
 import Foundation
 import Observation
 import SwiftUI
+import UIKit
 
 /// One room: its timeline, kept up to date, and the composer, as the Flutter app's `lib/pages/chat` shows them. The
 /// composer sends Markdown text, replies to a message or edits one of the user's own; a message's menu reacts, copies or
@@ -233,7 +234,9 @@ public final class RoomViewModel {
   public private(set) var toast: String?
   /// The message a long press lifted into the actions layer; while it is set, taps on pictures do nothing, so the
   /// finger lifting after the long press does not also open the picture.
-  var focus: MessageFocus?
+  var focus: MessageFocus? {
+    didSet { if focus != nil { readerEngaged() } }
+  }
   var actionRequest: MessageActionRequest?
   var sendFailureId: String?
   var sendFailureError: String?
@@ -269,7 +272,13 @@ public final class RoomViewModel {
   @ObservationIgnored var waitForUnreadLimit: (Duration) async -> Void = { limit in
     try? await Task.sleep(for: limit)
   }
-  @ObservationIgnored var placeSeek = PlaceSeek.off
+  @ObservationIgnored var isSeekingPlace = false
+  @ObservationIgnored var readerActions = 0
+  @ObservationIgnored var actionsAtHold = 0
+  @ObservationIgnored var marksReadWhileSeeking = false
+  @ObservationIgnored var isVoiceOverRunning: @MainActor () -> Bool = {
+    UIAccessibility.isVoiceOverRunning
+  }
   @ObservationIgnored var seekDeadline: Task<Void, Never>?
   @ObservationIgnored var keepsStoredPlace = false
   @ObservationIgnored var isPlacingRestore = false
@@ -755,7 +764,7 @@ public final class RoomViewModel {
 
   func scheduleMarkRead() {
     guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached,
-      placeSeek != .seeking
+      !isSeekingPlace || marksReadWhileSeeking
     else {
       return
     }
@@ -786,7 +795,7 @@ public final class RoomViewModel {
     markReadTask = nil
     await pending?.value
     guard place == nil, isFollowingLive, isSceneActive, isTimelineShown, !unread.isUnreached,
-      placeSeek != .seeking
+      !isSeekingPlace || marksReadWhileSeeking
     else {
       return
     }

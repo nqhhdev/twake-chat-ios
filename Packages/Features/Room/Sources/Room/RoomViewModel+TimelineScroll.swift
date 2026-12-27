@@ -213,6 +213,7 @@ extension RoomViewModel {
   /// Scrolls to the first message sent on `date`'s day or later, loading older pages until the timeline reaches that
   /// day (at most `maxPages`). Works in encrypted chats, since it reads the decrypted timeline.
   public func jump(toDate date: Date, calendar: Calendar = .current, maxPages: Int = 200) async {
+    readerChose()
     await returnToLive()
     let day = calendar.startOfDay(for: date)
     var pages = 0
@@ -262,7 +263,7 @@ extension RoomViewModel {
   /// or after `topRowId`, which may be a day divider). Nothing is kept for a thread.
   public func rememberScroll(isAtBottom: Bool, topRowId: String?, offset: Double = 0) {
     guard let scrollMemory, place == nil, case .loaded = state, !isHoldingForUnread,
-      placeSeek != .seeking, !keepsStoredPlace, !isPlacingRestore
+      !isSeekingPlace, !keepsStoredPlace, !isPlacingRestore
     else { return }
     let position: TimelineScrollMemory.Position =
       if !isAtBottom, let topRowId, let eventId = firstEventId(atOrAfterRow: topRowId) {
@@ -277,7 +278,7 @@ extension RoomViewModel {
   /// a message opens there instead, and a message no longer loaded leaves the chat on its newest message, as on the
   /// web.
   func restoreScroll(in list: [TimelineItem]) {
-    guard !didRestoreScroll, placeSeek != .seeking, !list.isEmpty else { return }
+    guard !didRestoreScroll, !isSeekingPlace, !list.isEmpty else { return }
     didRestoreScroll = true
     guard pendingEventId == nil else { return }
     if let saved = unread.savedEventId, let row = rowId(containingEvent: saved) {
@@ -285,7 +286,9 @@ extension RoomViewModel {
       holdReadReceiptForNewMessages()
       return
     }
-    if unread.savedEventId != nil { keepsStoredPlace = true }
+    if unread.savedEventId != nil {
+      if reachedStart { forgetStoredPlace() } else { keepsStoredPlace = true }
+    }
     if unread.position?.isAllRead != true,
       rows.contains(where: { $0.id == Self.unreadDividerId })
     {

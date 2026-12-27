@@ -32,7 +32,7 @@ struct TimelineScroll: View {
   @State private var visibleRows: VisibleRows
   @State private var isDividerAbove = false
   @State private var didInteract = false
-  @State private var missedScroll: MissedScroll?
+  @State private var pendingScroll: PendingScroll?
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -131,8 +131,7 @@ struct TimelineScroll: View {
       ) {
         position.scrollTo(id: target, anchor: RoomMetrics.middleAnchor)
       }
-      missedScroll = MissedScroll.arming(
-        rowId: target, anchorY: RoomMetrics.middleAnchor.y, isDragging: didInteract)
+      scrollAgain(to: target, anchorY: RoomMetrics.middleAnchor.y)
       viewModel.scrollTarget = nil
     }
     // Reopened where it was left (issue #138): the same message at the top, without animation. `initial` because the
@@ -144,10 +143,10 @@ struct TimelineScroll: View {
       withTransaction(transaction) {
         position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
       }
-      let offset = viewModel.restoreOffset
-      missedScroll = nil
+      pendingScroll = PendingScroll(
+        step: .restore(rowId: target, offset: viewModel.restoreOffset),
+        actions: viewModel.readerActions)
       viewModel.restoreTarget = nil
-      Task { await settle(on: target, offset: offset) }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
       visibleRows.ids = Set(ids)
@@ -171,8 +170,7 @@ struct TimelineScroll: View {
       ) {
         position.scrollTo(id: target, anchor: RoomMetrics.topAnchor)
       }
-      missedScroll = MissedScroll.arming(
-        rowId: target, anchorY: RoomMetrics.topAnchor.y, isDragging: didInteract)
+      scrollAgain(to: target, anchorY: RoomMetrics.topAnchor.y)
       viewModel.unreadTarget = nil
     }
     .onDisappear { rememberPlace() }
@@ -224,14 +222,11 @@ struct TimelineScroll: View {
     // the newest message when nothing of the content is in view.
     .modifier(ReturnsToNewestWhenEmpty(position: $position))
     .modifier(
-      ScrollsAgainToMissedRow(missed: $missedScroll, visibleRows: visibleRows) {
-        scroll(to: $0.rowId, anchorY: $0.anchorY)
-      }
+      RunsPendingScroll(pending: pendingScroll) { await run($0) }
     )
     // Sending brings the reader back to the newest message, as the Flutter chat does: the message they just wrote
     // shows even when they were reading older ones.
     .onChange(of: viewModel.sendCount) {
-      missedScroll = nil
       withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
         position.scrollTo(edge: .bottom)
       }
@@ -286,7 +281,6 @@ struct TimelineScroll: View {
         Button {
           viewModel.readerChose()
           viewModel.reachedLatest()
-          missedScroll = nil
           withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
             position.scrollTo(edge: .bottom)
           }
@@ -323,10 +317,30 @@ struct TimelineScroll: View {
     }
   }
 
-  private func settle(on target: String, offset: Double) async {
+  private func scrollAgain(to rowId: String, anchorY: CGFloat) {
+    pendingScroll = MissedScroll.arming(rowId: rowId, anchorY: anchorY, isDragging: didInteract)
+      .map { PendingScroll(step: .missed($0), actions: viewModel.readerActions) }
+  }
+
+  private func run(_ waiting: PendingScroll) async {
+    switch waiting.step {
+    case .missed(let missed):
+      try? await Task.sleep(for: PendingScroll.settle)
+      guard !Task.isCancelled, waiting.isCurrent(viewModel.readerActions) else { return }
+      if missed.fires(shown: visibleRows.ids) {
+        scroll(to: missed.rowId, anchorY: missed.anchorY)
+      }
+    case .restore(let target, let offset):
+      await settle(waiting, on: target, offset: offset)
+    }
+    if !Task.isCancelled { pendingScroll = nil }
+  }
+
+  private func settle(_ waiting: PendingScroll, on target: String, offset: Double) async {
     var restore = RestoreScroll()
-    while !Task.isCancelled {
+    while true {
       try? await Task.sleep(for: RestoreScroll.interval)
+      guard !Task.isCancelled, waiting.isCurrent(viewModel.readerActions) else { return }
       let frame = visibleRows.ids.contains(target) ? visibleRows.frames[target] : nil
       switch restore.next(isShown: frame != nil, isDragging: didInteract) {
       case .wait:
@@ -441,28 +455,21 @@ private struct ReturnsToNewestWhenEmpty: ViewModifier {
   }
 }
 
-private struct ScrollsAgainToMissedRow: ViewModifier {
-  private static let settle = Duration.milliseconds(500)
-
-  @Binding var missed: MissedScroll?
-  let visibleRows: VisibleRows
-  let scroll: (MissedScroll) -> Void
+private struct RunsPendingScroll: ViewModifier {
+  let pending: PendingScroll?
+  let run: @MainActor (PendingScroll) async -> Void
   @State private var isAtRest = true
 
-  private var pending: MissedScroll? { isAtRest ? missed : nil }
+  private var ready: PendingScroll? {
+    if case .missed = pending?.step, !isAtRest { return nil }
+    return pending
+  }
 
   func body(content: Content) -> some View {
     content
-      .onScrollPhaseChange { _, phase in
-        isAtRest = phase == .idle
-        if phase == .interacting { missed = nil }
-      }
-      .task(id: pending) {
-        guard let waiting = pending else { return }
-        try? await Task.sleep(for: Self.settle)
-        guard !Task.isCancelled else { return }
-        if waiting.fires(shown: visibleRows.ids) { scroll(waiting) }
-        missed = nil
+      .onScrollPhaseChange { _, phase in isAtRest = phase == .idle }
+      .task(id: ready) {
+        if let ready { await run(ready) }
       }
   }
 }

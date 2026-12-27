@@ -127,6 +127,9 @@ struct ComposerView: View {
     .task(id: HintKey(draft: viewModel.draft, mode: viewModel.composerMode)) {
       await viewModel.updateSendHint()
     }
+    .onChange(of: isFocused) { _, focused in
+      if focused { viewModel.readerEngaged() }
+    }
     .onChange(of: viewModel.composerMode) { _, mode in
       if mode != .new { isFocused = true }
     }
