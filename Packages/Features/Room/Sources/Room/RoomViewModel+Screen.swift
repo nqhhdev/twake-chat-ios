@@ -46,10 +46,6 @@ extension RoomViewModel {
   private func refreshAfterCover() async {
     scheduleMarkRead()
     await retryDecryption()
-    await loadRecentReactions()
-    await loadSaved()
-    await loadThreadPref()
-    await loadStickerPacks()
-    await loadEmotes()
+    await loadDecorations()
   }
 }

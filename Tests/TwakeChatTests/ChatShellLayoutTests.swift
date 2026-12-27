@@ -1,4 +1,8 @@
 import AppShared
+import DomainTestSupport
+import Room
+import RoomTestSupport
+import SwiftUI
 import Testing
 
 @testable import TwakeChat
@@ -56,4 +60,33 @@ struct ChatShellLayoutTests {
     #expect(!releases(.critical, twoColumn: true))
     #expect(!releases(.critical, nothingUnsaved: false))
   }
+
+  @MainActor @Test func onlyAOneColumnPopLeavesTheChat() {
+    #expect(ChatShell.leavesRoom(isRoomPushed: false, isTwoColumn: false))
+    #expect(!ChatShell.leavesRoom(isRoomPushed: false, isTwoColumn: true))
+    #expect(!ChatShell.leavesRoom(isRoomPushed: true, isTwoColumn: false))
+  }
+
+  @MainActor @Test func aChatLeftFromTheListIsNotKept() {
+    let shell = Shell()
+    shell.room = RoomViewModel(
+      roomId: "!a", roomName: "Team", repository: FakeTimelineRepository(),
+      media: FakeMediaRepository())
+    let room = Binding(get: { shell.room }, set: { shell.room = $0 })
+    let pushed = Binding(get: { shell.isPushed }, set: { shell.isPushed = $0 })
+
+    ChatShell.close(room, pushed: pushed, ifIn: ["!b"])
+    #expect(shell.room?.roomId == "!a")
+    #expect(shell.isPushed)
+
+    ChatShell.close(room, pushed: pushed, ifIn: ["!a"])
+    #expect(shell.room?.roomId == nil)
+    #expect(!shell.isPushed)
+  }
+}
+
+@MainActor
+private final class Shell {
+  var room: RoomViewModel?
+  var isPushed = true
 }

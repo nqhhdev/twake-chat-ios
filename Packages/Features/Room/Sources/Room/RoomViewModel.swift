@@ -575,23 +575,7 @@ public final class RoomViewModel {
       await restoreSavedDraft(afterSending: false)
     }
     defer { restoring?.cancel() }
-    // What decorates the room loads beside the timeline, so the messages show without waiting for it (one of these
-    // asks the server).
-    let extras = Task { [weak self] in
-      guard let self else { return }
-      async let reactions: Void = loadRecentReactions()
-      async let saved: Void = loadSaved()
-      async let threadPref: Void = loadThreadPref()
-      async let stickers: Void = loadStickerPacks()
-      async let emotes: Void = loadEmotes()
-      async let scheduling: Void = loadScheduleCapability()
-      async let driveAvailability: Void = loadDriveAvailability()
-      let commands = await repository.botCommands()
-      _ = await (
-        reactions, saved, threadPref, stickers, emotes, scheduling, driveAvailability
-      )
-      botCommands = commands
-    }
+    let extras = Task { [weak self] in await self?.loadDecorations() }
     defer { extras.cancel() }
     let reopen = Task { [weak self] in
       await self?.reopenPlace()
@@ -624,6 +608,19 @@ public final class RoomViewModel {
       hideFocusedRows()
       await repository.close()
     }
+  }
+
+  func loadDecorations() async {
+    async let reactions: Void = loadRecentReactions()
+    async let saved: Void = loadSaved()
+    async let threadPref: Void = loadThreadPref()
+    async let stickers: Void = loadStickerPacks()
+    async let emotes: Void = loadEmotes()
+    async let scheduling: Void = loadScheduleCapability()
+    async let driveAvailability: Void = loadDriveAvailability()
+    let commands = await repository.botCommands()
+    _ = await (reactions, saved, threadPref, stickers, emotes, scheduling, driveAvailability)
+    botCommands = commands
   }
 
   @discardableResult

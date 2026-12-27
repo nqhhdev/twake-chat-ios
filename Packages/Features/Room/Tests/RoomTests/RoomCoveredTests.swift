@@ -67,12 +67,16 @@ struct RoomCoveredTests {
     await shown(viewModel, repository, ["$1", "$2", "$3"])
     viewModel.moveList(.dragged)
     let rows = viewModel.rows.map(\.id)
+    let timeline = viewModel.timelineTask
 
     await cover(viewModel, repository)
     viewModel.screenAppeared(screen)
 
+    #expect(timeline != nil)
+    #expect(viewModel.timelineTask == timeline)
     #expect(viewModel.rows.map(\.id) == rows)
     #expect(viewModel.listPosition == .reader)
+    await publish(repository, ["$1", "$2", "$3", "$4"], on: viewModel)
     #expect(count(.open, repository) == 1)
     #expect(count(.close, repository) == 0)
     viewModel.leaveChat()
@@ -130,11 +134,29 @@ struct RoomCoveredTests {
     await shown(viewModel, repository, ["$1", "$2", "$3"])
     #expect(viewModel.rows.map(\.id).contains(RoomViewModel.unreadDividerId))
     let rows = viewModel.rows.map(\.id)
+    let timeline = viewModel.timelineTask
 
     await cover(viewModel, repository)
     viewModel.screenAppeared(screen)
 
+    #expect(timeline != nil)
+    #expect(viewModel.timelineTask == timeline)
     #expect(viewModel.rows.map(\.id) == rows)
+    viewModel.leaveChat()
+  }
+
+  @Test func whatDecoratesTheRoomIsReadAgainOnReturn() async {
+    let repository = FakeTimelineRepository()
+    let viewModel = viewModel(repository)
+    repository.schedulingOn = true
+    await shown(viewModel, repository, ["$1"])
+    await waitUntil { viewModel.canSchedule }
+    await cover(viewModel, repository)
+    repository.schedulingOn = false
+
+    viewModel.screenAppeared(screen)
+
+    await waitUntil { !viewModel.canSchedule }
     viewModel.leaveChat()
   }
 
