@@ -92,7 +92,7 @@ struct ClearCacheTests {
 
   private func repository() -> MatrixAuthenticationRepository {
     let changes = changes
-    return MatrixAuthenticationRepository(
+    return MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       onSessionChange: { changes.append($0) })
   }

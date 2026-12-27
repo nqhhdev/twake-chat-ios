@@ -57,7 +57,7 @@ struct ExtensionSendQueueTests {
   }
 
   private func repository(_ holder: String) -> MatrixAuthenticationRepository {
-    MatrixAuthenticationRepository(
+    MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: holder)
   }
 

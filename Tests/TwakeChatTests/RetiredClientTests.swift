@@ -46,7 +46,7 @@ struct RetiredClientTests {
       StoredSession(
         userId: "@alice:example.org", deviceId: "DEVICE", homeserverURL: server.url,
         accessToken: "access-token", refreshToken: nil, slidingSyncVersion: "native"))
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests",
       retireLimit: .seconds(3600))
     _ = try #require(try await repository.restoreSession())

@@ -66,7 +66,7 @@ struct MessageIndexWiringTests {
       StoredSession(
         userId: Self.alice, deviceId: "DEVICE", homeserverURL: server.url, accessToken: "token",
         refreshToken: nil, slidingSyncVersion: "native"))
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: directory, sessionStore: sessionStore, lockHolderName: "tests")
     _ = try #require(try await repository.restoreSession())
     let index = MessageIndex(authentication: repository)

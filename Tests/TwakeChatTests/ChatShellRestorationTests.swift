@@ -60,11 +60,13 @@ struct ChatShellRestorationTests {
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
     defer { window.isHidden = true }
+    var hasAppeared = false
     window.rootViewController = UIHostingController(
-      rootView: shell.environment(CallCenter()).environment(restoration))
+      rootView: shell.environment(CallCenter()).environment(restoration)
+        .onAppear { hasAppeared = true })
     window.isHidden = false
     window.layoutIfNeeded()
-    try await Task.sleep(for: .milliseconds(100))
+    await waitUntil { hasAppeared }
     #expect(restoration.isPending)
 
     switch arrival {

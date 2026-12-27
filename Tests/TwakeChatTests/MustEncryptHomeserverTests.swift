@@ -91,7 +91,7 @@ struct MustEncryptHomeserverTests {
   }
 
   private func signedIn() async throws -> MatrixAuthenticationRepository {
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
     _ = try #require(try await repository.restoreSession())
     return repository

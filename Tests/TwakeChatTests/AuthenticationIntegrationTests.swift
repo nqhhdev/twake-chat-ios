@@ -117,7 +117,7 @@ struct AuthenticationIntegrationTests {
     let sessionStore = KeychainSessionStore(
       service: "app.twake.ios.chat.tests.matrix-authentication", accessGroup: try Self.accessGroup)
     try sessionStore.delete()
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
     do {
       try await StagingTurn.run {
@@ -127,7 +127,7 @@ struct AuthenticationIntegrationTests {
       }
     } catch {
       // A failed or skipped run must not leave a session behind: sign out on the saved session, awaited here.
-      let cleanup = MatrixAuthenticationRepository(
+      let cleanup = MatrixAuthenticationRepository.forTests(
         storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests-cleanup")
       try? await cleanup.logout()
       throw error
@@ -151,7 +151,7 @@ struct AuthenticationIntegrationTests {
     #expect(isNonEmptyDirectory(storeDirectory))
     #expect(try sessionStore.load()?.userId == session.userId)
 
-    let restoring = MatrixAuthenticationRepository(
+    let restoring = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests-restore")
     let restored = try #require(try await restoring.restoreSession())
     #expect(restored == session)

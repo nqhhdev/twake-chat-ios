@@ -50,7 +50,7 @@ struct RestoredWithoutStoreTests {
     lockHolderName: String = "app", sessionStore: KeychainSessionStore,
     listedUserId: String? = nil, changes: Changes, calls: Calls
   ) -> MatrixAuthenticationRepository {
-    MatrixAuthenticationRepository(
+    MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: lockHolderName,
       signsOutWithoutStore: lockHolderName == "app",
       onSessionChange: { changes.append($0) },
@@ -246,7 +246,7 @@ struct RestoredWithoutStoreTests {
 
     let client = try await ClientProxy.restore(
       session: UserSessionMapper.sdkSession(from: stored), storeDirectory: storeDirectory,
-      sessionStore: store, lockHolderName: "tests")
+      sessionStore: store, lockHolderName: "tests", requestTimeout: TestLimits.slowRunner)
 
     let values = try URL(filePath: storeDirectory.path(percentEncoded: false))
       .resourceValues(forKeys: [.isExcludedFromBackupKey])

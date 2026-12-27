@@ -96,7 +96,7 @@ struct RootRestoreOfflineTests {
     try sessionStore.save(saved)
     try FileManager.default.createDirectory(
       at: storeDirectory.appending(path: "data"), withIntermediateDirectories: true)
-    let repository = MatrixAuthenticationRepository(
+    let repository = MatrixAuthenticationRepository.forTests(
       storeDirectory: storeDirectory, sessionStore: sessionStore, lockHolderName: "tests")
     let root = RootCoordinator(
       repository: repository, defaultHomeserver: URL(string: "https://matrix.example.org")!)
