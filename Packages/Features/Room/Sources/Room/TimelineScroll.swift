@@ -108,6 +108,7 @@ struct TimelineScroll: View {
         ForEach(rows) { row in
           ChatRowView(row: row, bubbleWidth: bubbleWidth, viewModel: viewModel)
             .frame(width: columnWidth, alignment: .leading)
+            .simultaneousGesture(TapGesture().onEnded { viewModel.readerEngaged() })
             .modifier(
               TracksFrame(rowId: row.id, space: Self.contentSpace, visibleRows: visibleRows)
             )

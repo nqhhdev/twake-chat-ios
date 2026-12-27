@@ -135,14 +135,12 @@ struct MessageMediaView: View {
       // The finger lifting after a long press must not open the picture under the actions layer.
       guard viewModel.focus == nil else { return }
       if case .video = message.body {
-        viewModel.readerEngaged()
         if downloadTask != nil {
           cancelDownload()
         } else {
           playVideo()
         }
       } else if retry.tap() == .open {
-        viewModel.readerEngaged()
         isViewerShown = true
       }
     } label: {
@@ -207,7 +205,6 @@ struct MessageMediaView: View {
   private var fileRow: some View {
     Button {
       guard viewModel.focus == nil else { return }
-      viewModel.readerEngaged()
       if downloadTask != nil {
         cancelDownload()
       } else {
@@ -920,7 +917,6 @@ struct AlbumGrid: View {
           width: width, height: height, media: entry.element, viewModel: viewModel,
           more: moreText(at: entry.offset)
         ) {
-          viewModel.readerEngaged()
           viewerStart = ViewerStart(index: entry.offset)
         } overlay: { hasFailed in
           moreBadge(at: entry.offset, inCorner: hasFailed)
