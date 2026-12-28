@@ -101,7 +101,8 @@ struct ExtensionSendQueueTests {
       locate: { [sessionStore, storeDirectory] _ in
         AccountCallDecliner.SessionLocation(
           storeDirectory: storeDirectory, sessionStore: sessionStore)
-      }
+      }, released: { _ in }, requestTimeout: TestLimits.slowRunner / .seconds(1),
+      roomTimeout: TestLimits.slowRunner, clientRequestTimeout: TestLimits.slowRunner
     ).decline(roomId: Self.roomId, eventId: "$ring", accountSlot: "b")
     #expect(server.requests.contains { $0.contains("/send/org.matrix.msc4310.rtc.decline/") })
     #expect(messagesSent(server) == 0)

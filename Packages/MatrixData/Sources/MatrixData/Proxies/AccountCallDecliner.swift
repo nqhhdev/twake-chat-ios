@@ -21,6 +21,7 @@ public actor AccountCallDecliner: CallDeclining {
   private let locate: @Sendable (String) -> SessionLocation?
   private let requestTimeout: TimeInterval
   private let roomTimeout: Duration
+  private let clientRequestTimeout: Duration?
   private let released: @Sendable (ClientProxy) -> Void
 
   public init(locate: @escaping @Sendable (String) -> SessionLocation?) {
@@ -31,11 +32,13 @@ public actor AccountCallDecliner: CallDeclining {
     locate: @escaping @Sendable (String) -> SessionLocation?,
     released: @escaping @Sendable (ClientProxy) -> Void,
     requestTimeout: TimeInterval = AccountCallDecliner.requestTimeout,
-    roomTimeout: Duration = .seconds(10)
+    roomTimeout: Duration = .seconds(10),
+    clientRequestTimeout: Duration? = nil
   ) {
     self.locate = locate
     self.requestTimeout = requestTimeout
     self.roomTimeout = roomTimeout
+    self.clientRequestTimeout = clientRequestTimeout
     self.released = released
   }
 
@@ -44,12 +47,13 @@ public actor AccountCallDecliner: CallDeclining {
       StorePresence.of(location.storeDirectory) == .present
     else { return }
     await RetiringClients.end(at: location.storeDirectory)
+    let clientRequestTimeout = clientRequestTimeout
     do {
       let client = try await StoreLock.retrying {
         try await ClientProxy.restore(
           session: UserSessionMapper.sdkSession(from: stored),
           storeDirectory: location.storeDirectory, sessionStore: location.sessionStore,
-          lockHolderName: Self.lockHolderName)
+          lockHolderName: Self.lockHolderName, requestTimeout: clientRequestTimeout)
       }
       do {
         try await send(roomId: roomId, ringEventId: eventId, with: client)

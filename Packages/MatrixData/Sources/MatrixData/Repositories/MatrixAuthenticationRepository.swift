@@ -60,6 +60,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   private let logoutAnswerLimit: Duration
   private let serverLogoutLimit: Duration
   nonisolated let requestTimeout: Duration?
+  nonisolated let syncStopLimit: Duration
+  nonisolated let roomSnapshotLimit: Duration
   private let removeStore: @Sendable (URL) throws -> Void
   private static let storeRemovalAttempts = 3
   private static let storeRemovalPause = Duration.milliseconds(200)
@@ -108,6 +110,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     logoutAnswerLimit: Duration = ClientProxy.logoutAnswerLimit,
     serverLogoutLimit: Duration = .seconds(5),
     requestTimeout: Duration? = nil,
+    syncStopLimit: Duration = ClientProxy.syncStopLimit,
+    roomSnapshotLimit: Duration = RoomLeaving.snapshotLimit,
     removeStore: @escaping @Sendable (URL) throws -> Void = {
       try FileManager.default.removeItem(at: $0)
     },
@@ -130,6 +134,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     self.logoutAnswerLimit = logoutAnswerLimit
     self.serverLogoutLimit = serverLogoutLimit
     self.requestTimeout = requestTimeout
+    self.syncStopLimit = syncStopLimit
+    self.roomSnapshotLimit = roomSnapshotLimit
     self.removeStore = removeStore
     retentionSettings = MediaRetentionSettings(defaults: preferences)
     signOutMarks = SignOutMarks(defaults: preferences, slot: sessionStore.account)
@@ -375,7 +381,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   public func clearCache(
     unless isInCall: @escaping @Sendable () async -> Bool = { false }
   ) async throws(SettingsError) {
-    try await clearCache(unless: isInCall, stopLimit: ClientProxy.syncStopLimit, delayingStop: {})
+    try await clearCache(unless: isInCall, stopLimit: syncStopLimit, delayingStop: {})
   }
 
   func clearCache(
@@ -427,12 +433,12 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   }
 
   public func logout() async throws(AuthenticationError) {
-    try await logout(stopLimit: ClientProxy.syncStopLimit, delayingStop: {})
+    try await logout(stopLimit: syncStopLimit, delayingStop: {})
   }
 
   public func logoutWithoutSavingKeys() async throws(AuthenticationError) {
     try await logout(
-      savingKeys: false, stopLimit: ClientProxy.syncStopLimit, delayingStop: {})
+      savingKeys: false, stopLimit: syncStopLimit, delayingStop: {})
   }
 
   public func saveMessageKeys() async -> Bool {
@@ -453,7 +459,7 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
   func logout(
     savingKeys: Bool = true,
     stopLimit: Duration,
-    finalStopLimit: Duration = ClientProxy.syncStopLimit,
+    finalStopLimit: Duration? = nil,
     delayingStop: @escaping @Sendable () async -> Void
   ) async throws(AuthenticationError) {
     isLoggingOut = true
@@ -465,8 +471,8 @@ public actor MatrixAuthenticationRepository: AuthenticationRepository {
     var serverError: (any Error)?
     do {
       try await logOutOfServer(
-        savingKeys: savingKeys, stopLimit: stopLimit, finalStopLimit: finalStopLimit,
-        delayingStop: delayingStop)
+        savingKeys: savingKeys, stopLimit: stopLimit,
+        finalStopLimit: finalStopLimit ?? syncStopLimit, delayingStop: delayingStop)
     } catch {
       serverError = error
     }
