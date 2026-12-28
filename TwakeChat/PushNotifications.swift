@@ -18,6 +18,7 @@ final class PushCenter {
     didSet { if let openRoomId { clearNotifications(roomId: openRoomId) } }
   }
   @ObservationIgnored private var didRegister = false
+  @ObservationIgnored private var deviceToken: Data?
   private(set) var isAllowed: Bool?
 
   @ObservationIgnored private let repository: (any PushRepository)?
@@ -75,8 +76,14 @@ final class PushCenter {
     registerForRemoteNotifications()
   }
 
+  func registerAgain() async {
+    guard let deviceToken else { return await refreshToken() }
+    await didReceive(deviceToken: deviceToken)
+  }
+
   func stopRemoteNotifications() {
     didRegister = false
+    deviceToken = nil
     unregisterForRemoteNotifications()
   }
 
@@ -89,6 +96,7 @@ final class PushCenter {
   }
 
   func didReceive(deviceToken: Data) async {
+    self.deviceToken = deviceToken
     try? await repository?.register(
       deviceToken: deviceToken, isProduction: ApnsEnvironment.isProduction())
   }

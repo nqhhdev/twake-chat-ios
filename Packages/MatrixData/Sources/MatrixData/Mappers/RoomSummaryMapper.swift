@@ -44,7 +44,7 @@ enum RoomSummaryMapper {
     hasRoomCall && membership == .joined && !isSpace
   }
 
-  /// - Name: the display name, or the room id when the room has none.
+  /// - Name: the display name, or a placeholder while the room has none.
   /// - Message: what the last message is and its text (`message(of:)`); none for any other latest event.
   /// - Sender: the sender's display name when the profile is loaded, otherwise the sender's Matrix id.
   /// - Own: a local event (still in the send queue) is always the user's; its state is the queue's.
@@ -52,7 +52,7 @@ enum RoomSummaryMapper {
   static func summary(id: String, displayName: String?, latestEvent: LatestEventValue)
     -> RoomSummary
   {
-    let name = displayName.flatMap { $0.isEmpty ? nil : $0 } ?? id
+    let name = Self.name(displayName)
     switch latestEvent {
     case .none:
       return RoomSummary(
@@ -75,6 +75,10 @@ enum RoomSummaryMapper {
       return RoomSummary(
         id: id, name: name, lastMessageText: nil, lastMessageSender: nil, lastActivity: nil)
     }
+  }
+
+  static func name(_ displayName: String?, else other: String? = nil) -> String {
+    displayName.flatMap { $0.isEmpty ? nil : $0 } ?? other ?? localized("Unnamed chat")
   }
 
   static func sendState(_ state: LatestEventValueLocalState) -> RoomSummary.SendState {

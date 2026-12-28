@@ -166,7 +166,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
       let canChangeAccess = powerLevels?.canOwnUserSendState(stateEvent: .roomJoinRules) ?? false
       let canEncrypt = powerLevels?.canOwnUserSendState(stateEvent: .roomEncryption) ?? false
       return RoomDetails(
-        id: info.id, name: info.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? info.id,
+        id: info.id, name: RoomSummaryMapper.name(info.displayName),
         topic: info.topic.flatMap { $0.isEmpty ? nil : $0 }, alias: info.canonicalAlias,
         isDirect: info.isDirect,
         isEncrypted: isEncrypted, isPublic: info.isPublic ?? false,
@@ -543,7 +543,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
       candidates.append(
         MutualRoomCandidate(
           room: RoomInCommon(
-            id: id, name: room.displayName() ?? id,
+            id: id, name: RoomSummaryMapper.name(room.displayName()),
             avatar: info.flatMap(RoomSummaryMapper.avatar(of:))),
           isDirect: isDirect, isSpace: room.isSpace(), isJoined: room.membership() == .joined,
           memberJoined: true))
@@ -601,7 +601,7 @@ public actor RoomDetailsProxy: RoomDetailsRepository {
     else { return nil }
     let info = try? await room.roomInfo()
     return RoomInCommon(
-      id: room.id(), name: room.displayName() ?? room.id(),
+      id: room.id(), name: RoomSummaryMapper.name(room.displayName()),
       avatar: info.flatMap(RoomSummaryMapper.avatar(of:)))
   }
 

@@ -71,7 +71,7 @@ public actor SavedMessagesProxy: SavedMessagesRepository {
   /// One saved message with its preview; `nil` when its room is unknown here.
   private static func message(for ref: SavedRef, client: Client) async -> SavedMessage? {
     guard let room = try? client.getRoom(roomId: ref.roomId) else { return nil }
-    let roomName = room.displayName() ?? ref.roomId
+    let roomName = RoomSummaryMapper.name(room.displayName())
     guard let event = try? await room.loadOrFetchEvent(eventId: ref.eventId) else {
       return SavedMessage(ref: ref, roomName: roomName, senderName: nil, text: nil, date: nil)
     }

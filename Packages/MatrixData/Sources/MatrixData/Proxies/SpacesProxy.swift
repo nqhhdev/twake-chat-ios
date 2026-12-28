@@ -47,7 +47,7 @@ public actor SpacesProxy: SpacesRepository {
       if case .custom(let value) = room.roomType { value == BroadcastDraft.roomType } else { false }
     return SpaceChild(
       id: room.roomId,
-      name: room.displayName.isEmpty ? (room.canonicalAlias ?? room.roomId) : room.displayName,
+      name: RoomSummaryMapper.name(room.displayName, else: room.canonicalAlias),
       topic: room.topic.flatMap { $0.isEmpty ? nil : $0 },
       avatar: RoomSummaryMapper.avatar(room.avatarUrl),
       memberCount: Int(clamping: room.numJoinedMembers), isJoined: room.state == .joined,

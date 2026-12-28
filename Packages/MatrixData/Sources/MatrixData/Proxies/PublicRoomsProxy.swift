@@ -92,8 +92,7 @@ public actor PublicRoomsProxy: PublicRoomsRepository {
       }
     return PublicRoom(
       id: description.roomId,
-      name: description.name.flatMap { $0.isEmpty ? nil : $0 } ?? description.alias
-        ?? description.roomId,
+      name: RoomSummaryMapper.name(description.name, else: description.alias),
       topic: description.topic.flatMap { $0.isEmpty ? nil : $0 }, alias: description.alias,
       avatar: RoomSummaryMapper.avatar(description.avatarUrl),
       memberCount: Int(clamping: description.joinedMembers), access: access)
