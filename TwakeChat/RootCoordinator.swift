@@ -489,7 +489,7 @@ final class RootCoordinator {
       guard await repository.saveMessageKeys() else { return false }
       await push.stop()
       guard await repository.saveMessageKeys() else {
-        await push.refreshToken()
+        await push.registerAgain()
         return false
       }
       return true

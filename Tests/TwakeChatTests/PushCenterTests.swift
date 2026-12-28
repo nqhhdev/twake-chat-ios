@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 struct PushCenterTests {
-  private actor RecordingPush: PushRepository {
+  actor RecordingPush: PushRepository {
     private(set) var registered: [(Data, Bool)] = []
     private(set) var unregisterCount = 0
 
@@ -65,6 +65,22 @@ struct PushCenterTests {
     #expect(registered.first?.1 == false)
     await center.stop()
     #expect(await push.unregisterCount == 1)
+  }
+
+  @Test func registeringAgainUsesTheCentersOwnRepositoryWithoutAskingApple() async {
+    let first = RecordingPush()
+    let second = RecordingPush()
+    var asked = 0
+    let firstCenter = PushCenter(repository: first, registerForRemoteNotifications: { asked += 1 })
+    let secondCenter = PushCenter(repository: second)
+    await firstCenter.didReceive(deviceToken: Data([1]))
+    await secondCenter.didReceive(deviceToken: Data([2]))
+
+    await firstCenter.registerAgain()
+
+    #expect(await first.registered.map(\.0) == [Data([1]), Data([1])])
+    #expect(await second.registered.map(\.0) == [Data([2])])
+    #expect(asked == 0)
   }
 
   @Test func withoutARepositoryNothingIsAsked() async {

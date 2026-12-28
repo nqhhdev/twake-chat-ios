@@ -32,9 +32,16 @@ struct RoomSummaryMapperTests {
           id: id, name: "Team", lastMessageText: nil, lastMessageSender: nil, lastActivity: nil))
   }
 
-  @Test func theNameFallsBackToTheRoomId() {
-    #expect(RoomSummaryMapper.summary(id: id, displayName: nil, latestEvent: .none).name == id)
-    #expect(RoomSummaryMapper.summary(id: id, displayName: "", latestEvent: .none).name == id)
+  @Test func aRoomWithoutANameShowsAPlaceholderAndNotItsId() {
+    for displayName in [nil, ""] {
+      let summary = RoomSummaryMapper.summary(id: id, displayName: displayName, latestEvent: .none)
+      #expect(summary.name == "Unnamed chat")
+    }
+  }
+
+  @Test func aNamelessListingFallsBackToItsAlias() {
+    #expect(RoomSummaryMapper.name("", else: "#team:example.org") == "#team:example.org")
+    #expect(RoomSummaryMapper.name(nil, else: nil) == "Unnamed chat")
   }
 
   @Test func aRemoteEventFromAKnownProfile() {

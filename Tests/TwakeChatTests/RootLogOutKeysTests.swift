@@ -15,13 +15,14 @@ struct RootLogOutKeysTests {
     refreshToken: nil)
 
   private func signedIn(
-    savesKeys: Bool
+    savesKeys: Bool, push: (any PushRepository)? = nil
   ) async throws -> (RootCoordinator, FakeAuthenticationRepository, SignedInViewModel) {
     let repository = FakeAuthenticationRepository()
     repository.savedSession = session
     repository.restoreResult = .success(session)
     repository.savesKeys = savesKeys
-    let root = RootCoordinator(repository: repository, defaultHomeserver: homeserver)
+    let root = RootCoordinator(
+      repository: repository, push: push, defaultHomeserver: homeserver)
     await root.start()
     guard case .signedIn(let screen) = root.authentication?.screen else {
       throw AuthenticationError.unknown
@@ -75,6 +76,21 @@ struct RootLogOutKeysTests {
     #expect(settings.asksToLogOutWithoutKeys)
     #expect(repository.saveKeysCallCount == 2)
     #expect(repository.logoutCallCount == 0)
+    #expect(repository.savedSession == session)
+  }
+
+  @Test func cancellingAfterKeysWereNotSavedLeavesPushRegistered() async throws {
+    let push = PushCenterTests.RecordingPush()
+    let (root, repository, screen) = try await signedIn(savesKeys: true, push: push)
+    repository.laterSavesKeys = false
+    await root.push.didReceive(deviceToken: Data([1, 2, 3]))
+    let settings = root.settings(for: screen)
+
+    await settings.logOut()
+    settings.asksToLogOutWithoutKeys = false
+
+    #expect(await push.unregisterCount == 1)
+    #expect(await push.registered.map(\.0) == [Data([1, 2, 3]), Data([1, 2, 3])])
     #expect(repository.savedSession == session)
   }
 

@@ -112,7 +112,7 @@ public actor ThreadPrefsProxy: ThreadPrefsRepository {
   private static func thread(for entry: ThreadPrefEntry, client: Client) async -> FollowedThread? {
     guard let room = try? client.getRoom(roomId: entry.roomId), room.membership() == .joined
     else { return nil }
-    let roomName = room.displayName() ?? entry.roomId
+    let roomName = RoomSummaryMapper.name(room.displayName())
     guard let event = try? await room.loadOrFetchEvent(eventId: entry.threadId) else {
       return FollowedThread(
         entry: entry, roomName: roomName, rootSenderName: nil, rootText: nil, date: nil)
@@ -166,7 +166,7 @@ public actor ThreadPrefsProxy: ThreadPrefsRepository {
       return nil
     }
     let roomId = room.id()
-    let roomName = room.displayName() ?? roomId
+    let roomName = RoomSummaryMapper.name(room.displayName())
     return service.items().compactMap { item in
       let candidate = ThreadActivityCandidate(
         roomId: roomId, threadId: item.rootEvent.eventId, rootIsOwn: item.rootEvent.isOwn,

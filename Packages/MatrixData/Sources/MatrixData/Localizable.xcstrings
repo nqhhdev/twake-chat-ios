@@ -433,6 +433,22 @@
         }
       }
     },
+    "Unnamed chat": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discussion sans nom"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuộc trò chuyện chưa đặt tên"
+          }
+        }
+      }
+    },
     "Visible for all participants": {
       "localizations": {
         "fr": {

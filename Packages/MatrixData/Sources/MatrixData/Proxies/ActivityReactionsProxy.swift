@@ -63,7 +63,7 @@ public actor ActivityReactionsProxy: ActivityReactionsRepository {
   {
     guard let items = await firstItems(of: opened.timeline) else { return nil }
     let room = opened.room
-    let roomName = room.displayName() ?? roomId
+    let roomName = RoomSummaryMapper.name(room.displayName())
     var names: [String: String] = [:]
     var result: [ActivityReaction] = []
     for found in Self.ownReactions(in: items, ownUserId: ownUserId) {

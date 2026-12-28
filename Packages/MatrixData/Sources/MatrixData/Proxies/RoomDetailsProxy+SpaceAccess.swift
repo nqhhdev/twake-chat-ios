@@ -13,7 +13,7 @@ extension RoomDetailsProxy {
     let spaces = (try? await client.spaceService().joinedParentsOfChild(childId: roomId)) ?? []
     let parents = spaces.map { space in
       RoomAccessState.Parent(
-        id: space.roomId, name: space.displayName.isEmpty ? space.roomId : space.displayName,
+        id: space.roomId, name: RoomSummaryMapper.name(space.displayName),
         isPublic: space.joinRule == .public)
     }
     return await accessState(client)
