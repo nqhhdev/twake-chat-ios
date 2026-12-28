@@ -46,7 +46,8 @@ struct AccountCallDeclineTests {
       locate: { [sessionStore, storeDirectory] _ in
         AccountCallDecliner.SessionLocation(
           storeDirectory: storeDirectory, sessionStore: sessionStore)
-      }, released: { released.keep($0) }, requestTimeout: 86400, roomTimeout: roomTimeout)
+      }, released: { released.keep($0) }, requestTimeout: 86400, roomTimeout: roomTimeout,
+      clientRequestTimeout: TestLimits.slowRunner)
   }
 
   private var sync: String {

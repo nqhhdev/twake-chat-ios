@@ -4,9 +4,11 @@ import MatrixRustSDK
 
 struct RoomLeaving: Sendable {
   private static let chunkSize: UInt32 = 500
+  static let snapshotLimit: Duration = .seconds(3)
 
   private let clientProxy: @Sendable () async -> ClientProxy?
   private let sends: SendRegister
+  private let snapshotLimit: Duration
   private let queued: @Sendable (Client) async -> [String: [String]]?
 
   init(
@@ -18,6 +20,7 @@ struct RoomLeaving: Sendable {
     self.queued = queued
     clientProxy = { await authentication.clientProxy }
     sends = authentication.sends
+    snapshotLimit = authentication.roomSnapshotLimit
   }
 
   func standing(roomId: String) async -> LeaveStanding? {
@@ -62,7 +65,7 @@ struct RoomLeaving: Sendable {
       if waiting > 0, let room = try? client.getRoom(roomId: roomId),
         let timeline = try? await room.timeline()
       {
-        targets = await Self.pending(in: timeline, ownUserId: room.ownUserId()).map(\.target)
+        targets = await pending(in: timeline, ownUserId: room.ownUserId()).map(\.target)
       }
       let removable = min(waiting, targets.count)
       let messages = min(removable, targets.count { $0 == .event })
@@ -105,7 +108,7 @@ struct RoomLeaving: Sendable {
     guard await queued(client)?[room.id()] != nil else { return }
     do {
       let timeline = try await room.timeline()
-      for entry in await Self.pending(in: timeline, ownUserId: room.ownUserId()) {
+      for entry in await pending(in: timeline, ownUserId: room.ownUserId()) {
         do {
           _ = try await timeline.abortSend(itemId: entry.itemId, target: entry.target)
         } catch {
@@ -124,17 +127,17 @@ struct RoomLeaving: Sendable {
     }
   }
 
-  private static func pending(in timeline: Timeline, ownUserId: String) async -> [PendingSend] {
+  private func pending(in timeline: Timeline, ownUserId: String) async -> [PendingSend] {
     let (batches, continuation) = AsyncStream<[TimelineDiff]>.makeStream()
     let handle = await timeline.addListener(listener: DiffListener(continuation))
     defer { handle.cancel() }
-    let first = try? await withTimeout(.seconds(3)) {
+    let first = try? await withTimeout(snapshotLimit) {
       var iterator = batches.makeAsyncIterator()
       return await iterator.next()
     }
     var items: [MatrixRustSDK.TimelineItem] = []
     for diff in first ?? [] { ListDiff(diff).apply(to: &items) }
-    return items.compactMap { $0.asEvent() }.flatMap { pending(on: $0, ownUserId: ownUserId) }
+    return items.compactMap { $0.asEvent() }.flatMap { Self.pending(on: $0, ownUserId: ownUserId) }
   }
 
   private static func pending(on event: EventTimelineItem, ownUserId: String) -> [PendingSend] {

@@ -15,6 +15,7 @@ public actor PusherProxy: PushRepository {
   private let gatewayURL: String
   private let clock: any Clock<Duration>
   static let removalLimit: Duration = .seconds(5)
+  private let removalLimit: Duration
   private var registered: PusherIdentifiers?
 
   /// - Parameters:
@@ -30,9 +31,10 @@ public actor PusherProxy: PushRepository {
 
   init(
     authentication: MatrixAuthenticationRepository, gatewayURL: String, deviceName: String,
-    clock: any Clock<Duration>
+    clock: any Clock<Duration>, removalLimit: Duration = PusherProxy.removalLimit
   ) {
     self.clock = clock
+    self.removalLimit = removalLimit
     clientProxy = { await authentication.clientProxy }
     self.gatewayURL = gatewayURL
     self.deviceName = deviceName
@@ -75,7 +77,7 @@ public actor PusherProxy: PushRepository {
         client: client.client, path: "pushers/set", method: "POST",
         json: ["pushkey": removed.pushkey, "app_id": removed.appId, "kind": NSNull()])
     else { return }
-    try? await ServerAnswer.wait(within: Self.removalLimit, clock: clock) {
+    try? await ServerAnswer.wait(within: removalLimit, clock: clock) {
       _ = await ClientServerRequest.succeeds(request)
     }
   }

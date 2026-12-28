@@ -21,6 +21,8 @@ extension MatrixAuthenticationRepository {
     logoutAnswerLimit: Duration = TestLimits.slowRunner,
     serverLogoutLimit: Duration = TestLimits.slowRunner,
     requestTimeout: Duration = TestLimits.slowRunner,
+    syncStopLimit: Duration = TestLimits.slowRunner,
+    roomSnapshotLimit: Duration = TestLimits.slowRunner,
     removeStore: @escaping @Sendable (URL) throws -> Void = {
       try FileManager.default.removeItem(at: $0)
     },
@@ -34,6 +36,7 @@ extension MatrixAuthenticationRepository {
       retireLimit: retireLimit, preferences: preferences, listedUserId: listedUserId,
       retireClock: retireClock, logoutAnswerLimit: logoutAnswerLimit,
       serverLogoutLimit: serverLogoutLimit, requestTimeout: requestTimeout,
+      syncStopLimit: syncStopLimit, roomSnapshotLimit: roomSnapshotLimit,
       removeStore: removeStore,
       serverVersions: serverVersions, restoreClient: restoreClient)
   }
@@ -50,6 +53,7 @@ extension MatrixAuthenticationRepository {
       retireLimit: TestLimits.slowRunner, preferences: preferences,
       applyMediaPolicy: applyMediaPolicy, logoutAnswerLimit: TestLimits.slowRunner,
       serverLogoutLimit: TestLimits.slowRunner, requestTimeout: TestLimits.slowRunner,
+      syncStopLimit: TestLimits.slowRunner, roomSnapshotLimit: TestLimits.slowRunner,
       serverVersions: serverVersions,
       restoreClient: restoreClient)
   }

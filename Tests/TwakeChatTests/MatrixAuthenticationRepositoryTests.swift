@@ -296,7 +296,8 @@ struct MatrixAuthenticationRepositoryTests {
     }
     let pusher = PusherProxy(
       authentication: repository, gatewayURL: "https://push.example.org/notify",
-      deviceName: "Twake Chat on iPhone", clock: isSilent ? clock : ContinuousClock())
+      deviceName: "Twake Chat on iPhone", clock: isSilent ? clock : ContinuousClock(),
+      removalLimit: isSilent ? PusherProxy.removalLimit : TestLimits.slowRunner)
     try await pusher.register(deviceToken: Data([1, 2, 3]), isProduction: false)
     if isSilent {
       server.leaveUnanswered(pathEndingWith: "/pushers/set")
@@ -323,7 +324,11 @@ struct MatrixAuthenticationRepositoryTests {
       storeDirectory: storeDirectory, sessionStore: sessionStore)
 
     #expect(app.requestTimeout == nil)
+    #expect(app.syncStopLimit == .seconds(5))
+    #expect(app.roomSnapshotLimit == .seconds(3))
     #expect(repository().requestTimeout == TestLimits.slowRunner)
+    #expect(repository().syncStopLimit == TestLimits.slowRunner)
+    #expect(repository().roomSnapshotLimit == TestLimits.slowRunner)
   }
 
   @Test
