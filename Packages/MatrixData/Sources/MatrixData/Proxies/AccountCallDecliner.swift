@@ -47,6 +47,7 @@ public actor AccountCallDecliner: CallDeclining {
       StorePresence.of(location.storeDirectory) == .present
     else { return }
     await RetiringClients.end(at: location.storeDirectory)
+    let clientRequestTimeout = clientRequestTimeout
     do {
       let client = try await StoreLock.retrying {
         try await ClientProxy.restore(
