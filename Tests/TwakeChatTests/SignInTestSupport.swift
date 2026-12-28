@@ -15,10 +15,11 @@ extension RootCoordinator {
   /// The root the composition root builds, with `defaultHomeserver` prefilled in the company-server field and no
   /// Twake ID URLs.
   convenience init(
-    repository: any AuthenticationRepository, roomList: (any RoomListRepository)? = nil, defaultHomeserver: URL?
+    repository: any AuthenticationRepository, roomList: (any RoomListRepository)? = nil,
+    push: (any PushRepository)? = nil, defaultHomeserver: URL?
   ) {
     self.init(
-      repository: repository, roomList: roomList,
+      repository: repository, roomList: roomList, push: push,
       signInConfiguration: SignInConfiguration(
         registrationURL: nil, workplaceHomeserver: nil, defaultHomeserver: defaultHomeserver,
         privacyURL: URL(string: "https://twake.app/policy")!),

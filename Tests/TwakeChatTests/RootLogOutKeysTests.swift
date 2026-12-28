@@ -22,7 +22,7 @@ struct RootLogOutKeysTests {
     repository.restoreResult = .success(session)
     repository.savesKeys = savesKeys
     let root = RootCoordinator(
-      repository: repository, defaultHomeserver: homeserver, push: push)
+      repository: repository, push: push, defaultHomeserver: homeserver)
     await root.start()
     guard case .signedIn(let screen) = root.authentication?.screen else {
       throw AuthenticationError.unknown
