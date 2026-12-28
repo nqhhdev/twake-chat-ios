@@ -20,7 +20,11 @@ final class RestorePlaceFlowTests: XCTestCase {
     }
 
     XCUIDevice.shared.press(.home)
-    XCTAssertTrue(app.wait(for: .runningBackground, timeout: Self.timeout))
+    XCTAssertTrue(app.wait(for: .runningBackground, timeout: Self.timeout), "In the background")
+    app.activate()
+    let answers = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "isHittable == true"), object: composer(app))
+    XCTAssertEqual(XCTWaiter().wait(for: [answers], timeout: Self.timeout), .completed, "Back")
     app.terminate()
     app.launchEnvironment["E2E_RESET_SESSION"] = nil
     app.launch()
