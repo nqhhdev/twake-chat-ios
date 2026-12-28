@@ -335,7 +335,7 @@ simulator_udid() { # name -> udid on stdout, or 1 if missing
   printf '%s\n' "$udid"
 }
 
-run_tests() { # homeserver user password
+run_tests() { # homeserver user password peer [extra xcodebuild arguments]
   local udid
   if [ -n "${SIMULATOR_UDID:-}" ]; then
     udid=$SIMULATOR_UDID
@@ -352,11 +352,21 @@ run_tests() { # homeserver user password
   TEST_RUNNER_E2E_HOMESERVER="$1" TEST_RUNNER_E2E_USER="$2" TEST_RUNNER_E2E_PASSWORD="$3" \
     TEST_RUNNER_E2E_PEER="${4:-}" \
     xcodebuild test -project TwakeChat.xcodeproj -scheme TwakeChat -testPlan E2E \
-    -destination "platform=iOS Simulator,id=$udid" -resultBundlePath "$RESULTS.xcresult" \
+    -destination "platform=iOS Simulator,id=$udid" -resultBundlePath "$RESULTS.xcresult" "${@:5}" \
     >"$RESULTS.log" 2>&1 || status=$?
   grep -E '(Test Case|error:|Expected failure|\*\* )' "$RESULTS.log" || true
   log "result bundle: $RESULTS.xcresult (exit $status)"
   return "$status"
+}
+
+# The first use of the keyboard, the Metal compiler and the accessibility audit after a simulator boots can stall the
+# app for over a minute. These two tests pay that once; their results are thrown away and the plan runs them again.
+warm_up() {
+  log "warming up the simulator (result ignored)"
+  RESULTS="$RESULTS-warm-up" run_tests "$HS" ios-alice "$PASSWORD" "@ios-bob:localhost" \
+    -only-testing:TwakeChatUITests/AccessibilityAuditFlowTests/testSignedOutScreensPassTheAudit \
+    -only-testing:TwakeChatUITests/ChatListSearchFlowTests/testChatListFilters ||
+    log "warm-up failed; the plan runs anyway"
 }
 
 down() {
@@ -415,12 +425,13 @@ case "${1:-all}" in
   up) up ;;
   seed) seed ;;
   check) check_server ;;
-  test) check_server && run_tests "$HS" ios-alice "$PASSWORD" "@ios-bob:localhost" ;;
+  test) check_server && warm_up && run_tests "$HS" ios-alice "$PASSWORD" "@ios-bob:localhost" ;;
   down) down ;;
   cold-start) check_server && cold_start ;;
   all)
     up
     status=0
+    warm_up
     run_tests "$HS" ios-alice "$PASSWORD" "@ios-bob:localhost" || status=$?
     down
     exit "$status"
